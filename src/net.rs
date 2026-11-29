@@ -534,6 +534,9 @@ fn link(
                 // whose plot is whose and who is in their car (`lobby::
                 // Channel`): a server from before ignores it.
                 asks.write(Ask::Channel);
+                // And where a search for a game stands (`search`, since
+                // 2026-11-30): a server from before drops it.
+                asks.write(Ask::Searching);
                 link.state = LinkState::Linked;
                 link.rest = REST_MIN;
                 link.linked_to = Some(link.servers[nth]);
@@ -812,7 +815,10 @@ fn hear(
             // Houses' (`rating`, `friends`), and what is painted in a game
             // of House Builder (`builder`).
             | Tell::House(_)
-            | Tell::HouseBuilder(_) => {}
+            | Tell::HouseBuilder(_)
+            // Where a search for a game stands (`search`).
+            | Tell::Search(_)
+            | Tell::Rank(_) => {}
         }
     }
 }

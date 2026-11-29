@@ -1,6 +1,6 @@
 @Game time, Event
 
-Before   Join for 100 coins. 8 builders. The lobby shows "1/8 Players": it waits 10 s for real players, then bots fill the empty seats one by one over 5 s. "8/8" shows for 2 s, then everyone goes to their own plot
+Before   Join for 100 coins, and search from the town: "Searching (1/8)" top centre, Cancel gives the 100 back. 8 builders. 10 s after the last player joins, bots take every empty seat at once ("Game Found! (8/8)"), and 1.5 s later everyone arrives in the lobby together. "8/8" shows for 2 s, then everyone goes to their own plot
 
 0:00   Build starts (5 minutes). A random theme is shown across the screen and stays under the timer. Everyone gets the same random purse for this game, 100,000 to 150,000 coins (16 amounts, each a round thousand), said across the screen after the theme and shown top left instead of your coins while you build. Bots build their houses now
 

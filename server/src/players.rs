@@ -45,7 +45,8 @@ use bevy::prelude::*;
 use bevy_replicon::prelude::*;
 use bevy_replicon::shared::backend::connected_client::NetworkId;
 use bevy_replicon_renet::netcode::NetcodeServerTransport;
-use roundtown_net::{Ask, Driver, Member, Moved, Posed, Pose, Refusal, Seated, Spot, Tell, Venue, arrival_of_a_person, bag, cars, land, profile};
+use roundtown_net::search::Search;
+use roundtown_net::{Ask, Driver, Member, Minigame, Moved, Posed, Pose, Refusal, Seated, Spot, Tell, Venue, arrival_of_a_person, bag, cars, land, profile};
 use sha2::{Digest, Sha256};
 
 use crate::accounts::{Bank, Loaded, Record};
@@ -146,6 +147,27 @@ pub(crate) struct Posing;
 #[derive(Component)]
 pub(crate) struct Garaging;
 
+/// A device that has asked to be told where its search for a game stands
+/// ([`Ask::Searching`], since 2026-11-30): one whose app shows it.
+#[derive(Component)]
+pub(crate) struct SeesSearch;
+
+/// Whatever device plays `body_of` is told where its search for a game
+/// stands, if its app asked to be ([`SeesSearch`]); an app from before is
+/// told nothing of it.
+pub(crate) fn tell_search(
+    tells: &mut MessageWriter<ToClients<Tell>>,
+    sees: &Query<(), With<SeesSearch>>,
+    body_of: &Body,
+    search: Search,
+) {
+    if let Some(client) = body_of.client
+        && sees.contains(client)
+    {
+        tell(tells, client, Tell::Search(search));
+    }
+}
+
 /// Who a player is: their account, in secure mode, or the hash of the
 /// device's own sixteen bytes without it. The id everyone else sees them by.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -207,6 +229,10 @@ pub(crate) struct Body {
     /// ([`Ask::Rest`], since 2026-11-22): for the rest of its channel to
     /// see it so.
     pub pose: Option<Pose>,
+    /// Seated in this game, the one numbered so, while it is still standing
+    /// in the town, the game waiting for people (since 2026-11-30,
+    /// `roundtown_net::search`): busy, and not free to go into another.
+    pub searching: Option<(Minigame, u32)>,
     pace: Pace,
 }
 
@@ -224,6 +250,7 @@ impl Body {
             driving: false,
             car: None,
             pose: None,
+            searching: None,
             pace: Pace::new(now),
         }
     }
@@ -242,6 +269,7 @@ impl Body {
             driving: false,
             car: None,
             pose: None,
+            searching: None,
             pace: Pace::new(now),
         }
     }
@@ -665,6 +693,11 @@ fn hear(
                 {
                     towns.stir(channel);
                 }
+            }
+            // An app that shows where its search for a game stands: told
+            // from here on (`roundtown_net::search`).
+            (Ask::Searching, _) => {
+                commands.entity(client).insert(SeesSearch);
             }
             // Which car it is in, or is getting into: a car there is, and
             // the rest of its channel is told if it is in it now. Whether

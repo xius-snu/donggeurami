@@ -15,16 +15,24 @@ the four games Hajun asked for that day, each played at a table: Blend In,
 Knock Off, Bridge Race, Last Stand (`docs/minigames.md`). Having played
 them (2026-11-19), Hajun likes Bridge Wars and Knock Off and had Bridge
 Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
-spend nothing on those two unasked.
+spend nothing on those two unasked. Since 2026-11-30 the selector is his
+picture's three cards, Blend In's off too.
 
-As of 2026-11-29: `PROTOCOL_VERSION` 27 (since the 27th: what is
+As of 2026-11-30: `PROTOCOL_VERSION` 27 (since the 27th: what is
 said is a number, `chat::Said`, so **APK 61 and older are told to
-update**; APK 62 and later play on), **APK 65** (`versionCode`, built
-2026-11-29, not put on a phone from here, `docs/building.md`), the server
-deployed at 10:16:30 UTC on 2026-11-29 with everything in `server/` and
-`shared/` (an app built from this tree needs it: `docs/online.md`), the
-binary before kept as `.prev-2026-11-29`.
-**All of it committed and pushed, up to APK 65**: House Builder built as
+update**; APK 62 and later play on), **APK 66** (`versionCode`, built
+2026-11-30, not put on a phone from here, `docs/building.md`), the server
+deployed at 18:58:41 UTC on 2026-11-29 (03:58 on the 30th in Korea) with
+everything in `server/` and `shared/` (an app built from this tree needs
+it: `docs/online.md`), the binary before kept as `.prev-2026-11-30`.
+**All of it committed and pushed, up to APK 66**: **ranks** (Hajun's
+`assets/ranks/ranksystem.txt`; `docs/ranks.md`): SR in Bridge Wars, Knock
+Off, Home Builder and Blend In, the computer seated at every level about
+its people's and named by it ("Gold Ddong"), seasons, the selector and its
+Leaderboard as he drew them, the plate after a game; a game chosen online
+searched for from the town, everyone going in together (`src/search.rs`;
+top of `docs/minigames.md`); your profile, a tap on your name
+(`src/profile.rs`, `docs/town-hud.md`); House Builder built as
 your plot of the town is, with a purse, and the computer's players
 building (`docs/house-builder.md`); the car's camera behind it
 (`docs/camera.md`); every game on the selector 100 to join and 400 to
@@ -94,7 +102,7 @@ heading in one of these:
 | **Knock Off** | `docs/knock-off.md`, `knockoffgameevent.md` | |
 | **Bridge Race** | `docs/bridge-race.md`, `bridgeracegameevent.md` | |
 | **Last Stand** | `docs/last-stand.md`, `laststandgameevent.md` | |
-| the opening, the buttons round the screen, the camera's hole, settings | `docs/town-hud.md` | "The app opens under a cover", "The app opens in Round Town", "Settings" |
+| the opening, the buttons round the screen, the camera's hole, settings, your profile | `docs/town-hud.md` | "The app opens under a cover", "The app opens in Round Town", "Settings" |
 | friends, groups, messages | `docs/friends.md` | "Friends, groups and messages" |
 | the chat, the quick chat, fonts, Korean and Vietnamese, the word filter | `docs/chat-and-text.md` | "The chat", "The font is Inter" |
 | netcode, the login, the town's clock | `docs/online.md`, `SERVER.md`, `MULTIPLAYER.md` | "Playing online" |
@@ -106,6 +114,7 @@ heading in one of these:
 | the camera | `docs/camera.md` | "The camera stands where you zoomed it" |
 | House Builder, the shop's pieces, `assets/mybuilds/` | `docs/house-builder.md`, `homebuildersgameevent.md` | "House Builder", "Building your house" |
 | houses visited and rated, the House tab, its board, pushes to phones (`house`, `rating`, `push`, `speech`'s neighbours; `server/src/house.rs`, `push.rs`) | `docs/house.md` | |
+| ranks: SR in each game, the selector's cards, the board, the computer's levels and ranked names, seasons (`rank`, `leaderboard`, `games`, `roundtown_net::rank`, `server/src/rank.rs`) | `docs/ranks.md`, `assets/ranks/ranksystem.txt` | |
 | anything under `mobile/ios` | `IOS.md` | |
 
 `docs/bridge-wars.md` is long, a log with the newest work first: read its
@@ -455,7 +464,9 @@ to try again.
   `spawn_resident`). Names over heads (`src/tags.rs`) are everyone's but
   your own.
 - **The buttons** (`src/hud.rs`, as Hajun sketched them): top left your
-  name on a plate (with its tag online), the gear (settings), and your
+  name on a plate (with its tag online; a tap on it opens your profile
+  since 2026-11-30, `src/profile.rs`, Hajun's `profiletabdesign1.png` to
+  `3`: Newcomer, everyone's title, chosen by the pencil), the gear (settings), and your
   balance under them; down the right edge two people (friends, with the
   inbox's count in gold) and a gamepad (the game selector). The person
   button that stood by the gear and the gift over the two people (the
@@ -520,14 +531,23 @@ to try again.
   window since 2026-11-15, on both sides, not yet seen on one). The
   right end of the bar is moved no further than the fan of things to say
   leaves room, and the chat's small button steps in from an island.
-- The gamepad opens the selector (`src/games.rs`): four cards, two to a
-  row, Bridge Wars, Blend In, Knock Off and Home Builders, each saying
-  "Entrance fee: (coin) 100" and under it "1st Place Reward: (coin) 400"
-  (Hajun's, 2026-11-29: every game on it 100 to join, 400 to first).
+- The gamepad opens the selector (`src/games.rs`), **as Hajun drew it
+  since 2026-11-30** (`minigameselectordesign.png`; `docs/ranks.md`): "Play
+  (Season 1)", three black cards, Bridge Wars, Knock Off and Home Builder,
+  each your rank in it (tier over its badge and SR, or "Unranked" and
+  "0/5 Placements", your group's average under it) over a band of the
+  game's colours, "TAP TO PLAY"; the costs along its bottom (100 to join,
+  400 to first, Hajun's of 2026-11-29); its Leaderboard button opens the
+  board (`src/leaderboard.rs`). Blend In's card is off since then
+  (`games::OFF`; his picture has three).
+  **A card pressed online leaves you in the town, searching** (since
+  2026-11-30, Hajun's `matchmakingdesign.png`, `src/search.rs`): a bar top
+  centre, the game's name, "Searching (1/8)" over "Time Elapsed", a red
+  Cancel (fee back); found ("Game Found! (8/8)"), the black screen, and in
+  with everyone at once (`roundtown_net::search::FOUND_SECS`).
   Bridge Race's and
   Last Stand's cards are turned off since 2026-11-19 (`games::OFF`: the
-  cards alone, the games and their tables are as they were), and so is
-  the card for one to come (`games::COMING_SOON`).
+  cards alone, the games and their tables are as they were).
 - **The plots** (`docs/land.md`, since 2026-11-23, Hajun's; not seen on a
   phone). The plots are the map's `plot` planes,
   read as it spawns, **numbered as Hajun numbered them** (`plotorder.png`,
@@ -706,11 +726,12 @@ and the game is as that file has it. The rules both sides play by are
 
 - **A game**: 100 coins (`bridge_wars::FEE`, back to whoever leaves before
   the fight), each person paid by their team's place, 400, 200, 150, 0
-  (`PRIZES`, `places`; since 2026-11-29); the selector, a black loading screen, a glass
-  waiting room 150 m over the map; ten seconds after the last person joins the computer
-  takes the seats left, its players coming in one at a time and going
-  about the room each as who it is (`bots::mingle`, `BOT_GAP`); a
-  countdown; 20 minutes, with no clock on the screen until the last ten
+  (`PRIZES`, `places`; since 2026-11-29); the selector, searching from the
+  town (since 2026-11-30); ten seconds after the last person joins the
+  computer takes every seat left at once ("Game Found!"), and a moment
+  later everyone goes into a glass waiting room 150 m over the map
+  together (`arena::bring_in`), the computer's players going about it each
+  as who it is (`bots::mingle`); a countdown; 20 minutes, with no clock on the screen until the last ten
   seconds (`show_board`). **Which team anyone is on is drawn nowhere until
   "Fight!"** (`Fighting::teams_out`: names in the colour of words, no bar
   over a head, no teammate on the minimap, and where anyone stands in the
@@ -830,7 +851,9 @@ and the game is as that file has it. The rules both sides play by are
 
 Each is played at a **table** (`server/src/tables.rs`, a `Rules` per game;
 `src/table.rs` on the device, which hosts it offline; `roundtown_net::table`):
-the fee as you join, a board top centre with Leave, a 5 s countdown, the
+the fee as you join, searching from the town until it is found, the
+computer in every seat left at once and everyone to it together (since
+2026-11-30, `search`), a board top centre with Leave, a 5 s countdown, the
 game, then the results in a window (places, scores, coins paid; Leave, Play
 again) and back to the town. Leaving before play gives the fee back; a
 device that goes keeps its seat, as in Bridge Wars. Fees and prizes are in
@@ -852,8 +875,9 @@ server online and by the device offline.
   in the sea thrown afresh for every table (since 2026-11-27, Hajun's:
   blobmaker.app's way with both its sliders right, `knock_off::Floe`, as
   much ice as a disc 10 m out), its seed sent the table's room
-  (`knock_off::Island`). While the table waits nobody walks through
-  anybody, and everyone begins where they stood as the countdown ended
+  (`knock_off::Island`). Through the countdown (everyone arriving at
+  once) nobody walks through anybody, and everyone begins where they
+  stood as the countdown ended
   (in the sea, on the nearest ice: `knock_off::settle`). Everyone aims at
   once in secret (12 s, then 10: the stick
   for the way, taken anywhere on the screen but round the buttons

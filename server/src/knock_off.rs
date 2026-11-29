@@ -227,7 +227,14 @@ impl Rules for KnockOff {
         let standing: Vec<Option<Vec2>> = (0..table.seats.len())
             .map(|seat| (!table.seats[seat].vacant && !table.seats[seat].gone).then(|| table.at[seat].xz()))
             .collect();
-        let mut game = Game::new(table.seats.len(), &people, self.seed, Arc::clone(&self.floe));
+        // The computer's players each at the level it was seated at
+        // (since 2026-11-30, `rank`).
+        let competence: Vec<f32> = table
+            .seats
+            .iter()
+            .map(|it| it.tier.map_or(roundtown_net::rank::Tier::BEFORE, roundtown_net::rank::Tier::competence))
+            .collect();
+        let mut game = Game::with_levels(table.seats.len(), &people, &competence, self.seed, Arc::clone(&self.floe));
         let events = game.begin(ctx.clock, &standing);
         for seat in 0..table.seats.len() {
             let (at, yaw) = game.at(seat);
@@ -468,6 +475,7 @@ mod tests {
         tells: MessageWriter<'w, ToClients<Tell>>,
         bodies: Bodies<'w, 's>,
         accounts: Accounts<'w, 's>,
+        sees: Query<'w, 's, (), With<crate::players::SeesSearch>>,
     }
 
     /// Does the deed asked for, with what a game is handed, the clock where
@@ -479,12 +487,14 @@ mod tests {
             tells,
             bodies,
             accounts,
+            sees,
         } = &mut hands;
         let mut ctx = Ctx {
             commands,
             tells,
             bodies,
             accounts,
+            sees,
             now: 0.0,
             clock: *clock,
             config: &config,

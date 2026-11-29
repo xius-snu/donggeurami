@@ -162,6 +162,16 @@ struct Dealing {
 }
 
 impl Holds {
+    /// `gems` more, given (a season's close, `rank`), the database having
+    /// them already: in the bag as it is, and in one on its way to the
+    /// database, which would otherwise put back what it had.
+    pub(crate) fn gift_gems(&mut self, gems: u32) {
+        self.bag.gems = self.bag.gems.saturating_add(gems);
+        if let Some(dealing) = self.dealing.as_mut() {
+            dealing.after.gems = dealing.after.gems.saturating_add(gems);
+        }
+    }
+
     /// The bag the account `record` was loaded with.
     pub(crate) fn of(record: &Record) -> Self {
         let (bag, paints) = read(record.gems, record.bag.as_deref());

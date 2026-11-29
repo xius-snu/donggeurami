@@ -35,6 +35,10 @@ mod minimap;
 mod car;
 mod chat;
 mod games;
+mod search;
+mod profile;
+mod rank;
+mod leaderboard;
 mod land;
 mod clock;
 mod compass;
@@ -1663,6 +1667,10 @@ pub fn main() {
     bridge::plugin(&mut app);
     minimap::plugin(&mut app);
     games::plugin(&mut app);
+    search::plugin(&mut app);
+    profile::plugin(&mut app);
+    rank::plugin(&mut app);
+    leaderboard::plugin(&mut app);
     land::plugin(&mut app);
     // Your bag: what you own, the shop, and what stands on your plot;
     // and a list flicked going on by itself, which its window's do.

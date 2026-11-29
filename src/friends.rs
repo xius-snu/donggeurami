@@ -1821,7 +1821,7 @@ mod tests {
             game: Minigame::HouseBuilder,
             queued: false,
         };
-        assert_eq!(whereabouts(&game, 0.0), "Home Builders: In Game");
+        assert_eq!(whereabouts(&game, 0.0), "Home Builder: In Game");
         // Each of the four games of 2026-11-18 by its own name, whatever
         // the file calls it.
         let file = ui();

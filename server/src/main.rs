@@ -49,6 +49,7 @@ mod fees;
 // Visits, ratings and the board of houses, and pushes to phones (since
 // 2026-11-27).
 mod house;
+mod rank;
 mod login;
 mod players;
 mod push;
@@ -184,6 +185,8 @@ fn main() {
     // After the accounts', whose tables its own name.
     push::plugin(&mut app);
     house::plugin(&mut app, config.db.clone());
+    // Ranks, after the accounts', whose players their tables name.
+    rank::plugin(&mut app, config.db.clone());
     clock::plugin(&mut app);
     stats::plugin(&mut app);
     app.add_systems(Startup, listen);

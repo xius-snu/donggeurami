@@ -7,6 +7,20 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Searched for from the town, and into the lobby together (2026-11-30)
+
+As every game on the selector is since that day (the top entry of
+`docs/minigames.md`): choosing Home Builders seats you and leaves you in the
+town under the search's bar, "Searching (1/8)". Ten seconds after the last
+person joins (since its opening until then), the computer takes every seat
+left in the one moment ("Game Found! (8/8)"; one at a time, 5/7 s apart,
+until then), and 1.5 s later everyone goes into the lobby together, "8/8"
+for its 2 s, and on to the plots. Cancel gives the fee back (a House Builder
+refund, `coin_changes.reason` "House Builder refund", where none was ever
+given before). Checked by a server test
+(`someone_searching_for_house_builder_stays_in_the_town_and_goes_into_its_lobby_with_the_computer`);
+not in the desktop build.
+
 ## Built as your plot of the town is, with a purse, and the computer's players build (2026-11-29)
 
 Hajun: "i want the housebuilder minigame to use all the assets same as when

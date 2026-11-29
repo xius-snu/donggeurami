@@ -222,6 +222,60 @@ pub fn pick(theme: u8, purse: u32, roll: u64, taken: &[usize]) -> Option<usize> 
     Some(choice[(roll % choice.len() as u64) as usize])
 }
 
+/// Which of [`designs`] someone of the computer's at `competence` (0 Bronze
+/// to 1 Grandmaster, `rank::Tier::competence`) builds, as [`pick`] does,
+/// but by how good each one free to it looks ([`Design::quality`]): the
+/// better the level, the better the house, a step either way thrown with
+/// `roll` (since 2026-11-30, the computer's levels; Hajun's "creativity"
+/// among what a level is).
+pub fn pick_at(theme: u8, purse: u32, roll: u64, taken: &[usize], competence: f32) -> Option<usize> {
+    let all = designs();
+    let affordable = |at: &usize| all[*at].cost() <= purse;
+    let of_theme: Vec<usize> = (0..all.len()).filter(|&at| all[at].theme == theme).filter(affordable).collect();
+    let any: Vec<usize> = (0..all.len()).filter(affordable).collect();
+    let free = |from: &[usize]| -> Vec<usize> { from.iter().copied().filter(|at| !taken.contains(at)).collect() };
+    let mut choice = [free(&of_theme), free(&any), of_theme, any].into_iter().find(|from| !from.is_empty())?;
+    choice.sort_by(|a, b| all[*a].quality(1.0).total_cmp(&all[*b].quality(1.0)).then(a.cmp(b)));
+    let last = choice.len() - 1;
+    let aim = competence.clamp(0.0, 1.0) * last as f32;
+    let step = (roll % 3) as f32 - 1.0;
+    let at = (aim + step).round().clamp(0.0, last as f32) as usize;
+    Some(choice[at])
+}
+
+/// How much of a design someone of the computer's at `competence` puts
+/// down besides the house and what is in its walls: half its furniture at
+/// Bronze, all of it from about Platinum (since 2026-11-30).
+pub fn furnishes(competence: f32) -> f32 {
+    (0.5 + competence.clamp(0.0, 1.0) * 1.1).min(1.0)
+}
+
+impl Design {
+    /// How good it looks to the computer's players ([`quality`]) with
+    /// `share` of its furniture down, painted as it is.
+    pub fn quality(&self, share: f32) -> f32 {
+        let kinds: Vec<&str> = self.kept(share).map(|(_, (kind, _))| *kind).collect();
+        let painted = self.coats.len().min(6);
+        quality(&kinds, painted)
+    }
+
+    /// What of it stands with `share` of its furniture down: the house and
+    /// what is in its walls all of it, and of the rest the first, every
+    /// thing with its place in [`Design::things`].
+    pub fn kept(&self, share: f32) -> impl Iterator<Item = (usize, &(&'static str, At))> + '_ {
+        let furniture = self.things.iter().filter(|(kind, _)| !is_house(kind) && !in_a_wall(kind)).count();
+        let keep = (furniture as f32 * share.clamp(0.0, 1.0)).round() as usize;
+        let mut seen = 0usize;
+        self.things.iter().enumerate().filter(move |(_, (kind, _))| {
+            if is_house(kind) || in_a_wall(kind) {
+                return true;
+            }
+            seen += 1;
+            seen <= keep
+        })
+    }
+}
+
 // ------------------------------------------------ the computer's ratings
 
 /// Whether `kind` is a house: what a plot has one of.

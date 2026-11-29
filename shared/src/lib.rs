@@ -1248,6 +1248,13 @@ pub mod knock_off;
 pub mod bridge_race;
 pub mod last_stand;
 
+// Choosing a game leaves you in the town while it waits for people, and
+// everyone goes in together (since 2026-11-30).
+pub mod search;
+
+// Ranks: a skill rating for each player in each game (since 2026-11-30).
+pub mod rank;
+
 pub use social::Minigame;
 
 /// Bridge Wars' rules, as the game plays them on the device (`arena`) and
@@ -6528,9 +6535,20 @@ pub enum Ask {
     /// since 2026-11-27).
     House(house::Ask),
     /// Something about what is painted in a game of House Builder
-    /// ([`builder::Ask`], since 2026-11-29). Last, with no new protocol: a
-    /// server from before drops it.
+    /// ([`builder::Ask`], since 2026-11-29). With no new protocol: a server
+    /// from before drops it.
     HouseBuilder(builder::Ask),
+    /// Tell me where my search for a game stands ([`Tell::Search`],
+    /// [`search`], since 2026-11-30): said once, on coming online, by an
+    /// app that shows it. Last, with no new protocol: an app from before
+    /// never says it and is never told, and a server from before drops it.
+    /// A search is given up by [`Ask::Leave`], as a game is left.
+    Searching,
+    /// Something about ranks: where I stand, and a game's board
+    /// ([`rank::Ask`], since 2026-11-30). Last, with no new protocol: an app
+    /// from before never says it and is never told, and a server from
+    /// before drops it.
+    Rank(rank::Ask),
 }
 
 /// Someone in a channel of the town who is in their own car, as
@@ -6684,8 +6702,16 @@ pub enum Tell {
     House(house::Tell),
     /// What is painted in your game of House Builder ([`builder::Tell`],
     /// since 2026-11-29): only to an app that asked
-    /// ([`builder::Ask::Watch`]). Last, with no new protocol.
+    /// ([`builder::Ask::Watch`]). With no new protocol.
     HouseBuilder(builder::Tell),
+    /// Where your search for a game stands ([`search::Search`], since
+    /// 2026-11-30): as you are seated, as the people found change, as every
+    /// seat is taken, and as it is over without going in. Only to an app
+    /// that asked ([`Ask::Searching`]). With no new protocol.
+    Search(search::Search),
+    /// Something about ranks ([`rank::Tell`], since 2026-11-30): only to an
+    /// app that asked ([`rank::Ask::Watch`]). Last, with no new protocol.
+    Rank(rank::Tell),
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -9401,6 +9427,64 @@ mod tests {
         // A whole channel of sixteen resting is a few bytes each.
         let all: Vec<Posed> = (0..16).map(|n| Posed { who: u64::MAX - n, pose: Pose::Lounge }).collect();
         assert!(postcard::to_allocvec(&Tell::Resting(all)).unwrap().len() < 200);
+    }
+
+    #[test]
+    fn a_search_goes_over_the_wire_after_everything_an_app_from_before_knows() {
+        // Appended after House Builder's paint, which was last of both: a
+        // variant's number is all postcard writes of which it is, so
+        // nothing an app from before sends or is sent reads as anything
+        // else (since 2026-11-30).
+        let painting = postcard::to_allocvec(&Ask::HouseBuilder(builder::Ask::Watch)).unwrap()[0];
+        assert_eq!(postcard::to_allocvec(&Ask::Searching).unwrap(), [painting + 1]);
+        let painted = Tell::HouseBuilder(builder::Tell::Painted {
+            plot: 0,
+            kind: String::new(),
+            at: At::Ground { x: 0.0, y: 0.0, z: 0.0, yaw: 0.0 },
+            coats: Vec::new(),
+        });
+        let painted = postcard::to_allocvec(&painted).unwrap()[0];
+        let found = Tell::Search(search::Search::Found {
+            game: Minigame::KnockOff,
+            seats: 4,
+        });
+        let bytes = postcard::to_allocvec(&found).unwrap();
+        assert_eq!(bytes[0], painted + 1, "after House Builder's paint, the last an app from before is told");
+        let Tell::Search(back) = postcard::from_bytes(&bytes).unwrap() else {
+            panic!("a search came back as something else");
+        };
+        assert_eq!(
+            back,
+            search::Search::Found {
+                game: Minigame::KnockOff,
+                seats: 4
+            }
+        );
+    }
+
+    #[test]
+    fn ranks_go_over_the_wire_after_everything_an_app_from_before_knows() {
+        // Appended after the search, which was last of both (since
+        // 2026-11-30).
+        let searching = postcard::to_allocvec(&Ask::Searching).unwrap()[0];
+        let watch = postcard::to_allocvec(&Ask::Rank(rank::Ask::Watch)).unwrap();
+        assert_eq!(watch, [searching + 1, 0]);
+        let search = postcard::to_allocvec(&Tell::Search(search::Search::Over)).unwrap()[0];
+        let changed = Tell::Rank(rank::Tell::Changed(rank::Change {
+            game: Minigame::KnockOff,
+            before: Some(1200),
+            after: Some(1215),
+            placing: 5,
+            delta: 15,
+            promoted: false,
+            demoted: false,
+        }));
+        let bytes = postcard::to_allocvec(&changed).unwrap();
+        assert_eq!(bytes[0], search + 1, "after the search, the last an app from before is told");
+        let Tell::Rank(rank::Tell::Changed(back)) = postcard::from_bytes(&bytes).unwrap() else {
+            panic!("a rank came back as something else");
+        };
+        assert_eq!((back.after, back.delta), (Some(1215), 15));
     }
 
     #[test]

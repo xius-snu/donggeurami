@@ -7,6 +7,48 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Your profile: a tap on your name, and Newcomer, everyone's title (2026-11-30)
+
+Hajun: "make the profile tab according to the profiletabdesign1~3.png. this
+panel should popup when u just tap your name in the top left corner. everyone
+should have the Newcomer title by default." (His plan for ranks, in
+`assets/ranks/ranksystem.txt`, has a season's badge and title "in their profile
+(profile page doesnt exist yet) that other ppl can see".)
+
+- **A tap on your name's plate top left, in the town** (`hud::YourName`, made
+  pressable by `profile::hook` as the bar goes up) opens a window drawn as the
+  friends' panel is (`src/profile.rs`), as Hajun drew it: the bare cross in its
+  corner; down its middle the disc with your picture and the dot that says you
+  are online, your name with its tag, and your title on a plate of its own
+  colour with a pencil beside it; and from the left under those "Balance:",
+  the coin and your coins. The rest of the window is empty, for ranks.
+- **Titles**: everyone wears **Newcomer** (`colours.profile.newcomer`
+  `#4a4a4a`, Hajun's grey) and has no other yet. The pencil brings "Choose
+  your title" up under it (his second picture): a row for each title you
+  have, a round button beside it filled for the one you wear, and a cross;
+  a tap on a row wears that title and the box goes. His third picture's "S1
+  Bridge Wars Top 25" on a dark red (`#6e0000`) is a title to come: the
+  seasons' are the server's to give, and to show to anyone who opens your
+  profile. Until there is one, what you wear is this device's, in memory.
+- While it is up it is a dialog (`hud::DialogUp`): its cross, a tap off it,
+  or `Escape` shuts it; `Escape` takes the box down first.
+- Words and colours: `words.profile`, `colours.profile` (the pencil an opaque
+  `#9a9a9a`, a fuller pencil than the settings' own, `hud::pencil_of`).
+
+**My calls**: only in the town (where the settings' gear is), not in a game;
+the window's standard cross where Hajun's is a little nearer the corner; the
+pencil drawn in code, fuller than the settings', in Hajun's grey; the box
+taken away when a title is chosen; the balance's row a share lower than his.
+
+**Checked**: `cargo test --lib` (644, with
+`everyone_wears_newcomer_to_begin_with_and_has_no_other_title_yet` and the
+window's fit), and hidden desktop runs (`RT_BACKGROUND=1`, a throwaway driver
+taken out again) online against a server on this PC: a tap on the name opens
+it ("Tester4#7817", the green dot, Newcomer, "Balance: 1,000"), the pencil
+the box, a tap on its row takes it away, a tap off the window and its cross
+shut it; enlarged beside Hajun's pictures, by day and by night. **Not
+checked**: a phone; another person's profile (none to open yet).
+
 ## The settings' window opens on its first tab (2026-11-27)
 
 Hajun, of the friends' panel: "each time u open the social panel, it

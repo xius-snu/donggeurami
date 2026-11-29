@@ -43,6 +43,8 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 use bevy_replicon::prelude::*;
 use roundtown_net::builder::{self as house_builder, Coats};
+use roundtown_net::rank::{self, Tier};
+use roundtown_net::search::{FOUND_SECS, Search};
 use roundtown_net::rules::*;
 use roundtown_net::{
     Ask, At, Built, GAME_SEATS, Member, Minigame, Refusal, Round, Seats, Spot, Stage, Tell, Venue,
@@ -52,7 +54,8 @@ use roundtown_net::{
 use crate::Config;
 use crate::accounts::{Bank, Charged};
 use crate::fees::Paying;
-use crate::players::{Accounts, Body, Everyone, Plays, Who, move_to, tell, themselves};
+use crate::players::{Accounts, Body, Everyone, Plays, SeesSearch, Who, move_to, tell, tell_search, themselves};
+use crate::rank::{Played, PlayedSide, Ranks, Sat, unix_now};
 use crate::rooms::{InRoom, Room, Towns};
 use crate::social::Social;
 use crate::tables::Tables;
@@ -109,11 +112,36 @@ struct Game {
     gone: Vec<bool>,
     /// Which seats the computer is playing.
     bot: Vec<bool>,
+    /// The people seated while they still stand in the town, by seat
+    /// (since 2026-11-30, `roundtown_net::search`): searching, nowhere in
+    /// the lobby until every seat is taken and they all go in together
+    /// ([`bring_in`]).
+    outside: Vec<bool>,
+    /// The level of each of the computer's players, by seat (since
+    /// 2026-11-30, `roundtown_net::rank`), none for a person's: what it
+    /// builds and rates by, and what it counts as as the game is rated.
+    tiers: Vec<Option<Tier>>,
+    /// Where the people's ranks stood on average as it was found, for the
+    /// computer's levels: thrown about it ([`Ranks::tier_for`]).
+    standing: f32,
     stage: Stage,
     /// Seconds left of this stage.
     left: f32,
-    /// Seconds spent in the queue.
-    waited: f32,
+    /// Seconds since the last person was seated (since 2026-11-30: Hajun,
+    /// "after 10 second elapsed time with no new player joining"; until
+    /// then, seconds since the game opened).
+    since_join: f32,
+    /// Every seat taken, the computer's in the one moment, and the people
+    /// still in the town: how long ago, until [`FOUND_SECS`] and they go
+    /// in. None while it waits for people. (Until 2026-11-30 the
+    /// computer's players came into the lobby one at a time.)
+    found: Option<f32>,
+    /// How many people those searching were last told have been found, to
+    /// tell them again only as it changes; None to tell them afresh.
+    told: Option<u8>,
+    /// Someone has skipped the wait ([`Ask::Skip`]): every seat left is
+    /// the computer's at once.
+    hurried: bool,
     /// Seconds since the building ended.
     since_build: f32,
     /// Seconds with nobody connected to it.
@@ -218,7 +246,9 @@ impl Games {
     fn has_room(&self, id: u32, count: usize) -> bool {
         self.games
             .get(&id)
-            .is_some_and(|game| game.stage == Stage::Queue && !game.closing && game.seats.len() + count <= GAME_SEATS)
+            .is_some_and(|game| {
+                game.stage == Stage::Queue && game.found.is_none() && !game.closing && game.seats.len() + count <= GAME_SEATS
+            })
     }
 
     /// The game filling now, if it still has room for `count` who go in
@@ -242,9 +272,15 @@ impl Games {
                     members: Vec::new(),
                     gone: Vec::new(),
                     bot: Vec::new(),
+                    outside: Vec::new(),
+                    tiers: Vec::new(),
+                    standing: rank::START,
                     stage: Stage::Queue,
                     left: 0.0,
-                    waited: 0.0,
+                    since_join: 0.0,
+                    found: None,
+                    told: None,
+                    hurried: false,
                     since_build: 0.0,
                     unwatched: 0.0,
                     theme,
@@ -319,10 +355,13 @@ impl Games {
 }
 
 /// Seats `body`, paid up, in the game numbered `into`, if it still has
-/// room, and otherwise in the one filling now: out of the town, or out of
-/// the game it has just finished, for another, of House Builder or, since
-/// 2026-11-18, of one of the four played at tables (`tables`), as whoever
-/// its account is (`member`, `players::themselves`).
+/// room, and otherwise in the one filling now, as whoever its account is
+/// (`member`, `players::themselves`). **It stays in the town, searching**
+/// (since 2026-11-30, `roundtown_net::search`): out of the game it has just
+/// finished, for another, of House Builder or of one of the four played at
+/// tables (`tables`), it is back in the town first; and nobody goes into
+/// the lobby until every seat is taken and they all go together
+/// ([`bring_in`]). Until then it went into the lobby at once.
 #[allow(clippy::too_many_arguments)]
 fn seat(
     games: &mut Games,
@@ -331,31 +370,108 @@ fn seat(
     commands: &mut Commands,
     tells: &mut MessageWriter<ToClients<Tell>>,
     body: Entity,
-    body_of: (Mut<Body>, Mut<Spot>, Mut<Venue>),
+    (mut body_of, spot, venue): (Mut<Body>, Mut<Spot>, Mut<Venue>),
     member: Member,
     into: Option<u32>,
     now: f64,
 ) {
-    let room = body_of.0.room;
-    if let Some((old, seat)) = games.of(room, body) {
-        old.gone[usize::from(seat)] = true;
+    let room = body_of.room;
+    if !matches!(room, Room::Town(_)) {
+        if let Some((old, seat)) = games.of(room, body) {
+            old.gone[usize::from(seat)] = true;
+        }
+        tables.walk_out(room, body);
+        let (channel, town_seat) = towns.sit(body, body_of.who.0, body_of.town);
+        body_of.town = Some(channel);
+        move_to(commands, tells, body, (body_of.reborrow(), spot, venue), Room::Town(channel), Venue::Town, town_seat, now);
     }
-    tables.walk_out(room, body);
-    towns.away(body);
     let game = match into.filter(|&id| games.has_room(id, 1)) {
         Some(id) => games.games.get_mut(&id).expect("it has room, so it is there"),
         None => games.filling(commands, 1),
     };
-    let seat = game.seats.len() as u8;
     game.seats.push(body);
     game.members.push(member);
     game.gone.push(false);
     game.bot.push(false);
+    game.outside.push(true);
+    game.tiers.push(None);
+    game.since_join = 0.0;
+    game.told = None;
+    body_of.searching = Some((Minigame::HouseBuilder, game.id));
+}
+
+/// Every seat of `game` taken, and its moment of "Game Found!" over: the
+/// people seated while they stood in the town ([`Game::outside`]) go into
+/// its lobby together, each told their seat as ever ([`Tell::Joined`]).
+fn bring_in(commands: &mut Commands, tells: &mut MessageWriter<ToClients<Tell>>, bodies: &mut Bodies, towns: &mut Towns, game: &mut Game, now: f64) {
     let room = game.room();
-    if let Some(client) = body_of.0.client {
-        tell(tells, client, Tell::Joined { seat });
+    for seat in 0..game.seats.len() {
+        if !game.outside[seat] {
+            continue;
+        }
+        game.outside[seat] = false;
+        let body = game.seats[seat];
+        let Ok((mut body_of, spot, venue, _)) = bodies.get_mut(body) else {
+            continue;
+        };
+        body_of.searching = None;
+        towns.away(body);
+        if let Some(client) = body_of.client {
+            tell(tells, client, Tell::Joined { seat: seat as u8 });
+        }
+        move_to(commands, tells, body, (body_of, spot, venue), room, Venue::Lobby, seat as u8, now);
     }
-    move_to(commands, tells, body, body_of, room, Venue::Lobby, seat, now);
+}
+
+/// Tells everyone of `game` searching from the town ([`Game::outside`])
+/// `search`, whoever's app asked to be told (`players::SeesSearch`).
+fn tell_searchers(tells: &mut MessageWriter<ToClients<Tell>>, sees: &Query<(), With<SeesSearch>>, bodies: &Bodies, game: &Game, search: Search) {
+    for seat in 0..game.seats.len() {
+        if game.outside[seat]
+            && let Ok((body_of, ..)) = bodies.get(game.seats[seat])
+        {
+            tell_search(tells, sees, body_of, search);
+        }
+    }
+}
+
+/// The fee of `account`, seated in `game` and searching no longer before it
+/// began, given back: in the database, which tells their device as it
+/// answers (`fees::credited`), or without one, onto their body.
+fn refund(bank: &Bank, everyone: &Everyone, bodies: &mut Bodies, tells: &mut MessageWriter<ToClients<Tell>>, account: u64, game: u32) {
+    info!("House Builder game {game}: {account} gave the search up, and has the fee back");
+    if bank.kept() {
+        bank.credit(account, ENTRY, "House Builder refund", Some(game));
+        return;
+    }
+    if let Some(&body) = everyone.0.get(&Who(account))
+        && let Ok((mut body_of, ..)) = bodies.get_mut(body)
+    {
+        body_of.coins = body_of.coins.saturating_add(ENTRY);
+        if let Some(client) = body_of.client {
+            tell(tells, client, Tell::Balance(body_of.coins));
+        }
+    }
+}
+
+/// Takes `seat` of `game` from whoever was searching in it: before every
+/// seat was taken, out of the game, everyone after it moved up one, none of
+/// them told their seat yet; after, the computer's in it, as it fills the
+/// seats left. Their fee is given back by whoever calls this ([`refund`]).
+fn unseat_searcher(commands: &mut Commands, game: &mut Game, seat: usize, now: f64) {
+    if game.found.is_none() {
+        game.seats.remove(seat);
+        game.members.remove(seat);
+        game.gone.remove(seat);
+        game.bot.remove(seat);
+        game.outside.remove(seat);
+        game.tiers.remove(seat);
+        game.told = None;
+    } else {
+        game.outside[seat] = false;
+        let tier = rank::pick_tier(game.standing, fastrand::f32());
+        computer_in(commands, game, seat, now, tier);
+    }
 }
 
 /// The fee taken in the database: seated, or turned away without the coins.
@@ -429,7 +545,7 @@ type Bodies<'w, 's> = Query<
 
 /// What players ask of House Builder.
 #[allow(clippy::too_many_arguments)]
-fn hear(
+pub(crate) fn hear(
     mut asks: MessageReader<FromClient<Ask>>,
     clients: Query<&Plays>,
     mut bodies: Bodies,
@@ -439,7 +555,7 @@ fn hear(
     mut towns: ResMut<Towns>,
     (everyone, mut social): (Res<Everyone>, ResMut<Social>),
     bank: Res<Bank>,
-    (config, watchers): (Res<Config>, Query<(), With<PaintWatcher>>),
+    (config, watchers, sees): (Res<Config>, Query<(), With<PaintWatcher>>, Query<(), With<SeesSearch>>),
     time: Res<Time>,
     mut tells: MessageWriter<ToClients<Tell>>,
     mut commands: Commands,
@@ -477,6 +593,7 @@ fn hear(
                     let able = entity.and_then(|entity| {
                         let (body_of, ..) = bodies.get(entity).ok()?;
                         let free = body_of.client.is_some()
+                            && body_of.searching.is_none()
                             && match body_of.room {
                                 Room::Town(_) => true,
                                 Room::Game(_) => games
@@ -549,6 +666,25 @@ fn hear(
                     );
                 }
             }
+            // A search given up (since 2026-11-30): out of the game, fee
+            // back; they were in the town all along.
+            Ask::Leave if body_of.searching.is_some_and(|(game, _)| game == Minigame::HouseBuilder) => {
+                let id = body_of.searching.map(|(_, id)| id);
+                if let Some(game) = id.and_then(|id| games.games.get_mut(&id))
+                    && let Some(seat) = game.seat_of(body).map(usize::from)
+                    && game.outside[seat]
+                {
+                    let account = game.members[seat].id;
+                    let number = game.id;
+                    unseat_searcher(&mut commands, game, seat, now);
+                    refund(&bank, &everyone, &mut bodies, &mut tells, account, number);
+                }
+                let Ok((mut body_of, ..)) = bodies.get_mut(body) else {
+                    continue;
+                };
+                body_of.searching = None;
+                tell_search(&mut tells, &sees, &body_of, Search::Over);
+            }
             Ask::Leave => {
                 let Some((game, seat)) = games.of(room, body) else {
                     continue;
@@ -582,6 +718,15 @@ fn hear(
                 }
             }
             Ask::Skip => {
+                // Skipped while searching from the town: every seat left
+                // is the computer's at once (since 2026-11-30).
+                if let Some(game) = body_of.searching.and_then(|(of, id)| (of == Minigame::HouseBuilder).then_some(id)).and_then(|id| games.games.get_mut(&id))
+                    && config.allow_skip
+                    && game.stage == Stage::Queue
+                {
+                    game.hurried = true;
+                    continue;
+                }
                 if let Some((game, _)) = games.of(room, body)
                     && config.allow_skip
                     && matches!(game.stage, Stage::Build | Stage::Visit(_))
@@ -708,7 +853,9 @@ fn hear(
             | Ask::Car(_)
             // What is said at a press (`chat`), and about houses (`house`).
             | Ask::Quick(_)
-            | Ask::House(_) => {}
+            | Ask::House(_)
+            | Ask::Searching
+            | Ask::Rank(_) => {}
         }
     }
 }
@@ -787,13 +934,17 @@ fn build_for_bots(
         if !game.bot[seat] {
             continue;
         }
-        let Some(picked) = house_builder::pick(theme, purse, fastrand::u64(..), &taken) else {
+        // At its level (since 2026-11-30): the better the level, the
+        // better the house of the game's theme, and the more of it
+        // furnished.
+        let competence = game.tiers.get(seat).copied().flatten().map_or(Tier::BEFORE, Tier::competence);
+        let Some(picked) = house_builder::pick_at(theme, purse, fastrand::u64(..), &taken, competence) else {
             continue;
         };
         taken.push(picked);
         let design = &house_builder::designs()[picked];
         let plot = seat as u8;
-        for (place, &(kind, at)) in design.things.iter().enumerate() {
+        for (place, &(kind, at)) in design.kept(house_builder::furnishes(competence)) {
             let id = place as u32 + 1;
             let built = Built {
                 plot,
@@ -825,14 +976,15 @@ fn build_for_bots(
 /// the houses, and to the winner's, pays out, and ends it once the results
 /// have been up their while, or once nobody is left.
 #[allow(clippy::too_many_arguments)]
-fn run_games(
+pub(crate) fn run_games(
     time: Res<Time>,
     mut games: ResMut<Games>,
     mut bodies: Bodies,
     mut everyone: ResMut<Everyone>,
     mut towns: ResMut<Towns>,
     bank: Res<Bank>,
-    (mut social, watchers): (ResMut<Social>, Query<(), With<PaintWatcher>>),
+    (mut social, watchers, sees): (ResMut<Social>, Query<(), With<PaintWatcher>>, Query<(), With<SeesSearch>>),
+    (ranks, mut played): (Res<Ranks>, MessageWriter<Played>),
     mut tells: MessageWriter<ToClients<Tell>>,
     mut commands: Commands,
 ) {
@@ -841,13 +993,14 @@ fn run_games(
     let mut ended = Vec::new();
     for game in games.games.values_mut() {
         let room = game.room();
-        // Whether anyone is still playing: connected, in it, and not gone.
+        // Whether anyone is still playing: connected, in it (or searching
+        // for it from the town), and not gone.
         let watched = (0..game.seats.len()).any(|seat| {
             !game.gone[seat]
                 && !game.bot[seat]
                 && bodies
                     .get(game.seats[seat])
-                    .is_ok_and(|(body, ..)| body.client.is_some() && body.room == room)
+                    .is_ok_and(|(body, ..)| body.client.is_some() && (body.room == room || game.outside[seat]))
         });
         game.unwatched = if watched { 0.0 } else { game.unwatched + dt };
         let everyone_gone = (0..game.seats.len()).all(|seat| game.gone[seat] || game.bot[seat]);
@@ -858,22 +1011,91 @@ fn run_games(
             continue;
         }
         if (over && (everyone_gone || game.left <= 0.0)) || game.unwatched > ABANDONED {
+            // Given up while it was played (since 2026-11-30): its people
+            // came last, for their ranks, as anyone who quits does.
+            if matches!(game.stage, Stage::Build | Stage::Visit(_)) {
+                played.write(given_up(game));
+            }
             close(&mut commands, game);
             continue;
         }
 
         match game.stage {
             Stage::Queue => {
-                game.waited += dt;
-                let every = QUEUE_FILL / (GAME_SEATS - 1) as f32;
-                while game.seats.len() < GAME_SEATS
-                    && game.waited >= PEOPLE_WAIT + game.bots() as f32 * every
-                {
-                    seat_bot(&mut commands, game, now);
+                game.since_join += dt;
+                // Whoever is searching from the town and has gone, device
+                // and all, has given the seat up, fee back.
+                let mut seat = 0;
+                while seat < game.seats.len() {
+                    let here = !game.outside[seat]
+                        || bodies.get(game.seats[seat]).is_ok_and(|(body_of, ..)| body_of.client.is_some());
+                    if here {
+                        seat += 1;
+                        continue;
+                    }
+                    let account = game.members[seat].id;
+                    if let Ok((mut body_of, ..)) = bodies.get_mut(game.seats[seat]) {
+                        body_of.searching = None;
+                    }
+                    let before = game.seats.len();
+                    unseat_searcher(&mut commands, game, seat, now);
+                    refund(&bank, &everyone, &mut bodies, &mut tells, account, game.id);
+                    if game.seats.len() == before {
+                        seat += 1;
+                    }
                 }
-                if game.seats.len() >= GAME_SEATS {
-                    game.stage = Stage::Full;
-                    game.left = FULL_HOLD;
+                let people = game.seats.len() - game.bots();
+                match game.found {
+                    // Nobody has joined for a while, or every seat is a
+                    // person's: the computer takes every seat left in the
+                    // one moment (since 2026-11-30: Hajun, "skipping the
+                    // bot joining stage altogether ... cuz everyone joins
+                    // same time"; one at a time, 5/7 s apart, until then),
+                    // and the people, still in the town, are told it is
+                    // found.
+                    None => {
+                        let due = game.since_join >= PEOPLE_WAIT || game.hurried || game.seats.len() >= GAME_SEATS;
+                        if people > 0 && due {
+                            // At the people's level, about (since
+                            // 2026-11-30).
+                            let accounts: Vec<u64> = (0..game.seats.len()).filter(|&seat| !game.bot[seat]).map(|seat| game.members[seat].id).collect();
+                            game.standing = ranks.average(Minigame::HouseBuilder, &accounts, unix_now());
+                            info!(
+                                "House Builder game {}: {people} people at about {:.0}, and the computer takes the seats left",
+                                game.id, game.standing
+                            );
+                            while game.seats.len() < GAME_SEATS {
+                                let tier = rank::pick_tier(game.standing, fastrand::f32());
+                                seat_bot(&mut commands, game, now, tier);
+                            }
+                            game.found = Some(0.0);
+                            let found = Search::Found {
+                                game: Minigame::HouseBuilder,
+                                seats: GAME_SEATS as u8,
+                            };
+                            tell_searchers(&mut tells, &sees, &bodies, game, found);
+                        } else if people > 0 && game.told != Some(people as u8) {
+                            game.told = Some(people as u8);
+                            let looking = Search::Looking {
+                                game: Minigame::HouseBuilder,
+                                people: people as u8,
+                                seats: GAME_SEATS as u8,
+                            };
+                            tell_searchers(&mut tells, &sees, &bodies, game, looking);
+                        }
+                    }
+                    // "Game Found!" up its moment: the people go into the
+                    // lobby together, and the game is full.
+                    Some(since) => {
+                        let since = since + dt;
+                        game.found = Some(since);
+                        if since >= FOUND_SECS {
+                            bring_in(&mut commands, &mut tells, &mut bodies, &mut towns, game, now);
+                            game.stage = Stage::Full;
+                            game.left = FULL_HOLD;
+                            info!("House Builder game {}: everyone goes in", game.id);
+                        }
+                    }
                 }
             }
             Stage::Full => {
@@ -921,6 +1143,7 @@ fn run_games(
                         };
                         game.left = RESULTS_SECS;
                         pay_out(game, &order, &bank, &mut bodies, &mut tells);
+                        played.write(standings_played(game, &order));
                         // And toward their level (`social`, since
                         // 2026-11-13): for having played it to its end,
                         // and more for the first three places.
@@ -1074,6 +1297,53 @@ fn pay_out(
     }
 }
 
+/// How a game over came out, for its ranks (`rank`, since 2026-11-30): each
+/// builder a side of their own, in the order the stars put them
+/// (`standings`), those with as many stars tied, the prizes' tie broken by
+/// lot as ever but not the ranks'.
+fn standings_played(game: &Game, order: &[u8; GAME_SEATS]) -> Played {
+    let mut sides = Vec::new();
+    for (at, &plot) in order.iter().enumerate() {
+        let seat = usize::from(plot);
+        if seat >= game.seats.len() {
+            continue;
+        }
+        let place = order[..at].iter().filter(|&&ahead| game.stars[usize::from(ahead)] > game.stars[seat]).count() as u8;
+        sides.push(PlayedSide {
+            place,
+            seats: vec![seat_of(game, seat)],
+        });
+    }
+    Played {
+        game: Minigame::HouseBuilder,
+        sides,
+    }
+}
+
+/// A game given up while it was played, for its ranks: every person in it
+/// last, the computer's ahead of them.
+fn given_up(game: &Game) -> Played {
+    let sides = (0..game.seats.len())
+        .map(|seat| PlayedSide {
+            place: if game.bot[seat] { 0 } else { 1 },
+            seats: vec![seat_of(game, seat)],
+        })
+        .collect();
+    Played {
+        game: Minigame::HouseBuilder,
+        sides,
+    }
+}
+
+/// Who sat in `seat` of `game`, for its ranks.
+fn seat_of(game: &Game, seat: usize) -> Sat {
+    if game.bot[seat] {
+        Sat::Computer(game.tiers.get(seat).copied().flatten().unwrap_or(Tier::Gold))
+    } else {
+        Sat::Person(game.members[seat].id)
+    }
+}
+
 /// The computer, in the next seat of `game`, standing in the lobby: a boy
 /// or a girl by the toss of a coin, in any of that side's colours, under
 /// one of that side's names that nobody there has (`roundtown_net::ai_look`,
@@ -1082,8 +1352,14 @@ fn pay_out(
 /// "use the more manly ai names for the boy ais and girly cute ai names for
 /// the girl ais"; red, yellow or purple by seat, under any of 20 names,
 /// until then, which apps draw as the boy still).
-fn seat_bot(commands: &mut Commands, game: &mut Game, now: f64) {
-    let seat = game.seats.len();
+fn seat_bot(commands: &mut Commands, game: &mut Game, now: f64, tier: Tier) {
+    computer_in(commands, game, game.seats.len(), now, tier);
+}
+
+/// The computer in `seat` of `game`, as [`seat_bot`] seats it: past the
+/// seats taken, or in place of whoever gave theirs up after every seat was
+/// taken ([`unseat_searcher`]).
+fn computer_in(commands: &mut Commands, game: &mut Game, seat: usize, now: f64, tier: Tier) {
     let boy = fastrand::bool();
     let names: Vec<&str> = roundtown_net::ai_names(boy)
         .iter()
@@ -1093,7 +1369,10 @@ fn seat_bot(commands: &mut Commands, game: &mut Game, now: f64) {
     let member = Member {
         // Clear of people's ids, which count up from 1.
         id: u64::MAX - u64::from(game.id) * GAME_SEATS as u64 - seat as u64,
-        name: fastrand::choice(names).unwrap_or("Bot").into(),
+        // Called by its level first (since 2026-11-30; Hajun: "make the
+        // name of the AI bots have their rank first in their name so its
+        // like "Gold Ddong" or "Diamond Ddalgi"").
+        name: rank::computer_name(tier, fastrand::choice(names).unwrap_or("Bot")),
         look: roundtown_net::ai_look(boy, fastrand::usize(..)).into(),
         ai: true,
     };
@@ -1108,10 +1387,21 @@ fn seat_bot(commands: &mut Commands, game: &mut Game, now: f64) {
             Body::bot(game.room(), seat as u8, now),
         ))
         .id();
+    if seat < game.seats.len() {
+        game.seats[seat] = body;
+        game.members[seat] = member;
+        game.gone[seat] = false;
+        game.bot[seat] = true;
+        game.outside[seat] = false;
+        game.tiers[seat] = Some(tier);
+        return;
+    }
     game.seats.push(body);
     game.members.push(member);
     game.gone.push(false);
     game.bot.push(true);
+    game.outside.push(false);
+    game.tiers.push(Some(tier));
 }
 
 /// The first tick of a game's end: its pieces, its computer players and its

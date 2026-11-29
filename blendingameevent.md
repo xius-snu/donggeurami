@@ -1,6 +1,6 @@
 @Round time, Event
 
-Before   Online only. Join for 100 coins. 2-4 real players, no bots. Starts 15 s after the 2nd player joins (at once with 4). Then a 5 s countdown
+Before   Online only. Join for 100 coins, and search from the town: "Searching (1/4)" top centre, Cancel gives the 100 back. 2-4 real players, no bots. Found 15 s after the 2nd player joins (at once with 4): "Game Found!", and 1.5 s later everyone arrives together. Then a 5 s countdown
 
 0:00   Choose (max 30 s): everyone picks boy/girl + skin + name. Ends early when everyone presses Ready
 

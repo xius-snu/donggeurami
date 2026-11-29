@@ -7,6 +7,24 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Searching from the town: `Ask::Searching` and `Tell::Search` at the ends (2026-11-30)
+
+What it is: the top entry of `docs/minigames.md`. What is said:
+`roundtown_net::search::Search` (`Looking { game, people, seats }`, `Found {
+game, seats }`, `Over`), told by the server as you are seated and as the
+people found change, as every seat is taken, and as a search ends without
+going in; only to a device that said `Ask::Searching`, which the app says
+with Hello, as it says `Ask::Channel`. A search is given up with `Ask::Leave`,
+as a game is left. Both at the very ends of `Ask` and `Tell`, after House
+Builder's paint (`a_search_goes_over_the_wire_after_everything_an_app_from_
+before_knows`): **no protocol bump**, 27 still. The server keeps who is
+searching on the body (`Body::searching`), and a body searching is free to
+go into no other game. **An app from before** is seated the same and moved
+in with everyone else when the game is found; it is told nothing of the
+search, so its black screen lifts on the town after 3 s and it cannot cancel.
+**Not deployed yet**: the server on the VM seats and moves people at once,
+as before.
+
 ## Piggy banks: three more asks and two more tells at the end of the bag's, and `players.banked`; the bathtub's tap (2026-11-27, late)
 
 What it is: `docs/town.md`, at the top (the bathtub's tap, the piggy

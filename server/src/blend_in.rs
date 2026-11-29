@@ -580,6 +580,7 @@ mod tests {
         tells: MessageWriter<'w, ToClients<Tell>>,
         bodies: Bodies<'w, 's>,
         accounts: Accounts<'w, 's>,
+        sees: Query<'w, 's, (), With<crate::players::SeesSearch>>,
     }
 
     /// A table of Blend In with no network: its table, its game, the
@@ -604,6 +605,7 @@ mod tests {
             tells: &mut hands.tells,
             bodies: &mut hands.bodies,
             accounts: &hands.accounts,
+            sees: &hands.sees,
             now: harness.now,
             clock: harness.clock,
             config: &config,
@@ -1056,6 +1058,7 @@ mod tests {
                         tells: &mut hands.tells,
                         bodies: &mut hands.bodies,
                         accounts: &hands.accounts,
+                        sees: &hands.sees,
                         now: harness.now,
                         clock: harness.clock,
                         config: &config,
@@ -1077,6 +1080,7 @@ mod tests {
                         tells: &mut hands.tells,
                         bodies: &mut hands.bodies,
                         accounts: &hands.accounts,
+                        sees: &hands.sees,
                         now: harness.now,
                         clock: harness.clock,
                         config: &config,
@@ -1163,6 +1167,7 @@ mod tests {
                         tells: &mut hands.tells,
                         bodies: &mut hands.bodies,
                         accounts: &hands.accounts,
+                        sees: &hands.sees,
                         now: harness.now,
                         clock: harness.clock,
                         config: &config,

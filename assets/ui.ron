@@ -647,6 +647,80 @@
             word_text: "#ffffff",
             word_on_text: "#262626",
         ),
+        // The bar top centre while you search for a game, standing in the
+        // town (since 2026-11-30, Hajun's matchmakingdesign.png): its plate,
+        // the words on it, the time under them, the line after the game's
+        // name, and Cancel, at rest and lit.
+        search: (
+            // (Blended as light is, not as a drawing program blends: the
+            // plate's 4d looks as Hajun's picture's 26 does.)
+            plate: "#0000004d",
+            words: "#ffffff",
+            soft: "#ffffff6a",
+            line: "#ffffff99",
+            cancel: "#c66675",
+            cancel_lit: "#d4808d",
+            cancel_words: "#ffffff",
+        ),
+        // Your profile, a tap on your name top left (since 2026-11-30,
+        // Hajun's profiletabdesign1.png to 3): the plate of Newcomer, the
+        // title everyone begins with, and the word on a title's plate; the
+        // pencil beside it; and in the box that chooses a title, the round
+        // buttons and the dot in the one you wear. The rest is the windows'.
+        profile: (
+            newcomer: "#4a4a4a",
+            title_words: "#ffffff",
+            pencil: "#9a9a9a",
+            radio: "#ffffff",
+            radio_dot: "#d9d9d9",
+        ),
+        // Ranks (since 2026-11-30). The game selector as Hajun drew it
+        // (minigameselectordesign.png): each game's card, black, and lit
+        // under the pointer; the words on it, and the fainter "TAP TO
+        // PLAY"; each game's band along its bottom, from its left end to its
+        // right (Hajun's colours, read off his picture), and one blocked out;
+        // the season's line and what a game costs along the window's
+        // bottom; the Leaderboard button, at rest and lit. The board
+        // (minigameselectordesign_leaderboard.png): its window, darker than
+        // the selector it stands over, as Hajun drew it; your own row on it.
+        // After a game, the plate top centre that says what it did to your
+        // SR, the change for the better and the worse. And the plate of a
+        // season's title on your profile, by its tier, and a Top 100's (the
+        // dark red of Hajun's profiletabdesign3.png).
+        rank: (
+            card: "#000000",
+            card_lit: "#161616",
+            words: "#ffffff",
+            soft: "#ffffffa8",
+            season: "#9a9a99",
+            button: "#343434",
+            button_lit: "#4a4a4a",
+            board: "#000000f7",
+            bridge_wars_from: "#930f7a",
+            bridge_wars_to: "#b3445f",
+            knock_off_from: "#3280b9",
+            knock_off_to: "#78a1bc",
+            home_builders_from: "#633e08",
+            home_builders_to: "#ab7424",
+            blend_in_from: "#2f7d4a",
+            blend_in_to: "#6fae5b",
+            other_from: "#4a4a4a",
+            other_to: "#7a7a7a",
+            off_from: "#3a3a3a",
+            off_to: "#555555",
+            mine: "#ffffff1f",
+            up: "#7ee08a",
+            down: "#ff8a8a",
+            plate: "#000000cc",
+            bronze: "#7a4a22",
+            silver: "#5c636b",
+            gold: "#8a6a12",
+            platinum: "#3f6f73",
+            diamond: "#1f4f8a",
+            master: "#5a2f7a",
+            grandmaster: "#9a3f12",
+            top: "#6c0000",
+        ),
     ),
     // The font is Inter (since 2026-11-13; Bevy's own, plain ASCII, until
     // then): Latin, with every letter Vietnamese has, Greek and Cyrillic,
@@ -766,7 +840,7 @@
         games: (
             title: "Games",
             bridge_wars: "Bridge Wars",
-            home_builders: "Home Builders",
+            home_builders: "Home Builder",
             coming_soon: "???",
             coming_soon_note: "Coming soon",
             free: "Free",
@@ -1666,6 +1740,74 @@
             your_place: "You",
             unrated: "Your house has not been rated yet.",
             waiting: "Loading...",
+        ),
+        // The bar top centre while you search for a game, standing in the
+        // town (since 2026-11-30, Hajun's matchmakingdesign.png and
+        // matchmakingdesign_found.png): how many of its seats are people's
+        // ({people} of {seats}), once every one is taken, the time since you
+        // chose it ({time}), and the button that gives it up.
+        search: (
+            searching: "Searching ({people}/{seats})",
+            found: "Game Found! ({people}/{seats})",
+            elapsed: "Time Elapsed: {time}",
+            cancel: "Cancel",
+        ),
+        // Your profile, a tap on your name top left (since 2026-11-30):
+        // before your coins, the heading of the box that chooses a title,
+        // and the titles there are, Newcomer everyone's to begin with.
+        profile: (
+            balance: "Balance:",
+            choose_title: "Choose your title",
+            newcomer: "Newcomer",
+        ),
+        // Ranks (since 2026-11-30; assets/ranks/ranksystem.txt). The game
+        // selector (Hajun's minigameselectordesign.png): its title,
+        // {season} the season's number; the button to the board; on each
+        // card your tier's name over its badge (or "Unranked", or "Top
+        // 100"), what is under the badge ({sr}, or the placements played
+        // {done} of {of}), your group's average under that while you are in
+        // one ({sr}; Hajun: "(Group: 1020 SR)"), what it says offline, where
+        // nothing is rated, and the band's second line; along the bottom
+        // right when the season ends ({count}). The tiers' names. The board
+        // (minigameselectordesign_leaderboard.png): its heading, a row's
+        // games ({count}), and what it says with nobody on it, while it is
+        // on its way, and offline. After a game, the plate top centre: a
+        // placement played, placed, up or down a tier, or the SR moved
+        // ({delta}, "+15"). A season's title on your profile: S1 Bridge
+        // Wars Gold, S1 Bridge Wars Top 25.
+        rank: (
+            title: "Play (Season {season})",
+            leaderboard: "Leaderboard",
+            tap_to_play: "TAP TO PLAY",
+            unranked: "Unranked",
+            top: "Top 100",
+            sr: "{sr} SR",
+            placements: "{done}/{of} Placements",
+            group: "(Group: {sr} SR)",
+            offline: "Not rated offline",
+            ends_days: "Season ends in {count} days",
+            ends_day: "Season ends in 1 day",
+            ends_hours: "Season ends in {count} hours",
+            ends_soon: "Season ends soon",
+            bronze: "Bronze",
+            silver: "Silver",
+            gold: "Gold",
+            platinum: "Platinum",
+            diamond: "Diamond",
+            master: "Master",
+            grandmaster: "Grandmaster",
+            board: "Leaderboard",
+            games_played: "{count} Games Played",
+            board_empty: "Nobody has placed yet this season",
+            board_waiting: "Loading...",
+            board_offline: "Online only",
+            placement: "Placement {done}/{of}",
+            placed: "Placed in {tier}! {sr} SR",
+            promoted: "Promoted to {tier}! {sr} SR",
+            demoted: "Down to {tier}. {sr} SR",
+            changed: "{sr} SR ({delta})",
+            title_tier: "S{season} {game} {tier}",
+            title_top: "S{season} {game} Top {top}",
         ),
     ),
     // The car you drive (the face button, or C on desktop): every number of

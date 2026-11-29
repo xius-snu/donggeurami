@@ -1585,7 +1585,7 @@ fn spawn_town_bar(commands: &mut Commands, assets: &AssetServer, images: &mut As
                     Pickable::IGNORE,
                 ))
                 .with_children(|row| {
-                    row.spawn(name_plate());
+                    row.spawn((name_plate(), YourName));
                     if PERSON {
                         row.spawn(round_button(icon("person"), SMALL_BUTTON, Node::default()));
                     }
@@ -1710,6 +1710,12 @@ fn spawn_town_bar(commands: &mut Commands, assets: &AssetServer, images: &mut As
 /// The row top left: your name, and whatever goes with it.
 #[derive(Component)]
 pub(crate) struct BarLeft;
+
+/// Your name's plate in the town's bar, which a tap on opens your profile
+/// (`profile`, since 2026-11-30; Hajun: "this panel should popup when u
+/// just tap your name in the top left corner").
+#[derive(Component)]
+pub(crate) struct YourName;
 
 /// A round button in the style of the stick and the jump button: a
 /// see-through grey disc, `size_vmin` across, with `icon` on it in a
@@ -1873,7 +1879,7 @@ fn colour_name(
 
 /// What the plate says of someone called `name` whose tag is `tag`, if it
 /// is known: `Hajooon#5571`, or `Hajooon` alone.
-fn on_the_plate(name: &str, tag: Option<u16>) -> String {
+pub(crate) fn on_the_plate(name: &str, tag: Option<u16>) -> String {
     match tag {
         Some(tag) => roundtown_net::social::handle(name, tag),
         None => name.to_string(),
@@ -2384,21 +2390,28 @@ pub(crate) fn side_arrow() -> Image {
 /// a point at its lower left, leaning to the upper right, white on clear
 /// for the button to tint, drawn as the gear is.
 pub(crate) fn pencil() -> Image {
+    pencil_of(0.17)
+}
+
+/// A pencil as [`pencil`] draws it, its shaft `half_width` across in shares
+/// of half the image: your profile's beside your title is a fuller one
+/// (`profile`, as Hajun drew it, since 2026-11-30), 0.26.
+pub(crate) fn pencil_of(half_width: f32) -> Image {
     const SIZE: u32 = 128;
     const ROUND: f32 = 0.04;
     // In shares of half the image, along the pencil and across it: the
     // shaft, a box from the point's base up to the top, and the point, a
     // triangle on the base, its corners drawn in by `ROUND`, which rounding
     // puts back out.
-    const HALF_WIDTH: f32 = 0.17;
+    let half_width_of_shaft = half_width;
     const BASE: f32 = -0.32;
     const TOP: f32 = 0.78;
     const TIP: f32 = -0.78;
-    let shaft_reach = Vec2::new(HALF_WIDTH - ROUND, (TOP - BASE) * 0.5 - ROUND);
+    let shaft_reach = Vec2::new(half_width_of_shaft - ROUND, (TOP - BASE) * 0.5 - ROUND);
     let shaft_middle = Vec2::new(0.0, (TOP + BASE) * 0.5);
     let tip = Vec2::new(0.0, TIP + ROUND);
-    let base_left = Vec2::new(-HALF_WIDTH + ROUND, BASE);
-    let base_right = Vec2::new(HALF_WIDTH - ROUND, BASE);
+    let base_left = Vec2::new(-half_width_of_shaft + ROUND, BASE);
+    let base_right = Vec2::new(half_width_of_shaft - ROUND, BASE);
     let (sin, cos) = std::f32::consts::FRAC_PI_4.sin_cos();
     let pixel = 2.0 / SIZE as f32;
     let mut data = Vec::with_capacity((SIZE * SIZE * 4) as usize);

@@ -1,0 +1,117 @@
+Skill rating:
+
+bronze: 1~749
+silver 750~999
+gold 1000~1249
+platinum 1250~1499
+diamond 1500~1749
+master 1750~1999
+grandmaster 2000+
+top100 (min req = master)
+
+
+fresh account start at SR = 1000, and hidden MMR = 1000, although it is not visible until you play atleast 5 games, and you are unranked.
+
+
+
+goal player distribution (but not a brute forceful way of making this distribution happen, but rather through a good ranking reward/SR system):
+Bronze - 8%
+Silver - 21%
+Gold - 32%
+Platinum - 25%
+Diamond - 10%
+Masters - 3%
+Grandmaster - 1%
+
+rank season soft reset every 2 months.
+
+
+-=-=-=-
+rank mechanics
+-=-=-=-
+new account is very unsure. for now, i will allow queueing against ai at every rank, and be treated as same sr increase/decrease as if playing agains a real player.
+
+Claude fill here:
+
+(all numbers below are mine, yours to change.)
+
+each game has its own rank: bridge wars, knock off, blend in and home builders each keep their own SR, MMR, placements, top100 and season badges. you see it on each game's card in the selector, after every game (+15, "placement 3/5", "promoted to gold!"), on profiles, and on the top100 board.
+
+two numbers per player per game:
+- MMR (hidden): the honest guess at how good you are, plus how sure it is. moves a lot while unsure (new account, new season), little once sure. picking the AI's level and (later) matchmaking go by MMR.
+- SR (shown): moves after every game by an amount you can read, and is always pulled toward MMR: while your SR is under your MMR, wins give more and losses take less, and the other way round. placements, protection, decay and the soft reset only touch SR (or how sure MMR is), never what MMR believes.
+
+how one game changes it:
+- every finish counts as a set of head-to-heads: you beat everyone you placed above, lost to everyone above you, and a tie is half. MMR says what each pair was expected to do, so beating much weaker players gives almost nothing and losing to much stronger costs almost nothing. lopsided games stay fair, which is why this works with 3 people online and with 3 million.
+- bridge wars: a team is its two players together (an AI teammate at its level), and both share the team's place.
+- AI seats count exactly like players, at the SR of the level they were picked at: bronze AI 625, silver 875, gold 1125, platinum 1375, diamond 1625, master 1875, grandmaster 2125 (250 apart, mid-band). an AI's SR never changes from results, so even when nearly every seat is AI the scale can't drift or inflate.
+- against equals at a table of 4: about +15 for 1st, +5 for 2nd, -5 for 3rd, -15 for 4th (1st is about +15 at any table size), then x1.5 down to x0.5 by how far SR is from MMR. roughly 15-20 good games to go up a tier, like old overwatch.
+- the top half of a table never loses SR and the bottom half never gains (overwatch's "a win never costs SR").
+- only your place counts: no streak bonus, no kills/score bonus (overwatch dropped both).
+- quitting or closing the app mid-game still counts: you're placed where the game puts you, and a game that closes because all its people left (or nobody was connected for a minute) places them all last. today such a game ends with no result, which would let you dodge a loss.
+
+new account / placements:
+- starts at MMR 1000 and SR 1000, the bottom of gold, very unsure. SR hidden: "unranked, placement 2/5".
+- the 5 placement games move MMR semi-fast (a strong newcomer can be ~1500 after 5).
+- after game 5: SR = MMR minus half of how unsure it still is, so you're placed a little low and climb into your rank. a first placement is never above diamond (1749): master and up are climbed into, never placed into.
+
+tiers:
+- protection: for 3 games after going up a tier, you can't drop out of it.
+- decay (diamond and up): after 7 days without playing that game, -12 SR a day, never below 1500. MMR isn't touched, so you climb back fast.
+
+top100 (per game, per season):
+- the 100 highest SR among players who are master or up (1750+), have placed, and have played 20 games of it this season.
+- the top100 badge (top100_notext with your place number drawn on it) replaces your tier badge.
+- a board of the hundred with your own place under it. while few people play it will be short, which is fine.
+
+seasons (every 2 months; season 1 = the day it ships to 2027-01-31, then feb-mar, apr-may..., starting 00:00 KST):
+- at the end: gems for the highest tier you reached in each game you placed in (bronze 5, silver 10, gold 15, platinum 25, diamond 40, master 60, grandmaster 100, top100 at the end 150), plus that season's badge for each of those games on your profile, which anyone can open. your title = the best badge of your latest season.
+- soft reset: MMR pulled 20% toward that game's middle and made less sure, then 5 placement games again, with last season's badge shown greyed meanwhile.
+
+getting the 8/21/32/25/10/3/1 split without forcing it:
+- with your bands, that split is about a bell curve centred on ~1165, ~300 to each side (a bit more at the top).
+- nobody is ever moved to fit a percent. two dials per game, moved a little once a season:
+  1. each AI level's strength: if real players around 1125 beat gold AI much more than half the time, gold AI is too weak for its 1125 and gets stronger. since nearly every game has AI in it, this is what keeps every band honest.
+  2. the stretch (how much luck the game has): a luckier game needs more stretch to spread the same people over the bands.
+- before launch the AI levels are set by AI-vs-AI games, each level beating the one below it by the same clear margin. after each season the server prints each game's split, and the dials move toward the target.
+- simulated: 12 people playing mostly against AI kept their true order; 3,000 players plus 600 newcomers ran 60 days without the middle moving, and newcomers were within ~40 SR of their level after 20 games.
+
+when the town gets big:
+- matchmaking by MMR: you join the forming game nearest your MMR. its reach starts narrow (+-150) and widens while it waits, and how many people are playing sets the reach, so with few online everyone plays together as now. no switch to flip.
+- groups: no limit for now (but later ill probably make it 500 SR - unranked counts as 1000 SR.).
+- bridge wars teams balanced by MMR when 8 people are in.
+- your "for now" on AI at every rank: once master+ games fill with people, AI can be kept out of them (or AI games stop counting up there). your call then.
+
+[end claude]
+
+
+
+
+
+
+
+-=-=-=-
+AI in the games
+-=-=-=-
+
+the AI should also reflect the avg skill rating. the overall AI difficulty right now, i would say, is gold (close to silver). 
+
+AI difficulty = pvp (both item usage and hitrate) + looting + anchor raid strategy + team coordination + shop purchase strategy + attack/defense timing + creativity/unpredictablness. 
+
+AI difficulty should be a metric that is added on top of each AI's existing personality splits. so each personality should have its own difficulty scale.
+
+The current difficulty that i felt is bronze for some AI's, silver for some AI's, gold for some.
+
+Make it so the AI's chosen during each game are the difficulty of the avg SR of all the players in that game, so if the avg SR is like 1050, maybe 60% of the ai can be gold, 40% can be silver. if the avg sr is like 1230, maybe 50% of the ai can be gold, 50% can be platinum level ai. obv its not deterministic but weighted probability of which rank/difficulty ai should be. so you would need bronze, silver, gold, platinum, diamond, master, grandmaster level ai.
+
+the ai's still should have same constraints as a player in terms of pvp mechanics or visibility, even at master level.
+
+
+
+
+
+
+
+
+
+

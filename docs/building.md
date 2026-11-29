@@ -7,6 +7,36 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 66: ranks, the selector and its Leaderboard as Hajun drew them, searching from the town, your profile
+
+2026-11-30, 04:05 here (19:05 UTC on the 29th). Asked for: "then push to git,
+and build apk. if you have a quesion on a decision, just do what u think is
+good, and push and build apk, then tell me what u decided", after "implement
+the rank mechanics officially using ranksystem.txt" (`docs/ranks.md`), with
+the search from the town and the profile of the same night
+(`docs/minigames.md`, `docs/town-hud.md`). No other session was running.
+
+- **The server**: deployed at 18:58:41 UTC with all of it, the binary before
+  kept as `.prev-2026-11-30`. **The first try, at 18:53, did not start**: a
+  column of the ranks' table was called `placing`, a word Postgres keeps for
+  itself, so its tables could not be made; the binary before was put back
+  within the minute (down some six seconds), the column renamed
+  `placements`, and the new binary started on the VM against a scratch copy
+  of the database first (`roundtown_scratch`, on UDP 5999 with no key, which
+  starts no login; dropped after), every write of the ranks run there
+  word for word out of the source (the scratch pad's `kept/rank_sql.py`),
+  and read back by a second start. Checked after with this PC's own
+  account (똥#3690), hidden: connected, the town's clock. Protocol 27 still:
+  APK 62 to 65 play on, and ask nothing of ranks.
+- `versionCode` 66, read back with `aapt dump badging`. cargo ndk 4 m 33 s
+  (`release-android`), stripped from 210.1 MB to 116.1 MB,
+  `GameActivity_onCreate` and the ten `MainActivity` methods in it ("TAP TO
+  PLAY" and "Not rated offline" in it, `ui.ron` hashed the same before and
+  after); Gradle 20 s. 141,783,960 bytes: 308 of the game's files under
+  `assets/`, each equal byte for byte to the one on disk (the 18 badges in,
+  `assets/ranks` left out), the library equal to the stripped one.
+- **Not put on a phone.**
+
 ## APK 65: House Builder built as your plot of the town is; the car's camera behind the car; every selector game 100 in, 400 to first; Bridge Wars' minimap without bridges
 
 2026-11-29, 19:49 here (10:49 UTC). Asked for: "push and build apk", once

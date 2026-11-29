@@ -1,6 +1,6 @@
 @Turn, Event
 
-Before   Join for 100 coins. Every table gets its own island: a random blob thrown for it (blobmaker.app, both sliders all the way right), as much ice as a circle 20m across. Walk about on it while the table waits: nobody walks through anybody (1.2m apart), and walking into the sea stands you back on the nearest ice. 10 s after the last player joins, bots fill up to 4 players. Then a 5 s countdown
+Before   Join for 100 coins, and search from the town: "Searching (1/4)" top centre, Cancel gives the 100 back. 10 s after the last player joins, bots take every empty seat at once ("Game Found! (4/4)"), and 1.5 s later everyone arrives on the ice together. Every table gets its own island: a random blob thrown for it (blobmaker.app, both sliders all the way right), as much ice as a circle 20m across. Then a 5 s countdown, to walk about on it and choose where you begin: nobody walks through anybody (1.2m apart), and walking into the sea stands you back on the nearest ice
 
 Start   Everyone starts where they stand as the countdown ends (in the sea: on the nearest ice)
 

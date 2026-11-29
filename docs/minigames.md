@@ -9,12 +9,101 @@ share. Dated entries, newest first.
 
 ## Contents
 
-1. 2026-11-29: every game on the selector 100 to join and 400 to first, said on its card
-2. 2026-11-19: Bridge Race's and Last Stand's cards are turned off
-3. 2026-11-19: a sheet for each game, as Bridge Wars has
-4. Later on the evening of 2026-11-18: Knock Off's stick anywhere, Bridge Race's grants and dynamite, Last Stand's chests struck open
-5. The evening of 2026-11-18: Bridge Wars costs 50 too, prices drawn with the coin, and twelve asks after a play
-6. Since 2026-11-18 four new games are on the selector, each played at a table
+0. 2026-11-30, later: ranks, the selector redrawn, Blend In's card off (`docs/ranks.md`)
+1. 2026-11-30: you search for a game from the town, and everyone goes in together
+2. 2026-11-29: every game on the selector 100 to join and 400 to first, said on its card
+3. 2026-11-19: Bridge Race's and Last Stand's cards are turned off
+4. 2026-11-19: a sheet for each game, as Bridge Wars has
+5. Later on the evening of 2026-11-18: Knock Off's stick anywhere, Bridge Race's grants and dynamite, Last Stand's chests struck open
+6. The evening of 2026-11-18: Bridge Wars costs 50 too, prices drawn with the coin, and twelve asks after a play
+7. Since 2026-11-18 four new games are on the selector, each played at a table
+
+## 2026-11-30, later: ranks, the selector redrawn, Blend In's card off
+
+All of it is in `docs/ranks.md`. What touches the tables: every table's
+game is rated as it finishes, each seat a side in its place, and a game given
+up while it was played places its people last (`tables::played`,
+`given_up`); the computer is seated at a level thrown about its people's and
+called by it ("Gold Ddong", `Seat::tier`, `seat_computer`), Knock Off's
+playing at it (`knock_off::Game::with_levels`). The selector has three
+cards, Hajun's picture's, Blend In's turned off (`games::OFF`); what a game
+costs and pays first is along its bottom.
+
+## 2026-11-30: you search for a game from the town, and everyone goes in together
+
+Hajun: "right now, when u click a game, u go into a new map right away and
+waits. but i want to change it so when u click a game, u stay in the lobby, but
+it shows "Searching (1/4)" and a cancel button on the right. exact design in
+matchmakingdesign.png. and after 10 second elapsed time with no new player
+joining, it will fill the rest with bot and say Game Found! - exact design in
+matchmakingdesign_found.png, and then u go into the waiting room for bridge
+wars with the 5 sec countown, or the location choosing phase in knock off,
+skipping the bot joining stage altogether, so players cannot rly easily tell
+they are bot just by how they joined the game cuz everyone joins same time."
+Then, mid-work: "i changed matchmakingdesign.png", "as well as
+matchmakingdesign_found.png".
+
+- **Every game on the selector, online** (Bridge Wars, Blend In, Knock Off,
+  Home Builders, and Bridge Race and Last Stand should their cards come back):
+  the card's press asks the server as ever (`Ask::Arena`, `Ask::Join`,
+  `Ask::Play`), the fee is taken, and you are seated; but **you stay where you
+  stand in the town** (`Body::searching` on the server). A bar top centre
+  (`src/search.rs`, drawn from Hajun's two pictures): the game's name on two
+  lines, a thin line, "Searching (1/8)" over "Time Elapsed: 0:14", and a red
+  Cancel. You walk about meanwhile; the selector does not open until it is
+  over.
+- **Found**: once nobody has joined for the game's wait (10 s; Blend In's 15 s
+  from its second person, 8 from each after), or every seat is a person's,
+  **the computer takes every seat left in the one moment** (no more one at a
+  time, a `BOT_GAP` apart), the bar says "Game Found! (8/8)", the time
+  stopped; 0.8 s later the black screen comes down (`games::cover`); and 1.5
+  s after it was found (`roundtown_net::search::FOUND_SECS`) the server moves
+  every person in together: Bridge Wars' glass waiting room and its 5 s
+  countdown, a table's countdown (Knock Off's on the ice, where you walk to
+  where you begin), House Builder's lobby. The computer's players are there
+  as you arrive; nobody is seen coming in after anyone.
+- **Cancel** gives the search up (`Ask::Leave`): the seat is anyone's again,
+  the fee back. A device that goes while searching gives it up the same way.
+  Cancel during "Game Found!" puts the computer in your seat.
+- **Groups**: the leader's press seats the group, and each member's bar comes
+  up as the server tells their device.
+- **A table found, or counting down, is nobody's to sit at** (`Table::joinable`):
+  Blend In took whoever came through its countdown until now. A fee still
+  being taken as the wait ends holds a table back from being found until it
+  has been (the database answers in milliseconds).
+- **Play again** from a game's end goes back to the town and searches there.
+- **Offline** nothing changes: the black screen and straight in, the computer
+  in every other seat.
+- **No protocol bump** (27): `Ask::Searching` (said with Hello) and
+  `Tell::Search` at the ends of `Ask` and `Tell` (`docs/online.md`). An app
+  from before is seated the same and never told: its black screen lifts on the
+  town after 3 s, and about 10 s later it is moved into the game with
+  everyone else. It cannot cancel.
+
+**My calls**: the 1.5 s of "Game Found!" and the black screen at 0.8 s; the
+seat counts the bar shows (Bridge Wars and Home Builders out of 8, though
+Hajun's picture says 1/4 under "Bridge Wars"); "Time Elapsed" stopped once
+found (his found picture keeps the line); the bar centred (his is 12 px right
+of centre) and its plate blended as light is (`#0000004d` looks as his
+`#00000026` does); a tap on the bar but for Cancel skips the wait where the
+server allows it, as a table's board did; Blend In no longer joinable in its
+countdown; Home Builders' wait counted from the last to join, not from its
+opening.
+
+**Checked**: `cargo test -p roundtown_net` (320), `cargo test -p
+roundtown_server` (147: the old tables tests moved to searching, the
+one-at-a-time test replaced by `the_computer_takes_every_seat_left_in_one_
+moment_and_the_people_go_in_together_a_moment_later`, and new end-to-end tests
+for Bridge Wars, House Builder, a fee holding a table back and giving a search
+up), `cargo test --lib` (642 before the last selector change; its tests again
+after); hidden desktop runs (`RT_BACKGROUND=1`, a throwaway driver taken out
+again) against a server on this PC: the selector to Bridge Wars, the bar at 3 s
+("Searching (1/8)", "Time Elapsed: 0:03"), "Game Found! (8/8)" at 10.0 s, into
+the waiting room with the computer's six there, counting down; Knock Off by
+night onto the ice with its three, "Starting in 4"; Blend In searched and
+cancelled, 900 back to 1000; the bar enlarged beside Hajun's pictures, by day
+and by night. **Not checked**: a phone; two people searching together; the VM
+(not deployed); a group.
 
 ## 2026-11-29: every game on the selector 100 to join and 400 to first, said on its card
 

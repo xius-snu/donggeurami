@@ -346,6 +346,7 @@ mod tests {
         tells: MessageWriter<'w, ToClients<Tell>>,
         bodies: Bodies<'w, 's>,
         accounts: Accounts<'w, 's>,
+        sees: Query<'w, 's, (), With<crate::players::SeesSearch>>,
     }
 
     /// A table of Bridge Race being played, with nothing else of the server
@@ -454,6 +455,7 @@ mod tests {
                             tells: &mut hands.tells,
                             bodies: &mut hands.bodies,
                             accounts: &hands.accounts,
+                            sees: &hands.sees,
                             now: 0.0,
                             clock: 1.0e9,
                             config: &config,

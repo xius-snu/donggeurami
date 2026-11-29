@@ -676,6 +676,130 @@ pub(crate) struct Colours {
     pub bag: BagColours,
     pub storage: StorageColours,
     pub house: HouseColours,
+    pub search: SearchColours,
+    pub profile: ProfileColours,
+    pub rank: RankColours,
+}
+
+/// Your profile (`profile`, since 2026-11-30, Hajun's
+/// `profiletabdesign1.png` to `3`): the plate of the title everyone has to
+/// begin with, Newcomer, and the word on a title's plate; the pencil
+/// beside it; and the round buttons of the box that chooses one, and the
+/// dot in the one you wear. The window's own are the windows' (`window`).
+#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ProfileColours {
+    #[serde(deserialize_with = "colour")]
+    pub newcomer: Color,
+    #[serde(deserialize_with = "colour")]
+    pub title_words: Color,
+    #[serde(deserialize_with = "colour")]
+    pub pencil: Color,
+    #[serde(deserialize_with = "colour")]
+    pub radio: Color,
+    #[serde(deserialize_with = "colour")]
+    pub radio_dot: Color,
+}
+
+/// Ranks' colours (`rank`, `games`, `leaderboard`, since 2026-11-30): the
+/// selector's cards as Hajun drew them, black and lit, their words and the
+/// fainter second line of the band; each game's band from its left end to
+/// its right, another game's, and one blocked out; the season's line; the
+/// Leaderboard button, at rest and lit; the board's window and your own row
+/// on it; a change
+/// for the better and the worse; the plate that says it after a game; and
+/// each tier's title plate on the profile, and a Top 100's.
+#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RankColours {
+    #[serde(deserialize_with = "colour")]
+    pub card: Color,
+    #[serde(deserialize_with = "colour")]
+    pub card_lit: Color,
+    #[serde(deserialize_with = "colour")]
+    pub words: Color,
+    #[serde(deserialize_with = "colour")]
+    pub soft: Color,
+    #[serde(deserialize_with = "colour")]
+    pub season: Color,
+    #[serde(deserialize_with = "colour")]
+    pub button: Color,
+    #[serde(deserialize_with = "colour")]
+    pub button_lit: Color,
+    #[serde(deserialize_with = "colour")]
+    pub board: Color,
+    #[serde(deserialize_with = "colour")]
+    pub bridge_wars_from: Color,
+    #[serde(deserialize_with = "colour")]
+    pub bridge_wars_to: Color,
+    #[serde(deserialize_with = "colour")]
+    pub knock_off_from: Color,
+    #[serde(deserialize_with = "colour")]
+    pub knock_off_to: Color,
+    #[serde(deserialize_with = "colour")]
+    pub home_builders_from: Color,
+    #[serde(deserialize_with = "colour")]
+    pub home_builders_to: Color,
+    #[serde(deserialize_with = "colour")]
+    pub blend_in_from: Color,
+    #[serde(deserialize_with = "colour")]
+    pub blend_in_to: Color,
+    #[serde(deserialize_with = "colour")]
+    pub other_from: Color,
+    #[serde(deserialize_with = "colour")]
+    pub other_to: Color,
+    #[serde(deserialize_with = "colour")]
+    pub off_from: Color,
+    #[serde(deserialize_with = "colour")]
+    pub off_to: Color,
+    #[serde(deserialize_with = "colour")]
+    pub mine: Color,
+    #[serde(deserialize_with = "colour")]
+    pub up: Color,
+    #[serde(deserialize_with = "colour")]
+    pub down: Color,
+    #[serde(deserialize_with = "colour")]
+    pub plate: Color,
+    #[serde(deserialize_with = "colour")]
+    pub bronze: Color,
+    #[serde(deserialize_with = "colour")]
+    pub silver: Color,
+    #[serde(deserialize_with = "colour")]
+    pub gold: Color,
+    #[serde(deserialize_with = "colour")]
+    pub platinum: Color,
+    #[serde(deserialize_with = "colour")]
+    pub diamond: Color,
+    #[serde(deserialize_with = "colour")]
+    pub master: Color,
+    #[serde(deserialize_with = "colour")]
+    pub grandmaster: Color,
+    #[serde(deserialize_with = "colour")]
+    pub top: Color,
+}
+
+/// The bar top centre while you search for a game, standing in the town
+/// (`search`, since 2026-11-30, Hajun's `matchmakingdesign.png`): its
+/// plate, see-through dark; the words on it and the fainter time under
+/// them; the line after the game's name; and Cancel, at rest and lit, and
+/// its word.
+#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SearchColours {
+    #[serde(deserialize_with = "colour")]
+    pub plate: Color,
+    #[serde(deserialize_with = "colour")]
+    pub words: Color,
+    #[serde(deserialize_with = "colour")]
+    pub soft: Color,
+    #[serde(deserialize_with = "colour")]
+    pub line: Color,
+    #[serde(deserialize_with = "colour")]
+    pub cancel: Color,
+    #[serde(deserialize_with = "colour")]
+    pub cancel_lit: Color,
+    #[serde(deserialize_with = "colour")]
+    pub cancel_words: Color,
 }
 
 /// The bag's colours (`bag`, since 2026-11-21): the colour each rarity's
@@ -1551,6 +1675,78 @@ pub(crate) struct Words {
     pub bag: BagWords,
     pub storage: StorageWords,
     pub house: HouseWords,
+    pub search: SearchWords,
+    pub profile: ProfileWords,
+    pub rank: RankWords,
+}
+
+/// Your profile (`profile`, since 2026-11-30): the words before your coins,
+/// the heading of the box that chooses a title, and the titles there are.
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ProfileWords {
+    pub balance: String,
+    pub choose_title: String,
+    pub newcomer: String,
+}
+
+/// Ranks' words (`rank`, `games`, `leaderboard`, since 2026-11-30): the
+/// selector's title (`{season}`), its Leaderboard button, a card's second
+/// band line, the heading over a badge with no rank or a Top 100 place,
+/// what is under the badge (`{sr}`; `{done}` of `{of}` placements), a
+/// group's average (`{sr}`), a card offline, when the season ends
+/// (`{count}`), the tiers' names; the board's heading, a row's games
+/// (`{count}`), and what it says empty, on its way and offline; what a game
+/// did, after it (`{done}`, `{of}`, `{tier}`, `{sr}`, `{delta}`); and a
+/// season's title (`{season}`, `{game}`, `{tier}`, `{top}`).
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RankWords {
+    pub title: String,
+    pub leaderboard: String,
+    pub tap_to_play: String,
+    pub unranked: String,
+    pub top: String,
+    pub sr: String,
+    pub placements: String,
+    pub group: String,
+    pub offline: String,
+    pub ends_days: String,
+    pub ends_day: String,
+    pub ends_hours: String,
+    pub ends_soon: String,
+    pub bronze: String,
+    pub silver: String,
+    pub gold: String,
+    pub platinum: String,
+    pub diamond: String,
+    pub master: String,
+    pub grandmaster: String,
+    pub board: String,
+    pub games_played: String,
+    pub board_empty: String,
+    pub board_waiting: String,
+    pub board_offline: String,
+    pub placement: String,
+    pub placed: String,
+    pub promoted: String,
+    pub demoted: String,
+    pub changed: String,
+    pub title_tier: String,
+    pub title_top: String,
+}
+
+/// The bar top centre while you search for a game (`search`, since
+/// 2026-11-30): searching, with how many of the game's seats are people's
+/// (`{people}`, `{seats}`); found, every seat taken; the time since you
+/// chose it (`{time}`); and the button that gives it up.
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SearchWords {
+    pub searching: String,
+    pub found: String,
+    pub elapsed: String,
+    pub cancel: String,
 }
 
 /// Houses' words (since 2026-11-27): rating one (`rating`), the line over

@@ -1881,6 +1881,9 @@ mod tests {
         assert_eq!(camera_target(&knock), Fit::Ice(round.size));
     }
 
+    /// A seed of the computer's hops with someone keen to hop.
+    const HOPPING_SEED: u64 = 7;
+
     #[test]
     fn a_hop_is_the_town_s_jump_where_hops_are_and_never_in_a_slide() {
         use bevy::ecs::system::RunSystemOnce;
@@ -1932,7 +1935,11 @@ mod tests {
         world.resource_mut::<Knock>().round = Some(sliding);
         assert_eq!(step(&mut world, false, 40.2), vec![0.0; 4]);
         // Offline, the computer's hop now and then, and never in a slide.
+        // Their dice thrown from a seed that has one of them keen (each of
+        // the computer's never hops two times in five, so with a seed
+        // thrown afresh, three in a row never did one run in sixteen).
         let mut knock = Knock::sit(0, false);
+        knock.bot_hops = Some(Hops::new(HOPPING_SEED));
         knock.round = Some(round(KnockStage::Aim));
         world.insert_resource(knock);
         let mut highest = 0.0f32;

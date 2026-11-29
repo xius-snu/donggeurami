@@ -7,6 +7,11 @@
 # piece the shop sells would be left out (build::tests::
 # no_piece_is_left_out_of_the_apk).
 
+# Hajun's rank badges as he made them and his plan of ranks
+# (assets/ranks): the game loads copies with the black cut out of six of
+# them, assets/badges (since 2026-11-30).
+ranks
+
 # Blender's own files. The game reads the .glb exported from each.
 *.blend
 *.blend1

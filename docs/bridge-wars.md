@@ -12,7 +12,8 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
-1. Since 2026-11-29 a game costs 100 coins and pays everyone 400, 200, 150 or nothing by how their team came
+1. Since 2026-11-30 you search for a game from the town, and the computer's players are there as everyone goes in together
+2. Since 2026-11-29 a game costs 100 coins and pays everyone 400, 200, 150 or nothing by how their team came
 2. Since 2026-11-29 the minimap shows no bridges
 3. Since the evening of 2026-11-18 a game costs 50 coins and pays everyone by how their team came
 4. Since 2026-11-17 four buses drive round the middle of the map, one to each lane of the ring, and every one stops short of a crossing while anyone of the players is on it
@@ -73,6 +74,18 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **Since 2026-11-30 you search for a game from the town, and the
+  computer's players are there as everyone goes in together** (Hajun: "when
+  u click a game, u stay in the lobby, but it shows "Searching (1/4)" and a
+  cancel button on the right ... and then u go into the waiting room for
+  bridge wars with the 5 sec countown ... skipping the bot joining stage
+  altogether"): seated as you choose it, you stay in the town under the
+  search's bar (`src/search.rs`); ten seconds after the last person joins,
+  the computer takes every seat left in the one moment (no more one at a
+  time, `BOT_GAP`), "Game Found! (8/8)"; and 1.5 s later everyone of the
+  people goes into the glass waiting room at once (`arena::bring_in`), where
+  the computer's players already go about, and it counts down 5 s. The
+  whole account is the top entry of `docs/minigames.md`.
 - **Since 2026-11-29 a game costs 100 coins and pays everyone 400, 200,
   150 or nothing by how their team came** (Hajun, of every game on the
   selector: "make every minigame entrance fee to be 100 right now and 1st

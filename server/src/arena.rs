@@ -13,14 +13,18 @@
 //! moved by it: into the waiting room, to their islands, back where they
 //! arrive when they stand again, and to the town at the end.
 //!
-//! A game is a room of its own ([`Room::Arena`]). Whoever wants to play goes
-//! into the game filling now. After [`BOT_WAIT`] seconds with nobody joining
-//! the computer takes every seat left, as the game does offline, and the
-//! room counts down and goes: its players come in one at a time, a thrown
-//! while apart ([`Game::bots_due`]), and go about the waiting room each as
-//! who it is until the fight ([`Game::mill`], `roundtown_net::bots::mingle`;
-//! since 2026-11-16, when they all came in the one frame and stood on a
-//! ring). The computer's players are moved here
+//! A game is a room of its own ([`Room::Arena`]). Whoever wants to play is
+//! seated in the game filling now and **stays in the town, searching**
+//! (since 2026-11-30, `roundtown_net::search`). After [`BOT_WAIT`] seconds
+//! with nobody joining the computer takes every seat left in the one
+//! moment, and a moment later the people go into the waiting room together
+//! ([`Game::wait`], [`bring_in`]), where it counts down and goes: the
+//! computer's players are there as they come, and go about the room each
+//! as who it is until the fight ([`Game::mill`],
+//! `roundtown_net::bots::mingle`). (From 2026-11-16 until then the people
+//! waited in the room, and the computer's players came in one at a time,
+//! a thrown while apart; until 2026-11-16 all in the one frame, on a
+//! ring.) The computer's players are moved here
 //! ([`Mind`]): the server has no map, so each keeps to the disc of its
 //! island ([`ARENA_ISLAND_RADIUS`]), runs at whoever of another team comes
 //! within its sight there, punches once in reach, runs away when nearly
@@ -143,6 +147,8 @@ use roundtown_net::nav::Nav;
 use roundtown_net::chat::{CREDIT_SECS, Feed, Weapon};
 use roundtown_net::nav::PLANK_TOP;
 use roundtown_net::{Blasted, BuilderOf, Dynamite, Flattened};
+use roundtown_net::rank::{self, Tier};
+use roundtown_net::search::{FOUND_SECS, Search};
 use roundtown_net::social::{Minigame, XP_PLAYED, XP_WON};
 use roundtown_net::{
     ARENA_ANCHORS, ARENA_ISLAND_RADIUS, ARENA_ISLANDS, ARENA_SEATS, ARENA_TEAMS, ArenaRound,
@@ -153,7 +159,8 @@ use roundtown_net::{
 use crate::Config;
 use crate::accounts::{Bank, Charged};
 use crate::fees::Paying;
-use crate::players::{Accounts, Body, Everyone, Plays, Who, move_to, place, tell, themselves};
+use crate::players::{Accounts, Body, Everyone, Plays, SeesSearch, Who, move_to, place, tell, tell_search, themselves};
+use crate::rank::{Played, PlayedSide, Ranks, Sat, unix_now};
 use crate::rooms::{InRoom, NotFor, Room, Towns};
 use crate::social::Social;
 use crate::tables::Tables;
@@ -272,6 +279,18 @@ pub(crate) struct Pending {
     answered: Vec<Option<bool>>,
 }
 
+/// What a frame of a game's wait for people comes to ([`Game::wait`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Waited {
+    /// Still waiting: how many people have been found, if those searching
+    /// are to be told it (it has changed).
+    Looking(Option<u8>),
+    /// Found: every seat left is the computer's, now.
+    Fill,
+    /// "Game Found!" has been up its moment: the people go in.
+    In,
+}
+
 /// One game of Bridge Wars.
 struct Game {
     id: u32,
@@ -298,14 +317,33 @@ struct Game {
     stage: ArenaStage,
     /// Seconds left of this stage.
     left: f32,
-    /// Seconds since the last to join did, in the waiting room.
+    /// Seconds since the last to join did.
     since_join: f32,
-    /// The wait over, the computer has begun taking the seats left, one
-    /// of its players at a time ([`Game::bots_due`]; since 2026-11-16):
-    /// how long until the next comes, in seconds. None until then.
-    coming: Option<f32>,
-    /// Someone has skipped the wait ([`Ask::Skip`]): the computer takes
-    /// every seat left at once, as it did for everyone until 2026-11-16.
+    /// The people seated while they still stand in the town, by seat
+    /// (since 2026-11-30, `roundtown_net::search`): searching, their
+    /// bodies nowhere in the room until every seat is taken and they all
+    /// go in together ([`bring_in`]).
+    outside: Vec<bool>,
+    /// Every seat taken, the computer's in the one moment, and the people
+    /// still in the town: how long ago, in seconds, until [`FOUND_SECS`]
+    /// and they go in. None while it waits for people. (From 2026-11-16
+    /// until then the computer's players came into the waiting room one
+    /// at a time, a throw of [`BOT_GAP`] apart, the people there watching
+    /// them come.)
+    found: Option<f32>,
+    /// How many people those searching were last told have been found
+    /// ([`Search::Looking`]), to tell them again only as it changes. None
+    /// to tell them afresh.
+    told: Option<u8>,
+    /// The level of each of the computer's players, by seat (since
+    /// 2026-11-30, `roundtown_net::rank`): what it plays at
+    /// (`Squad::seat_at`), and counts as as the game is rated.
+    tiers: Vec<Option<Tier>>,
+    /// Where the people's ranks stood on average as it was found: the
+    /// computer's levels are thrown about it ([`seat_bot`]).
+    standing: f32,
+    /// Someone has skipped the wait ([`Ask::Skip`]): every seat left is
+    /// the computer's at once, and the people go in.
     hurried: bool,
     /// The computer's players in the waiting room, each passing the time
     /// as who it is ([`Mingle`], [`Game::mill`]; since 2026-11-16), and
@@ -643,7 +681,11 @@ impl Game {
             stage: ArenaStage::Waiting,
             left: 0.0,
             since_join: 0.0,
-            coming: None,
+            outside: Vec::new(),
+            found: None,
+            told: None,
+            tiers: Vec::new(),
+            standing: rank::START,
             hurried: false,
             mingle: Mingle::new(seed),
             unwatched: 0.0,
@@ -1035,12 +1077,10 @@ impl Game {
             .find(|&seat| seat >= self.seats.len() || self.vacant[seat])
     }
 
-    /// The seat the computer's next player takes, coming into the waiting
-    /// room one at a time ([`Game::bots_due`]): the last, in the order this
-    /// game's seats are taken in, that nobody has sat in. So the seats
-    /// people are given stay free the longest, and whoever comes while the
-    /// computer's players are still coming is teamed up with the people
-    /// there, as they would have been a moment sooner.
+    /// The seat the computer's next player takes as the wait is over
+    /// ([`Game::wait`]): the last, in the order this game's seats are taken
+    /// in, that nobody has sat in. So the seats people are given stay free
+    /// the longest.
     fn last_free_seat(&self) -> Option<usize> {
         self.order
             .into_iter()
@@ -1048,36 +1088,34 @@ impl Game {
             .find(|&seat| seat >= self.seats.len() || self.vacant[seat])
     }
 
-    /// How many of the computer's players come into the waiting room this
-    /// frame, `dt` seconds on: none until nobody has joined for
-    /// [`BOT_WAIT`] seconds; then one, and one more each time the gap
-    /// thrown after the last has passed ([`BOT_GAP`]; since 2026-11-16,
-    /// Hajun: "make them join slightly delay one by one rather than all at
-    /// once"), for as long as a seat is free, whoever joins or leaves
-    /// meanwhile; or, the wait skipped, every one of them at once. Until
-    /// then the computer took every seat left in the one frame.
-    fn bots_due(&mut self, dt: f32) -> usize {
-        let free = (0..ARENA_SEATS)
-            .filter(|&seat| seat >= self.seats.len() || self.vacant[seat])
-            .count();
-        if free == 0 || self.stage != ArenaStage::Waiting {
-            return 0;
+    /// A frame of the wait for people, `dt` seconds on, its people
+    /// searching from the town (since 2026-11-30,
+    /// `roundtown_net::search`): what it comes to, for [`run`] to do. Once
+    /// nobody has joined for [`BOT_WAIT`] seconds, or every seat is a
+    /// person's, or someone has skipped the wait, it is found: every seat
+    /// left is the computer's in the one moment ([`Waited::Fill`]); and
+    /// [`FOUND_SECS`] later the people go in together ([`Waited::In`]).
+    /// Until then, how many people there are, as it changes, for those
+    /// searching to be told.
+    fn wait(&mut self, dt: f32) -> Waited {
+        self.since_join += dt;
+        if let Some(since) = self.found {
+            let since = since + dt;
+            self.found = Some(since);
+            return if since >= FOUND_SECS { Waited::In } else { Waited::Looking(None) };
         }
-        if self.hurried {
-            return free;
+        let people = self.people();
+        let due = self.since_join >= BOT_WAIT || self.hurried || self.free_seat().is_none();
+        if people > 0 && due {
+            self.found = Some(0.0);
+            return Waited::Fill;
         }
-        if self.coming.is_none() && self.since_join >= BOT_WAIT {
-            self.coming = Some(0.0);
+        let people = people.min(ARENA_SEATS) as u8;
+        if people > 0 && self.told != Some(people) {
+            self.told = Some(people);
+            return Waited::Looking(Some(people));
         }
-        let Some(left) = self.coming.as_mut() else {
-            return 0;
-        };
-        *left -= dt;
-        if *left > 0.0 {
-            return 0;
-        }
-        *left = BOT_GAP.0 + (BOT_GAP.1 - BOT_GAP.0) * fastrand::f32();
-        1
+        Waited::Looking(None)
     }
 
     /// Where everyone in the waiting room stands, across its floor from
@@ -1119,7 +1157,7 @@ impl Game {
     /// would sit. One alone takes [`Game::free_seat`]. None if the room is
     /// no longer waiting, or has not the teams free.
     fn seats_for(&self, count: usize) -> Option<Vec<usize>> {
-        if self.stage != ArenaStage::Waiting {
+        if self.stage != ArenaStage::Waiting || self.found.is_some() {
             return None;
         }
         let free = |seat: usize| seat >= self.seats.len() || self.vacant[seat];
@@ -1179,6 +1217,7 @@ impl Game {
         self.seats[seat] = body;
         self.members[seat] = member;
         self.bot[seat] = bot;
+        self.outside[seat] = false;
         self.minds[seat] = Mind {
             think: THINK_EVERY * seat as f32 / ARENA_SEATS as f32,
             ..default()
@@ -1220,7 +1259,10 @@ impl Game {
         self.flat[seat] = 0.0;
         self.mingle.leave(seat);
         if bot && seat < ARENA_SEATS {
-            self.squad.seat(seat, at, stood.yaw);
+            match self.tiers[seat] {
+                Some(tier) => self.squad.seat_at(seat, at, stood.yaw, tier.competence()),
+                None => self.squad.seat(seat, at, stood.yaw),
+            }
             // And there it passes the time, as who it is.
             if waits && let Some(persona) = self.squad.bot(seat).map(|bot| bot.persona()) {
                 self.mingle.enter(seat, persona, stood);
@@ -1255,6 +1297,8 @@ impl Game {
         self.rungs[seat] = 0;
         self.purses[seat] = Purse::default();
         self.present[seat] = false;
+        self.outside[seat] = false;
+        self.tiers[seat] = None;
         self.away[seat] = false;
         self.died_away[seat] = false;
         self.metres[seat] = 0.0;
@@ -1305,6 +1349,8 @@ impl Game {
         self.at.push(Vec3::ZERO);
         self.yaw.push(0.0);
         self.present.push(false);
+        self.outside.push(false);
+        self.tiers.push(None);
         self.away.push(false);
         self.aboard.push(false);
         self.died_away.push(false);
@@ -2440,11 +2486,14 @@ pub(crate) enum Return {
 
 /// Seats `going`, who go in together, the first of them having asked, in
 /// the game filling now, or in a new one if that has not the room for them:
-/// two by two onto one team ([`Game::seats_for`]), each out of the town, or
-/// out of the game that was over for them (of Bridge Wars, or since
-/// 2026-11-18 at a table, `tables`, as whoever their account is, whoever
-/// that game had them pass for: `players::themselves`), and into the
-/// waiting room.
+/// two by two onto one team ([`Game::seats_for`]), as whoever their account
+/// is, whoever a game over for them had them pass for
+/// (`players::themselves`). **They stay in the town, searching** (since
+/// 2026-11-30, `roundtown_net::search`): whoever was in a game over for
+/// them (of Bridge Wars, or at a table, `tables`) is back in the town
+/// first, and nobody goes into the waiting room until every seat is taken
+/// and they all go together ([`bring_in`]). Until then they went into it
+/// at once, and waited there.
 #[allow(clippy::too_many_arguments)]
 fn seat_together(
     commands: &mut Commands,
@@ -2459,30 +2508,67 @@ fn seat_together(
     now: f64,
 ) {
     for &body in going {
-        let Ok((body_of, ..)) = bodies.get(body) else {
+        let Ok((mut body_of, spot, venue, _)) = bodies.get_mut(body) else {
             continue;
         };
+        if matches!(body_of.room, Room::Town(_)) {
+            continue;
+        }
         if let Some((old, seat)) = arenas.of(body_of.room, body) {
             old.leave(seat);
         }
         tables.walk_out(body_of.room, body);
-        towns.away(body);
+        let (channel, town_seat) = towns.sit(body, body_of.who.0, body_of.town);
+        body_of.town = Some(channel);
+        move_to(commands, tells, body, (body_of, spot, venue), Room::Town(channel), Venue::Town, town_seat, now);
     }
     let game = arenas.filling(commands, old_bots, going.len());
     let Some(seats) = game.seats_for(going.len()) else {
         return;
     };
-    let room = game.room();
+    let id = game.id;
     for (&body, seat) in going.iter().zip(seats) {
-        let Ok((body_of, spot, venue, member)) = bodies.get_mut(body) else {
+        let Ok((mut body_of, _, _, member)) = bodies.get_mut(body) else {
             continue;
         };
         game.put(seat, body, themselves(commands, body, accounts, member), false);
+        game.outside[seat] = true;
+        game.present[seat] = false;
+        game.mingle.leave(seat);
+        body_of.searching = Some((Minigame::BridgeWars, id));
+    }
+    // Everyone searching is told afresh how many have been found ([`run`]).
+    game.told = None;
+}
+
+/// Every seat of `game` taken, and its moment of "Game Found!" over: the
+/// people seated while they stood in the town ([`Game::outside`]) go into
+/// its waiting room together, each told their seat as ever
+/// ([`Tell::Seated`], which begins the game on their device) and stood
+/// somewhere about its middle, clear of whoever is there already, as the
+/// computer's players were as they took their seats.
+fn bring_in(commands: &mut Commands, tells: &mut MessageWriter<ToClients<Tell>>, bodies: &mut Bodies, towns: &mut Towns, game: &mut Game, now: f64) {
+    let room = game.room();
+    for seat in 0..game.seats.len().min(ARENA_SEATS) {
+        if !game.outside[seat] {
+            continue;
+        }
+        game.outside[seat] = false;
+        let body = game.seats[seat];
+        let Ok((mut body_of, spot, venue, _)) = bodies.get_mut(body) else {
+            continue;
+        };
+        body_of.searching = None;
+        towns.away(body);
         if let Some(client) = body_of.client {
             tell(tells, client, Tell::Seated { seat: seat as u8 });
         }
-        // Where the game has just stood them in the waiting room.
-        let (at, turn) = (game.at[seat], Quat::from_rotation_y(game.yaw[seat]));
+        let everyone = game.in_the_room(Some(seat));
+        let stood = game.mingle.arrive(&everyone);
+        let at = stood.in_room(Vec2::ZERO, WAITING_FLOOR);
+        game.at[seat] = at;
+        game.yaw[seat] = stood.yaw;
+        game.present[seat] = true;
         place(
             commands,
             tells,
@@ -2491,9 +2577,21 @@ fn seat_together(
             room,
             Venue::Arena,
             seat as u8,
-            Some(Spot::of(at, turn)),
+            Some(Spot::of(at, Quat::from_rotation_y(stood.yaw))),
             now,
         );
+    }
+}
+
+/// Tells everyone of `game` searching from the town ([`Game::outside`])
+/// `search`, whoever's app asked to be told (`players::SeesSearch`).
+fn tell_searchers(tells: &mut MessageWriter<ToClients<Tell>>, sees: &Query<(), With<SeesSearch>>, bodies: &Bodies, game: &Game, search: Search) {
+    for seat in 0..game.seats.len().min(ARENA_SEATS) {
+        if game.outside[seat]
+            && let Ok((body_of, ..)) = bodies.get(game.seats[seat])
+        {
+            tell_search(tells, sees, body_of, search);
+        }
     }
 }
 
@@ -2513,6 +2611,7 @@ type Bodies<'w, 's> = Query<
 /// Bridge Wars or at a table (`tables`).
 fn free_to_go(body_of: &Body, body: Entity, arenas: &Arenas, tables: &Tables) -> bool {
     body_of.client.is_some()
+        && body_of.searching.is_none()
         && match body_of.room {
             Room::Town(_) => true,
             Room::Arena(_) => arenas.done_with(body_of.room, body),
@@ -2643,7 +2742,7 @@ fn paid(
 
 /// What players ask of Bridge Wars.
 #[allow(clippy::too_many_arguments)]
-fn hear(
+pub(crate) fn hear(
     mut asks: MessageReader<FromClient<Ask>>,
     clients: Query<&Plays>,
     mut bodies: Bodies,
@@ -2652,7 +2751,7 @@ fn hear(
     (mut arenas, mut tables): (ResMut<Arenas>, ResMut<Tables>),
     mut towns: ResMut<Towns>,
     (everyone, mut social, bank): (Res<Everyone>, ResMut<Social>, Res<Bank>),
-    config: Res<Config>,
+    (config, sees): (Res<Config>, Query<(), With<SeesSearch>>),
     time: Res<Time>,
     mut tells: MessageWriter<ToClients<Tell>>,
     mut commands: Commands,
@@ -2761,6 +2860,25 @@ fn hear(
                     &going,
                     now,
                 );
+            }
+            // A search given up (since 2026-11-30): the seat is anyone's
+            // again and the fee given back, as it is to whoever leaves the
+            // waiting room ([`Game::leave`]); they were in the town all
+            // along.
+            Ask::Leave if body_of.searching.is_some_and(|(game, _)| game == Minigame::BridgeWars) => {
+                let id = body_of.searching.map(|(_, id)| id);
+                if let Some(game) = id.and_then(|id| arenas.games.get_mut(&id))
+                    && let Some(seat) = game.seat_of(body)
+                    && game.outside[seat]
+                {
+                    info!("Bridge Wars game {}: seat {seat} gave the search up", game.id);
+                    game.leave(seat);
+                }
+                let Ok((mut body_of, ..)) = bodies.get_mut(body) else {
+                    continue;
+                };
+                body_of.searching = None;
+                tell_search(&mut tells, &sees, &body_of, Search::Over);
             }
             Ask::Leave | Ask::Travel(Venue::Town) if matches!(room, Room::Arena(_)) => {
                 let Some((game, seat)) = arenas.of(room, body) else {
@@ -3009,6 +3127,17 @@ fn hear(
                 game.bus_clock = Some(clock);
                 game.run_over(seat);
             }
+            // Skipped from the town while searching, as from the waiting
+            // room: every seat left is the computer's at once.
+            Ask::Skip if body_of.searching.is_some_and(|(game, _)| game == Minigame::BridgeWars) => {
+                if let Some(game) = body_of.searching.and_then(|(_, id)| arenas.games.get_mut(&id))
+                    && config.allow_skip
+                    && game.stage == ArenaStage::Waiting
+                {
+                    game.since_join = BOT_WAIT;
+                    game.hurried = true;
+                }
+            }
             Ask::Skip if matches!(room, Room::Arena(_)) => {
                 if let Some((game, _)) = arenas.of(room, body)
                     && config.allow_skip
@@ -3032,7 +3161,7 @@ fn hear(
 /// game says is to be done there ([`flush`]), and ends it once the result
 /// has been up its while, or once nobody is left.
 #[allow(clippy::too_many_arguments)]
-fn run(
+pub(crate) fn run(
     time: Res<Time>,
     tick: Res<ServerTick>,
     config: Res<Config>,
@@ -3040,7 +3169,8 @@ fn run(
     mut bodies: Bodies,
     mut everyone: ResMut<Everyone>,
     (mut social, bank): (ResMut<Social>, Res<Bank>),
-    mut towns: ResMut<Towns>,
+    (mut towns, sees): (ResMut<Towns>, Query<(), With<SeesSearch>>),
+    (ranks, mut rated): (Res<Ranks>, MessageWriter<Played>),
     mut tells: MessageWriter<ToClients<Tell>>,
     mut commands: Commands,
 ) {
@@ -3053,12 +3183,13 @@ fn run(
     let mut ended = Vec::new();
     for game in arenas.games.values_mut() {
         let room = game.room();
+        // (Whoever is searching for it from the town is watching it too.)
         let watched = (0..game.seats.len()).any(|seat| {
             !game.gone[seat]
                 && !game.bot[seat]
                 && bodies
                     .get(game.seats[seat])
-                    .is_ok_and(|(body, ..)| body.client.is_some() && body.room == room)
+                    .is_ok_and(|(body, ..)| body.client.is_some() && (body.room == room || game.outside[seat]))
         });
         game.unwatched = if watched { 0.0 } else { game.unwatched + dt };
         // The fee back to whoever left before the fight began
@@ -3079,6 +3210,20 @@ fn run(
         // asked every frame).
         let told = game.sent_since_anyone_went(tick.get());
         if ((game.over() && game.left <= 0.0) || everyone_gone || game.unwatched > ABANDONED) && told {
+            // Given up in the fight (since 2026-11-30): every team with a
+            // person in it last, for their ranks, as anyone who quits is.
+            if game.playing() && !game.paid_out {
+                game.paid_out = true;
+                let places: Vec<u8> = (0..ARENA_TEAMS)
+                    .map(|team| {
+                        let people = [team, team + ARENA_TEAMS]
+                            .into_iter()
+                            .any(|seat| seat < game.seats.len() && !game.bot[seat] && !game.vacant[seat] && game.members[seat].id != 0);
+                        u8::from(people)
+                    })
+                    .collect();
+                rated.write(played_as(game, &places));
+            }
             close(&mut commands, game);
             continue;
         }
@@ -3087,29 +3232,79 @@ fn run(
         game.clock = clock;
         match game.stage {
             ArenaStage::Waiting => {
-                game.since_join += dt;
-                // Nobody has joined for a while: the computer takes the
-                // seats left, however many people there are (every game
-                // is two to a team on four islands, the people teamed up
-                // with each other first, [`Game::order`]), its players
-                // coming in one at a time ([`Game::bots_due`]).
-                let begun = game.coming.is_some();
-                for _ in 0..game.bots_due(dt) {
-                    seat_bot(&mut commands, game, now, false);
+                // Whoever is searching from the town and has gone, device
+                // and all, has given the seat up, fee back.
+                for seat in 0..game.seats.len().min(ARENA_SEATS) {
+                    if !game.outside[seat] {
+                        continue;
+                    }
+                    if bodies.get(game.seats[seat]).is_ok_and(|(body_of, ..)| body_of.client.is_some()) {
+                        continue;
+                    }
+                    info!("Bridge Wars game {}: seat {seat} went while searching, and is free again", game.id);
+                    if let Ok((mut body_of, ..)) = bodies.get_mut(game.seats[seat]) {
+                        body_of.searching = None;
+                    }
+                    game.leave(seat);
                 }
-                if game.coming.is_some() && !begun {
-                    info!(
-                        "Bridge Wars game {}: nobody joined in {BOT_WAIT} s: {} people, and the computer comes for the seats left",
-                        game.id,
-                        game.people()
-                    );
+                match game.wait(dt) {
+                    // Nobody has joined for a while, or every seat is a
+                    // person's: the computer takes every seat left, however
+                    // many people there are (every game is two to a team
+                    // on four islands, the people teamed up with each
+                    // other first, [`Game::order`]), all in the one moment
+                    // (since 2026-11-30: Hajun, "skipping the bot joining
+                    // stage altogether, so players cannot rly easily tell
+                    // they are bot just by how they joined the game cuz
+                    // everyone joins same time"); and the people, still in
+                    // the town, are told it is found.
+                    Waited::Fill => {
+                        // The computer at the people's level, about.
+                        let people: Vec<u64> = (0..game.seats.len().min(ARENA_SEATS))
+                            .filter(|&seat| !game.bot[seat] && !game.vacant[seat] && game.members[seat].id != 0)
+                            .map(|seat| game.members[seat].id)
+                            .collect();
+                        game.standing = ranks.average(Minigame::BridgeWars, &people, unix_now());
+                        info!(
+                            "Bridge Wars game {}: {} people at about {:.0}, and the computer takes the seats left: found",
+                            game.id,
+                            game.people(),
+                            game.standing
+                        );
+                        while game.free_seat().is_some() {
+                            seat_bot(&mut commands, game, now, false);
+                        }
+                        let found = Search::Found {
+                            game: Minigame::BridgeWars,
+                            seats: ARENA_SEATS as u8,
+                        };
+                        tell_searchers(&mut tells, &sees, &bodies, game, found);
+                    }
+                    // "Game Found!" up its moment: whoever gave it up
+                    // meanwhile has the computer in their seat, and the
+                    // people go into the waiting room together, the
+                    // countdown begun.
+                    Waited::In => {
+                        while game.free_seat().is_some() {
+                            seat_bot(&mut commands, game, now, false);
+                        }
+                        bring_in(&mut commands, &mut tells, &mut bodies, &mut towns, game, now);
+                        game.pad();
+                        game.stage = ArenaStage::Countdown;
+                        game.left = COUNTDOWN;
+                        info!("Bridge Wars game {}: everyone goes in, and it counts down", game.id);
+                    }
+                    Waited::Looking(Some(people)) => {
+                        let looking = Search::Looking {
+                            game: Minigame::BridgeWars,
+                            people,
+                            seats: ARENA_SEATS as u8,
+                        };
+                        tell_searchers(&mut tells, &sees, &bodies, game, looking);
+                    }
+                    Waited::Looking(None) => {}
                 }
                 game.mill(dt, false);
-                if game.free_seat().is_none() {
-                    game.pad();
-                    game.stage = ArenaStage::Countdown;
-                    game.left = COUNTDOWN;
-                }
             }
             ArenaStage::Countdown => {
                 game.left -= dt;
@@ -3203,6 +3398,7 @@ fn run(
             let places = places(&game.out_at);
             let paid = prizes(&places, &people);
             info!("Bridge Wars game {}: the teams came {places:?}, and are paid {paid:?}", game.id);
+            rated.write(played_as(game, &places));
             for (seat, coins) in paid.into_iter().enumerate() {
                 pay(&bank, &everyone, &mut bodies, &mut tells, game.members[seat].id, coins, "Bridge Wars prize", Some(game.id));
             }
@@ -3623,7 +3819,15 @@ fn seat_bot(commands: &mut Commands, game: &mut Game, now: f64, landed: bool) {
     let Some(seat) = free else {
         return;
     };
-    let member = game.bot_member(seat);
+    // At a level thrown about the people's (since 2026-11-30), and called
+    // by it first (Hajun: "Gold Ddong", "Diamond Ddalgi").
+    while game.seats.len() <= seat {
+        game.push_vacant();
+    }
+    let tier = rank::pick_tier(game.standing, fastrand::f32());
+    game.tiers[seat] = Some(tier);
+    let mut member = game.bot_member(seat);
+    member.name = rank::computer_name(tier, &member.name);
     let body = commands.spawn_empty().id();
     game.put(seat, body, member.clone(), true);
     // Where the game has just stood it in the waiting room.
@@ -3640,6 +3844,33 @@ fn seat_bot(commands: &mut Commands, game: &mut Game, now: f64, landed: bool) {
         InRoom(game.room()),
         Body::bot(game.room(), seat as u8, now),
     ));
+}
+
+/// How `game` came out, its teams placed `places` (from 0, by team), for its
+/// ranks (`rank`, since 2026-11-30): each team a side, its two in it, a
+/// person by their account and the computer at its level.
+fn played_as(game: &Game, places: &[u8]) -> Played {
+    let sides = (0..ARENA_TEAMS)
+        .map(|team| PlayedSide {
+            place: places.get(team).copied().unwrap_or(0),
+            seats: [team, team + ARENA_TEAMS]
+                .into_iter()
+                .filter(|&seat| seat < game.seats.len() && !game.vacant[seat])
+                .map(|seat| {
+                    if game.bot[seat] || game.members[seat].id == 0 {
+                        Sat::Computer(game.tiers[seat].unwrap_or(Tier::Gold))
+                    } else {
+                        Sat::Person(game.members[seat].id)
+                    }
+                })
+                .collect(),
+        })
+        .filter(|side| !side.seats.is_empty())
+        .collect();
+    Played {
+        game: Minigame::BridgeWars,
+        sides,
+    }
 }
 
 /// Who the computer's player in `seat` of the game numbered `game` is to
@@ -4147,83 +4378,134 @@ mod tests {
         assert!(game.sent_since_anyone_went(13));
     }
 
-    /// A frame of a waiting room's wait, as [`run`] counts it, without the
-    /// entities: the computer's players that are due come in. Which seats
-    /// they took.
-    fn wait_a_frame(game: &mut Game, dt: f32) -> Vec<usize> {
-        game.since_join += dt;
+    /// A frame of a game's wait, as [`run`] counts it, without the
+    /// entities: what it came to, and the seats the computer took, which
+    /// it takes as it is found and again as everyone goes in.
+    fn wait_a_frame(game: &mut Game, dt: f32) -> (Waited, Vec<usize>) {
+        let waited = game.wait(dt);
         let mut came = Vec::new();
-        for _ in 0..game.bots_due(dt) {
-            let seat = game.last_free_seat().expect("one is due only while a seat is free");
-            let member = game.bot_member(seat);
-            game.put(seat, Entity::from_bits(100 + seat as u64), member, true);
-            came.push(seat);
+        if matches!(waited, Waited::Fill | Waited::In) {
+            while let Some(seat) = game.free_seat() {
+                let member = game.bot_member(seat);
+                game.put(seat, Entity::from_bits(100 + seat as u64), member, true);
+                came.push(seat);
+            }
+        }
+        if waited == Waited::In {
+            for seat in 0..ARENA_SEATS {
+                game.outside[seat] = false;
+            }
         }
         game.mill(dt, false);
-        came
+        (waited, came)
+    }
+
+    /// Someone seated as they are from the town, searching: nowhere in the
+    /// waiting room ([`seat_together`]).
+    fn search(game: &mut Game, body: u64) -> usize {
+        let seat = game.seat(Entity::from_bits(body), person(body), false);
+        game.outside[seat] = true;
+        game.present[seat] = false;
+        game.mingle.leave(seat);
+        seat
     }
 
     #[test]
-    fn the_computer_s_players_come_in_one_at_a_time_and_the_people_s_seats_are_the_last_taken() {
-        // Hajun, 2026-11-16: "make them join slightly delay one by one
-        // rather than all at once". One person, and nobody else comes.
+    fn the_computer_takes_every_seat_left_in_one_moment_and_the_people_go_in_together_a_moment_later() {
+        // Hajun, 2026-11-30: "after 10 second elapsed time with no new
+        // player joining, it will fill the rest with bot and say Game
+        // Found! ... skipping the bot joining stage altogether". One
+        // person, searching, and nobody else comes: told they are one of
+        // eight, once.
         let dt = 1.0 / 60.0;
         let mut game = empty_room();
-        game.seat(Entity::from_bits(1), person(1), false);
+        let mine = search(&mut game, 1);
         let mut clock = 0.0;
+        let mut told = Vec::new();
         while clock < BOT_WAIT - 0.1 {
-            assert!(wait_a_frame(&mut game, dt).is_empty(), "one came {clock} s in");
+            let (waited, came) = wait_a_frame(&mut game, dt);
+            assert!(came.is_empty(), "one came {clock} s in");
+            if let Waited::Looking(Some(people)) = waited {
+                told.push(people);
+            }
+            assert!(!matches!(waited, Waited::Fill | Waited::In), "{waited:?} {clock} s in");
             clock += dt;
         }
-        // The wait over, the first comes at once, and the rest one at a
-        // time, each a thrown while after the last, whatever seating one
-        // does to the time since the last to join.
-        let mut came: Vec<(f32, usize)> = Vec::new();
-        while game.free_seat().is_some() {
+        assert_eq!(told, [1]);
+        // The wait over: every seat left is the computer's in the one
+        // frame, nobody is let in after that, and the person is still in
+        // the town.
+        let mut filled = None;
+        while filled.is_none() {
             clock += dt;
-            let now = wait_a_frame(&mut game, dt);
-            assert!(now.len() <= 1, "{} came in one frame", now.len());
-            came.extend(now.into_iter().map(|seat| (clock, seat)));
-            assert!(clock < BOT_WAIT + 12.0, "only {} have come {clock} s in", came.len());
+            let (waited, came) = wait_a_frame(&mut game, dt);
+            if waited == Waited::Fill {
+                filled = Some((clock, came));
+            }
+            assert!(clock < BOT_WAIT + 0.1, "not found {clock} s in");
         }
+        let (found_at, came) = filled.unwrap();
         assert_eq!(came.len(), ARENA_SEATS - 1);
-        assert!(came[0].0 - BOT_WAIT < 0.2, "the first came {} s in", came[0].0);
-        for pair in came.windows(2) {
-            let gap = pair[1].0 - pair[0].0;
-            assert!(gap >= BOT_GAP.0 - 2.0 * dt && gap <= BOT_GAP.1 + 2.0 * dt, "{gap} s between two of them");
-        }
-        let all_in = came[came.len() - 1].0 - came[0].0;
-        assert!((1.5..=6.6).contains(&all_in), "all in after {all_in} s");
-        // The seat beside the person is the last the computer takes, and
-        // each of them is in the room passing the time.
-        assert_eq!(came[came.len() - 1].1, SEAT_ORDER[1]);
-        assert_eq!(game.people(), 1);
+        assert_eq!(game.free_seat(), None);
+        assert_eq!(game.seats_for(1), None);
+        assert!(game.outside[mine] && !game.present[mine]);
+        // The computer's players are all in the room already, each passing
+        // the time as who it is.
         assert!((0..ARENA_SEATS).all(|seat| game.bot[seat] == game.mingle.has(seat)));
+        // "Game Found!" a moment, and then the people go in.
+        loop {
+            clock += dt;
+            let (waited, came) = wait_a_frame(&mut game, dt);
+            assert!(came.is_empty());
+            if waited == Waited::In {
+                break;
+            }
+            assert!(clock - found_at < FOUND_SECS + 0.1, "not in {} s after it was found", clock - found_at);
+        }
+        assert!(clock - found_at >= FOUND_SECS - 2.0 * dt);
+        assert!(!game.outside[mine]);
+        assert_eq!(game.people(), 1);
 
-        // Someone who comes while they are still coming is teamed up with
-        // the person there, and two who come together have a team to
-        // themselves; and the computer goes on coming without waiting
-        // again.
+        // Whoever comes while it is waiting puts the wait back: two who
+        // come together have a team to themselves, and someone who comes
+        // after is teamed up with the person there.
         let mut game = empty_room();
-        game.seat(Entity::from_bits(1), person(1), false);
-        let mut in_now = 0;
-        while in_now < 3 {
-            in_now += wait_a_frame(&mut game, dt).len();
+        search(&mut game, 1);
+        for _ in 0..((BOT_WAIT - 1.0) / dt) as usize {
+            assert!(matches!(wait_a_frame(&mut game, dt).0, Waited::Looking(_)));
         }
         assert_eq!(game.seats_for(2), Some(vec![SEAT_ORDER[2], SEAT_ORDER[3]]));
-        assert_eq!(game.seat(Entity::from_bits(2), person(2), false), SEAT_ORDER[1]);
+        assert_eq!(search(&mut game, 2), SEAT_ORDER[1]);
         assert_eq!(arena_team(SEAT_ORDER[0]), arena_team(SEAT_ORDER[1]));
-        let mut since = 0.0;
-        while wait_a_frame(&mut game, dt).is_empty() {
-            since += dt;
-            assert!(since <= BOT_GAP.1 + 2.0 * dt, "none came for {since} s after someone joined");
+        assert_eq!(wait_a_frame(&mut game, dt).0, Waited::Looking(Some(2)));
+        for _ in 0..((BOT_WAIT - 1.0) / dt) as usize {
+            assert!(matches!(wait_a_frame(&mut game, dt).0, Waited::Looking(None)));
         }
-        // The wait skipped, they all come at once.
+
+        // The wait skipped, or every seat a person's: found at once.
         let mut game = empty_room();
-        game.seat(Entity::from_bits(1), person(1), false);
+        search(&mut game, 1);
         game.hurried = true;
-        assert_eq!(wait_a_frame(&mut game, dt).len(), ARENA_SEATS - 1);
-        assert_eq!(game.free_seat(), None);
+        let (waited, came) = wait_a_frame(&mut game, dt);
+        assert_eq!((waited, came.len()), (Waited::Fill, ARENA_SEATS - 1));
+        let mut game = empty_room();
+        for body in 1..=ARENA_SEATS as u64 {
+            search(&mut game, body);
+        }
+        let (waited, came) = wait_a_frame(&mut game, dt);
+        assert_eq!((waited, came.len()), (Waited::Fill, 0));
+
+        // Whoever gives it up while "Game Found!" is up has the computer
+        // in their seat as everyone goes in, the fee back.
+        let mut game = empty_room();
+        let first = search(&mut game, 1);
+        let second = search(&mut game, 2);
+        game.hurried = true;
+        assert_eq!(wait_a_frame(&mut game, dt).0, Waited::Fill);
+        game.leave(second);
+        assert_eq!(game.refunds, [2]);
+        while wait_a_frame(&mut game, dt).0 != Waited::In {}
+        assert!(game.free_seat().is_none() && game.bot[second] && !game.bot[first]);
     }
 
     #[test]
@@ -5387,6 +5669,67 @@ mod tests {
         game.stage = ArenaStage::Playing;
         game.left = PLAY_SECS;
         game
+    }
+
+    /// A game of eight of the computer's players, each team at its own
+    /// level, `levels[team]` (since 2026-11-30, `rank::Tier`), played out:
+    /// how each team came (from 0).
+    fn levels_played(seed: u64, levels: [Tier; ARENA_TEAMS]) -> [u8; ARENA_TEAMS] {
+        let mut game = Game::new(3, Entity::PLACEHOLDER, seed);
+        while let Some(seat) = game.free_seat() {
+            while game.seats.len() <= seat {
+                game.push_vacant();
+            }
+            game.tiers[seat] = Some(levels[usize::from(arena_team(seat))]);
+            let member = game.bot_member(seat);
+            game.put(seat, Entity::from_bits(100 + seat as u64), member, true);
+        }
+        game.pad();
+        for seat in 0..ARENA_SEATS {
+            game.stand(seat);
+        }
+        game.stage = ArenaStage::Playing;
+        game.left = PLAY_SECS;
+        play(&mut game, PLAY_SECS + 5.0);
+        places(&game.out_at)
+    }
+
+    /// The computer's levels against each other at Bridge Wars, for the SR
+    /// each counts as (`rank::computer_sr`): every team each level in turn,
+    /// `RT_GAMES` games (24) from `RT_FROM` (500); how often each level's
+    /// team came ahead of each other's, a tie half.
+    #[test]
+    #[ignore]
+    fn levels_of_bridge_wars() {
+        let count: u64 = std::env::var("RT_GAMES").ok().and_then(|count| count.parse().ok()).unwrap_or(24);
+        let from: u64 = std::env::var("RT_FROM").ok().and_then(|from| from.parse().ok()).unwrap_or(500);
+        for levels in [[Tier::Bronze, Tier::Silver, Tier::Gold, Tier::Platinum], [Tier::Gold, Tier::Diamond, Tier::Master, Tier::Grandmaster]] {
+            let mut ahead = [[0.0f32; ARENA_TEAMS]; ARENA_TEAMS];
+            let mut placed = [0.0f32; ARENA_TEAMS];
+            for seed in from..from + count {
+                let turn = (seed % ARENA_TEAMS as u64) as usize;
+                let at: [Tier; ARENA_TEAMS] = std::array::from_fn(|team| levels[(team + turn) % ARENA_TEAMS]);
+                let came = levels_played(seed, at);
+                let mut of_level = [0u8; ARENA_TEAMS];
+                for team in 0..ARENA_TEAMS {
+                    of_level[(team + turn) % ARENA_TEAMS] = came[team];
+                }
+                for i in 0..ARENA_TEAMS {
+                    placed[i] += f32::from(of_level[i]) / count as f32;
+                    for j in 0..ARENA_TEAMS {
+                        ahead[i][j] += match of_level[i].cmp(&of_level[j]) {
+                            std::cmp::Ordering::Less => 1.0,
+                            std::cmp::Ordering::Equal => 0.5,
+                            std::cmp::Ordering::Greater => 0.0,
+                        } / count as f32;
+                    }
+                }
+            }
+            println!("levels {levels:?}: average place {placed:?}");
+            for i in 0..ARENA_TEAMS {
+                println!("  {:?} ahead of: {:?}", levels[i], ahead[i].map(|share| (share * 100.0).round() / 100.0));
+            }
+        }
     }
 
     #[test]

@@ -623,6 +623,7 @@ mod tests {
         tells: MessageWriter<'w, ToClients<Tell>>,
         bodies: Bodies<'w, 's>,
         accounts: Accounts<'w, 's>,
+        sees: Query<'w, 's, (), With<crate::players::SeesSearch>>,
     }
 
     /// Has the game at the table do something with what a game is handed
@@ -637,12 +638,14 @@ mod tests {
                         tells,
                         bodies,
                         accounts,
+                        sees,
                     } = &mut hands;
                     let mut ctx = Ctx {
                         commands,
                         tells,
                         bodies,
                         accounts,
+                        sees,
                         now: clock,
                         clock,
                         config: &config,

@@ -416,6 +416,121 @@ pub struct Skill {
 }
 
 impl Skill {
+    /// The weakest of the computer's levels, Bronze (since 2026-11-30;
+    /// Hajun: "you would need bronze, silver, gold, platinum, diamond,
+    /// master, grandmaster level ai"): slow to think and to punch, late to
+    /// raid and slow at an anchor, backing off too late and back too soon,
+    /// throwing seldom, knocked about for longer. Mine, to tune by whole
+    /// games of levels against each other.
+    pub const BRONZE: Skill = Skill {
+        think_every: (1.7, 2.5),
+        sticky: 0.25,
+        windup: 0.55,
+        punch_every: 1.1,
+        anchor_every: (2.4, 3.4),
+        aggro: 4.0,
+        aggro_grows: (240.0, 800.0),
+        retreat_below: 0.22,
+        recovered: 0.5,
+        raid_from: 210.0,
+        anchors_from: (260.0, 420.0),
+        keeper_raids_from: (280.0, 460.0),
+        anchors_spared: 3.0,
+        anchors_spared_until: (480.0, 640.0),
+        anchor_keen: 0.35,
+        raid_secs: (24.0, 45.0),
+        raid_rest: (20.0, 50.0),
+        victim_rest: (40.0, 90.0),
+        people_share: 1.0 / 3.0,
+        hunt_from: 840.0,
+        careful_below: 0.35,
+        throw_every: 10.0,
+        reel: (0.12, 0.5),
+        grip: (0.3, 0.8),
+    };
+
+    /// The strongest, Grandmaster: quick to think, its punches as fast as
+    /// anyone's count ([`BOT_PUNCH_EVERY`] is a person's own swing and a
+    /// little), out early and keen on anchors, careful of its health,
+    /// throwing often, on its feet at once after a knock. Never more than a
+    /// person could: it sees what they see and hits as they hit (Hajun:
+    /// "the ai's still should have same constraints as a player in terms
+    /// of pvp mechanics or visibility, even at master level").
+    pub const GRANDMASTER: Skill = Skill {
+        think_every: (0.45, 0.75),
+        sticky: 0.1,
+        windup: 0.16,
+        punch_every: 0.6,
+        anchor_every: (1.1, 1.6),
+        aggro: 9.0,
+        aggro_grows: (90.0, 420.0),
+        retreat_below: 0.42,
+        recovered: 0.7,
+        raid_from: 100.0,
+        anchors_from: (130.0, 240.0),
+        keeper_raids_from: (150.0, 270.0),
+        anchors_spared: 1.0,
+        anchors_spared_until: (300.0, 420.0),
+        anchor_keen: 0.75,
+        raid_secs: (40.0, 75.0),
+        raid_rest: (8.0, 25.0),
+        victim_rest: (20.0, 50.0),
+        people_share: 1.0 / 3.0,
+        hunt_from: 720.0,
+        careful_below: 0.6,
+        throw_every: 4.0,
+        reel: (0.03, 0.18),
+        grip: (0.75, 1.0),
+    };
+
+    /// How hard a bot plays at `competence` (0 Bronze to 1 Grandmaster,
+    /// `rank::Tier::competence`): Bronze's at 0, the one they all played
+    /// before levels came ([`Skill::MODERATE`], "gold (close to silver)",
+    /// Hajun's feel of them) at `rank::Tier::BEFORE`, and Grandmaster's
+    /// at 1, each number in between in a straight line.
+    pub fn at(competence: f32) -> Skill {
+        let before = crate::rank::Tier::BEFORE;
+        let c = competence.clamp(0.0, 1.0);
+        if c <= before {
+            Skill::between(&Skill::BRONZE, &Skill::MODERATE, c / before)
+        } else {
+            Skill::between(&Skill::MODERATE, &Skill::GRANDMASTER, (c - before) / (1.0 - before))
+        }
+    }
+
+    /// `a` at `t` 0, `b` at 1, every number in a straight line between.
+    fn between(a: &Skill, b: &Skill, t: f32) -> Skill {
+        let t = t.clamp(0.0, 1.0);
+        let n = |x: f32, y: f32| x + (y - x) * t;
+        let pair = |x: (f32, f32), y: (f32, f32)| (n(x.0, y.0), n(x.1, y.1));
+        Skill {
+            think_every: pair(a.think_every, b.think_every),
+            sticky: n(a.sticky, b.sticky),
+            windup: n(a.windup, b.windup),
+            punch_every: n(a.punch_every, b.punch_every),
+            anchor_every: pair(a.anchor_every, b.anchor_every),
+            aggro: n(a.aggro, b.aggro),
+            aggro_grows: pair(a.aggro_grows, b.aggro_grows),
+            retreat_below: n(a.retreat_below, b.retreat_below),
+            recovered: n(a.recovered, b.recovered),
+            raid_from: n(a.raid_from, b.raid_from),
+            anchors_from: pair(a.anchors_from, b.anchors_from),
+            keeper_raids_from: pair(a.keeper_raids_from, b.keeper_raids_from),
+            anchors_spared: n(a.anchors_spared, b.anchors_spared),
+            anchors_spared_until: pair(a.anchors_spared_until, b.anchors_spared_until),
+            anchor_keen: n(a.anchor_keen, b.anchor_keen),
+            raid_secs: pair(a.raid_secs, b.raid_secs),
+            raid_rest: pair(a.raid_rest, b.raid_rest),
+            victim_rest: pair(a.victim_rest, b.victim_rest),
+            people_share: n(a.people_share, b.people_share),
+            hunt_from: n(a.hunt_from, b.hunt_from),
+            careful_below: n(a.careful_below, b.careful_below),
+            throw_every: n(a.throw_every, b.throw_every),
+            reel: pair(a.reel, b.reel),
+            grip: pair(a.grip, b.grip),
+        }
+    }
+
     /// Not too hard, not too easy.
     pub const MODERATE: Skill = Skill {
         think_every: (1.0, 1.5),
@@ -921,11 +1036,13 @@ impl Persona {
     /// by the handful for one that leans to them, two healing potions for
     /// one that leans on those, two sticks of dynamite for one a fifth of
     /// whose leanings are to it, and one of anything else.
-    fn loadout(&self, dice: &mut Dice) -> Vec<(Utility, u8)> {
-        // No more kinds than there are buttons for them.
+    fn loadout(&self, dice: &mut Dice, more: i8) -> Vec<(Utility, u8)> {
+        // No more kinds than there are buttons for them; `more` (or fewer)
+        // by its level.
         let all = (KINDS.len().min(crate::UTILITY_SLOTS)) as u8;
-        let least = self.pockets[0].clamp(1, all);
-        let most = self.pockets[1].clamp(least, all);
+        let shift = |pockets: u8| (i16::from(pockets) + i16::from(more)).clamp(1, i16::from(all)) as u8;
+        let least = shift(self.pockets[0]).clamp(1, all);
+        let most = shift(self.pockets[1]).clamp(least, all);
         let many = (least + (dice.roll() * f32::from(most - least + 1)) as u8).min(most);
         // (How many of a kind it keeps goes by its leaning to that kind
         // as a share of its leanings to the six there were before the
@@ -963,6 +1080,23 @@ impl Persona {
             side: (dice.roll() * 2.0) as u8 % 2,
             middle_from: if opening == Opening::Sapphire { self.middle_from } else { 0.0 },
         }
+    }
+}
+
+/// How many more kinds of thing a bot carries at `competence`, or fewer:
+/// one more from Platinum, two at Grandmaster, one fewer at Bronze (since
+/// 2026-11-30, its level's: "item usage" among Hajun's measures of how
+/// good one is). Two from Master had Master's teams come behind
+/// Diamond's (in 32 games, ahead of them 31%).
+fn more_pockets(competence: f32) -> i8 {
+    if competence >= 0.92 {
+        2
+    } else if competence >= 0.45 {
+        1
+    } else if competence < 0.08 {
+        -1
+    } else {
+        0
     }
 }
 
@@ -1696,6 +1830,13 @@ pub struct Bot {
     /// Who it is ([`Persona`]), and how it is itself ([`Temper`]).
     persona: &'static Persona,
     temper: Temper,
+    /// How hard it plays (since 2026-11-30, its level's: `rank::Tier`):
+    /// from 0, Bronze, to 1, Grandmaster ([`Skill::at`]), and the pacing
+    /// that comes to; on top of who it is, every kind at every level
+    /// (Hajun: "AI difficulty should be a metric that is added on top of
+    /// each AI's existing personality splits").
+    competence: f32,
+    skill: Skill,
     /// What it means to carry on its buttons this life, in the order it
     /// buys them, and how many of each ([`Persona::loadout`]); and, on a
     /// raid, what it is there for ([`Aim`]), how long it stays this time,
@@ -1839,18 +1980,23 @@ pub struct Bot {
 }
 
 impl Bot {
-    fn new(seat: usize, body: Body, dice: &mut Dice, persona: &'static Persona, skill: &Skill) -> Self {
+    fn new(seat: usize, body: Body, dice: &mut Dice, persona: &'static Persona, skill: &Skill, competence: f32) -> Self {
+        // Better or worse in a fight than its kind is as the level is above
+        // or below the one they all were (`rank::Tier::BEFORE`): a
+        // Grandmaster of every kind is about as good as they come, a
+        // Bronze of the best of them no better than the rest were.
+        let level = competence - crate::rank::Tier::BEFORE;
         let temper = Temper {
             bold: (persona.bold * (1.0 + 0.1 * dice.bell())).clamp(0.5, 1.6),
             bouncy: (persona.bouncy + 0.1 * dice.bell()).clamp(0.0, 1.0),
             weave: (persona.weave * (1.0 + 0.15 * dice.bell())).clamp(0.3, 2.0),
             shoves: persona.shoves,
             minds: persona.minds,
-            pvp: (persona.pvp + 0.07 * dice.bell()).clamp(0.0, 1.0),
+            pvp: (persona.pvp + 0.07 * dice.bell() + level * 1.1).clamp(0.0, 1.0),
             roams: (persona.roams + 0.1 * dice.bell()).clamp(0.0, 1.0),
             zeal: (persona.zeal + 0.08 * dice.bell()).clamp(0.0, 1.0),
         };
-        let loadout = persona.loadout(dice);
+        let loadout = persona.loadout(dice, more_pockets(competence));
         // When its raids begin, when an anchor is fair game to it, and the
         // rest: its own, about what they all go by. One set on anchors
         // comes to them sooner.
@@ -1901,6 +2047,8 @@ impl Bot {
             throw_at: 0.0,
             persona,
             temper,
+            competence,
+            skill: *skill,
             loadout,
             aim: Aim::Players,
             raid_lasts: 45.0,
@@ -2372,8 +2520,8 @@ impl Squad {
         let Some(bot) = self.bots.get_mut(seat).and_then(Option::as_mut) else {
             return false;
         };
-        let body = bot.body;
-        *bot = Bot::new(seat, body, &mut self.dice, persona, &self.skill);
+        let (body, skill, competence) = (bot.body, bot.skill, bot.competence);
+        *bot = Bot::new(seat, body, &mut self.dice, persona, &skill, competence);
         self.settle(usize::from(arena_team(seat)));
         true
     }
@@ -2408,13 +2556,32 @@ impl Squad {
     }
 
     /// The computer takes `seat`, standing `at`: as someone of its own,
-    /// by chance ([`PERSONAS`]).
+    /// by chance ([`PERSONAS`]), playing as hard as the squad does
+    /// ([`Squad::skill`]), as every one of them did before levels came.
     pub fn seat(&mut self, seat: usize, at: Vec3, yaw: f32) {
+        let skill = self.skill;
+        self.seat_with(seat, at, yaw, &skill, crate::rank::Tier::BEFORE);
+    }
+
+    /// The computer takes `seat`, standing `at`, at a level: as someone of
+    /// its own, by chance, playing at `competence` (`rank::Tier::competence`,
+    /// [`Skill::at`]; since 2026-11-30).
+    pub fn seat_at(&mut self, seat: usize, at: Vec3, yaw: f32, competence: f32) {
+        self.seat_with(seat, at, yaw, &Skill::at(competence), competence);
+    }
+
+    fn seat_with(&mut self, seat: usize, at: Vec3, yaw: f32, skill: &Skill, competence: f32) {
         if seat < ARENA_SEATS {
             let who = ((self.dice.roll() * PERSONAS.len() as f32) as usize).min(PERSONAS.len() - 1);
-            self.bots[seat] = Some(Bot::new(seat, Body::standing(at, yaw), &mut self.dice, &PERSONAS[who], &self.skill));
+            self.bots[seat] = Some(Bot::new(seat, Body::standing(at, yaw), &mut self.dice, &PERSONAS[who], skill, competence));
             self.settle(usize::from(arena_team(seat)));
         }
+    }
+
+    /// How hard the bot in `seat` plays, if there is one: from 0 (Bronze)
+    /// to 1 (Grandmaster).
+    pub fn competence(&self, seat: usize) -> Option<f32> {
+        self.bot(seat).map(|bot| bot.competence)
     }
 
     /// Nobody of the computer's is in `seat` any more.
@@ -2472,7 +2639,7 @@ impl Squad {
             vigil.stand = None;
         }
         // Another life, and perhaps other things for its buttons.
-        bot.loadout = bot.persona.loadout(&mut self.dice);
+        bot.loadout = bot.persona.loadout(&mut self.dice, more_pockets(bot.competence));
         bot.planned = None;
         bot.goal = Goal::Idle;
         bot.goal_since = now;
@@ -2486,7 +2653,8 @@ impl Squad {
     /// with the rest of what it held, and the bridge it was laying is
     /// anyone's to finish.
     pub fn died(&mut self, seat: usize, now: f32) {
-        let rest = self.dice.around(self.skill.raid_rest.0, self.skill.raid_rest.1);
+        let raid_rest = self.bot(seat).map_or(self.skill.raid_rest, |bot| bot.skill.raid_rest);
+        let rest = self.dice.around(raid_rest.0, raid_rest.1);
         let Some(bot) = self.bots.get_mut(seat).and_then(Option::as_mut) else {
             return;
         };
@@ -2545,7 +2713,7 @@ impl Squad {
     /// carried longer than the quickest third of what the rest may be,
     /// and never steers by less than most of its pace.
     fn reeling(&mut self, seat: usize) -> (f32, f32) {
-        let skill = self.skill;
+        let skill = self.bot(seat).map_or(self.skill, |bot| bot.skill);
         let pvp = self.bot(seat).map_or(0.0, |bot| bot.temper.pvp);
         let slowest = skill.reel.0 + (skill.reel.1 - skill.reel.0) * (1.0 - 0.7 * pvp);
         let weakest = skill.grip.0 + (skill.grip.1 - skill.grip.0) * 0.7 * pvp;
@@ -3768,7 +3936,7 @@ impl Squad {
     /// The slow layer: what the bot might be doing, each with a score,
     /// the best of them taken, the one it is on getting a bonus.
     fn think(&mut self, bot: &mut Bot, view: &View) {
-        let skill = self.skill;
+        let skill = bot.skill;
         let now = view.elapsed;
         bot.think_at = now + self.dice.between(skill.think_every.0, skill.think_every.1);
         let (seat, nav) = (bot.seat, view.nav);
@@ -4543,7 +4711,7 @@ impl Squad {
     /// what it wants lies there.
     fn take_aim(&mut self, bot: &Bot, view: &View, victim: usize) -> Aim {
         let (nav, now) = (view.nav, view.elapsed);
-        let skill = self.skill;
+        let skill = bot.skill;
         let victim = victim % ARENA_TEAMS;
         let broken = view.anchors.iter().filter(|anchor| **anchor <= 0.0).count();
         let spares = if now < bot.spares_until { 1.0 / (1.0 + skill.anchors_spared * broken as f32) } else { 1.0 };
@@ -4640,7 +4808,7 @@ impl Squad {
             let sapphire = (to_middle && !to_sapphire).then_some((Region::Middle, own));
             // Or, once the raids are on, to the island of a team that has
             // built no way to it: nobody sits a game out behind the void.
-            let stranger = (to_middle && now >= self.skill.raid_from + 90.0)
+            let stranger = (to_middle && now >= bot.skill.raid_from + 90.0)
                 .then(|| {
                     (0..ARENA_TEAMS as u8).find(|&other| {
                         other != team
@@ -4844,7 +5012,7 @@ impl Squad {
             .then(|| own.into_iter().find(|&island| !reached(island)))
             .flatten()
             .map(|island| (Region::Middle, Region::Sapphire(island)));
-        let side_door = (now >= self.skill.raid_from)
+        let side_door = (now >= bot.skill.raid_from)
             .then(|| {
                 own.into_iter().filter(|&island| reached(island)).find_map(|island| {
                     let from = Region::Sapphire(island);
@@ -4968,7 +5136,7 @@ impl Squad {
     /// What the bot does this frame toward its goal, and which way it
     /// walks for it.
     fn intend(&mut self, bot: &mut Bot, view: &View, dt: f32, order: &mut Order) -> Vec2 {
-        let skill = self.skill;
+        let skill = bot.skill;
         let now = view.elapsed;
         let (seat, nav) = (bot.seat, view.nav);
         let team = usize::from(arena_team(seat));
@@ -5537,7 +5705,7 @@ impl Squad {
     /// it walks.
     #[allow(clippy::too_many_arguments)]
     fn fight(&mut self, bot: &mut Bot, view: &View, foe: usize, pace: f32, dt: f32, order: &mut Order) -> Vec2 {
-        let skill = self.skill;
+        let skill = bot.skill;
         let (nav, now) = (view.nav, view.elapsed);
         let here = bot.body.at.xz();
         let there = view.seats[foe].at.xz();
@@ -5925,14 +6093,14 @@ impl Squad {
             // anchor whoever is hitting it).
             Goal::Raid(victim) if nav.grid().region(here) == Some(Region::Team(victim)) => match bot.aim {
                 Aim::Players => sight,
-                Aim::Loot => (self.skill.aggro_at(now) * bot.temper.bold * bot.keen).max(if stung { 12.0 } else { 6.0 }).min(sight),
+                Aim::Loot => (bot.skill.aggro_at(now) * bot.temper.bold * bot.keen).max(if stung { 12.0 } else { 6.0 }).min(sight),
                 Aim::Anchor if view.anchors[usize::from(victim) % ARENA_TEAMS] > 0.0 => {
                     (1.0 - bot.temper.zeal) * if stung { 7.0 } else { 3.2 }
                 }
                 Aim::Anchor => sight,
             },
             // As near as it lets people come just now ([`KEEN`]).
-            _ => (self.skill.aggro_at(now) * bot.temper.bold * bot.keen).max(if stung { 9.0 } else { 0.0 }).min(sight),
+            _ => (bot.skill.aggro_at(now) * bot.temper.bold * bot.keen).max(if stung { 9.0 } else { 0.0 }).min(sight),
         };
         // Standing toward someone who has stepped back from its base, it
         // goes at them too, for as far from where it stands as it means
@@ -7104,7 +7272,7 @@ mod tests {
             let [least, most] = persona.pockets;
             let (mut firsts, mut fullest) = ([0u32; KINDS.len()], 0);
             for _ in 0..600 {
-                let loadout = persona.loadout(&mut dice);
+                let loadout = persona.loadout(&mut dice, 0);
                 // As many kinds as its pockets have it, and no more than
                 // there are buttons; none of them twice, none it has no
                 // leaning to, some of each, and no more fireballs or
@@ -7143,7 +7311,7 @@ mod tests {
         // one, when it has any.
         let keeps = |name: &str, kind: Utility, seed: u64| {
             let mut dice = Dice::new(seed);
-            (0..200).find_map(|_| persona(name).loadout(&mut dice).into_iter().find(|(carried, _)| *carried == kind)).map(|(_, keeps)| keeps)
+            (0..200).find_map(|_| persona(name).loadout(&mut dice, 0).into_iter().find(|(carried, _)| *carried == kind)).map(|(_, keeps)| keeps)
         };
         assert_eq!(keeps("ESTP", Utility::Fireball, 3), Some(3));
         assert_eq!(keeps("ISTJ", Utility::Fireball, 3), Some(1));

@@ -548,6 +548,14 @@ impl Game {
     /// thrown from `seed`: the same seed on the same island, the same game. Nothing happens
     /// until [`Game::begin`].
     pub fn new(seats: usize, people: &[bool], seed: u64, floe: Arc<Floe>) -> Self {
+        Self::with_levels(seats, people, &[], seed, floe)
+    }
+
+    /// A new game as [`Game::new`] makes one, each of the computer's players
+    /// at its level (since 2026-11-30): `competence[seat]` from 0 (Bronze)
+    /// to 1 (Grandmaster), `rank::Tier::competence`; one not given plays as
+    /// they all did before levels came (`rank::Tier::BEFORE`).
+    pub fn with_levels(seats: usize, people: &[bool], competence: &[f32], seed: u64, floe: Arc<Floe>) -> Self {
         let mut dice = Dice::new(seed);
         // The computer's kinds, shuffled: each seat of theirs takes the next.
         let mut kinds: Vec<usize> = (0..PERSONAS.len()).collect();
@@ -558,7 +566,12 @@ impl Game {
         let people: Vec<bool> = (0..seats).map(|seat| people.get(seat).copied().unwrap_or(false)).collect();
         let mut kinds = kinds.into_iter().cycle();
         let minds = (0..seats)
-            .map(|seat| (!people[seat]).then(|| Mind::new(&PERSONAS[kinds.next().unwrap_or(0)], seed ^ (seat as u64 + 1).wrapping_mul(0xA24B_AED4_963E_E407))))
+            .map(|seat| {
+                (!people[seat]).then(|| {
+                    let level = competence.get(seat).copied().unwrap_or(crate::rank::Tier::BEFORE);
+                    Mind::at(&PERSONAS[kinds.next().unwrap_or(0)], seed ^ (seat as u64 + 1).wrapping_mul(0xA24B_AED4_963E_E407), level)
+                })
+            })
             .collect();
         let stand: Vec<Option<Vec2>> = (0..seats).map(|seat| Some(waiting_spot(seat, &floe).0.xz())).collect();
         let middle = floe.middle(1.0);
@@ -2055,6 +2068,72 @@ mod tests {
         game.step(f64::INFINITY);
         assert_eq!(game.now, CLOCK + 2.0);
         assert_eq!(game.round(), round);
+    }
+
+    /// Four of the computer's players at four levels (since 2026-11-30, the
+    /// computer's levels: `rank::Tier`), every seat each level in turn so
+    /// that no seat's luck is a level's: how each level placed on average,
+    /// from 0 (first) to 3, over `games` games from `from`.
+    fn levels_placed(levels: [f32; 4], games: u64, from: u64) -> [f32; 4] {
+        levels_ahead(levels, games, from).0
+    }
+
+    /// As [`levels_placed`], and how often each level came ahead of each
+    /// other (a tie half): `[i][j]` the share of games `i` was ahead of `j`.
+    fn levels_ahead(levels: [f32; 4], games: u64, from: u64) -> ([f32; 4], [[f32; 4]; 4]) {
+        let mut placed = [0.0f32; 4];
+        let mut ahead = [[0.0f32; 4]; 4];
+        for seed in from..from + games {
+            let turn = (seed % 4) as usize;
+            let competence: Vec<f32> = (0..4).map(|seat| levels[(seat + turn) % 4]).collect();
+            let mut game = Game::with_levels(4, &[false; 4], &competence, seed, Arc::new(Floe::thrown(seed ^ 0xF10E)));
+            game.begin(CLOCK, &[]);
+            let mut step = 0u32;
+            while game.outcome().is_none() && step < 200_000 {
+                step += 1;
+                game.step(CLOCK + f64::from(step) / 30.0);
+            }
+            let (places, ..) = game.outcome().expect("a game ends");
+            let mut of_level = [0u8; 4];
+            for seat in 0..4 {
+                of_level[(seat + turn) % 4] = places[seat];
+            }
+            for i in 0..4 {
+                placed[i] += f32::from(of_level[i]);
+                for j in 0..4 {
+                    ahead[i][j] += match of_level[i].cmp(&of_level[j]) {
+                        std::cmp::Ordering::Less => 1.0,
+                        std::cmp::Ordering::Equal => 0.5,
+                        std::cmp::Ordering::Greater => 0.0,
+                    };
+                }
+            }
+        }
+        let n = games as f32;
+        (placed.map(|sum| sum / n), ahead.map(|row| row.map(|count| count / n)))
+    }
+
+    #[test]
+    fn the_computer_s_higher_levels_place_better() {
+        // Bronze, the level they all were, Diamond and Grandmaster.
+        let levels = [0.0, crate::rank::Tier::BEFORE, 4.0 / 6.0, 1.0];
+        let placed = levels_placed(levels, 60, 7000);
+        println!("average place by level {levels:?}: {placed:?}");
+        assert!(placed[3] < placed[0], "Grandmaster {} not ahead of Bronze {}", placed[3], placed[0]);
+        assert!(placed[2] + placed[3] < placed[0] + placed[1], "{placed:?}");
+    }
+
+    #[test]
+    #[ignore]
+    fn many_games_of_the_computer_s_levels() {
+        let count: u64 = std::env::var("RT_GAMES").ok().and_then(|count| count.parse().ok()).unwrap_or(200);
+        for pair in [[0.0, 1.0 / 6.0, 2.0 / 6.0, 3.0 / 6.0], [3.0 / 6.0, 4.0 / 6.0, 5.0 / 6.0, 1.0], [0.0, 2.0 / 6.0, 4.0 / 6.0, 1.0]] {
+            let (placed, ahead) = levels_ahead(pair, count, 9000);
+            println!("levels {pair:?}: average place {placed:?}");
+            for i in 0..4 {
+                println!("  {:.2} ahead of: {:?}", pair[i], ahead[i].map(|share| (share * 100.0).round() / 100.0));
+            }
+        }
     }
 
     /// More games, for tuning by: `cargo test -p roundtown_net knock_off::tests::many

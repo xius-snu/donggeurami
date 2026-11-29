@@ -303,10 +303,38 @@ struct Temper {
     /// How much more going in costs for each one fewer on the ice than four
     /// ([`STAKES`]).
     stakes: f32,
+    /// How much it minds going in itself as its level has it ([`care_by`]).
+    minds_by: f32,
+}
+
+/// How much worse than its kind a computer player of `competence` (0
+/// Bronze to 1 Grandmaster, `rank::Tier::competence`) aims and chooses,
+/// as so many times: 1 at the level they all were before levels came
+/// (`rank::Tier::BEFORE`), about half again at Bronze, a third at
+/// Grandmaster (since 2026-11-30; Hajun: "AI difficulty should be a metric
+/// that is added on top of each AI's existing personality splits").
+fn worse_by(competence: f32) -> f32 {
+    let under = crate::rank::Tier::BEFORE - competence.clamp(0.0, 1.0);
+    // Steeper below the old level than above it: there is only so much
+    // better to be at a game this much of chance, and a lot worse.
+    2f32.powf(if under > 0.0 { under * 7.0 } else { under * 2.0 })
+}
+
+/// How much a computer player of `competence` minds going into the sea
+/// itself, as so many times its kind does: about a third at Bronze, as
+/// much as ever at the old level and above (since 2026-11-30).
+fn care_by(competence: f32) -> f32 {
+    let under = (crate::rank::Tier::BEFORE - competence.clamp(0.0, 1.0)).max(0.0) / crate::rank::Tier::BEFORE;
+    1.0 - 0.65 * under
 }
 
 impl Temper {
-    fn throw(kind: &Persona, dice: &mut Dice) -> Self {
+    /// One turn's temper of `kind` at `competence`: its aim and touch off,
+    /// and its choosing hot, by [`worse_by`]; and it reads more guesses at
+    /// how the turn will go the higher its level, fewer the lower. Nothing
+    /// more thrown for it than before levels came: at the old level it is
+    /// what it was, to the bit.
+    fn throw(kind: &Persona, dice: &mut Dice, competence: f32) -> Self {
         let mut times = |of: f32, low: f32, high: f32| of * dice.around(low, high);
         let (shoves, minds, keeps_in, hems) = (times(kind.shoves, 0.7, 1.3), times(kind.minds, 0.75, 1.25), times(kind.keeps_in, 0.7, 1.3), times(kind.hems, 0.6, 1.4));
         let (range, heat, wobble, misjudges) = (times(kind.range, 0.8, 1.2), times(kind.heat, 0.6, 1.6), times(kind.wobble, 0.6, 1.4), times(kind.misjudges, 0.6, 1.4));
@@ -327,12 +355,16 @@ impl Temper {
             leads: about(kind.leads, 0.15),
             hard: about(kind.hard, 0.2),
             range,
-            heat,
-            wobble,
-            misjudges,
+            heat: heat * worse_by(competence),
+            minds_by: care_by(competence),
+            wobble: wobble * worse_by(competence),
+            misjudges: misjudges * worse_by(competence),
             overdoes: about(kind.overdoes, 0.3),
             cushion: dice.around(1.0, 2.6),
-            reads: (f32::from(kind.reads) + dice.bell()).round().clamp(1.0, 12.0) as usize,
+            reads: {
+                let above = (competence - crate::rank::Tier::BEFORE) * 8.0;
+                (f32::from(kind.reads) + dice.bell() + above).round().clamp(1.0, 12.0 + above.max(0.0).round()) as usize
+            },
             stakes: dice.around(STAKES.0, STAKES.1),
         }
     }
@@ -453,6 +485,9 @@ struct Thinking {
 #[derive(Clone, Debug)]
 pub(super) struct Mind {
     persona: &'static Persona,
+    /// How good it is, from 0 (Bronze) to 1 (Grandmaster): its level's
+    /// (since 2026-11-30, [`worse_by`]).
+    competence: f32,
     dice: Dice,
     temper: Temper,
     decides_at: f64,
@@ -461,9 +496,16 @@ pub(super) struct Mind {
 }
 
 impl Mind {
+    #[cfg(test)]
     pub(super) fn new(persona: &'static Persona, seed: u64) -> Self {
+        Self::at(persona, seed, crate::rank::Tier::BEFORE)
+    }
+
+    /// One of `persona` at `competence` (0 Bronze to 1 Grandmaster).
+    pub(super) fn at(persona: &'static Persona, seed: u64, competence: f32) -> Self {
         Self {
             persona,
+            competence,
             dice: Dice::new(seed),
             temper: Temper::default(),
             decides_at: 0.0,
@@ -500,7 +542,7 @@ impl Mind {
     /// ice at `size` that will be `next` once the turn is over.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn plan(&mut self, me: usize, stand: &[Option<Vec2>], floe: &Arc<Floe>, size: f32, next: f32, habits: &[Habits], since: f64, secs: f32) {
-        self.temper = Temper::throw(self.persona, &mut self.dice);
+        self.temper = Temper::throw(self.persona, &mut self.dice, self.competence);
         let (soonest, latest) = self.persona.decides;
         self.decides_at = since + f64::from(secs * self.dice.around(soonest, latest).clamp(0.03, 0.97));
         self.decided = false;
@@ -812,7 +854,7 @@ fn judge(me: usize, start: &[Option<Vec2>], ending: &Ending, floe: &Floe, next: 
     if gone(me) {
         // The fewer are left, the more it costs.
         let left = start.iter().flatten().count();
-        score -= LIFE * temper.minds * (1.0 + temper.stakes * 4usize.saturating_sub(left) as f32);
+        score -= LIFE * temper.minds * temper.minds_by * (1.0 + temper.stakes * 4usize.saturating_sub(left) as f32);
     } else {
         score += SAFE * temper.keeps_in * safety(me) - CROWD * temper.wary * crowded;
         if standing == 0 {
