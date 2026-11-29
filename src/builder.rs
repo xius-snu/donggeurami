@@ -11,12 +11,30 @@
 //!
 //! With all eight there, each builder goes to a plot of their own — a copy of
 //! `homemap.glb` each, [`Venue::Plot`] — is given a theme, and has
-//! [`BUILD_SECS`] to build a house to it: the hammer button opens the shop
-//! (`shop`), and what is chosen there is put down on your plot (`build`). The
-//! computer's players build nothing.
+//! [`BUILD_SECS`] to build a house to it.
+//!
+//! **Since 2026-11-29 it is built as your plot of the town is** (Hajun: "i
+//! want the housebuilder minigame to use all the assets same as when ur
+//! editing a house in the lobby, as well as the painting feature/house edit
+//! feature - all same, and maybe each round start with random coin amount
+//! between $100k~$150k ... the camera should be similar camera mechanic as
+//! lobby too ... and also the interactables all same too. and make the ai
+//! bots also make some kinds of various houses"): with the game's purse,
+//! drawn for each game ([`roundtown_net::builder::budget`]), the same for
+//! everyone in it; out of the bag's window, its shop selling every
+//! building there is; on a plot of the town's size in the middle of your
+//! island, changed in edit mode, painted, sat on and switched on as in the
+//! town (`build::stand`, `customize`, `bag`, [`YourPlot`]). Your own bag is
+//! put aside meanwhile ([`keep_the_game_s_bag`]). The camera stays in a
+//! house with you, as in the town (`indoors`), and nothing is see-through
+//! (`see_through`). The hammer and its shop of everything free are turned
+//! off (`shop::HAMMER_SHOP`). **The computer's players build a house each**, of
+//! the game's theme, as building begins ([`build_for_bots`]), and rate each
+//! house by what they see there ([`tally`], `roundtown_net::builder::quality`):
+//! until then they built nothing and rated at random.
+//!
 //! Then everyone visits every plot in turn, seat by seat, [`VISIT_SECS`] at
-//! each, and gives the house there one to five stars. Nobody rates their own,
-//! and the computer's players rate at random. The houses are placed by their
+//! each, and gives the house there one to five stars. Nobody rates their own. The houses are placed by their
 //! stars, most first, a tie being settled by lot (`roundtown_net::standings`),
 //! and every place is paid its prize ([`PRIZES`]), the computer's players'
 //! too. Everyone goes to the winner's plot, where the results come up down
@@ -45,13 +63,18 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::world_serialization::WorldInstanceReady;
 
 use bevy_replicon::prelude::Remote;
+use roundtown_net::builder as house_builder;
 // What a game costs, how long each part of it lasts, the most stars a house
 // can have and what each place pays: the rules the server plays by online,
 // kept with it.
 use roundtown_net::rules::{
     BUILD_SECS, ENTRY, FULL_HOLD, MOST_STARS, PRIZES, QUEUE_FILL, RESULTS_SECS, VISIT_SECS,
 };
-use roundtown_net::{Round, Seats, Tell, standings};
+use roundtown_net::{Built, Round, Seats, Tell, standings};
+
+use crate::bag::{self as bags, Bag, Stashed};
+use crate::build::Coated;
+use crate::build::stand::Mine;
 
 use crate::hud::{self, DialogUp, TakesPress};
 use crate::island::{self, Islands, Venue};
@@ -67,6 +90,9 @@ use crate::{
 
 /// How long the theme stays across the screen when building begins.
 const THEME_SECS: f32 = 4.5;
+/// How long what everyone has to build with is said across the screen
+/// after it (mine).
+const PURSE_SECS: f32 = 3.5;
 /// Your seat in a game played offline: you are always the first into the
 /// room. Online the server seats you.
 const YOU: usize = 0;
@@ -108,6 +134,14 @@ const THEMES: &[Theme] = &[
     Theme::Is("Winter"),
     Theme::Is("My Dream House"),
 ];
+
+/// How many themes there are: as many as `roundtown_net::builder::THEMES`
+/// says, by which the computer's players' houses are laid out
+/// (`build::designs`).
+#[cfg(test)]
+pub(crate) fn themes() -> usize {
+    THEMES.len()
+}
 
 /// A theme: who is to live in the house, or what it is to be. Each is worded
 /// to suit where it is written.
@@ -313,12 +347,18 @@ struct Game {
     /// What every house is to be, this game.
     theme: Theme,
     /// What its ties are settled by (`standings`): drawn as it starts
-    /// offline, and online the server's.
+    /// offline, and online the server's. Its low half is the theme, and its
+    /// high half the purse (`roundtown_net::builder::budget`).
     lot: u8,
+    /// The house each of the computer's players is building, offline, of
+    /// `roundtown_net::builder::designs`, by seat.
+    designs: [Option<usize>; SEATS],
     /// The stars each house has been given so far, by plot.
     stars: [u32; SEATS],
     /// The stars you have given the house being visited, if any yet.
     mine: Option<u8>,
+    /// What everyone has to build with has been said ([`say_the_purse`]).
+    purse_said: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -342,9 +382,20 @@ impl Game {
         matches!(self.stage, Stage::Over { .. })
     }
 
+    /// Its time to build has begun: building, visiting, or at the results,
+    /// with what was built still standing.
+    fn built_on(&self) -> bool {
+        matches!(self.stage, Stage::Build { .. } | Stage::Visit { .. } | Stage::Over { .. })
+    }
+
     /// A house is being visited that you may rate: anyone's but yours.
     fn rating(&self) -> bool {
         matches!(self.stage, Stage::Visit { plot, .. } if plot != self.me)
+    }
+
+    /// The game's theme by its place in [`THEMES`]: its lot's low half.
+    fn theme_of_houses(&self) -> u8 {
+        self.lot % house_builder::THEMES
     }
 
     /// Whose house `plot` is, as it is written on the screen.
@@ -373,6 +424,18 @@ pub(crate) struct OnlinePlot(pub Option<u8>);
 #[derive(Resource, Default, PartialEq)]
 pub(crate) struct OfflineGame(pub bool);
 
+/// Your plot in a game of House Builder, from the time to build on until the
+/// game is over (since 2026-11-29): what is put down on it is out of the
+/// game's bag, as on your plot of the town (`build::stand::Home`).
+#[derive(Resource, Default, PartialEq)]
+pub(crate) struct YourPlot(pub Option<u8>);
+
+/// A piece of a house someone of the computer's builds in a game played
+/// offline ([`build_for_bots`]): built as anyone's online is, from what
+/// it says (`build::raise_shadows`).
+#[derive(Component)]
+pub(crate) struct BotBuilt;
+
 /// House Builder's reading of taps, clicks and keys, and the game they drive.
 /// Ahead of your own walking, so that a key it takes is not also a jump, and
 /// of the islands being shown, so that wherever it sends you is drawn the
@@ -385,6 +448,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Building>()
         .init_resource::<OnlinePlot>()
         .init_resource::<OfflineGame>()
+        .init_resource::<YourPlot>()
         .add_observer(find_house_builder)
         .add_observer(ask)
         .add_systems(Startup, draw_star)
@@ -400,6 +464,8 @@ pub(crate) fn plugin(app: &mut App) {
                     cut_off,
                     play,
                     publish_building,
+                    keep_the_game_s_bag,
+                    say_the_purse,
                 )
                     .chain()
                     .in_set(GameSystems)
@@ -710,11 +776,16 @@ fn join_online(
                     && game.cut_off.is_some()
                 {
                     game.cut_off = None;
+                    // Told again of all that is painted, some of it maybe
+                    // while the connection was gone.
+                    requests.write(roundtown_net::Ask::HouseBuilder(house_builder::Ask::Watch));
                     continue;
                 }
                 clear_away(&in_game, &mut commands);
                 let game = start(&mut commands, &assets, &water, &star, you, seat, Vec::new());
                 commands.insert_resource(game);
+                // What is painted in it, from here on (since 2026-11-29).
+                requests.write(roundtown_net::Ask::HouseBuilder(house_builder::Ask::Watch));
             }
             Tell::Refused(refusal) => {
                 info!("the server turned that down: {refusal:?}");
@@ -899,6 +970,11 @@ fn start(
     }
     spawn_board(commands);
     spawn_rating(commands, star);
+    // What was painted in the last game is nothing of this one's.
+    commands.insert_resource(Coated::default());
+    // Offline the lot is drawn here, and says the theme as the server's
+    // does online (its low half), and the purse (its high half).
+    let lot = fastrand::u8(..);
     Game {
         seats,
         bodies: vec![you],
@@ -906,10 +982,12 @@ fn start(
         online,
         cut_off: None,
         stage: Stage::Queue { waited: 0.0 },
-        theme: THEMES[fastrand::usize(..THEMES.len())],
-        lot: fastrand::u8(..),
+        theme: THEMES[usize::from(lot) % THEMES.len()],
+        lot,
+        designs: [None; SEATS],
         stars: [0; SEATS],
         mine: None,
+        purse_said: false,
     }
 }
 
@@ -933,6 +1011,7 @@ fn play(
     windows: Query<&Window>,
     assets: Res<AssetServer>,
     star: Res<StarImage>,
+    (bag, mut coated): (Res<Bag>, ResMut<Coated>),
     mut requests: MessageWriter<roundtown_net::Ask>,
     mut commands: Commands,
 ) {
@@ -1010,6 +1089,7 @@ fn play(
             hud::announce(&mut commands, Some(&caption), &theme, size, THEME_SECS)
                 .insert((InGame, ThemeHeadline));
             game.stage = Stage::Build { left: BUILD_SECS };
+            build_for_bots(&mut commands, game, &mut coated);
         }
         Stage::Build { left } if left > dt && !skip => {
             game.stage = Stage::Build { left: left - dt };
@@ -1028,7 +1108,7 @@ fn play(
             };
         }
         Stage::Visit { plot, .. } => {
-            tally(game, plot);
+            tally(game, plot, &bag);
             if plot + 1 < game.bodies.len() {
                 visit(game, plot + 1, &mut bodies, &mut orbit);
             } else {
@@ -1075,7 +1155,7 @@ fn play(
 fn publish_building(
     game: Option<Res<Game>>,
     mut building: ResMut<Building>,
-    mut online_plot: ResMut<OnlinePlot>,
+    (mut online_plot, mut your_plot): (ResMut<OnlinePlot>, ResMut<YourPlot>),
     mut offline: ResMut<OfflineGame>,
 ) {
     let plot = game
@@ -1083,6 +1163,11 @@ fn publish_building(
         .filter(|game| matches!(game.stage, Stage::Build { .. }))
         .map(|game| game.me as u8);
     building.set_if_neq(Building(plot));
+    your_plot.set_if_neq(YourPlot(
+        game.as_ref()
+            .filter(|game| game.built_on())
+            .map(|game| game.me as u8),
+    ));
     // While the connection is gone, what is put down waits for it.
     online_plot.set_if_neq(OnlinePlot(
         game.as_ref()
@@ -1090,6 +1175,105 @@ fn publish_building(
             .map(|game| game.me as u8),
     ));
     offline.set_if_neq(OfflineGame(game.is_some_and(|game| !game.online)));
+}
+
+/// The bag is the game's from the time to build on, with the game's purse
+/// (`bag::begin_game`), until the game is over and nothing of yours on its
+/// plot is left in the world (`bag::end_game`: whatever stood there would
+/// otherwise be stood again as your own bag has it, by its number). And
+/// what is painted of everyone else's pieces is forgotten with the game.
+fn keep_the_game_s_bag(
+    game: Option<Res<Game>>,
+    (mut bag, mut stashed): (ResMut<Bag>, ResMut<Stashed>),
+    left: Query<(), (With<Mine>, With<InGame>)>,
+    mut coated: ResMut<Coated>,
+) {
+    let purse = game
+        .as_ref()
+        .filter(|game| game.built_on())
+        .map(|game| house_builder::budget(game.lot));
+    match purse {
+        Some(purse) if bag.speaks() => bags::begin_game(&mut bag, &mut stashed, purse),
+        None if !bag.speaks() && left.is_empty() => bags::end_game(&mut bag, &mut stashed),
+        _ => {}
+    }
+    if game.is_none() && !coated.0.is_empty() {
+        coated.0.clear();
+    }
+}
+
+/// Says across the screen what everyone has to build with, once the theme
+/// has gone from it (since 2026-11-29): the game's purse, which the bar at
+/// the top left shows from then on as it is spent (`hud`, `bag::Bag::purse`).
+fn say_the_purse(game: Option<ResMut<Game>>, mut commands: Commands) {
+    let Some(mut game) = game else {
+        return;
+    };
+    let Stage::Build { left } = game.stage else {
+        return;
+    };
+    if game.purse_said || left > BUILD_SECS - THEME_SECS {
+        return;
+    }
+    game.purse_said = true;
+    let coins = hud::money(house_builder::budget(game.lot));
+    hud::announce(&mut commands, None, &fill(&ui().words.house_builder.purse, &[("coins", &coins)]), hud::CAPTION, PURSE_SECS).insert(InGame);
+}
+
+/// The computer's players build, offline, as building begins: each a house
+/// laid out for the game's theme that costs no more than the purse, one
+/// nobody else in the game is building while any is left
+/// (`roundtown_net::builder::pick`), all of it down at once and painted as
+/// it was laid out. Each piece is said as the server says anyone's online
+/// ([`BotBuilt`]), to be built the same way (`build::raise_shadows`), and
+/// goes with the game.
+fn build_for_bots(commands: &mut Commands, game: &mut Game, coated: &mut Coated) {
+    let (theme, purse) = (game.theme_of_houses(), house_builder::budget(game.lot));
+    let mut taken: Vec<usize> = Vec::new();
+    for seat in 0..game.seats.len().min(SEATS) {
+        if seat == game.me || !game.seats[seat].ai {
+            continue;
+        }
+        let Some(picked) = house_builder::pick(theme, purse, fastrand::u64(..), &taken) else {
+            continue;
+        };
+        taken.push(picked);
+        game.designs[seat] = Some(picked);
+        let design = &house_builder::designs()[picked];
+        let plot = seat as u8;
+        for (place, &(kind, at)) in design.things.iter().enumerate() {
+            commands.spawn((
+                Built {
+                    plot,
+                    kind: kind.to_string(),
+                    at,
+                },
+                BotBuilt,
+                InGame,
+            ));
+            coated.set(plot, kind, &at, design.coats_of(place));
+        }
+    }
+}
+
+/// How the house on `plot` looks to the computer's players
+/// (`roundtown_net::builder::quality`): yours, by what stands on it out of
+/// the game's bag and what of it is painted; one of theirs, by what they
+/// laid out; anyone else's, offline, there being nobody else, as a plot
+/// with nothing on it.
+fn quality_of(game: &Game, plot: usize, bag: &Bag) -> f32 {
+    if plot == game.me {
+        let kinds: Vec<&str> = bag.has.stands.iter().map(|stood| stood.kind.as_str()).collect();
+        return house_builder::quality(&kinds, bag.paints.0.len());
+    }
+    match game.designs.get(plot).copied().flatten() {
+        Some(picked) => {
+            let design = &house_builder::designs()[picked];
+            let kinds: Vec<&str> = design.things.iter().map(|(kind, _)| *kind).collect();
+            house_builder::quality(&kinds, design.coats.len())
+        }
+        None => house_builder::quality(&[], 0),
+    }
 }
 
 /// Everyone to the house on `plot`, to rate it.
@@ -1105,16 +1289,19 @@ fn visit(game: &mut Game, plot: usize, bodies: &mut Whereabouts, orbit: &mut Orb
 }
 
 /// Adds up the stars the house on `plot` was given: yours, if you gave any,
-/// and the computer's players', at random. Nobody rates their own house.
-fn tally(game: &mut Game, plot: usize) {
+/// and the computer's players', each by what it sees there ([`quality_of`]),
+/// thrown afresh for each of them (`roundtown_net::builder::stars`; at
+/// random until 2026-11-29). Nobody rates their own house.
+fn tally(game: &mut Game, plot: usize, bag: &Bag) {
     let mine = game.mine.take();
+    let quality = quality_of(game, plot, bag);
     for (seat, member) in game.seats.iter().enumerate() {
         let stars = if seat == plot {
             0
         } else if seat == game.me {
             mine.unwrap_or(0)
         } else if member.ai {
-            fastrand::u8(1..=MOST_STARS)
+            house_builder::stars(quality, fastrand::f32())
         } else {
             0
         };

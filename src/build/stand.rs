@@ -50,6 +50,20 @@
 //! ([`leave`]). **What of each thing is painted** is hung on it as the bags
 //! have it ([`keep_colours`], `paint::Colours`), for `paint` to draw.
 //!
+//! **In a game of House Builder your plot is the game's** (since
+//! 2026-11-29; Hajun: "i want the housebuilder minigame to use all the
+//! assets same as when ur editing a house in the lobby, as well as the
+//! painting feature/house edit feature - all same"): from the time to build
+//! on, [`Home`] is your plot there, a square of a town's plot's size in the
+//! middle of your island (`super::game_yard`), and everything here goes on
+//! there as it does in the town, out of the game's bag (`bag::begin_game`)
+//! and with each piece the game's ([`InGame`]), until the game is over. It
+//! is yours to change while the time to build runs, and only then; what is
+//! in your hand as it runs out is put down where it is if it can stand
+//! there, and otherwise put back ([`leave`]), as by a tap elsewhere.
+//! Everyone else's in the game is House Builder's to show, as it always
+//! was (`super::raise_shadows`).
+//!
 //! **A house picked up takes what stands in it along** ([`Rides`],
 //! [`ride_along`]; Hajun, 2026-11-22: "everything inside the house obj
 //! including the doors and windows should move together if u decide to move
@@ -76,6 +90,7 @@ use super::{
 };
 use crate::Player;
 use crate::bag::{Bag, BagSystems, Standing, TheirPaints, Theirs};
+use crate::builder::{Building, InGame, YourPlot};
 use crate::customize::{self, Customize};
 use crate::drive::Driving;
 use crate::editor::{self, Edit, EditMenu, EditPointer, Editable, Touch, Untappable};
@@ -95,13 +110,34 @@ const SAID_SECS: f32 = 2.5;
 /// Your own plot of the town, while you are in the town and its plots have
 /// been read: the square of it, whether you are standing on it, or within
 /// a few steps of it (`customize::NEAR`), and whether a house of yours
-/// stands there, and is down with its walls made.
-#[derive(Resource, Default, Clone, Copy, PartialEq, Debug)]
+/// stands there, and is down with its walls made. **In a game of House
+/// Builder** (since 2026-11-29), from the time to build on, your plot there
+/// instead ([`Home::in_game`]): stood on, or near, only while the time to
+/// build runs, when it is yours to change.
+#[derive(Resource, Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Home {
     pub yard: Option<Yard>,
     pub on_it: bool,
     pub near: bool,
     house: Option<bool>,
+    /// The island the plot is on: the town's, or a game's plot.
+    pub venue: Venue,
+    /// The plot is a game of House Builder's, and what is put down on it
+    /// the game's.
+    pub in_game: bool,
+}
+
+impl Default for Home {
+    fn default() -> Self {
+        Self {
+            yard: None,
+            on_it: false,
+            near: false,
+            house: None,
+            venue: Venue::Town,
+            in_game: false,
+        }
+    }
 }
 
 /// Why something cannot be taken out of your bag to stand on your plot just
@@ -334,26 +370,63 @@ fn hands_off(
 
 /// Says which plot is yours, whether you stand on it, and whether your
 /// house is on it ([`Home`]). Written only as it changes.
+#[allow(clippy::type_complexity)]
 fn find_home(
     plots: Res<Plots>,
+    (building, your_plot, bag): (Res<Building>, Res<YourPlot>, Res<Bag>),
     me: Query<(&Transform, &Seat, &Venue), With<Player>>,
     houses: Query<(&Piece, Has<Ghost>, Has<Rooms>), (With<Mine>, With<Stood>)>,
     mut home: ResMut<Home>,
 ) {
+    let house = houses
+        .iter()
+        .find(|(piece, ..)| piece.def.mount == Mount::House)
+        .map(|(_, ghost, walled)| !ghost && walled);
+    // Which plot is yours goes with which bag is in use (`bag::begin_game`,
+    // `end_game`): for the frame or two that the two are not yet the same,
+    // as a game begins or ends, no plot is, so that nothing of one bag is
+    // stood on the other's plot.
+    let game_s_bag = !bag.speaks();
+    if your_plot.0.is_some() != game_s_bag {
+        home.set_if_neq(Home::default());
+        return;
+    }
+    // In a game of House Builder, from the time to build on: your plot
+    // there, and stood on only while that runs; and stood on from within a
+    // few steps of it, where you come to it (`roundtown_net::builder::
+    // arrival`), the island being yours and nothing else on it to build on
+    // (mine).
+    if let Some(plot) = your_plot.0 {
+        let yard = super::game_yard();
+        let venue = Venue::Plot(plot);
+        let at = me
+            .single()
+            .ok()
+            .filter(|(.., here)| **here == venue && building.0 == Some(plot))
+            .map(|(at, ..)| at.translation.xz());
+        let by_it = at.is_some_and(|at| yard.holds(at, customize::NEAR));
+        home.set_if_neq(Home {
+            yard: Some(yard),
+            on_it: by_it,
+            near: by_it,
+            house,
+            venue,
+            in_game: true,
+        });
+        return;
+    }
     let mine = me.single().ok().filter(|(.., venue)| **venue == Venue::Town).and_then(|(at, seat, _)| {
         let yard = yard_of(plots.all.get(*plots.of_seat.get(seat.0)?)?);
         let at = at.translation.xz();
         Some((yard, yard.holds(at, 0.0), yard.holds(at, customize::NEAR)))
     });
-    let house = houses
-        .iter()
-        .find(|(piece, ..)| piece.def.mount == Mount::House)
-        .map(|(_, ghost, walled)| !ghost && walled);
     home.set_if_neq(Home {
         yard: mine.map(|(yard, ..)| yard),
         on_it: mine.is_some_and(|(_, on_it, _)| on_it),
         near: mine.is_some_and(|(.., near)| near),
         house,
+        venue: Venue::Town,
+        in_game: false,
     });
 }
 
@@ -596,7 +669,13 @@ fn bring(
             .find(|(_, piece, stood, _)| *stood && piece.def.mount == Mount::House)
             .map(|(house, ..)| house);
         let tag = (Mine, Lifted, Colours::default());
-        if bring_out(&mut commands, &stock, &mut menu, def, house, Venue::Town, me.translation, tag).is_some() && !customize.moving() {
+        let brought = bring_out(&mut commands, &stock, &mut menu, def, house, home.venue, me.translation, tag);
+        if let Some(piece) = brought
+            && home.in_game
+        {
+            commands.entity(piece).insert(InGame);
+        }
+        if brought.is_some() && !customize.moving() {
             customize.begin();
         }
     }
@@ -609,20 +688,42 @@ fn bring(
 /// goes with it. (The tick and the brush put what is in your hand down
 /// where it is first, and are not done if that cannot be:
 /// `customize::settle`.)
+///
+/// **In a game of House Builder, as the time to build runs out** (since
+/// 2026-11-29), what is in your hand is put down where it is if it can
+/// stand there, as its tick would (`editor::CannotStand` says whether it
+/// can, `super::mark_misfits`), and otherwise put away as above: before
+/// 2026-11-29 whatever was out was put down wherever it was.
+#[allow(clippy::type_complexity)]
 fn leave(
     me: Query<&Venue, (With<Player>, Changed<Venue>)>,
-    customize: Res<Customize>,
-    ghosts: Query<(Entity, Has<Stood>), (With<Mine>, With<Ghost>)>,
+    (customize, home, building): (Res<Customize>, Res<Home>, Res<Building>),
+    ghosts: Query<(Entity, Has<Stood>, Has<editor::CannotStand>, Has<super::Bounds>), (With<Mine>, With<Ghost>, Without<Rides>)>,
     (children, solids): (Query<&Children>, Query<&Solid>),
     (mut reshape, mut menu): (ResMut<Reshape>, ResMut<EditMenu>),
     mut commands: Commands,
 ) {
-    let gone = me.single().is_ok_and(|&venue| venue != Venue::Town);
+    if home.in_game && building.is_changed() && building.0.is_none() {
+        for (ghost, stood, misfit, sized) in &ghosts {
+            menu.let_go_of(ghost);
+            if misfit || !sized {
+                settle(ghost, stood, &children, &solids, &mut reshape, &mut commands);
+                continue;
+            }
+            // Down where it is, and told to the bag as it would be by its
+            // tick ([`report`]: it is `Lifted` still).
+            unghost(ghost, &children, &solids, &mut commands);
+            commands.entity(ghost).remove::<(Ghost, super::Fresh, editor::CannotStand)>();
+            reshape.0 = true;
+        }
+        return;
+    }
+    let gone = me.single().is_ok_and(|&venue| venue != home.venue);
     let hand_down = customize.is_changed() && !customize.is_added() && !customize.moving();
     if !(gone || hand_down) {
         return;
     }
-    for (ghost, stood) in &ghosts {
+    for (ghost, stood, ..) in &ghosts {
         menu.let_go_of(ghost);
         settle(ghost, stood, &children, &solids, &mut reshape, &mut commands);
     }
@@ -691,20 +792,21 @@ fn report(
 /// on it: on the ground there, or in the wall of `house` that `at` names.
 /// Nothing, yet, for one whose wall is not there to stand in; and nothing
 /// for one kept as what it is not, a door on the ground.
+#[allow(clippy::too_many_arguments)]
 fn raise(
     commands: &mut Commands,
     stock: &Stock,
     def: &'static PieceDef,
     at: &At,
-    yard: &Yard,
+    (yard, venue): (&Yard, Venue),
     house: Option<Entity>,
     walls: &Query<(Entity, &Wall, &ChildOf)>,
     tag: impl Bundle,
 ) -> Option<Entity> {
     let mut piece = match (*at, def.on_wall()) {
-        // Drawn only in the town, once it is known you are there
-        // (`island::show_where_i_am`).
-        (At::Ground { x, y, z, yaw }, false) => commands.spawn((Venue::Town, placed(yard, x, y, z, yaw), Visibility::Hidden)),
+        // Drawn only on its island, the town or a game's plot, once it is
+        // known you are there (`island::show_where_i_am`).
+        (At::Ground { x, y, z, yaw }, false) => commands.spawn((venue, placed(yard, x, y, z, yaw), Visibility::Hidden)),
         (At::Wall { wall, along, up, face }, true) => {
             let house = house?;
             let wall = *walls_of(house, walls).get(usize::from(wall))?;
@@ -848,8 +950,14 @@ fn keep_mine(
             continue;
         };
         let tag = (Mine, Stood { id: stood.id, at: stood.at }, tappable(def));
-        if raise(&mut commands, &stock, def, &stood.at, &yard, house, &walls, tag).is_none() && def.on_wall() {
-            *waiting = true;
+        match raise(&mut commands, &stock, def, &stood.at, (&yard, home.venue), house, &walls, tag) {
+            // A game's, to go with it.
+            Some(piece) if home.in_game => {
+                commands.entity(piece).insert(InGame);
+            }
+            Some(_) => {}
+            None if def.on_wall() => *waiting = true,
+            None => {}
         }
     }
 }
@@ -926,7 +1034,7 @@ fn keep_theirs(
                 at: stood.at,
                 plot,
             };
-            if raise(&mut commands, &stock, def, &stood.at, &yard, house_of(who), &walls, tag).is_none() && def.on_wall() {
+            if raise(&mut commands, &stock, def, &stood.at, (&yard, Venue::Town), house_of(who), &walls, tag).is_none() && def.on_wall() {
                 *waiting = true;
             }
         }
@@ -1201,6 +1309,7 @@ mod tests {
             on_it: true,
             near: true,
             house: None,
+            ..default()
         };
         let (lamp, house, door, window) = (def("streetlamp"), def("square_house"), def("classic_door"), def("wide_window"));
         // Off your plot, and anywhere but the town, nothing.

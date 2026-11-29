@@ -125,10 +125,15 @@ const FURNITURE: bool = false;
 /// sense either for when ur inside the house"). Off, whatever stands between
 /// the camera and you in the town stays as it is and hides you, in a house
 /// as out of one, and a tap lands on what is drawn; on, it is as from
-/// 2026-10-30 until then. Off the town nothing changes: a house of House
-/// Builder, and the town's houses on Blend In's venue, go see-through as
-/// they did.
+/// 2026-10-30 until then. Off the town nothing changes: the town's houses
+/// on Blend In's venue go see-through as they did.
 const IN_THE_TOWN: bool = false;
+/// Whether anything goes see-through in a house of House Builder's: turned
+/// off on 2026-11-29 (Hajun: "the camera should be similar camera mechanic
+/// as lobby too where the camera stays within the border of the house and
+/// nothing become transparent"), the camera kept in there with you as in
+/// the town (`indoors::IN_HOUSE_BUILDER`). On, it is as it was until then.
+const IN_HOUSE_BUILDER: bool = false;
 /// How long something takes to fade, and to come back, in seconds.
 const FADE_SECS: f32 = 0.15;
 /// What of you the camera has to see: rings round you at these heights over
@@ -312,13 +317,16 @@ fn find_what_hides_you(
         }
     }
     // Only in a house that is down, not one still a ghost, and not in the
-    // town ([`IN_THE_TOWN`]): anywhere else, whatever is between the camera
+    // town ([`IN_THE_TOWN`]) nor on a plot of House Builder's
+    // ([`IN_HOUSE_BUILDER`]): anywhere else, whatever is between the camera
     // and you hides you, and what was faded comes back. Through your eyes,
     // or so near them that you are not drawn, there is nothing between the
     // camera and you.
     let looked_from = house_you_are_in.single().ok().zip(me.single().ok().zip(cameras.single().ok()));
     let Some(((house, house_place, in_town), ((you, _, resting, _), eye))) = looked_from.filter(|(_, ((_, drawn, _, venue), _))| {
-        **drawn != Visibility::Hidden && (IN_THE_TOWN || **venue != Venue::Town)
+        **drawn != Visibility::Hidden
+            && (IN_THE_TOWN || **venue != Venue::Town)
+            && (IN_HOUSE_BUILDER || !matches!(**venue, Venue::Plot(_)))
     }) else {
         hiding.0.clear();
         *last = None;
@@ -975,7 +983,7 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_in_the_way_but_in_a_house_of_house_builder() {
+    fn nothing_is_in_the_way_but_in_a_house_on_blend_in_s_venue() {
         use bevy::ecs::message::Messages;
         use bevy::ecs::system::RunSystemOnce;
         let mut world = World::new();
@@ -992,7 +1000,7 @@ mod tests {
         let material = world
             .resource_mut::<Assets<StandardMaterial>>()
             .add(StandardMaterial::default());
-        let me = world.spawn((Player, Transform::IDENTITY, Visibility::Visible, Venue::Plot(0))).id();
+        let me = world.spawn((Player, Transform::IDENTITY, Visibility::Visible, Venue::BlendIn)).id();
         world.spawn((ThirdPersonCamera, Transform::from_xyz(0.0, 2.0, 10.0)));
         let wall = world
             .spawn((
@@ -1017,13 +1025,15 @@ mod tests {
         world.entity_mut(house).remove::<Ghost>();
         assert!(in_the_way(&mut world));
         // But not in a house in the town, the main lobby, for as long as
-        // that is turned off (Hajun, 2026-11-25); on Blend In's venue, the
-        // town's own map, as before.
+        // that is turned off (Hajun, 2026-11-25), nor in one of House
+        // Builder's (2026-11-29); on Blend In's venue, the town's own map,
+        // as before.
         world.entity_mut(me).insert(Venue::Town);
         assert_eq!(in_the_way(&mut world), IN_THE_TOWN);
+        world.entity_mut(me).insert(Venue::Plot(0));
+        assert_eq!(in_the_way(&mut world), IN_HOUSE_BUILDER);
         world.entity_mut(me).insert(Venue::BlendIn);
         assert!(in_the_way(&mut world));
-        world.entity_mut(me).insert(Venue::Plot(0));
         world.entity_mut(house).remove::<YouAreIn>();
         assert!(!in_the_way(&mut world));
     }
@@ -1063,7 +1073,7 @@ mod tests {
         // and that wall: both hide some of you.
         let eye = Vec3::new(0.0, 2.0, 10.0);
         assert!(hides(eye, FRONT) && hides(eye, BED));
-        world.spawn((Player, Transform::IDENTITY, Visibility::Visible, Venue::Plot(0)));
+        world.spawn((Player, Transform::IDENTITY, Visibility::Visible, Venue::BlendIn));
         world.spawn((ThirdPersonCamera, Transform::from_translation(eye)));
         let house = world.spawn((YouAreIn, Piece { def: of(Mount::House) }, GlobalTransform::IDENTITY)).id();
         let wall = drawn(&mut world, FRONT);

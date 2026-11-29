@@ -12,8 +12,9 @@
 (For the day of 2026-11-07 the camera was fixed straight down over you
 from the start, in and out of the car, the town being the PvP map; since
 that night it is so only in a game of Bridge Wars, `OrbitCamera::top_down`,
-"Games", above, and in the car, and everywhere else it is as this section
-says.)
+"Games", above, and in the car until 2026-11-29, and everywhere else it is
+as this section says. In the car since 2026-11-29 it is behind the car:
+the first bullet.)
 
 There is one view (Hajun, 2026-10-09): the camera orbits you as you turn and
 zoom it (`OrbitCamera`, `follow_camera` in `src/lib.rs`), 0.85 to 18 m out
@@ -30,6 +31,63 @@ drawn see-through instead, and a tap goes through it (`src/see_through.rs`):
 zoomed out, the camera is outside the house looking in, and you tap what is
 in there with you through its wall. Anywhere else, what stands between hides
 you.
+
+- **Behind the car you drive, since 2026-11-29** (Hajun: "i dont like how
+  when u ride a car, its top down so u cant see where ur heading towards.
+  change that camera from top down camera to like semi front facing
+  natural view and do the smooth camera auto follow thing that we already
+  have so u dont need to move the cam when rotating, but allow freecam").
+  Getting in, it is straight behind the car, 11 m out and looking 18°
+  down (`OrbitCamera::behind_the_car`, the file's `car.behind` and
+  `behind_tilt`), and **it rides round with the car** (`ride_the_car`, in
+  `assist_camera`): it stands behind where the car is heading, a way that
+  follows the car round at the file's `car.follow`, 4 of the angle left a
+  second (`drive::Drive::ahead`, `drive::follow`). Going straight it is
+  right behind; in a turn as hard as the car turns, about 130° a second at
+  any speed over 8 m/s, it is about 30° round from behind, a little of the
+  car's side in sight, and behind again within half a second of the turn
+  ending. **Freecam**: a finger, or the mouse while the cursor is taken
+  (Escape, as on foot), turns it to look about; a pinch or the wheel zooms
+  it, between the file's `car.behind_nearest` and `behind_furthest`, 6 and
+  30 m, never into your eyes; and it tips up no further than level
+  (looking up past you it would come in low and near, into the car).
+  Turned, it stays where you turned it, in the world, for as long as a
+  finger is on it and 1.5 s after, as walking leaves it (`RECENTER_AFTER`,
+  Hajun's 1.5 s), then eases in over 0.6 s to riding the car round again
+  and comes back round behind it at the same `follow`. A double tap swings
+  it straight behind the car and back to the file's tilt, as quickly as
+  it swings round behind you on foot (`SNAP_RATE`). Getting in, there is
+  no wait: it rides the car at once, the mouse having just moved or not.
+  Getting out, it is exactly where you had it, as before. A house in the
+  town does not keep it in (`indoors`: the car is never in one). **The
+  stick goes by the car, not the screen**: its up is where the camera
+  stands left alone, so that looking about turns nothing of the car, and
+  pulled back it backs the car (`drive::read_stick`; `docs/vehicles.md`,
+  at the top). The camera over the car is turned off, not taken out
+  (`drive::OVERHEAD`, and `car.overhead` and its two in the file).
+  **My calls**, all Hajun's to change: every number (11 m, 18°, 6 to 30
+  m, `follow` 4), each in the file; only which way it looks comes back
+  after a look, the tilt and the zoom staying as you left them (but a
+  double tap brings the tilt back); each ride starts at the file's
+  distance and tilt, not as the last ride left it; on desktop the cursor
+  is as on foot, taken for the mouse to look about with and the keys to
+  drive, where the camera over the car let it go for the stick and the
+  door (the door wants Escape first now, or C, as the bag's button does
+  on foot). **Checked**: the unit tests
+  (`behind_the_car_it_rides_round_with_it_and_waits_once_turned_to_look_about`,
+  and two of `drive`'s), and the desktop build, hidden and offline, by a
+  throwaway driver taken out again, from plot 1: in, the camera over the
+  car's back, the car a little under the middle of the screen, the road and
+  the pond ahead (a picture, looked at); the stick held right at 17 m/s,
+  the car round at about 130° a second and the camera 30° behind it all
+  the way round, behind again half a second after; turned 80° to look, it stayed 1.5 s and was back behind in about
+  1.5 s more; driven with the camera turned 77° away, the car went
+  straight on, its heading unchanged to the tenth of a degree; a double
+  tap from 52° round and 57° down, behind and at 18° in half a second;
+  zoomed, 6 and 30 m and no further; out by the door, the walking view
+  as it was. **Not checked**: a phone (no APK built), the iPhone, online,
+  the mouse in a window that is seen (the hidden run takes no cursor), and
+  the file saved while driving (`drive::retune`).
 
 - **Nothing in the town is see-through, since 2026-11-25** (Hajun: "turn
   off autotransparency for everything in the main lobby", the first step
@@ -188,9 +246,11 @@ you.
   "increase the camera panning ... sensitivity slightly so each drag
   rotates the camera bit more"; the same as the mouse, `LOOK_SENSITIVITY`,
   until then).
-- **In the car it is fixed straight down over you** (since 2026-11-05,
-  `OrbitCamera::overhead`; above, "The car you drive"): it zooms and
-  nothing turns it, and getting out it is back exactly where you had it.
+- **In the car it was fixed straight down over you** (from 2026-11-05
+  until 2026-11-29, `OrbitCamera::overhead`, behind `drive::OVERHEAD`
+  since; above, "The car you drive"): it zoomed and nothing turned it, and
+  getting out it was back exactly where you had it. Behind the car since:
+  the first bullet.
 - **In edit mode a double tap leaves it where it is, since 2026-11-24**
   (Hajun: "also while ur in house edit mode, doubletapping shouldnt do
   the camera auto front facing thingy"). Changing your plot is taps: on a

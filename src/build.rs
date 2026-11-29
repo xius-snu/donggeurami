@@ -68,9 +68,10 @@ use bevy::prelude::*;
 use bevy::world_serialization::{WorldAsset, WorldInstanceReady};
 
 use bevy_replicon::prelude::Remote;
+use roundtown_net::builder::{self as house_builder, Coats};
 use roundtown_net::{At, Built};
 
-use crate::builder::{Building, InGame, OnlinePlot};
+use crate::builder::{BotBuilt, Building, InGame, OnlinePlot, YourPlot};
 use crate::editor::{self, CannotStand, Edit, EditMenu, Editable, Touch, Untappable};
 use crate::hud::WantsPointer;
 use crate::island::{self, Island, Islands, Venue};
@@ -78,6 +79,10 @@ use crate::lobby::Seat;
 use crate::shop::Chosen;
 use crate::{EYE_HEIGHT, PLAYER_RADIUS, Player, ThirdPersonCamera, WATER_Y};
 
+// The houses the computer's players build in House Builder, laid out by
+// these rules (since 2026-11-29).
+#[cfg(test)]
+mod designs;
 pub(crate) mod paint;
 #[cfg(test)]
 mod premade_check;
@@ -1647,6 +1652,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Site>()
         .init_resource::<NextPieceId>()
         .init_resource::<Untold>()
+        .init_resource::<Coated>()
         .add_message::<Misplaced>()
         .add_observer(took)
         .add_observer(rebuilt)
@@ -1664,7 +1670,9 @@ pub(crate) fn plugin(app: &mut App) {
                 mark_misfits,
                 finish_building,
                 report_pieces,
+                hear_coats,
                 raise_shadows,
+                coat_shadows,
                 carve_walls,
                 reshape_plot,
                 want_pointer,
@@ -1678,6 +1686,21 @@ pub(crate) fn plugin(app: &mut App) {
     paint::plugin(app);
 }
 
+/// A builder's plot in a game of House Builder, as a square to build on
+/// (since 2026-11-29; an island all theirs until then): a plot of the
+/// town's size in the middle of their island, its front toward -z, where
+/// everyone comes to it (`roundtown_net::builder`), so that what is put
+/// down there is kept inside it as on a plot of the town. Its own space is
+/// the island's.
+pub(crate) fn game_yard() -> Yard {
+    Yard {
+        middle: Vec2::ZERO,
+        ground: 0.0,
+        front: Vec2::NEG_Y,
+        half: roundtown_net::builder::YARD_HALF,
+    }
+}
+
 /// Says where you are building just now ([`Site`]): in a game of House
 /// Builder, on your plot there while its time to build runs; otherwise, in
 /// the town, on your own plot of it.
@@ -1685,7 +1708,7 @@ fn find_site(building: Res<Building>, home: Res<stand::Home>, mut site: ResMut<S
     let now = match building.0 {
         Some(plot) => Some(Ground {
             venue: Venue::Plot(plot),
-            yard: None,
+            yard: Some(game_yard()),
         }),
         None => home.yard.map(|yard| Ground {
             venue: Venue::Town,
@@ -3239,9 +3262,10 @@ fn unghost(
 /// it is, and nothing on the plot can be changed any more.
 fn finish_building(
     building: Res<Building>,
-    // A game's own pieces: what stands on your plot of the town (`stand`)
-    // is yours to change whenever you are there.
-    pieces: Query<(Entity, Has<Ghost>), (With<Piece>, With<Editable>, With<InGame>)>,
+    // A game's own pieces out of its old shop (`shop`, turned off since
+    // 2026-11-29): what stands on your plot of the town, and on yours in a
+    // game since then, out of a bag, is `stand`'s.
+    pieces: Query<(Entity, Has<Ghost>), (With<Piece>, With<Editable>, With<InGame>, Without<stand::Mine>)>,
     children: Query<&Children>,
     solids: Query<&Solid>,
     mut reshape: ResMut<Reshape>,
@@ -3724,12 +3748,53 @@ pub(crate) struct Shadow;
 #[derive(Component)]
 struct Shadowed(Entity);
 
-/// One of your pieces the server has been told is down: under which id, and
-/// where.
+/// One of your pieces the server has been told is down: under which id,
+/// where, and what of it is painted (since 2026-11-29).
 #[derive(Component)]
 struct Reported {
     id: u32,
     at: At,
+    coats: Coats,
+}
+
+/// What is painted of the pieces on everyone else's plots in a game of
+/// House Builder (since 2026-11-29): as the server tells an app that asked
+/// (`roundtown_net::builder::Tell::Painted`), or, offline, as the
+/// computer's houses were laid out (`builder`). By plot, kind and where
+/// each stands, as its [`Built`] says: the number a piece goes by is its
+/// builder's alone.
+#[derive(Resource, Default)]
+pub(crate) struct Coated(pub(crate) HashMap<(u8, String, [u32; 5]), Coats>);
+
+impl Coated {
+    /// What is painted of the piece that `built` is.
+    fn of(&self, built: &Built) -> Coats {
+        self.0.get(&(built.plot, built.kind.clone(), spot_key(&built.at))).cloned().unwrap_or_default()
+    }
+
+    /// The piece of `kind` at `at` on `plot` is painted so: nothing, with
+    /// nothing painted. Written only as it changes.
+    pub(crate) fn set(&mut self, plot: u8, kind: &str, at: &At, coats: Coats) {
+        let key = (plot, kind.to_string(), spot_key(at));
+        match coats.is_empty() {
+            true if self.0.contains_key(&key) => {
+                self.0.remove(&key);
+            }
+            false if self.0.get(&key) != Some(&coats) => {
+                self.0.insert(key, coats);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Where a piece stands, as something a map can be kept by: every number of
+/// it to the bit, as it was sent.
+fn spot_key(at: &At) -> [u32; 5] {
+    match *at {
+        At::Ground { x, y, z, yaw } => [0, x.to_bits(), y.to_bits(), z.to_bits(), yaw.to_bits()],
+        At::Wall { wall, along, up, face } => [1, u32::from(wall), along.to_bits(), up.to_bits(), face as u8 as u32],
+    }
 }
 
 /// The id the next of your pieces goes to the server under: never the same
@@ -3746,7 +3811,7 @@ struct Untold(Vec<u32>);
 /// once it is down — a tick, or the time running out with it still out — and,
 /// once the connection is back after going, about all of them again. What is
 /// picked back up or thrown away, [`took`] tells it.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn report_pieces(
     plot: Res<OnlinePlot>,
     mut ids: ResMut<NextPieceId>,
@@ -3761,6 +3826,7 @@ fn report_pieces(
             Option<&ChildOf>,
             Option<&Reported>,
             Has<Ghost>,
+            Option<&paint::Colours>,
         ),
         // A game's own: what stands on your plot of the town is told of by
         // `stand`.
@@ -3784,7 +3850,7 @@ fn report_pieces(
             asks.write(roundtown_net::Ask::Take { id });
         }
     }
-    for (entity, piece, place, venue, on_wall, parent, reported, ghost) in &pieces {
+    for (entity, piece, place, venue, on_wall, parent, reported, ghost, colours) in &pieces {
         let on = venue
             .copied()
             .or_else(|| parent.and_then(|house| venues.get(house.parent()).ok().copied()));
@@ -3818,7 +3884,15 @@ fn report_pieces(
             // Not on its wall yet.
             (true, None) => continue,
         };
-        if !again && reported.is_some_and(|reported| reported.at == at) {
+        // What of it is painted goes after it, and again as that changes
+        // (since 2026-11-29; `roundtown_net::builder::Ask::Paint`).
+        let coats: Coats = colours.map(|colours| colours.0.clone()).unwrap_or_default();
+        if let Some(reported) = reported.filter(|reported| !again && reported.at == at) {
+            if reported.coats != coats {
+                let id = reported.id;
+                asks.write(roundtown_net::Ask::HouseBuilder(house_builder::Ask::Paint { id, coats: coats.clone() }));
+                commands.entity(entity).insert(Reported { id, at, coats });
+            }
             continue;
         }
         let id = reported.map_or_else(
@@ -3833,7 +3907,10 @@ fn report_pieces(
             kind: piece.def.kind.into(),
             at,
         });
-        commands.entity(entity).insert(Reported { id, at });
+        if !coats.is_empty() {
+            asks.write(roundtown_net::Ask::HouseBuilder(house_builder::Ask::Paint { id, coats: coats.clone() }));
+        }
+        commands.entity(entity).insert(Reported { id, at, coats });
     }
 }
 
@@ -3858,19 +3935,21 @@ fn took(
 }
 
 /// Builds every piece the server says is down on someone else's plot, the
-/// way it was put down there. What goes in a wall waits for its house, and if
+/// way it was put down there, painted as it says ([`Coated`]); and offline,
+/// since 2026-11-29, every piece of the houses the computer's players build
+/// (`builder::BotBuilt`). What goes in a wall waits for its house, and if
 /// the house is put down again somewhere else, goes back in it there.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn raise_shadows(
-    plot: Res<OnlinePlot>,
-    built: Query<(Entity, &Built, Option<&Shadowed>), With<Remote>>,
+    (plot, your_plot): (Res<OnlinePlot>, Res<YourPlot>),
+    built: Query<(Entity, &Built, Option<&Shadowed>), Or<(With<Remote>, With<BotBuilt>)>>,
     pieces: Query<(), With<Piece>>,
     houses: Query<(Entity, &Piece, &Venue), (With<Shadow>, With<Rooms>)>,
     walls: Query<(Entity, &Wall, &ChildOf)>,
-    stock: Res<Stock>,
+    (stock, coated): (Res<Stock>, Res<Coated>),
     mut commands: Commands,
 ) {
-    let Some(mine) = plot.0 else {
+    let Some(mine) = plot.0.or(your_plot.0) else {
         return;
     };
     for (entity, built, shadowed) in &built {
@@ -3918,6 +3997,8 @@ fn raise_shadows(
             Piece { def },
             Shadow,
             InGame,
+            // Painted as it is said to be, as its parts are made.
+            paint::Colours(coated.of(built)),
             WorldAssetRoot(stock.scene(def)),
             Visibility::Inherited,
         ));
@@ -3939,6 +4020,36 @@ fn rebuilt(insert: On<Insert, Built>, shadowed: Query<&Shadowed>, mut commands: 
 fn unbuilt(remove: On<Remove, Built>, shadowed: Query<&Shadowed>, mut commands: Commands) {
     if let Ok(shadow) = shadowed.get(remove.entity) {
         commands.entity(shadow.0).try_despawn();
+    }
+}
+
+/// What the server says is painted in your game of House Builder
+/// (`roundtown_net::builder::Tell::Painted`, since 2026-11-29), kept for
+/// the pieces it is of ([`Coated`]): a piece raised before it came is
+/// painted once it has ([`coat_shadows`]).
+fn hear_coats(mut tells: MessageReader<roundtown_net::Tell>, mut coated: ResMut<Coated>) {
+    for tell in tells.read() {
+        if let roundtown_net::Tell::HouseBuilder(house_builder::Tell::Painted { plot, kind, at, coats }) = tell {
+            coated.set(*plot, kind, at, coats.clone());
+        }
+    }
+}
+
+/// Paints everyone else's pieces as [`Coated`] has them, whenever that
+/// changes: a piece raised after it changed is painted as it is raised
+/// ([`raise_shadows`]). Only what differs is written.
+fn coat_shadows(coated: Res<Coated>, built: Query<(&Built, &Shadowed)>, mut shadows: Query<&mut paint::Colours, With<Shadow>>) {
+    if !coated.is_changed() {
+        return;
+    }
+    for (built, shadowed) in &built {
+        let Ok(mut colours) = shadows.get_mut(shadowed.0) else {
+            continue;
+        };
+        let wanted = coated.of(built);
+        if colours.0 != wanted {
+            colours.0 = wanted;
+        }
     }
 }
 

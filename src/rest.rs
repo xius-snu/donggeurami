@@ -481,9 +481,17 @@ pub(crate) fn offered<'a>(
     })
 }
 
+/// Whether there is anything to rest on, and to use, where you are: in the
+/// town, and on a plot of House Builder's (since 2026-11-29; Hajun: "the
+/// interactables all same too"), each on its own island.
+pub(crate) fn rests_here(venue: Venue) -> bool {
+    matches!(venue, Venue::Town | Venue::Plot(_))
+}
+
 /// Keeps a bubble over every place you could rest on just now, and takes
-/// away the rest: in the town, on your feet, out of your car and out of
-/// edit mode, with nothing else up.
+/// away the rest: in the town or on a plot of House Builder's
+/// ([`rests_here`]), on your feet, out of your car and out of edit mode,
+/// with nothing else up.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn offer(
     me: Query<(&Transform, &Venue, Has<Resting>), (With<Player>, Without<Dead>)>,
@@ -498,13 +506,14 @@ fn offer(
     let you = me
         .single()
         .ok()
-        .filter(|&(_, &venue, rests)| venue == Venue::Town && !rests && !dialog.0 && !close_up.busy() && !driving.on() && !customize.on());
-    if let (Some((you, ..)), Some(island)) = (you, islands.get(Venue::Town)) {
+        .filter(|&(_, &venue, rests)| rests_here(venue) && !rests && !dialog.0 && !close_up.busy() && !driving.on() && !customize.on());
+    let here = me.single().map_or(Venue::Town, |(_, &venue, _)| venue);
+    if let (Some((you, ..)), Some(island)) = (you, islands.get(here)) {
         let taken: Vec<Vec3> = resting.iter().map(|body| body.translation).collect();
         let clear = |from: Vec3, to: Vec3| island.sweep(from, to, 0.05).is_none();
         for (piece, of, place, &venue, bounds, shown) in &pieces {
             let places = spots(of.def.kind);
-            if places.is_empty() || venue != Venue::Town || !shown.get() {
+            if places.is_empty() || venue != here || !shown.get() {
                 continue;
             }
             let held = bubbles.iter().any(|(_, over)| over.piece == piece);
@@ -532,7 +541,7 @@ fn offer(
             Pose::Sit | Pose::Lounge => Says::Sit,
             Pose::Lie => Says::Lie,
         };
-        commands.spawn((place, looks.bubble(says, tip, Venue::Town)));
+        commands.spawn((place, looks.bubble(says, tip, here)));
     }
 }
 
@@ -612,7 +621,7 @@ fn leave(
         return;
     };
     let jumped = intent.jump;
-    let gone = venue != Venue::Town || dead || driving.on() || !still_there(rests.on, body.translation, &pieces);
+    let gone = !rests_here(venue) || dead || driving.on() || !still_there(rests.on, body.translation, &pieces);
     if !jumped && !gone {
         return;
     }

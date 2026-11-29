@@ -809,8 +809,10 @@ fn hear(
             | Tell::Resting(_)
             | Tell::Plots(_)
             | Tell::Cars(_)
-            // Houses' (`rating`, `friends`).
-            | Tell::House(_) => {}
+            // Houses' (`rating`, `friends`), and what is painted in a game
+            // of House Builder (`builder`).
+            | Tell::House(_)
+            | Tell::HouseBuilder(_) => {}
         }
     }
 }

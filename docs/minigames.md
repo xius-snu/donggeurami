@@ -9,11 +9,81 @@ share. Dated entries, newest first.
 
 ## Contents
 
-1. 2026-11-19: Bridge Race's and Last Stand's cards are turned off
-2. 2026-11-19: a sheet for each game, as Bridge Wars has
-3. Later on the evening of 2026-11-18: Knock Off's stick anywhere, Bridge Race's grants and dynamite, Last Stand's chests struck open
-4. The evening of 2026-11-18: Bridge Wars costs 50 too, prices drawn with the coin, and twelve asks after a play
-5. Since 2026-11-18 four new games are on the selector, each played at a table
+1. 2026-11-29: every game on the selector 100 to join and 400 to first, said on its card
+2. 2026-11-19: Bridge Race's and Last Stand's cards are turned off
+3. 2026-11-19: a sheet for each game, as Bridge Wars has
+4. Later on the evening of 2026-11-18: Knock Off's stick anywhere, Bridge Race's grants and dynamite, Last Stand's chests struck open
+5. The evening of 2026-11-18: Bridge Wars costs 50 too, prices drawn with the coin, and twelve asks after a play
+6. Since 2026-11-18 four new games are on the selector, each played at a table
+
+## 2026-11-29: every game on the selector 100 to join and 400 to first, said on its card
+
+Hajun: "in the minigame selector in the lobby, right now it just has the "coin_icon + 50".
+but its unclear what that is, so put "Entrance fee: coin_icon + 100" and under it put "1st
+Place Reward: coin_icon + 400" and also make every minigame entrance fee to be 100 right now
+and 1st reward is 400 and also 3rd,2nd, 1st should all make a positive return, whereas last
+place will be just maybe 0 so u lose all 100."
+
+- **Each card** says "Entrance fee: (coin) 100" and under it "1st Place Reward: (coin) 400"
+  (`games::reward`, `prize`; the words are the file's `words.games.price` and the new
+  `reward`, `{coins}` the coin's picture and how many). A card you cannot pay says the same
+  fee in the colour of why (`needs_coins`, "Needs (coin) 50" until now: mine, so that the
+  label stays), the card blocked out as before; Blend In offline says "Online only" over its
+  reward. The two lines sit close together (`NOTE_GAP`, 0.4 vmin), and the gap between a
+  card's name, its line and the price is 1.0 vmin, 1.2 until now (`CARD_ROW_GAP`), for the
+  four to fit the card's height.
+- **Every game on the selector costs 100 and pays first 400, every place but the last more
+  than the fee and the last nothing.** What first place is paid is a new number of each
+  table's shape (`table::Shape::first`), which its `prizes` pays first and its card says;
+  Bridge Wars' and House Builder's are the first of their `PRIZES`.
+
+| Game | Fee | Paid by place | Net |
+|---|---|---|---|
+| Bridge Wars (4 teams of 2) | 100 (50) | each person by their team's place, 400, 200, 150, 0 (130, 60, 10, 0) | +300, +100, +50, -100 |
+| Knock Off (4 seats) | 100 (50) | 400, 200, 150, 0 (130, 60, 10, 0) | +300, +100, +50, -100 |
+| Blend In, 2 people | 100 (50) | 400, 0 (100, 0) | +300, -100 |
+| Blend In, 3 | 100 (50) | 400, 200, 0 (110, 40, 0) | +300, +100, -100 |
+| Blend In, 4 | 100 (50) | 400, 200, 150, 0 (120, 70, 10, 0) | +300, +100, +50, -100 |
+| Home Builders (8 places) | 100 | 400, 300, 200, 150, 100, 50, 25, 0 (500, 400, 300, 200, 100, 50, 25, 0) | +300 to -100 |
+
+  **My calls**, all Hajun's to change: second's 200 and third's 150 (and Blend In of three's
+  200); House Builder's top four only brought down (400, 300, 200, 150), its fifth still the
+  fee back and its bottom three as he had them on 2026-10-08; **Bridge Race and Last Stand,
+  whose cards are off, left at 50** (Bridge Race 110 to its winners, Last Stand up to 400:
+  `first` 110 and 400, taken from what they pay), as CLAUDE.md says to spend nothing on them
+  unasked. Ties still share what the places they take up pay (`table::split`), which now pays
+  a draw more than the fee: two who draw at Blend In have 200 each, four teams still in at
+  Bridge Wars' 20:00 have 187 each, four out at the same moment at Knock Off 187 each (a draw
+  was the fee back until now); Hajun's to say if a draw should give only the fee back. And
+  with every seat a person's, a game now pays out more than it takes in (Bridge Wars of eight
+  people: 800 in, 1,500 out; 400 and 400 before), so coins come into the town faster. The rule
+  that replaces "above 50% to win net positive coin" is a test of every way of coming out
+  (`every_place_but_the_last_comes_away_with_more_than_it_paid_and_the_last_with_nothing`).
+  The sheets' Coins lines changed with it (`knockoffgameevent.md`, `blendingameevent.md`,
+  `homebuildersgameevent.md`); Bridge Wars' sheet says nothing of coins.
+- **Old apps**: nothing sent changed, no protocol bump. An app built before (APK 64 and
+  older) still shows "(coin) 50" on its cards and lets you press one with 50; the server
+  charges 100, turns down whoever has less ("Not enough coins"), and pays by its own prizes,
+  which its results show.
+- **Checked**: `cargo test -p roundtown_net` (318), `cargo test -p roundtown_server` (144) and
+  `cargo test --lib` (638 of 639: the one left, `customize`'s plate, is roundtown-ca's House
+  Builder work in the same tree, not this; 640 of 640 once that was fixed, before APK 65),
+  with every test that held an old fee or prize
+  moved to the new; the desktop build, hidden and offline, by a throwaway driver taken out
+  again: the selector at 1,000 coins, every card "Entrance fee: (coin) 100" over "1st Place
+  Reward: (coin) 400" (Blend In "Online only" over it), the coins level with the words
+  (enlarged); and at 60 coins every card blocked, its fee in the colour of why.
+- **The server deployed with it** at 10:16:30 UTC on 2026-11-29 (sha1 `492ec69b`, equal on
+  the VM), together with roundtown-ca's House Builder rework in the same tree (held until it
+  had passed against a local server: `docs/house-builder.md`); the binary before (sha1
+  `1c8cf09d`, 2026-11-28) kept as `roundtown-server.prev-2026-11-29`. Before: nobody
+  connected since 09:23 (`bunnihajun`). After: "4 accounts ... 3 bags kept", and this PC's
+  account (`똥#3690`, a scratch APPDATA with copies of `device.id` and `profile.json` alone)
+  online hidden a minute: connected, the clock to within 15 ms, joined 10:17:00 and left
+  10:18:07, the journal clean. No protocol bump: APK 62 to 64 play on.
+- **Not checked**: a game played through to its prizes in the desktop build or on the VM (the
+  server's tests play Knock Off and Blend In through, paying 400); a fee charged by the real
+  database (no account was made to pay one); a phone (no APK).
 
 ## 2026-11-19: Bridge Race's and Last Stand's cards are turned off
 

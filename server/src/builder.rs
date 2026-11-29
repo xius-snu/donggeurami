@@ -14,7 +14,9 @@
 //! the game filling now. After [`PEOPLE_WAIT`] seconds of waiting for people,
 //! the computer takes the seats still empty, one at a time, as it does
 //! offline. Its players stand where they arrive (the server has no islands
-//! for them to walk on), build nothing, and rate every house at random.
+//! for them to walk on), build a house each as building begins, and rate
+//! every house by what they see there (since 2026-11-29; nothing, and at
+//! random, until then).
 //!
 //! Every game is kept in [`Games`]; the entity its room is sent, with its
 //! [`Round`] and [`Seats`], only mirrors it.
@@ -26,11 +28,21 @@
 //! Since 2026-11-18 the four games played at tables take fees too
 //! (`tables`): every answer from the database says which game it is the fee
 //! of, and only House Builder's seat anyone here ([`paid`]).
+//!
+//! **Since 2026-11-29** (`roundtown_net::builder`): every builder has the
+//! game's purse to build with ([`Game::budget`]), and nothing is let stand
+//! on a plot that comes to more than it, nor anything but a building;
+//! what is painted of each piece is kept ([`Game::coats`]) and told to
+//! every device in the game that asked ([`PaintWatcher`]); the computer's
+//! players build a house each as building begins ([`build_for_bots`]), and
+//! rate every house by what stands on it and how much of it is painted
+//! ([`tally`]), where they built nothing and rated at random until then.
 
 use std::collections::HashMap;
 
 use bevy::prelude::*;
 use bevy_replicon::prelude::*;
+use roundtown_net::builder::{self as house_builder, Coats};
 use roundtown_net::rules::*;
 use roundtown_net::{
     Ask, At, Built, GAME_SEATS, Member, Minigame, Refusal, Round, Seats, Spot, Stage, Tell, Venue,
@@ -111,7 +123,10 @@ struct Game {
     /// The stars each seat has given the house being visited.
     given: HashMap<u8, u8>,
     /// Every piece down, by plot and the builder's own id for it.
-    pieces: HashMap<(u8, u32), Entity>,
+    pieces: HashMap<(u8, u32), Piece>,
+    /// What is painted of each piece down that is painted, by plot and id
+    /// (since 2026-11-29).
+    coats: HashMap<(u8, u32), Coats>,
     /// What its room was last sent, to send again only what has changed.
     sent: Option<Round>,
     sent_seats: usize,
@@ -120,9 +135,47 @@ struct Game {
     closing: bool,
 }
 
+/// A piece down on a plot: the entity its room is sent, with its
+/// [`Built`], and what it is and where, as that says.
+struct Piece {
+    entity: Entity,
+    kind: String,
+    at: At,
+}
+
+/// A device that has asked to be told what is painted in its games of House
+/// Builder ([`house_builder::Ask::Watch`], since 2026-11-29): one whose app
+/// knows how to paint it. An app from before is told nothing of it, and
+/// sees everything unpainted.
+#[derive(Component)]
+pub(crate) struct PaintWatcher;
+
 impl Game {
     fn room(&self) -> Room {
         Room::Game(self.id)
+    }
+
+    /// What every builder has to build with in this game: its lot's purse
+    /// (`roundtown_net::builder::budget`), which every device works out from
+    /// the lot as it is shown it ([`Round::theme`]).
+    fn budget(&self) -> u32 {
+        house_builder::budget(self.theme)
+    }
+
+    /// What everything down on `plot` costs, but what stands under `but`.
+    fn spent(&self, plot: u8, but: Option<u32>) -> u32 {
+        house_builder::cost(
+            self.pieces
+                .iter()
+                .filter(|((on, id), _)| *on == plot && Some(*id) != but)
+                .map(|(_, piece)| piece.kind.as_str()),
+        )
+    }
+
+    /// The theme the game's houses are to be built to, by its place in the
+    /// game's list: the lot's low half.
+    fn theme_of_houses(&self) -> u8 {
+        self.theme % house_builder::THEMES
     }
 
     fn seat_of(&self, body: Entity) -> Option<u8> {
@@ -198,6 +251,7 @@ impl Games {
                     stars: [0; GAME_SEATS],
                     given: HashMap::new(),
                     pieces: HashMap::new(),
+                    coats: HashMap::new(),
                     sent: None,
                     sent_seats: 0,
                     closing: false,
@@ -385,7 +439,7 @@ fn hear(
     mut towns: ResMut<Towns>,
     (everyone, mut social): (Res<Everyone>, ResMut<Social>),
     bank: Res<Bank>,
-    config: Res<Config>,
+    (config, watchers): (Res<Config>, Query<(), With<PaintWatcher>>),
     time: Res<Time>,
     mut tells: MessageWriter<ToClients<Tell>>,
     mut commands: Commands,
@@ -542,18 +596,43 @@ fn hear(
                 if !game.building() || kind.len() > LONGEST_KIND || !sane(at) {
                     continue;
                 }
+                // A building, and no more with everything else on the plot
+                // than the game's purse (since 2026-11-29): a device keeps
+                // to it as it buys, and this is only so that none can do
+                // otherwise.
+                let Some(price) = house_builder::price(kind) else {
+                    continue;
+                };
+                if game.spent(seat, Some(*id)).saturating_add(price) > game.budget() {
+                    continue;
+                }
                 let built = Built {
                     plot: seat,
                     kind: kind.clone(),
                     at: *at,
                 };
-                if let Some(&piece) = game.pieces.get(&(seat, *id)) {
-                    commands.entity(piece).insert(built);
+                if let Some(piece) = game.pieces.get_mut(&(seat, *id)) {
+                    commands.entity(piece.entity).insert(built);
+                    piece.kind.clone_from(kind);
+                    piece.at = *at;
                 } else if game.pieces.keys().filter(|(plot, _)| *plot == seat).count() < MOST_PIECES {
-                    let piece = commands
+                    let entity = commands
                         .spawn((Replicated, InRoom(game.room()), built))
                         .id();
-                    game.pieces.insert((seat, *id), piece);
+                    game.pieces.insert(
+                        (seat, *id),
+                        Piece {
+                            entity,
+                            kind: kind.clone(),
+                            at: *at,
+                        },
+                    );
+                } else {
+                    continue;
+                }
+                // Painted, it is told where it now stands with its paint.
+                if game.coats.contains_key(&(seat, *id)) {
+                    tell_coats(game, seat, *id, &bodies, &watchers, &mut tells);
                 }
             }
             Ask::Take { id } => {
@@ -561,8 +640,40 @@ fn hear(
                     && game.building()
                     && let Some(piece) = game.pieces.remove(&(seat, *id))
                 {
-                    commands.entity(piece).despawn();
+                    commands.entity(piece.entity).despawn();
+                    game.coats.remove(&(seat, *id));
                 }
+            }
+            // What is painted (since 2026-11-29): a device that asks is told
+            // from here on, and at once of everything in the game it is in;
+            // what a builder paints of a piece of theirs is kept, and told.
+            Ask::HouseBuilder(house_builder::Ask::Watch) => {
+                commands.entity(client).insert(PaintWatcher);
+                if let Some((game, _)) = games.of(room, body) {
+                    for &(plot, id) in game.coats.keys() {
+                        if let Some(painted) = painted(game, plot, id) {
+                            tell(&mut tells, client, painted);
+                        }
+                    }
+                }
+            }
+            Ask::HouseBuilder(house_builder::Ask::Paint { id, coats }) => {
+                let Some((game, seat)) = games.of(room, body) else {
+                    continue;
+                };
+                let key = (seat, *id);
+                if !game.building() || !game.pieces.contains_key(&key) || !house_builder::sound(coats) {
+                    continue;
+                }
+                if game.coats.get(&key).map_or(coats.is_empty(), |had| had == coats) {
+                    continue;
+                }
+                if coats.is_empty() {
+                    game.coats.remove(&key);
+                } else {
+                    game.coats.insert(key, coats.clone());
+                }
+                tell_coats(game, seat, *id, &bodies, &watchers, &mut tells);
             }
             Ask::Hello { .. }
             | Ask::Travel(_)
@@ -617,6 +728,99 @@ fn sane(at: &At) -> bool {
     }
 }
 
+/// What is painted of the piece on `plot` under `id` in `game`, as it is
+/// told: the piece by its kind and where it stands, and every part of it
+/// that is painted, none if none is. Nothing, for a piece there is not.
+fn painted(game: &Game, plot: u8, id: u32) -> Option<Tell> {
+    let piece = game.pieces.get(&(plot, id))?;
+    Some(Tell::HouseBuilder(house_builder::Tell::Painted {
+        plot,
+        kind: piece.kind.clone(),
+        at: piece.at,
+        coats: game.coats.get(&(plot, id)).cloned().unwrap_or_default(),
+    }))
+}
+
+/// Tells every device in `game` that asked ([`PaintWatcher`]), and is in
+/// its room still, what is painted of the piece on `plot` under `id`.
+fn tell_coats(
+    game: &Game,
+    plot: u8,
+    id: u32,
+    bodies: &Bodies,
+    watchers: &Query<(), With<PaintWatcher>>,
+    tells: &mut MessageWriter<ToClients<Tell>>,
+) {
+    let Some(told) = painted(game, plot, id) else {
+        return;
+    };
+    let room = game.room();
+    for &body in &game.seats {
+        let Ok((body_of, ..)) = bodies.get(body) else {
+            continue;
+        };
+        if let Some(client) = body_of.client.filter(|&client| watchers.contains(client))
+            && body_of.room == room
+        {
+            tell(tells, client, told.clone());
+        }
+    }
+}
+
+/// The computer's players build, as building begins: each a house of the
+/// game's theme that it can pay for out of the purse, one nobody else in the
+/// game is building while any is left (`roundtown_net::builder::pick`), all
+/// of it down at once, painted as it was laid out; and every device that
+/// asked is told what of it is painted. Nobody sees it before the visits,
+/// each builder being on an island of their own.
+fn build_for_bots(
+    commands: &mut Commands,
+    game: &mut Game,
+    bodies: &Bodies,
+    watchers: &Query<(), With<PaintWatcher>>,
+    tells: &mut MessageWriter<ToClients<Tell>>,
+) {
+    let (theme, purse) = (game.theme_of_houses(), game.budget());
+    let mut taken: Vec<usize> = Vec::new();
+    let mut painted: Vec<(u8, u32)> = Vec::new();
+    for seat in 0..game.seats.len() {
+        if !game.bot[seat] {
+            continue;
+        }
+        let Some(picked) = house_builder::pick(theme, purse, fastrand::u64(..), &taken) else {
+            continue;
+        };
+        taken.push(picked);
+        let design = &house_builder::designs()[picked];
+        let plot = seat as u8;
+        for (place, &(kind, at)) in design.things.iter().enumerate() {
+            let id = place as u32 + 1;
+            let built = Built {
+                plot,
+                kind: kind.to_string(),
+                at,
+            };
+            let entity = commands.spawn((Replicated, InRoom(game.room()), built)).id();
+            game.pieces.insert(
+                (plot, id),
+                Piece {
+                    entity,
+                    kind: kind.to_string(),
+                    at,
+                },
+            );
+            let coats = design.coats_of(place);
+            if !coats.is_empty() {
+                game.coats.insert((plot, id), coats);
+                painted.push((plot, id));
+            }
+        }
+    }
+    for (plot, id) in painted {
+        tell_coats(game, plot, id, bodies, watchers, tells);
+    }
+}
+
 /// Moves every game on: fills its room, sends everyone to their plots, round
 /// the houses, and to the winner's, pays out, and ends it once the results
 /// have been up their while, or once nobody is left.
@@ -628,7 +832,7 @@ fn run_games(
     mut everyone: ResMut<Everyone>,
     mut towns: ResMut<Towns>,
     bank: Res<Bank>,
-    mut social: ResMut<Social>,
+    (mut social, watchers): (ResMut<Social>, Query<(), With<PaintWatcher>>),
     mut tells: MessageWriter<ToClients<Tell>>,
     mut commands: Commands,
 ) {
@@ -681,7 +885,12 @@ fn run_games(
                     }
                     game.stage = Stage::Build;
                     game.left = BUILD_SECS;
-                    info!("House Builder game {}: building", game.id);
+                    build_for_bots(&mut commands, game, &bodies, &watchers, &mut tells);
+                    info!(
+                        "House Builder game {}: building, with {} coins each",
+                        game.id,
+                        game.budget()
+                    );
                 }
             }
             Stage::Build => {
@@ -795,9 +1004,27 @@ fn visit(
 }
 
 /// Adds up the stars the house on `plot` was given: what each person gave
-/// it, if anything, and the computer's players', at random. Nobody rates
-/// their own house.
+/// it, if anything, and the computer's players', each by what it sees there
+/// (`roundtown_net::builder::quality`: what stands on the plot and how much
+/// of it is painted), thrown afresh for each of them
+/// (`roundtown_net::builder::stars`; at random until 2026-11-29, when they
+/// first built). Nobody rates their own house.
 fn tally(game: &mut Game, plot: u8) {
+    let quality = {
+        let kinds: Vec<&str> = game
+            .pieces
+            .iter()
+            .filter(|((on, _), _)| *on == plot)
+            .map(|(_, piece)| piece.kind.as_str())
+            .collect();
+        let painted: usize = game
+            .coats
+            .iter()
+            .filter(|((on, _), _)| *on == plot)
+            .map(|(_, coats)| coats.len())
+            .sum();
+        house_builder::quality(&kinds, painted)
+    };
     let mut sum = 0;
     for seat in 0..game.seats.len() {
         let seat = seat as u8;
@@ -805,7 +1032,7 @@ fn tally(game: &mut Game, plot: u8) {
             continue;
         }
         sum += u32::from(if game.bot[usize::from(seat)] {
-            fastrand::u8(1..=MOST_STARS)
+            house_builder::stars(quality, fastrand::f32())
         } else {
             game.given.get(&seat).copied().unwrap_or(0)
         });
@@ -899,8 +1126,9 @@ fn close(commands: &mut Commands, game: &mut Game) {
         }
     }
     for (_, piece) in game.pieces.drain() {
-        commands.entity(piece).try_despawn();
+        commands.entity(piece.entity).try_despawn();
     }
+    game.coats.clear();
     commands.entity(game.shown).try_despawn();
     game.closing = true;
 }
@@ -946,8 +1174,9 @@ fn end(
         );
     }
     for (_, piece) in game.pieces.drain() {
-        commands.entity(piece).try_despawn();
+        commands.entity(piece.entity).try_despawn();
     }
+    game.coats.clear();
     info!("House Builder game {} closed", game.id);
 }
 

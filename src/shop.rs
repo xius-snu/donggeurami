@@ -13,6 +13,12 @@
 //! its corner, a tap on the dark round it, or on desktop `Escape`, shuts it.
 //! The hammer is put away while something is still being put down: that comes
 //! first.
+//!
+//! **Turned off since 2026-11-29** ([`HAMMER_SHOP`]; Hajun: "i want the
+//! housebuilder minigame to use all the assets same as when ur editing a
+//! house in the lobby"): you build out of the bag's window, as on your plot
+//! of the town, with the game's purse (`bag`, `build::stand`). All of this
+//! is still here, and this one word brings the hammer back.
 
 use bevy::prelude::*;
 use bevy::ui_widgets::ScrollArea;
@@ -21,6 +27,12 @@ use crate::build::{Ghost, Mount, PIECES, Piece, PieceDef, Shadow, Stock, Tab};
 use crate::builder::{self, Building, DIALOG_LAYER, InGame};
 use crate::hud::{self, DialogUp, TakesPress};
 use crate::ui::ui;
+
+/// Whether the hammer is there while you build, and its shop of
+/// `build::PIECES`' House Builder's own, everything free: not since
+/// 2026-11-29, when the bag's window, its shop and the game's purse took
+/// its place (`bag`).
+pub(crate) const HAMMER_SHOP: bool = false;
 
 /// Where the hammer sits: top right, below and in from where a button that
 /// went home and back sat in the town until 2026-10-31.
@@ -153,7 +165,7 @@ fn show_hammer(
     ghosts: Query<(), With<Ghost>>,
     mut hammers: Query<&mut Visibility, With<Hammer>>,
 ) {
-    let shown = building.0.is_some() && shop.window.is_none() && ghosts.is_empty();
+    let shown = HAMMER_SHOP && building.0.is_some() && shop.window.is_none() && ghosts.is_empty();
     for mut visibility in &mut hammers {
         visibility.set_if_neq(if shown {
             Visibility::Inherited

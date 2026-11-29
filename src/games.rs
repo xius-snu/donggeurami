@@ -18,10 +18,13 @@
 //! panel"), on two rows of three cards: Bridge Wars, Blend In and Knock
 //! Off over Bridge Race, Last Stand and Home Builders, the four new ones
 //! played at tables (`table`). Each card says the game's name, a line of
-//! what it is, and what it costs: Bridge Wars nothing, the rest their fees
-//! (the four's by `roundtown_net::table`, Home Builders' House Builder's
-//! own), each blocked out, saying so, when you cannot pay it, and Blend In
-//! offline, where it is not to be had: it needs people. Until then there
+//! what it is, and what it costs, "Entrance fee: (coin) 100", and under
+//! that, since 2026-11-29, what first place is paid, "1st Place Reward:
+//! (coin) 400" (Hajun: "right now it just has the "coin_icon + 50". but its
+//! unclear what that is"): the four's by `roundtown_net::table`, Bridge
+//! Wars' and Home Builders' by their own rules. A card is blocked out,
+//! saying so, when you cannot pay it, and Blend In offline, where it is not
+//! to be had: it needs people. Until then there
 //! were three cards on one row, the third a game to come ("???"), which is
 //! put away ([`COMING_SOON`]). How the cards stand, the line under each
 //! name and the order are mine.
@@ -47,7 +50,7 @@
 //! it is down you stand still, as under a dialog (`hud::DialogUp`).
 
 use bevy::prelude::*;
-use roundtown_net::rules::ENTRY;
+use roundtown_net::rules::{ENTRY, PRIZES};
 use roundtown_net::{Minigame, Tell, table as tables};
 
 use crate::arena;
@@ -73,6 +76,11 @@ const CARD_GAP: f32 = 2.2;
 const CARD_PAD: f32 = 1.5;
 const CARD_TEXT: f32 = 4.0;
 const NOTE_TEXT: f32 = 2.8;
+/// The gap between a card's name, the line under it and what it costs (1.2
+/// until 2026-11-29, when what first place is paid came under the price),
+/// and between the price and that.
+const CARD_ROW_GAP: f32 = 1.0;
+const NOTE_GAP: f32 = 0.4;
 /// The coin's picture in a card's price, as tall as the words' capitals
 /// and a little more, and its gap to the number either side (mine).
 const COIN_SIZE: f32 = 3.0;
@@ -198,6 +206,7 @@ fn line_of(game: Minigame) -> String {
 /// What `game` costs to play, in coins: Bridge Wars' since 2026-11-18
 /// (Hajun: "make the cost of bridgewars to be 50 coins as well"; free until
 /// then), the four's by their tables, Home Builders' House Builder's own.
+/// 100 for every game on the selector since 2026-11-29.
 fn fee(game: Minigame) -> u32 {
     match game {
         Minigame::BridgeWars => roundtown_net::bridge_wars::FEE,
@@ -206,11 +215,34 @@ fn fee(game: Minigame) -> u32 {
     }
 }
 
+/// What first place is paid in `game`, in coins, as its card says under what
+/// it costs (since 2026-11-29; Hajun: "under it put "1st Place Reward:
+/// coin_icon + 400""): each of the people of Bridge Wars' first team, House
+/// Builder's first place, and the four's by their tables. 400 for every game
+/// on the selector.
+fn reward(game: Minigame) -> u32 {
+    match game {
+        Minigame::BridgeWars => roundtown_net::bridge_wars::PRIZES[0],
+        Minigame::HouseBuilder => PRIZES[0],
+        game => tables::shape(game).map_or(0, |shape| shape.first),
+    }
+}
+
+/// The line under a card's price: what first place is paid ([`reward`]).
+fn prize(game: Minigame) -> Note {
+    Note::Price {
+        words: ui().words.games.reward.clone(),
+        coins: reward(game),
+    }
+}
+
 /// What a card says under its line: words; or words with a price in them,
 /// which stands where they say `{coins}` as the coin's picture and how many
 /// (since 2026-11-18; Hajun: "instead of writing the text "50 coins" with
 /// the word "coins" use the actual coin icon instead so its "(coin_icon)
-/// 50""): "(coin) 50", "Needs (coin) 50".
+/// 50""): "Entrance fee: (coin) 100" and, under it, "1st Place Reward:
+/// (coin) 400" since 2026-11-29 ("(coin) 50" and "Needs (coin) 50" until
+/// then).
 #[derive(Clone, PartialEq, Debug)]
 enum Note {
     Words(String),
@@ -449,7 +481,22 @@ fn open(commands: &mut Commands, assets: &AssetServer, balance: u32, online: boo
             }
             let card = card.id();
             let (.., soft) = window::card(able);
-            spawn_note(commands, assets, card, &note, tint.unwrap_or(soft));
+            // What it costs, and under it what first place is paid, close
+            // together.
+            let notes = commands
+                .spawn((
+                    ChildOf(card),
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: Val::VMin(NOTE_GAP),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .id();
+            spawn_note(commands, assets, notes, &note, tint.unwrap_or(soft));
+            spawn_note(commands, assets, notes, &prize(game), soft);
         }
         // The game to come, were it back ([`COMING_SOON`]): at the end of
         // the last row, blocked out.
@@ -508,7 +555,7 @@ fn card(name: String, line: String, choosable: bool) -> impl Bundle {
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            row_gap: Val::VMin(1.2),
+            row_gap: Val::VMin(CARD_ROW_GAP),
             padding: UiRect::all(Val::VMin(CARD_PAD)),
             border_radius: BorderRadius::all(Val::VMin(window::CARD_ROUNDED)),
             ..default()
@@ -701,7 +748,25 @@ mod tests {
             let read = price.read();
             assert!(read.chars().count() as f32 * NOTE_TEXT * 0.5 + COIN_SIZE <= inside, "{game:?}: {read}");
         }
-        let stacked = 2.0 * CARD_PAD + CARD_TEXT * 1.2 + 1.2 + LINE_ROOM + 1.2 + NOTE_TEXT * 1.2;
+        // What first place is paid, under the price (since 2026-11-29), at
+        // the width the cards stand at as they are shown, two to a row:
+        // three to a row, with the two cards that are off put back, "1st
+        // Place Reward:" would want a smaller size or two lines.
+        let to_a_row = shown().first().map_or(1, Vec::len) as f32;
+        let as_shown = (window::WIDTH - 2.0 * window::PAD - (to_a_row - 1.0) * CARD_GAP) / to_a_row - 2.0 * CARD_PAD;
+        for game in shown().concat() {
+            let read = prize(game).read();
+            assert!(read.chars().count() as f32 * NOTE_TEXT * 0.5 + COIN_SIZE <= as_shown, "{game:?}: {read}");
+        }
+        // The name, the line under it, the price and what first place is
+        // paid, with the room round and between them.
+        let stacked = 2.0 * CARD_PAD
+            + CARD_TEXT * 1.2
+            + CARD_ROW_GAP
+            + LINE_ROOM
+            + CARD_ROW_GAP
+            + 2.0 * NOTE_TEXT * 1.2
+            + NOTE_GAP;
         assert!(stacked <= CARD_HEIGHT, "{stacked}");
     }
 
@@ -709,9 +774,15 @@ mod tests {
     fn each_card_says_what_its_game_costs_or_why_it_is_not_to_be_had() {
         let ui = ui();
         let words = &ui.words.games;
-        // Every game at its fee, the four's by their tables, Bridge Wars' 50
-        // by the rules, Home Builders' its own; blocked without the coins.
-        assert_eq!(fee(Minigame::BridgeWars), 50);
+        // Every game on the selector costs 100 and pays first 400 since
+        // 2026-11-29 (Hajun: "make every minigame entrance fee to be 100
+        // right now and 1st reward is 400").
+        for game in shown().concat() {
+            assert_eq!((fee(game), reward(game)), (100, 400), "{game:?}");
+        }
+        // Every game at its fee, the four's by their tables, Bridge Wars' by
+        // its rules, Home Builders' its own; blocked without the coins.
+        assert_eq!(fee(Minigame::BridgeWars), roundtown_net::bridge_wars::FEE);
         assert_eq!(fee(Minigame::HouseBuilder), ENTRY);
         for game in CARDS.iter().flatten().copied() {
             let cost = fee(game);
@@ -726,11 +797,17 @@ mod tests {
             assert_eq!(said, Note::Price { words: words.needs_coins.clone(), coins: cost });
         }
         // The coin's picture where the words say how many, and no "coins"
-        // (Hajun: "(coin_icon) 50").
-        let (before, coins, after) = price(Minigame::KnockOff, 50, true).0.parts();
-        assert_eq!((before.as_str(), coins.as_deref(), after.as_str()), ("", Some("50"), ""));
-        assert_eq!(price(Minigame::KnockOff, 0, true).0.read(), "Needs O 50");
-        assert_eq!(price(Minigame::HouseBuilder, ENTRY, true).0.read(), "O 100");
+        // (Hajun: "(coin_icon) 50"), the file's words round it ("Entrance
+        // fee:" and "1st Place Reward:" since 2026-11-29), the same words in
+        // the colour of why when you cannot pay it.
+        let reads = |words: &str, coins: u32| words.replace("{coins}", &format!("O {coins}")).trim().to_string();
+        let (_, coins, _) = price(Minigame::KnockOff, 100, true).0.parts();
+        assert_eq!(coins.as_deref(), Some("100"));
+        assert_eq!(price(Minigame::KnockOff, 100, true).0.read(), reads(&words.price, 100));
+        assert_eq!(price(Minigame::KnockOff, 0, true).0.read(), reads(&words.needs_coins, 100));
+        assert_eq!(price(Minigame::HouseBuilder, ENTRY, true).0.read(), reads(&words.price, ENTRY));
+        assert_eq!(prize(Minigame::KnockOff).read(), reads(&words.reward, 400));
+        assert_eq!(prize(Minigame::HouseBuilder).read(), reads(&words.reward, PRIZES[0]));
         // Blend In needs people: offline it is not to be had, whatever you
         // have; the rest are.
         assert_eq!(price(Minigame::BlendIn, 10_000, false).0, Note::Words(words.online_only.clone()));

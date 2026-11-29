@@ -525,9 +525,10 @@ fn near_enough(you: Vec3, piece: &Transform, bounds: &Bounds, overhead: bool, he
 }
 
 /// Keeps a bubble over everything near you there is a use for, and takes
-/// away the rest: in the town, on your feet, out of your car and out of edit
-/// mode, with nothing else up; and not over a sink whose tap is running.
-/// Each in sight of your eyes.
+/// away the rest: in the town, and on a plot of House Builder's (since
+/// 2026-11-29, `rest::rests_here`: yours there, which is the game's), on
+/// your feet, out of your car and out of edit mode, with nothing else up;
+/// and not over a sink whose tap is running. Each in sight of your eyes.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn offer(
     me: Query<(&Transform, &Venue, Has<Resting>), (With<Player>, Without<Dead>)>,
@@ -541,13 +542,14 @@ fn offer(
     let you = me
         .single()
         .ok()
-        .filter(|&(_, &venue, rests)| venue == Venue::Town && !rests && !dialog.0 && !close_up.busy() && !driving.on() && !customize.on());
-    if let (Some((you, ..)), Some(island)) = (you, islands.get(Venue::Town)) {
+        .filter(|&(_, &venue, rests)| crate::rest::rests_here(venue) && !rests && !dialog.0 && !close_up.busy() && !driving.on() && !customize.on());
+    let here = me.single().map_or(Venue::Town, |(_, &venue, _)| venue);
+    if let (Some((you, ..)), Some(island)) = (you, islands.get(here)) {
         for (piece, of, place, &venue, bounds, shown, mine, theirs, running) in &pieces {
             let Some(using) = Use::of(of.def.kind) else {
                 continue;
             };
-            if venue != Venue::Town || !shown.get() || running || owner_of(mine, theirs).is_none() {
+            if venue != here || !shown.get() || running || owner_of(mine, theirs).is_none() {
                 continue;
             }
             let overhead = of.def.mount == Mount::Ceiling;
@@ -574,7 +576,7 @@ fn offer(
         if bubbles.iter().any(|(_, over)| over.0 == piece) {
             continue;
         }
-        commands.spawn((UseBubble(piece), looks.bubble(using.says(), tip, Venue::Town)));
+        commands.spawn((UseBubble(piece), looks.bubble(using.says(), tip, here)));
     }
 }
 
@@ -808,7 +810,7 @@ fn hear_runs(
 fn fill_sinks(
     time: Res<Time>,
     looks: Option<Res<WaterLooks>>,
-    sinks: Query<(Entity, &Piece, &Transform, &Running), Without<Water>>,
+    sinks: Query<(Entity, &Piece, &Transform, &Running, Option<&Venue>), Without<Water>>,
     mut waters: Query<(Entity, &Water, &mut Transform, &Children), Without<Running>>,
     mut basins: Query<(&mut Transform, &mut Visibility), (With<Basin>, Without<Water>, Without<Stream>, Without<Running>)>,
     mut streams: Query<(&mut Transform, &mut Visibility), (With<Stream>, Without<Water>, Without<Basin>, Without<Running>)>,
@@ -824,7 +826,7 @@ fn fill_sinks(
             commands.entity(water).despawn();
         }
     }
-    for (sink, piece, place, running) in &sinks {
+    for (sink, piece, place, running, venue) in &sinks {
         let (Some(tap), Some(sheet_of)) = (tap_of(piece.def.kind), TAPS.iter().position(|tap| tap.kind == piece.def.kind)) else {
             commands.entity(sink).remove::<Running>();
             continue;
@@ -846,7 +848,8 @@ fn fill_sinks(
             commands.spawn((
                 Water(sink),
                 Name::new("Sink water"),
-                Venue::Town,
+                // On the sink's island: the town's, or a game's plot.
+                venue.copied().unwrap_or(Venue::Town),
                 *place,
                 Visibility::Hidden,
                 children![

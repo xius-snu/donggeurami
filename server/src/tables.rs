@@ -2437,7 +2437,7 @@ mod tests {
         // first table of the game, seat 0, on the ice, in the table's room.
         let room = Room::Table(KNOCK_OFF, 0);
         assert_eq!(server.entered(client), Some((KNOCK_OFF, 0)));
-        assert_eq!((server.body(body).coins, server.balance(client)), (950, Some(950)));
+        assert_eq!((server.body(body).coins, server.balance(client)), (900, Some(900)));
         assert_eq!(server.body(body).room, room);
         assert_eq!(server.world.get::<Venue>(body), Some(&Venue::KnockOff));
         assert_eq!(server.world.get::<ClientRoom>(client), Some(&ClientRoom(room)));
@@ -2449,7 +2449,7 @@ mod tests {
         assert!((spot - knock_off::waiting_spot(0, &island.floe()).0).length() < 0.02, "{spot}");
         assert!(matches!(
             server.heard(client)[..],
-            [Tell::Balance(950), Tell::Entered { .. }, Tell::Arrive { venue: Venue::KnockOff, seat: 0, .. }]
+            [Tell::Balance(900), Tell::Entered { .. }, Tell::Arrive { venue: Venue::KnockOff, seat: 0, .. }]
         ));
         let board = server.world.get::<Board>(shown).expect("the board").clone();
         assert_eq!((board.stage, board.left, board.people, board.seats), (table::Stage::Waiting, 10, 1, 4));
@@ -2482,17 +2482,17 @@ mod tests {
         assert_eq!(server.table(KNOCK_OFF, 0).seats.len(), 4);
         // The game is Knock Off's own, played by the clock (`knock_off`,
         // whose own tests play it through): here it is over as it says it
-        // is, seat 0 first: the person is paid first's 130, the computer
+        // is, seat 0 first: the person is paid first's 400, the computer
         // nothing.
         server.frame(0.1);
         assert!(server.table(KNOCK_OFF, 0).playing());
         server.table_mut(KNOCK_OFF, 0).finish(vec![0, 1, 2, 3], vec![4, 3, 2, 1], None);
         server.frame(0.1);
         let results = server.table(KNOCK_OFF, 0).results.clone().expect("how it came out");
-        assert_eq!((results.places, results.prizes), (vec![0, 1, 2, 3], vec![130, 0, 0, 0]));
-        assert_eq!((server.body(body).coins, server.balance(client)), (1080, Some(1080)));
+        assert_eq!((results.places, results.prizes), (vec![0, 1, 2, 3], vec![400, 0, 0, 0]));
+        assert_eq!((server.body(body).coins, server.balance(client)), (1300, Some(1300)));
         let board = server.world.get::<Board>(shown).expect("the board").clone();
-        assert!(matches!(&board.stage, table::Stage::Over(shown) if shown.prizes == vec![130, 0, 0, 0]), "{board:?}");
+        assert!(matches!(&board.stage, table::Stage::Over(shown) if shown.prizes == vec![400, 0, 0, 0]), "{board:?}");
         assert_eq!(board.left, 15);
         // Fifteen seconds of results, and it closes: the computer's bodies
         // and the board go while the person is still in the room...
@@ -2505,7 +2505,7 @@ mod tests {
         assert!(matches!(server.body(body).room, Room::Town(_)));
         assert!(matches!(server.heard(client).last(), Some(Tell::Arrive { venue: Venue::Town, .. })));
         assert!(!server.world.resource::<Tables>().tables.contains_key(&(KNOCK_OFF, 0)));
-        assert_eq!(server.body(body).coins, 1080);
+        assert_eq!(server.body(body).coins, 1300);
     }
 
     #[test]
@@ -2766,8 +2766,8 @@ mod tests {
         server.table_mut(KNOCK_OFF, 0).finish(vec![0, 0, 2, 3], vec![9, 9, 4, 0], None);
         server.frame(0.1);
         let results = server.table(KNOCK_OFF, 0).results.clone().expect("how it came out");
-        assert_eq!(results.prizes, vec![95, 95, 0, 0]);
-        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (950 + 95, 950 + 95));
+        assert_eq!(results.prizes, vec![300, 300, 0, 0]);
+        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (900 + 300, 900 + 300));
     }
 
     #[test]
@@ -2843,7 +2843,7 @@ mod tests {
         });
         server.frame(0.1);
         assert_eq!(server.entered(a), None);
-        assert!(matches!(server.asked.last(), Some(Job::Credit { id: 1, amount: 50, why: "Knock Off refund", .. })));
+        assert!(matches!(server.asked.last(), Some(Job::Credit { id: 1, amount: 100, why: "Knock Off refund", .. })));
         // A table's answer: the table seats them, and House Builder nobody.
         server.ask(b, Ask::Join(KNOCK_OFF));
         server.frame(0.1);
@@ -2898,8 +2898,8 @@ mod tests {
         server.world.resource_mut::<Tables>().games.insert((KNOCK_OFF, 0), Box::new(OverAsTheyGo));
         server.ask(a, Ask::Leave);
         server.frame(0.1);
-        // Second, behind the computer: second's 60, in the town.
-        assert_eq!((server.body(body).coins, server.balance(a)), (950 + 60, Some(950 + 60)));
+        // Second, behind the computer: second's 200, in the town.
+        assert_eq!((server.body(body).coins, server.balance(a)), (900 + 200, Some(900 + 200)));
         assert!(matches!(server.body(body).room, Room::Town(_)));
         server.until(1.0, |server| !server.world.resource::<Tables>().tables.contains_key(&(KNOCK_OFF, 0)));
     }
@@ -3088,8 +3088,8 @@ mod tests {
         assert_eq!(server.world.get::<Member>(body_b).map(|member| member.id), Some(2));
         assert!(server.world.get::<Disguised>(body_b).is_none());
         // Who left still came where they came, and is paid for it: of two,
-        // second's nothing; the one who stayed, first's 100.
-        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (950, 1050));
+        // second's nothing; the one who stayed, first's 400.
+        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (900, 1300));
     }
 
     #[test]

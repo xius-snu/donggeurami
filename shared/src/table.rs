@@ -52,6 +52,10 @@ pub struct Shape {
     pub results: f32,
     /// What it costs to join, in coins.
     pub fee: u32,
+    /// What first place is paid, in coins, as the game's card says under its fee (the
+    /// selector, since 2026-11-29; Hajun: "1st Place Reward: coin_icon + 400"): each game's
+    /// `prizes` pays first this, and nobody more.
+    pub first: u32,
 }
 
 /// `game`'s shape: None for the two older games, which do not sit at tables.
@@ -185,10 +189,18 @@ mod tests {
             let shape = shape(game).expect("a game at a table");
             (shape.most, shape.fewest, shape.computer, shape.wait, shape.countdown, shape.results, shape.fee)
         };
-        assert_eq!(numbers(Minigame::BlendIn), (4, 2, false, 15.0, 5.0, 15.0, 50));
-        assert_eq!(numbers(Minigame::KnockOff), (4, 1, true, 10.0, 5.0, 15.0, 50));
+        assert_eq!(numbers(Minigame::BlendIn), (4, 2, false, 15.0, 5.0, 15.0, 100));
+        assert_eq!(numbers(Minigame::KnockOff), (4, 1, true, 10.0, 5.0, 15.0, 100));
         assert_eq!(numbers(Minigame::BridgeRace), (4, 1, true, 10.0, 5.0, 15.0, 50));
         assert_eq!(numbers(Minigame::LastStand), (4, 1, false, 15.0, 5.0, 20.0, 50));
+        // What first place is paid: 400 for the games on the selector since
+        // 2026-11-29 (Hajun: "1st reward is 400"); the two whose cards are
+        // off as they were.
+        let first = |game| shape(game).expect("a game at a table").first;
+        assert_eq!(first(Minigame::BlendIn), 400);
+        assert_eq!(first(Minigame::KnockOff), 400);
+        assert_eq!(first(Minigame::BridgeRace), 110);
+        assert_eq!(first(Minigame::LastStand), 400);
         for game in Minigame::TABLES {
             let shape = shape(game).unwrap();
             assert!(shape.fewest >= 1 && shape.fewest <= shape.most, "{game:?}");
@@ -224,10 +236,13 @@ mod tests {
     }
 
     #[test]
-    fn whoever_beats_more_than_half_of_the_others_comes_away_with_more_than_they_paid() {
-        // Hajun: "Generally should be above 50% to win net positive coin,
-        // and if not, net negative coin". Every way of coming out with no
-        // ties, at every size of table each game is played at.
+    fn every_place_but_the_last_comes_away_with_more_than_it_paid_and_the_last_with_nothing() {
+        // Hajun, 2026-11-29: "1st reward is 400 and also 3rd,2nd, 1st should
+        // all make a positive return, whereas last place will be just maybe
+        // 0 so u lose all 100" (until then: "Generally should be above 50%
+        // to win net positive coin, and if not, net negative coin"). Every
+        // way of coming out with no ties, at every size of table each game
+        // with places is played at; first paid what its card says.
         let ways: [(Minigame, fn(&Results, &[bool]) -> Vec<u32>, usize); 6] = [
             (Minigame::BlendIn, blend_in::prizes, 2),
             (Minigame::BlendIn, blend_in::prizes, 3),
@@ -237,7 +252,7 @@ mod tests {
             (Minigame::BridgeRace, bridge_race::prizes, 4),
         ];
         for (game, prizes, seats) in ways {
-            let fee = shape(game).unwrap().fee;
+            let shape = shape(game).unwrap();
             let places: Vec<u8> = if game == Minigame::BridgeRace {
                 // A team wins or loses together: the first team first, both of
                 // it, and then the other.
@@ -248,16 +263,25 @@ mod tests {
             let results = Results { places: places.clone(), ..default() };
             let paid = prizes(&results, &vec![true; seats]);
             assert_eq!(paid.len(), seats, "{game:?}");
+            let last = places.iter().copied().max().unwrap_or(0);
             for seat in 0..seats {
-                let beaten = places.iter().filter(|&&other| other > places[seat]).count();
-                let more_than_half = beaten * 2 > seats - 1;
-                assert_eq!(paid[seat] > fee, more_than_half, "{game:?} of {seats}: seat {seat}, place {}, paid {}", places[seat], paid[seat]);
-                assert_ne!(paid[seat], fee, "{game:?} of {seats}: seat {seat} only has the fee back");
+                let (place, coins) = (places[seat], paid[seat]);
+                if place == 0 {
+                    assert_eq!(coins, shape.first, "{game:?} of {seats}: seat {seat} came first");
+                }
+                if place == last {
+                    assert_eq!(coins, 0, "{game:?} of {seats}: seat {seat} came last");
+                } else {
+                    assert!(coins > shape.fee, "{game:?} of {seats}: seat {seat}, place {place}, paid {coins}");
+                }
+                assert!(coins <= shape.first, "{game:?} of {seats}: seat {seat} paid {coins}");
             }
         }
-        // A draw gives everyone the fee back, in Blend In of two and Bridge Race.
+        // A draw: those tied share what the places they take up pay, which
+        // in Blend In of two is 200 each since 2026-11-29 (the fee back
+        // until then); Bridge Race gives the fee back.
         let draw = Results { places: vec![0, 0], ..default() };
-        assert_eq!(blend_in::prizes(&draw, &[true, true]), vec![50, 50]);
+        assert_eq!(blend_in::prizes(&draw, &[true, true]), vec![200, 200]);
         let draw = Results { places: vec![0; 4], ..default() };
         assert_eq!(bridge_race::prizes(&draw, &[true; 4]), vec![50; 4]);
         // Last Stand: the fee back for five waves cleared, less for fewer,
@@ -291,7 +315,7 @@ mod tests {
         }
         // Knock Off: the person second is paid second's, though the
         // computer came first.
-        assert_eq!(knock_off::prizes(&results, &people), vec![60, 0, 0, 0]);
+        assert_eq!(knock_off::prizes(&results, &people), vec![200, 0, 0, 0]);
         // Bridge Race: the team that came first is paid, its people alone.
         let race = Results {
             places: vec![0, 2, 0, 2],

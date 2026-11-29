@@ -218,7 +218,9 @@ pub fn launch(way: Vec2, power: u8) -> Vec2 {
 
 /// How a game of Knock Off fills, starts and pays: four seats, the computer
 /// taking those people leave 10 s after the last person joined, as in
-/// Bridge Wars ("fill with ai like bridgewars"); 50 coins to join.
+/// Bridge Wars ("fill with ai like bridgewars"); 100 coins to join and 400
+/// to first since 2026-11-29 (Hajun: "make every minigame entrance fee to be
+/// 100 right now and 1st reward is 400"; 50 to join until then).
 pub const SHAPE: table::Shape = table::Shape {
     most: 4,
     fewest: 1,
@@ -226,8 +228,16 @@ pub const SHAPE: table::Shape = table::Shape {
     wait: 10.0,
     countdown: 5.0,
     results: 15.0,
-    fee: 50,
+    fee: 100,
+    first: 400,
 };
+
+/// What each place pays, first to fourth: first [`SHAPE`]'s `first`, and
+/// since 2026-11-29 second and third more than the fee and the last nothing
+/// (Hajun: "3rd,2nd, 1st should all make a positive return, whereas last
+/// place will be just maybe 0 so u lose all 100"; the 200 and 150 mine): net
+/// +300, +100, +50 and -100. 130, 60, 10 and nothing until then.
+pub const PRIZES: [u32; 4] = [SHAPE.first, 200, 150, 0];
 
 /// Something asked in a game of Knock Off ([`Ask::KnockOff`](crate::Ask::KnockOff)).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -370,10 +380,10 @@ pub fn settle(floe: &Floe, standing: &[Option<Vec2>], seats: usize) -> Vec<Vec2>
 
 /// What each seat is paid, from how the game came out (`results.places`, `scores`, `total`);
 /// `people[seat]` is false for the computer's seats, which are paid nothing. By place, of
-/// the four: 130, 60, 10 and nothing, those who went in at the very same moment sharing
-/// ([`table::split`]).
+/// the four ([`PRIZES`]): 400, 200, 150 and nothing, those who went in at the very same
+/// moment sharing ([`table::split`]).
 pub fn prizes(results: &table::Results, people: &[bool]) -> Vec<u32> {
-    table::split(&[130, 60, 10, 0], &results.places)
+    table::split(&PRIZES, &results.places)
         .into_iter()
         .enumerate()
         .map(|(seat, coins)| if people.get(seat).copied().unwrap_or(false) { coins } else { 0 })
@@ -1370,9 +1380,9 @@ mod tests {
         assert_eq!(fell.len(), 4);
         assert!(fell.iter().all(|event| matches!(event, Event::Fell { broke: true, by: None, .. })), "{fell:?}");
         assert_eq!(events.last(), Some(&Event::Over { first: vec![0, 1, 2, 3] }));
-        // Shared between them, 200 coins four ways.
+        // Shared between them, 750 coins four ways, rounded down.
         let results = table::Results { places, ..default() };
-        assert_eq!(prizes(&results, &[true; 4]), vec![50; 4]);
+        assert_eq!(prizes(&results, &[true; 4]), vec![187; 4]);
     }
 
     #[test]
@@ -1422,7 +1432,7 @@ mod tests {
         assert_eq!(places, vec![1, 2, 0, 3]);
         assert_eq!(scores, vec![5, 0, 6, 0]);
         let results = table::Results { places, ..default() };
-        assert_eq!(prizes(&results, &[true; 4]), vec![60, 10, 130, 0]);
+        assert_eq!(prizes(&results, &[true; 4]), vec![200, 150, 400, 0]);
         // Whoever came first is the one still on the ice, and over is over.
         assert!(game.in_play_at(2) && !game.in_play_at(0));
         game.leave(2);
@@ -1520,7 +1530,7 @@ mod tests {
         assert_eq!(places, vec![1, 1, 0]);
         assert_eq!(scores, vec![0, 0, 0]);
         let results = table::Results { places, ..default() };
-        assert_eq!(prizes(&results, &[true; 3]), vec![35, 35, 130]);
+        assert_eq!(prizes(&results, &[true; 3]), vec![175, 175, 400]);
         // With more left on the ice, whoever leaves as it breaks places
         // below those still on it, and above whoever it took.
         let mut game = on_the_disc(4, &[true; 4], 7);

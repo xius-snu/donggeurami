@@ -96,7 +96,9 @@ use crate::{BOY_LOOKS, Member, Venue, ai_look, ai_names, profile, table};
 /// How a game of Blend In fills, starts and pays: two to four people, the
 /// computer never ("This game min player count is 2 ... start game with
 /// just 2 real ppl"), beginning 15 s after the second has sat down, or at
-/// once with four; 50 coins to join.
+/// once with four; 100 coins to join and 400 to first since 2026-11-29
+/// (Hajun: "make every minigame entrance fee to be 100 right now and 1st
+/// reward is 400"; 50 to join until then).
 pub const SHAPE: table::Shape = table::Shape {
     most: 4,
     fewest: 2,
@@ -104,7 +106,8 @@ pub const SHAPE: table::Shape = table::Shape {
     wait: 15.0,
     countdown: 5.0,
     results: 15.0,
-    fee: 50,
+    fee: 100,
+    first: 400,
 };
 
 /// How far out from the middle of the town a game is played, in metres
@@ -350,14 +353,18 @@ pub fn arrival(seat: usize) -> (Vec3, Quat) {
 
 /// What each seat is paid, from how the game came out (`results.places`, `scores`, `total`);
 /// `people[seat]` is false for the computer's seats, which are paid nothing. By place, as
-/// many places as sat down at the table (a seat each, every one a person's): of two 100 and
-/// nothing, of three 110, 40 and nothing, of four 120, 70, 10 and nothing; those who tie
-/// share ([`table::split`]), so that two who draw have their fee back.
+/// many places as sat down at the table (a seat each, every one a person's), since
+/// 2026-11-29 first [`SHAPE`]'s `first`, every place but the last more than the fee and
+/// the last nothing (Hajun: "3rd,2nd, 1st should all make a positive return, whereas last
+/// place will be just maybe 0 so u lose all 100"; the 200 and 150 mine): of two 400 and
+/// nothing, of three 400, 200 and nothing, of four 400, 200, 150 and nothing. Those who tie
+/// share ([`table::split`]): two who draw, 200 each. Until then, for a fee of 50: of two 100
+/// and nothing, of three 110, 40 and nothing, of four 120, 70, 10 and nothing.
 pub fn prizes(results: &table::Results, people: &[bool]) -> Vec<u32> {
     let by_place: &[u32] = match results.places.len() {
-        0..=2 => &[100, 0],
-        3 => &[110, 40, 0],
-        _ => &[120, 70, 10, 0],
+        0..=2 => &[SHAPE.first, 0],
+        3 => &[SHAPE.first, 200, 0],
+        _ => &[SHAPE.first, 200, 150, 0],
     };
     table::split(by_place, &results.places)
         .into_iter()

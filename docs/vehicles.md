@@ -7,6 +7,71 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The camera behind the car, and the stick by the car (2026-11-29)
+
+Hajun: "i dont like how when u ride a car, its top down so u cant see
+where ur heading towards. change that camera from top down camera to like
+semi front facing natural view and do the smooth camera auto follow thing
+that we already have so u dont need to move the cam when rotating, but
+allow freecam".
+
+- **The camera** is behind the car and rides round with it, and is turned
+  to look about as on foot: the whole of it is in `docs/camera.md`, the
+  first bullet. The camera over the car is turned off, not taken out
+  (`drive::OVERHEAD`, false; `car.overhead`, `overhead_nearest` and
+  `overhead_furthest` stay in the file for it).
+- **So the stick goes by the car, not the screen** (`drive::read_stick`).
+  Over the car the stick's up was the top of the screen, which nothing
+  turned. Behind it, read by the screen, the camera coming round after
+  the car would have turned the stick's every way round with it: a look
+  about would have steered the car, and the stick held behind the car
+  would have turned it round and round for ever, its way round never
+  reached. Its up is now **the way ahead** (`Drive::ahead`): the way the
+  car faces, followed round at the file's `follow`, which is where the
+  camera stands left alone. Left alone, then, the stick is the screen's
+  as before; turned to look about, the camera turns nothing of the car.
+  Held to one side, the car turns toward it the shorter way as ever, and
+  as the way ahead comes round after it, on round: a stick held right is
+  a circle to the right at the tightest the speed allows, and nearer its
+  up, a gentler one (at 17 m/s, the red sports car's cruise, a tenth of a
+  radian off up turns it about 16° a second and straight out to the side
+  about 130°). `follow` is the camera's stiffness and the steering's
+  quickness at once: more, a camera nearer behind in a turn and a quicker
+  car; less, both lazier.
+- **Pulled back, the stick backs the car** (`car.backs_from`, 120° round
+  from its up, a third of the way down from straight out to the side):
+  the car brakes and backs toward where the stick points, its tail toward
+  it and its nose the other way, as a car backing with its wheels turned
+  that side goes; straight back pulled straight back; as fast as the stick
+  pushed up drives it, `cruise` by how far it is pulled, gaining it at
+  `accel`; with the jump button held too, as fast as the fist backs it
+  (`reverse`), never forward as the jump button alone would take it. The
+  fist (F) is as it was, the stick telling the nose where to point; the
+  stick pulled back with the fist held goes by the stick's rule.
+- **My calls**, all Hajun's to change: the stick pulled back backs the car
+  (every driving game seen from behind does; over the car it was a way to
+  drive round to); 120°; backing by the stick at the stick's own speed,
+  not the fist's 30 m/s (the camera looks the other way); the stick read
+  against where the camera would be left alone, not the camera itself, so
+  that freecam never steers; `follow` 4 (about 30° of camera behind the
+  car in its hardest turn). Nothing new goes over the network: no
+  protocol change, no deploy.
+- **Checked**: the unit tests
+  (`behind_the_car_the_stick_held_to_one_side_turns_it_round_and_round_as_the_camera_comes_after`,
+  `behind_the_car_the_stick_pulled_back_backs_it_its_tail_toward_the_stick`,
+  the file's new numbers refused when inside out in `the_file_built_in_reads`;
+  all 637 of `cargo test --lib`), and the desktop build, hidden and
+  offline, by a throwaway driver: the stick held right, a circle at about
+  130° a second with the camera 30° behind; pushed up again, straight in
+  half a second, about 8° further round than it was heading as the stick
+  went up (its wheels coming straight, and the car and the way ahead
+  meeting); pulled straight
+  back, backing straight at 17 m/s, its heading unchanged; back and to
+  the right, its tail round to the right and on round, backing; driven
+  with the camera turned 77° away, straight on. **Not checked**: a phone
+  (no APK), the keys (they go through the same `read_stick` as the
+  stick), online.
+
 ## Twenty-three cars to drive, each at its rarity's pace (2026-11-25)
 
 Hajun: "add all the new cars in assets/cars to the itemshop, and use the
@@ -730,7 +795,9 @@ file started with; whatever it says now is what the car does. A phone
 drives by what the file said when its app was built. The constants of
 2026-11-05 are gone from `src/drive.rs` and `src/lib.rs`.
 
-- **The camera is fixed straight down over the car** (Hajun: "the camera
+- **The camera was fixed straight down over the car** until 2026-11-29,
+  when it went behind it (at the top; turned off behind `drive::OVERHEAD`)
+  (Hajun: "the camera
   gets fixed as top down (can still zoom in/out, but no auto follow
   rotate/direction/ no panning. its fixed just follow the car's plane
   position no rotation.)"): `OrbitCamera::overhead` tips it to straight

@@ -494,7 +494,8 @@ fn points_place_everyone_and_two_who_both_find_or_both_hide_draw() {
     let (places, points, total) = game.outcome().expect("over");
     assert_eq!((places.as_slice(), points.as_slice(), total), ([0, 0].as_slice(), [1, 1].as_slice(), None));
     let results = Results { places, scores: points, ..Default::default() };
-    assert_eq!(prizes(&results, &[true, true]), vec![50, 50]);
+    // A draw shares first's 400 and last's nothing (the fee back, 50 each, until 2026-11-29).
+    assert_eq!(prizes(&results, &[true, true]), vec![200, 200]);
     // Two: neither finds the other.
     let mut game = begun(2, 11);
     for _ in 0..2 {
@@ -545,7 +546,7 @@ fn whoever_leaves_is_placed_after_everyone_who_stays_whatever_their_points() {
     assert_eq!((places.clone(), points), (first, vec![0, 0]));
     let results = Results { places, scores: vec![0, 0], ..Default::default() };
     let mut paid = vec![0, 0];
-    paid[1 - hider] = 100;
+    paid[1 - hider] = 400;
     assert_eq!(prizes(&results, &[true, true]), paid, "the one who stayed wins; the one who left has nothing back");
     // Three, one of whom found the hider and then left: the two who stayed
     // come first, by their points, and the one who left after them.

@@ -50,6 +50,16 @@
 //! online the server's to do, and both buttons greyed until it has
 //! answered.
 //!
+//! **In a game of House Builder** (since 2026-11-29; Hajun: "i want the
+//! housebuilder minigame to use all the assets same as when ur editing a
+//! house in the lobby ... so players need to buy with that minigame
+//! selected amount of coin") it is the game's bag that the window shows
+//! (`bag::Bag::purse`), and it opens while the time to build runs, on your
+//! plot there ([`opens_here`]): the shop has every building there is and no
+//! car, each for what it is worth in coins (a house the town sells for gems
+//! too), out of the game's purse, and Sell gives all of that back
+//! ([`Cost`]); and what you own is what you have bought in the game.
+//!
 //! The sizes are measured off the two pictures, 874 by 402, as shares of
 //! the short side of the screen (four of their pixels to a share), but its
 //! height, which is the six categories'; and every colour and word is
@@ -76,6 +86,7 @@ use bevy::ui_widgets::ScrollArea;
 use super::{Bag, Deal, Group, THINGS, Thing};
 use roundtown_net::bag::Money;
 use crate::build::stand::{Home, Stand, Why};
+use crate::builder::Building;
 use crate::build::{PIECES, Stock, Tab as BuildTab};
 use crate::builder::{self, DIALOG_LAYER, Fill};
 use crate::drive::{CARS, CarPressed, Driving, car_def};
@@ -178,10 +189,22 @@ enum Sort {
 }
 
 impl Sort {
-    /// The categories of `tab`, top to bottom.
+    /// The categories of `tab`, top to bottom, out of a game of House
+    /// Builder: what the tests hold the window to.
+    #[cfg(test)]
     fn of(tab: Tab) -> Vec<Sort> {
+        Self::of_in(tab, false)
+    }
+
+    /// The same, in a game of House Builder (`in_game`) or not: in a game,
+    /// no cars, there being none to drive there.
+    fn of_in(tab: Tab, in_game: bool) -> Vec<Sort> {
         let owned = (tab == Tab::Shop).then_some(Sort::Owned);
-        owned.into_iter().chain([Sort::All]).chain(Group::ALL.map(Sort::Of)).collect()
+        owned
+            .into_iter()
+            .chain([Sort::All])
+            .chain(Group::ALL.into_iter().filter(|&group| !(in_game && group == Group::Vehicles)).map(Sort::Of))
+            .collect()
     }
 
     fn title(self) -> String {
@@ -239,8 +262,15 @@ impl Kind {
 /// inventory "high rarity is first so transcendent is first"); things as
 /// rare as each other in the order of his list.
 fn shown(tab: Tab, sort: Sort, has: &roundtown_net::bag::Bag) -> Vec<(&'static Thing, u16)> {
+    shown_in(tab, sort, has, false)
+}
+
+/// The same, in a game of House Builder (`in_game`) or not: in a game,
+/// what stands on a plot alone, the buildings, none of the cars.
+fn shown_in(tab: Tab, sort: Sort, has: &roundtown_net::bag::Bag, in_game: bool) -> Vec<(&'static Thing, u16)> {
     let mut shown: Vec<(&'static Thing, u16)> = THINGS
         .iter()
+        .filter(|thing| !in_game || thing.stands())
         .map(|thing| (thing, has.free(thing.kind)))
         .filter(|&(thing, free)| match sort {
             Sort::Owned => free > 0,
@@ -561,9 +591,21 @@ fn said(why: Why) -> String {
     .clone()
 }
 
-/// Does what was pressed: the bag button opens the window, in the town,
-/// with nothing else up; and its own buttons go on from there. On desktop
-/// `Escape` shuts it. Gone from the town with it up, it is shut.
+/// Whether the window may be up where you are: in the town; or in a game
+/// of House Builder, on your plot there while its time to build runs (since
+/// 2026-11-29), the game's bag in your bag's place.
+pub(crate) fn opens_here(here: Venue, home: &Home, building: &Building) -> bool {
+    if home.in_game {
+        building.0.is_some_and(|plot| here == Venue::Plot(plot) && home.venue == here)
+    } else {
+        here == Venue::Town
+    }
+}
+
+/// Does what was pressed: the bag button opens the window, in the town or
+/// building in a game ([`opens_here`]), with nothing else up; and its own
+/// buttons go on from there. On desktop `Escape` shuts it. Gone from there
+/// with it up, or the time to build run out, it is shut.
 #[allow(clippy::too_many_arguments)]
 fn act(
     mut pressed: ResMut<Pressed>,
@@ -573,7 +615,7 @@ fn act(
     mut scrolled: ResMut<Scrolled>,
     (close_up, keyboard, driving): (Res<CloseUp>, Res<ButtonInput<KeyCode>>, Res<Driving>),
     me: Query<(&Venue, &Balance), With<Player>>,
-    (bag, home): (Res<Bag>, Res<Home>),
+    (bag, home, building): (Res<Bag>, Res<Home>, Res<Building>),
     (mut deals, mut stands, mut cars): (MessageWriter<Deal>, MessageWriter<Stand>, MessageWriter<CarPressed>),
 ) {
     let Ok((&here, balance)) = me.single() else {
@@ -588,7 +630,8 @@ fn act(
             up.0 = false;
         }
     };
-    if std::mem::take(&mut pressed.open) && !panel.open && !up.0 && !close_up.busy() && here == Venue::Town && !driving.on() {
+    let may = opens_here(here, &home, &building);
+    if std::mem::take(&mut pressed.open) && !panel.open && !up.0 && !close_up.busy() && may && !driving.on() {
         // On what you own, whichever tab it was shut on: it is your bag
         // that the button opens (mine). Each tab keeps its category.
         panel.open = true;
@@ -604,7 +647,7 @@ fn act(
         pressed.taps.clear();
         return;
     }
-    if keyboard.just_pressed(KeyCode::Escape) || here != Venue::Town {
+    if keyboard.just_pressed(KeyCode::Escape) || !may {
         pressed.taps.clear();
         shut(&mut panel, &mut up);
         return;
@@ -665,9 +708,10 @@ fn act(
                 if bag.waits() {
                     continue;
                 }
-                if !affords(thing, balance.0, bag.has.gems) {
+                let cost = cost_of(thing, !bag.speaks());
+                if !affords(cost, bag.coins(balance.0), bag.has.gems) {
                     let ui = ui();
-                    let words = match thing.money {
+                    let words = match cost.money {
                         Money::Coins => &ui.words.bag.no_coins,
                         Money::Gems => &ui.words.bag.no_gems,
                     };
@@ -720,8 +764,9 @@ fn redraw(
     let view = View {
         panel: &panel,
         bag: &bag,
-        balance: balance.0,
+        balance: bag.coins(balance.0),
         gems: bag.has.gems,
+        in_game: !bag.speaks(),
         scrolled: &scrolled,
         assets: &assets,
         stock: &stock,
@@ -730,12 +775,14 @@ fn redraw(
     draw(&mut commands, &view);
 }
 
-/// What the window is drawn from.
+/// What the window is drawn from: what you have to spend being a game's
+/// purse, in a game of House Builder (`in_game`).
 struct View<'a> {
     panel: &'a Panel,
     bag: &'a Bag,
     balance: u32,
     gems: u32,
+    in_game: bool,
     scrolled: &'a Scrolled,
     assets: &'a AssetServer,
     stock: &'a Stock,
@@ -756,7 +803,7 @@ fn picture_of(view: &View, thing: &Thing) -> Handle<Image> {
 
 /// The picture of what `thing` is paid for with: the coin, or the gem.
 fn money_icon(view: &View, thing: &Thing) -> Handle<Image> {
-    view.assets.load(match thing.money {
+    view.assets.load(match cost_of(thing, view.in_game).money {
         Money::Coins => hud::COIN_ICON,
         Money::Gems => hud::GEM_ICON,
     })
@@ -880,7 +927,7 @@ struct NoticeWords;
 /// shown white: a list that scrolls, where it was last scrolled to.
 fn sorts(commands: &mut Commands, body: Entity, view: &View) {
     let colours = ui().colours.window;
-    let all = Sort::of(view.panel.tab);
+    let all = Sort::of_in(view.panel.tab, view.in_game);
     let list = commands
         .spawn((
             ChildOf(body),
@@ -948,7 +995,7 @@ fn cards(commands: &mut Commands, body: Entity, view: &View) {
         .observe(drag_list)
         .observe(let_go_of_list)
         .id();
-    let things = shown(view.panel.tab, view.panel.sort(), &view.bag.has);
+    let things = shown_in(view.panel.tab, view.panel.sort(), &view.bag.has, view.in_game);
     if things.is_empty() {
         commands.spawn((
             ChildOf(list),
@@ -1062,19 +1109,57 @@ fn cards(commands: &mut Commands, body: Entity, view: &View) {
                         },
                         Pickable::IGNORE,
                     ),
-                    window::words(hud::money(thing.price), PRICE_TEXT, price_ink(&ui.colours.bag, affords(thing, view.balance, view.gems))),
+                    window::words(
+                        hud::money(cost_of(thing, view.in_game).price),
+                        PRICE_TEXT,
+                        price_ink(&ui.colours.bag, affords(cost_of(thing, view.in_game), view.balance, view.gems)),
+                    ),
                 ],
             ));
         }
     }
 }
 
-/// Whether you have what `thing` costs: its coins, of `balance`; or for one
-/// sold for gems, its gems, of `gems`.
-fn affords(thing: &Thing, balance: u32, gems: u32) -> bool {
-    match thing.money {
-        Money::Coins => balance >= thing.price,
-        Money::Gems => gems >= thing.price,
+/// What a thing costs in the shop, and what it fetches sold back: in the
+/// town its price, in the money it is sold for, and half that back; in a
+/// game of House Builder (since 2026-11-29) what it is worth in coins, and
+/// all of it back (`roundtown_net::builder`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Cost {
+    price: u32,
+    back: u32,
+    money: Money,
+}
+
+impl From<&Thing> for Cost {
+    fn from(thing: &Thing) -> Self {
+        cost_of(thing, false)
+    }
+}
+
+/// What `thing` costs, in a game of House Builder (`in_game`) or not.
+fn cost_of(thing: &Thing, in_game: bool) -> Cost {
+    match roundtown_net::builder::price(thing.kind).filter(|_| in_game) {
+        Some(price) => Cost {
+            price,
+            back: price,
+            money: Money::Coins,
+        },
+        None => Cost {
+            price: thing.price,
+            back: thing.resale(),
+            money: thing.money,
+        },
+    }
+}
+
+/// Whether you have what a thing costs ([`Cost`]): its coins, of
+/// `balance`; or for one sold for gems, its gems, of `gems`.
+fn affords(cost: impl Into<Cost>, balance: u32, gems: u32) -> bool {
+    let cost = cost.into();
+    match cost.money {
+        Money::Coins => balance >= cost.price,
+        Money::Gems => gems >= cost.price,
     }
 }
 
@@ -1093,8 +1178,8 @@ fn price_ink(colours: &BagColours, affordable: bool) -> Color {
 /// Sell: Buy with what it costs in hand ([`affords`], `balance` coins and
 /// `gems`), Sell with one of it in your bag, `free` of them, and neither
 /// while a purchase or a sale is on its way.
-fn can_deal(thing: &Thing, free: u16, (balance, gems): (u32, u32), waits: bool) -> (bool, bool) {
-    (!waits && affords(thing, balance, gems), !waits && free > 0)
+fn can_deal(cost: impl Into<Cost>, free: u16, (balance, gems): (u32, u32), waits: bool) -> (bool, bool) {
+    (!waits && affords(cost, balance, gems), !waits && free > 0)
 }
 
 /// How many of a thing are in the bag, as the file's words have it: "x1".
@@ -1110,7 +1195,8 @@ fn fill_count(count: u16) -> String {
 fn deal_buttons(commands: &mut Commands, card: Entity, view: &View, thing: &'static Thing, free: u16) {
     let ui = ui();
     let colours = ui.colours.bag;
-    let (buys, sells) = can_deal(thing, free, (view.balance, view.gems), view.bag.waits());
+    let cost = cost_of(thing, view.in_game);
+    let (buys, sells) = can_deal(cost, free, (view.balance, view.gems), view.bag.waits());
     let money = money_icon(view, thing);
     let greyed = (
         Fill {
@@ -1148,9 +1234,9 @@ fn deal_buttons(commands: &mut Commands, card: Entity, view: &View, thing: &'sta
         ))
         .id();
     let look = if buys { (buy, colours.on_deal) } else { greyed };
-    deal_button(commands, over, Tap::Buy(thing.kind), look, &ui.words.bag.buy, (money.clone(), thing.price));
+    deal_button(commands, over, Tap::Buy(thing.kind), look, &ui.words.bag.buy, (money.clone(), cost.price));
     let look = if sells { (sell, colours.on_deal) } else { greyed };
-    deal_button(commands, over, Tap::Sell(thing.kind), look, &ui.words.bag.sell, (money, thing.resale()));
+    deal_button(commands, over, Tap::Sell(thing.kind), look, &ui.words.bag.sell, (money, cost.back));
 }
 
 /// One of the two: its word, the coin or the gem, and how many.

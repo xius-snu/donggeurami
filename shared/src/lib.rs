@@ -1235,6 +1235,10 @@ pub mod premade;
 // 2026-11-27).
 pub mod house;
 
+// House Builder's purse, its shop's prices, its paint and the computer's
+// own houses (since 2026-11-29).
+pub mod builder;
+
 // The four games of 2026-11-18 (Hajun: "add these minigames: Blend In,
 // Knock Off, Bridge Race, Last Stand"): what they have in common, and each
 // one's own rules.
@@ -1295,20 +1299,22 @@ pub mod bridge_wars {
     /// still there is sent back to the town.
     pub const RESULTS_SECS: f32 = 6.0;
     /// What a seat in a game costs, in coins, taken as you go in and given
-    /// back to whoever leaves before the fight begins (since 2026-11-18;
-    /// Hajun: "make the cost of bridgewars to be 50 coins as well"; free
-    /// until then).
-    pub const FEE: u32 = 50;
+    /// back to whoever leaves before the fight begins: 100 since 2026-11-29
+    /// (Hajun: "make every minigame entrance fee to be 100 right now"); 50
+    /// from 2026-11-18 (Hajun: "make the cost of bridgewars to be 50 coins
+    /// as well"); free until then.
+    pub const FEE: u32 = 100;
     /// What each person in a game is paid at its end, in coins, by how
     /// their team came, first to fourth: the team left standing first, and
-    /// the rest by the order they went out, the last out second (mine, by
-    /// Hajun's rule for every game with a fee: "Generally should be above
-    /// 50% to win net positive coin, and if not, net negative coin"; Knock
-    /// Off's four places, net +80, +10, -40 and -50: a team that beats two
-    /// of the three others comes out ahead). Teams that share a place, out
-    /// in the same moment or all still in at the draw, share what the
+    /// the rest by the order they went out, the last out second. Since
+    /// 2026-11-29 (Hajun: "1st reward is 400 and also 3rd,2nd, 1st should
+    /// all make a positive return, whereas last place will be just maybe 0
+    /// so u lose all 100"): 400, 200, 150 and nothing, net +300, +100, +50
+    /// and -100, as Knock Off's four places (the 200 and 150 mine); 130, 60,
+    /// 10 and nothing for a fee of 50 until then. Teams that share a place,
+    /// out in the same moment or still in at the draw, share what the
     /// places they take up pay ([`prizes`]); the computer is paid nothing.
-    pub const PRIZES: [u32; ARENA_TEAMS] = [130, 60, 10, 0];
+    pub const PRIZES: [u32; ARENA_TEAMS] = [400, 200, 150, 0];
 
     /// Where each team came in a game that is over, from how far into the
     /// fight each had nobody left in play, `out_at[team]` (none: still in at
@@ -3764,14 +3770,18 @@ pub mod bridge_wars {
 /// turn on from the one before, the next eight between them, and past
 /// sixteen a ring further out. The server works out arrivals with this too,
 /// so that everyone sees you arrive where you do. Each of the four games of
-/// 2026-11-18 has its own, in its own module: Blend In's is the town's.
+/// 2026-11-18 has its own, in its own module: Blend In's is the town's; and
+/// so, since 2026-11-29, has a plot of House Builder's, in a row in front of
+/// it ([`builder::arrival`]).
 pub fn arrival(venue: Venue, seat: usize) -> (Vec3, Quat) {
     match venue {
         Venue::BlendIn => return blend_in::arrival(seat),
         Venue::KnockOff => return knock_off::arrival(seat),
         Venue::BridgeRace => return bridge_race::arrival(seat),
         Venue::LastStand => return last_stand::arrival(seat),
-        Venue::Town | Venue::Home | Venue::Lobby | Venue::Plot(_) | Venue::Arena => {}
+        // In front of the plot, facing it (since 2026-11-29).
+        Venue::Plot(_) => return builder::arrival(seat),
+        Venue::Town | Venue::Home | Venue::Lobby | Venue::Arena => {}
     }
     if venue == Venue::Arena {
         let island = ARENA_ISLANDS[arena_island(seat)];
@@ -3984,8 +3994,14 @@ pub mod rules {
     pub const VISIT_SECS: f32 = 15.0;
     /// The most stars a house can be given.
     pub const MOST_STARS: u8 = 5;
-    /// What each place pays, in coins, first to last (Hajun's, 2026-10-08).
-    pub const PRIZES: [u32; super::GAME_SEATS] = [500, 400, 300, 200, 100, 50, 25, 0];
+    /// What each place pays, in coins, first to last: Hajun's of 2026-10-08
+    /// (500, 400, 300, 200, 100, 50, 25, nothing) with its top brought down
+    /// to 400 since 2026-11-29 (Hajun: "1st reward is 400 and also 3rd,2nd,
+    /// 1st should all make a positive return, whereas last place will be
+    /// just maybe 0"): the four places that come out ahead still do, the
+    /// fifth still has its fee back, and the bottom three are as he had
+    /// them (the 300, 200 and 150 mine).
+    pub const PRIZES: [u32; super::GAME_SEATS] = [400, 300, 200, 150, 100, 50, 25, 0];
     /// How long the results are up, in seconds, before everyone who has not
     /// asked to play again is sent back to the town.
     pub const RESULTS_SECS: f32 = 15.0;
@@ -6511,6 +6527,10 @@ pub enum Ask {
     /// Something about houses: visiting, rating, the board ([`house::Ask`],
     /// since 2026-11-27).
     House(house::Ask),
+    /// Something about what is painted in a game of House Builder
+    /// ([`builder::Ask`], since 2026-11-29). Last, with no new protocol: a
+    /// server from before drops it.
+    HouseBuilder(builder::Ask),
 }
 
 /// Someone in a channel of the town who is in their own car, as
@@ -6662,6 +6682,10 @@ pub enum Tell {
     /// Something about houses ([`house::Tell`], since 2026-11-27): only to
     /// an app that asked ([`house::Ask::Watch`]).
     House(house::Tell),
+    /// What is painted in your game of House Builder ([`builder::Tell`],
+    /// since 2026-11-29): only to an app that asked
+    /// ([`builder::Ask::Watch`]). Last, with no new protocol.
+    HouseBuilder(builder::Tell),
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -6702,25 +6726,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bridge_wars_costs_fifty_and_a_team_that_beats_two_of_the_three_others_comes_out_ahead() {
+    fn bridge_wars_costs_a_hundred_and_every_team_but_the_last_comes_out_ahead() {
         use bridge_wars::{FEE, PRIZES, prizes};
-        assert_eq!(FEE, 50);
-        // Hajun's rule: more than half beaten pays more than the fee, the
-        // rest less.
-        assert!(PRIZES[0] > FEE && PRIZES[1] > FEE && PRIZES[2] < FEE && PRIZES[3] < FEE);
+        assert_eq!(FEE, 100);
+        // Hajun's rule since 2026-11-29: first pays 400, second and third
+        // more than the fee, the last nothing.
+        assert_eq!(PRIZES[0], 400);
+        assert!(PRIZES[1] > FEE && PRIZES[2] > FEE && PRIZES[3] == 0);
+        assert!(PRIZES.windows(2).all(|pair| pair[0] > pair[1]));
         // By seat: seats 0 and 4 are team 0, 1 and 5 team 1, and so on; the
         // computer's seats (here 4 to 7) are paid nothing.
         let people = [true, true, true, true, false, false, false, false];
-        assert_eq!(prizes(&[0, 1, 2, 3], &people), vec![130, 60, 10, 0, 0, 0, 0, 0]);
-        assert_eq!(prizes(&[3, 0, 2, 1], &people), vec![0, 130, 10, 60, 0, 0, 0, 0]);
+        assert_eq!(prizes(&[0, 1, 2, 3], &people), vec![400, 200, 150, 0, 0, 0, 0, 0]);
+        assert_eq!(prizes(&[3, 0, 2, 1], &people), vec![0, 400, 150, 200, 0, 0, 0, 0]);
         // Two people on the winning team: each is paid.
         let two = [true, false, false, false, true, false, false, false];
-        assert_eq!(prizes(&[0, 1, 2, 3], &two), vec![130, 0, 0, 0, 130, 0, 0, 0]);
+        assert_eq!(prizes(&[0, 1, 2, 3], &two), vec![400, 0, 0, 0, 400, 0, 0, 0]);
         // Out in the same moment, or both still in at the draw: the places
-        // they take up, shared; all four in at the draw, the fee back.
-        assert_eq!(prizes(&[0, 0, 2, 3], &people)[..4], [95, 95, 10, 0]);
-        assert_eq!(prizes(&[0, 0, 0, 0], &people)[..4], [50, 50, 50, 50]);
-        assert_eq!(prizes(&[0, 1, 2, 2], &people)[..4], [130, 60, 5, 5]);
+        // they take up, shared; all four in at the draw, a quarter of them
+        // all each.
+        assert_eq!(prizes(&[0, 0, 2, 3], &people)[..4], [300, 300, 150, 0]);
+        assert_eq!(prizes(&[0, 0, 0, 0], &people)[..4], [187, 187, 187, 187]);
+        assert_eq!(prizes(&[0, 1, 2, 2], &people)[..4], [400, 200, 75, 75]);
         // Places by how long each team lasted: the one left in first, the
         // last out second; out together, together; all still in, all first.
         use bridge_wars::places;

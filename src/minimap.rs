@@ -7,9 +7,11 @@
 //! background to show, `map_back` (the picture was filled with `map_back`
 //! as well until late on 2026-11-11, so that a see-through one was laid on twice
 //! and came out more solid than the file said), drawn once from the
-//! map's own triangles as they are read ([`draw_land`]), and the bridges
-//! drawn over it again whenever they change ([`draw_bridges`], in the
-//! planks' colour); and over the picture two kinds of dot, you in `map_me`
+//! map's own triangles as they are read ([`draw_land`]). **No bridges are
+//! on it since 2026-11-29** (Hajun: "for bridge wars minigame, i dont want
+//! the minimap to show the bridges."; [`BRIDGES`], off): they were drawn
+//! over the land again whenever they changed ([`draw_bridges`], in the
+//! planks' colour). Over the picture two kinds of dot, you in `map_me`
 //! and your teammate in `map_mate` ([`place_dots`]), placed as you move.
 //! Nobody else is shown. Under the dots, where each sapphire and each
 //! amethyst generator is, the picture of what it makes, small
@@ -26,8 +28,8 @@
 //! outline around each island to indicate which color that island is"),
 //! drawn into the picture with the land, just outside the island's edge,
 //! so that none of the island is covered. The four smaller islands and
-//! the middle are no team's and have none (mine). A bridge built off an
-//! island is drawn over its line where it leaves.
+//! the middle are no team's and have none (mine). With [`BRIDGES`] on, a
+//! bridge built off an island is drawn over its line where it leaves.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
@@ -74,6 +76,14 @@ const OUTLINE: f32 = 3.5;
 /// How far past its island's own reach (`ARENA_ISLAND_RADIUS`) land is
 /// still that island's, in metres: its edge is where the map has it.
 const ISLAND_SLACK: f32 = 4.0;
+/// Whether the bridges are drawn on the map, in the planks' colour, over
+/// the land ([`draw_bridges`]). They were from 2026-11-09 (Hajun: "the
+/// full map in top down view including the live bridges") until
+/// 2026-11-29 (Hajun: "for bridge wars minigame, i dont want the minimap
+/// to show the bridges."). Off, the map is the land, the teams' lines and
+/// the generators' marks, under the dots, whatever is built; Bridge
+/// Race's own map (`bridge_race::map`) still draws its bridges.
+const BRIDGES: bool = false;
 
 /// The picture, and what it was drawn from.
 #[derive(Resource)]
@@ -263,7 +273,8 @@ fn draw_land(islands: Res<Islands>, mut minimap: ResMut<Minimap>, mut images: Re
 }
 
 /// Draws the bridges over the land again whenever they change, or the
-/// file's colours do.
+/// file's colours do, while [`BRIDGES`] is on; with it off, only has the
+/// land drawn again as the colours change.
 fn draw_bridges(
     bridges: Res<Bridges>,
     changed: Res<UiChanged>,
@@ -274,7 +285,7 @@ fn draw_bridges(
         minimap.land = None;
         return;
     }
-    if minimap.drawn == bridges.version {
+    if !BRIDGES || minimap.drawn == bridges.version {
         return;
     }
     let Some(land) = minimap.land.clone() else {

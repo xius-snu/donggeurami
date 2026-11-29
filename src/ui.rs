@@ -319,11 +319,28 @@ pub(crate) struct Car {
     /// The least speed, in metres a second, its steering turns it at with
     /// the stick pushed: stopped against a wall, it comes round.
     pub creep: f32,
-    /// The camera over the car, in metres: where it starts, and the nearest
-    /// and the furthest it zooms.
+    /// The camera straight down over the car, in metres: where it starts,
+    /// and the nearest and the furthest it zooms. Only with the camera over
+    /// the car (`drive::OVERHEAD`, as it was until 2026-11-29).
     pub overhead: f32,
     pub overhead_nearest: f32,
     pub overhead_furthest: f32,
+    /// The camera behind the car (since 2026-11-29, `drive`): how far out
+    /// it stands as you get in, in metres, and the nearest and the furthest
+    /// it zooms; how far down it looks as you get in, in degrees from level;
+    /// and how quickly it comes round behind the car as the car turns, as
+    /// so much of the angle left a second, which is also how quickly a
+    /// stick held to one side turns the car (the stick steers by where the
+    /// camera would be, left alone: `drive::Drive::ahead`).
+    pub behind: f32,
+    pub behind_nearest: f32,
+    pub behind_furthest: f32,
+    pub behind_tilt: f32,
+    pub follow: f32,
+    /// How far round from the stick's up, in degrees, the stick is pulled
+    /// back before it backs the car rather than driving it round (with the
+    /// camera behind the car; 180 never).
+    pub backs_from: f32,
     /// How its nose and its tail are felt for walls: each a circle of this
     /// radius, in metres, its middle this far back from the car's very end,
     /// between these heights over your feet; and how much of the move it
@@ -433,6 +450,12 @@ impl Car {
             ("overhead", self.overhead),
             ("overhead_nearest", self.overhead_nearest),
             ("overhead_furthest", self.overhead_furthest),
+            ("behind", self.behind),
+            ("behind_nearest", self.behind_nearest),
+            ("behind_furthest", self.behind_furthest),
+            ("behind_tilt", self.behind_tilt),
+            ("follow", self.follow),
+            ("backs_from", self.backs_from),
             ("end_radius", self.end_radius),
             ("end_back", self.end_back),
             ("felt_low", self.felt_low),
@@ -453,6 +476,7 @@ impl Car {
             ("easy_speed", self.easy_speed),
             ("full_lock_at", self.full_lock_at),
             ("overhead_nearest", self.overhead_nearest),
+            ("behind_nearest", self.behind_nearest),
             ("bullet_every", self.bullet_every),
             ("bullet_radius", self.bullet_radius),
         ] {
@@ -471,6 +495,24 @@ impl Car {
             return Err(format!(
                 "car.overhead is {}: it has to be between overhead_nearest ({}) and overhead_furthest ({})",
                 self.overhead, self.overhead_nearest, self.overhead_furthest
+            ));
+        }
+        if !(self.behind_nearest <= self.behind && self.behind <= self.behind_furthest) {
+            return Err(format!(
+                "car.behind is {}: it has to be between behind_nearest ({}) and behind_furthest ({})",
+                self.behind, self.behind_nearest, self.behind_furthest
+            ));
+        }
+        if self.behind_tilt > 90.0 {
+            return Err(format!(
+                "car.behind_tilt is {}: it is degrees down from level, 0 to 90",
+                self.behind_tilt
+            ));
+        }
+        if !(90.0..=180.0).contains(&self.backs_from) {
+            return Err(format!(
+                "car.backs_from is {}: it is degrees round from the stick's up, 90 (straight out to the side) to 180 (straight back, which is never)",
+                self.backs_from
             ));
         }
         if self.felt_low >= self.felt_high {
@@ -2065,6 +2107,9 @@ pub(crate) struct GamesWords {
     pub last_stand_line: String,
     pub price: String,
     pub needs_coins: String,
+    /// What first place is paid, under the price on each card (since
+    /// 2026-11-29), `{coins}` the coin's picture and how many.
+    pub reward: String,
     pub online_only: String,
     pub refused_coins: String,
     pub refused_busy: String,
@@ -2201,6 +2246,7 @@ pub(crate) struct HouseBuilderWords {
     pub theme_is: String,
     pub who_lives_there: String,
     pub theme: String,
+    pub purse: String,
     pub your_house: String,
     pub a_house: String,
     pub whose_house: String,
@@ -2405,6 +2451,21 @@ mod tests {
         // The car's numbers are read, and hang together.
         assert!(ui.car.boost > ui.car.cruise && ui.car.cruise > ui.car.creep);
         assert!(ui.car.overhead_nearest < ui.car.overhead && ui.car.overhead < ui.car.overhead_furthest);
+        assert!(ui.car.behind_nearest < ui.car.behind && ui.car.behind < ui.car.behind_furthest);
+        // The camera behind the car: inside out, tipped past straight down,
+        // or the stick backing the car from its side or never past
+        // straight back, is refused, whatever the file has just now.
+        assert!(ui.car.check().is_ok());
+        for (car, wrong) in [
+            (Car { behind: ui.car.behind_furthest + 1.0, ..ui.car }, "car.behind "),
+            (Car { behind_nearest: 0.0, ..ui.car }, "car.behind_nearest"),
+            (Car { behind_tilt: 95.0, ..ui.car }, "car.behind_tilt"),
+            (Car { follow: -1.0, ..ui.car }, "car.follow"),
+            (Car { backs_from: 60.0, ..ui.car }, "car.backs_from"),
+            (Car { backs_from: 181.0, ..ui.car }, "car.backs_from"),
+        ] {
+            assert!(car.check().unwrap_err().contains(wrong), "{wrong}");
+        }
         // Bridge Wars' too: a run faster than a walk, and a punch that takes
         // several to kill.
         assert!(ui.arena.run_speed > crate::MOVE_SPEED);
@@ -2515,7 +2576,8 @@ mod tests {
         let misspelt = BUILT_IN.replacen("gold:", "glod:", 1);
         let error = read(&misspelt).unwrap_err();
         assert!(error.contains("glod") || error.contains("gold"), "{error}");
-        let missing = BUILT_IN.replacen("        text: \"#ffffff\",\n", "", 1);
+        // The line taken out, whichever way the file's lines end.
+        let missing = BUILT_IN.replacen("        text: \"#ffffff\",", "", 1);
         assert!(read(&missing).unwrap_err().contains("text"));
         let not_a_colour = BUILT_IN.replacen("\"#ffffff\"", "\"white\"", 1);
         assert!(read(&not_a_colour).unwrap_err().contains("white"));

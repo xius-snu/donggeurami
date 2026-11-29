@@ -707,6 +707,9 @@
             theme_is: "Build a house! The theme is",
             who_lives_there: "Who Lives There: {who}",
             theme: "Theme: {what}",
+            // What everyone has to build with, said as building begins
+            // (since 2026-11-29; the coins as the bar shows them).
+            purse: "You have {coins} coins to build with",
             your_house: "Your house",
             a_house: "A house",
             whose_house: "{name}'s house",
@@ -781,13 +784,19 @@
             last_stand: "Last Stand",
             last_stand_line: "Hold out against the waves",
             // What a game costs, on its card, and what its card says when
-            // you have not got that: {coins} is the coin's picture and how
-            // many, "(coin) 50" (Hajun, 2026-11-18: "use the actual coin
-            // icon instead so its "(coin_icon) 50""). Every card's, Bridge
-            // Wars' and Home Builders' too. "free" is for a game that costs
-            // nothing, which none does now.
-            price: "{coins}",
-            needs_coins: "Needs {coins}",
+            // you have not got that (the same words since 2026-11-29, in the
+            // colour of a line that says why a card cannot be had): {coins}
+            // is the coin's picture and how many, "(coin) 100" (Hajun,
+            // 2026-11-18: "use the actual coin icon instead so its
+            // "(coin_icon) 50""; and 2026-11-29: "put "Entrance fee:
+            // coin_icon + 100""). Every card's, Bridge Wars' and Home
+            // Builders' too. "free" is for a game that costs nothing, which
+            // none does now. Under it, what first place is paid (Hajun,
+            // 2026-11-29: "under it put "1st Place Reward: coin_icon +
+            // 400"").
+            price: "Entrance fee: {coins}",
+            needs_coins: "Entrance fee: {coins}",
+            reward: "1st Place Reward: {coins}",
             // On Blend In's card offline: it needs people to play with.
             online_only: "Online only",
             // Across the screen when the server turns a game down: you have
@@ -1720,13 +1729,38 @@
         bullet_every: 0.12,
         bullet_range: 40.0,
         bullet_radius: 0.12,
-        // The camera over you, in metres, fixed straight down over you in
-        // and out of the car (since 2026-11-07, out of it too): where it
-        // starts as the app opens, and the nearest and the furthest it
-        // zooms.
+        // The camera straight down over the car, as it was until 2026-11-29,
+        // in metres: where it starts as you get in, and the nearest and the
+        // furthest it zooms. Only with OVERHEAD in src/drive.rs turned on;
+        // the camera is behind the car (below) since.
         overhead: 24.0,
         overhead_nearest: 7.0,
         overhead_furthest: 60.0,
+        // The camera behind the car (since 2026-11-29): how far out it
+        // stands as you get in, in metres, and the nearest and the furthest
+        // you zoom it (the car is 6.5 m long: under 5 the camera is in it,
+        // turned to look at its side); and how far down it looks as you get
+        // in, in degrees from level (on your feet it is 22). Turn it with a
+        // finger or the mouse to look about; left alone a second and a half,
+        // it comes back round behind the car.
+        behind: 11.0,
+        behind_nearest: 6.0,
+        behind_furthest: 30.0,
+        behind_tilt: 18.0,
+        // How quickly the camera comes round behind the car as it turns, as
+        // so much of the angle left a second: at 4, a car turning as hard as
+        // it can is about 30 degrees round from where the camera looks. The
+        // stick steers by where the camera would be left alone, so this is
+        // also how quickly the stick held to one side turns the car: more is
+        // a stiffer camera and a quicker car, less a lazier one.
+        follow: 4.0,
+        // How far round from straight up the stick is pulled, in degrees,
+        // before it backs the car rather than turning it round: 120 is a
+        // third of the way down from straight out to the side. Backing, the
+        // car's tail goes toward the stick, as fast as pushing the stick up
+        // would take it forward; with the jump button held too, as fast as
+        // the fist backs it. 180 is never.
+        backs_from: 120.0,
         // How its nose and tail feel for walls (seldom worth touching): each
         // is felt as a circle of this radius, in metres, its middle this far
         // back from the car's very end, between these heights over your

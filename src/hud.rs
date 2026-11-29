@@ -861,6 +861,7 @@ fn hide_round_the_jump(
 fn show_car_buttons(
     me: Query<&Venue, With<Player>>,
     driving: Res<Driving>,
+    building: Res<crate::builder::Building>,
     mut bags: Query<&mut Visibility, (With<BagButton>, Without<ExitButton>)>,
     mut doors: Query<&mut Visibility, (With<ExitButton>, Without<BagButton>)>,
 ) {
@@ -869,8 +870,11 @@ fn show_car_buttons(
     };
     let shown = |shown: bool| if shown { Visibility::Inherited } else { Visibility::Hidden };
     let in_the_car = driving.on();
+    // And on your plot in a game of House Builder while its time to build
+    // runs (since 2026-11-29): the game's bag, to build out of.
+    let building_here = building.0.is_some_and(|plot| here == Venue::Plot(plot));
     for mut bag in &mut bags {
-        bag.set_if_neq(shown(crate::drive::drivable(here) && !in_the_car));
+        bag.set_if_neq(shown((crate::drive::drivable(here) || building_here) && !in_the_car));
     }
     for mut door in &mut doors {
         door.set_if_neq(shown(in_the_car));
@@ -1949,16 +1953,24 @@ fn count_gems(bag: Res<Bag>, mut texts: Query<&mut Text, With<GemsText>>) {
 }
 
 /// Shows your balance whenever it changes, and on a number put up afresh
-/// ([`restyle`]).
-fn count_balance(me: Query<Ref<Balance>, With<Player>>, mut texts: Query<&mut Text, With<BalanceText>>) {
+/// ([`restyle`]): in a game of House Builder, while its time to build runs,
+/// what is left of the game's purse (since 2026-11-29; `bag::Bag::purse`),
+/// and your own coins again for the visits and the results, your prize
+/// among them.
+fn count_balance(
+    me: Query<Ref<Balance>, With<Player>>,
+    (bag, building): (Res<crate::bag::Bag>, Res<crate::builder::Building>),
+    mut texts: Query<&mut Text, With<BalanceText>>,
+) {
     let Ok(balance) = me.single() else {
         return;
     };
     for mut text in &mut texts {
-        if !(balance.is_changed() || text.is_added()) {
+        if !(balance.is_changed() || bag.is_changed() || building.is_changed() || text.is_added()) {
             continue;
         }
-        let label = money(balance.0);
+        let coins = if building.0.is_some() { bag.coins(balance.0) } else { balance.0 };
+        let label = money(coins);
         if text.0 != label {
             text.0 = label;
         }
@@ -3218,6 +3230,7 @@ mod tests {
         use bevy::ecs::system::RunSystemOnce;
         let mut world = World::new();
         world.insert_resource(Driving::for_tests(false));
+        world.init_resource::<crate::builder::Building>();
         let you = world.spawn((Player, Venue::Home)).id();
         let bag = world.spawn((BagButton, Visibility::Inherited)).id();
         let door = world.spawn((ExitButton, Visibility::Inherited)).id();
@@ -3229,6 +3242,15 @@ mod tests {
             world.run_system_once(show_car_buttons).expect("shown");
             assert!(!shown(&world, bag) && !shown(&world, door), "{venue:?}");
         }
+        // But on your plot of a game while its time to build runs (since
+        // 2026-11-29): the game's bag, to build out of; and not on another's.
+        world.insert_resource(crate::builder::Building(Some(3)));
+        world.run_system_once(show_car_buttons).expect("shown");
+        assert!(shown(&world, bag) && !shown(&world, door));
+        *world.get_mut::<Venue>(you).expect("a venue") = Venue::Plot(2);
+        world.run_system_once(show_car_buttons).expect("shown");
+        assert!(!shown(&world, bag));
+        world.insert_resource(crate::builder::Building(None));
         // In the town: up, as the box round the jump button is.
         *world.get_mut::<Venue>(you).expect("a venue") = Venue::Town;
         world.run_system_once(show_car_buttons).expect("shown");

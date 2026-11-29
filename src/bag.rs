@@ -62,6 +62,24 @@
 //! how much it changed ([`Coined`]); offline, on your own plot, done here
 //! with the coins this device has. A piggy bank with coins in it is not
 //! taken back into the bag.
+//!
+//! **In a game of House Builder the bag is the game's** (since 2026-11-29;
+//! Hajun: "use all the assets same as when ur editing a house in the lobby
+//! ... so players need to buy with that minigame selected amount of coin"):
+//! from the time to build on, your own bag is put aside ([`Stashed`],
+//! [`begin_game`]) and one of the game's is in its place, empty but for the
+//! game's purse ([`Bag::purse`], `roundtown_net::builder`), until the game
+//! is over and yours is back ([`end_game`]). Everything that works on a bag
+//! works on it as it would offline, here and nowhere else, whether or not
+//! this device is online ([`Bag::speaks`]): what is bought is paid for out
+//! of the purse, at what a thing is worth in coins, and sold back for all
+//! of it ([`deal`]); what is stood, painted, kept in something, switched on
+//! or put in a piggy bank is the game's, and goes with it. Nothing of it is
+//! kept in `bag.json` ([`save`]), nothing of it is asked of the server
+//! about your bag, and whatever the server says of your own bag
+//! meanwhile is your own bag's, put aside ([`hear`]). What is put down is
+//! told to the game's server as House Builder's pieces always were
+//! (`build::report_pieces`).
 
 use std::collections::HashMap;
 
@@ -98,6 +116,9 @@ pub(crate) struct Bag {
     pub workings: Workings,
     /// The coins in the piggy banks on your plot, the same way.
     pub banked: Banked,
+    /// In a game of House Builder, this being the game's bag: the coins of
+    /// its purse not spent yet (since 2026-11-29). `None`, your own.
+    pub purse: Option<u32>,
     /// How many things this connection has asked of the server about the
     /// bag, the highest number of them it has said it has answered, and
     /// which of them was the last purchase or sale, if one is still on its
@@ -120,10 +141,32 @@ impl Bag {
             paints,
             workings,
             banked,
+            purse: None,
             sent: 0,
             answered: 0,
             dealing: None,
         }
+    }
+
+    /// A game of House Builder's bag: nothing in it, nothing standing, no
+    /// gems, and `purse` to spend.
+    pub(crate) fn for_a_game(purse: u32) -> Self {
+        Self {
+            purse: Some(purse),
+            ..Self::holding(roundtown_net::builder::empty(), Paints::default(), Workings::default(), Banked::default())
+        }
+    }
+
+    /// Whether what is done with the bag is told to the server, online: for
+    /// your own bag, and never for a game's, which is this device's alone.
+    pub(crate) fn speaks(&self) -> bool {
+        self.purse.is_none()
+    }
+
+    /// What there is to spend: the game's purse, in a game of House Builder,
+    /// and otherwise `balance`, your own coins.
+    pub(crate) fn coins(&self, balance: u32) -> u32 {
+        self.purse.unwrap_or(balance)
     }
 
     /// Whether a purchase or a sale asked of the server has not been
@@ -142,6 +185,7 @@ impl Bag {
     /// moves what stands under that number: done here at once, by the
     /// rules, and, `online`, told to the server. Whether it was done.
     pub(crate) fn put(&mut self, online: bool, asks: &mut MessageWriter<Ask>, id: u32, kind: &str, at: At) -> bool {
+        let online = online && self.speaks();
         if self.has.put(id, kind, at).is_err() {
             return false;
         }
@@ -160,6 +204,7 @@ impl Bag {
     /// whatever was kept in it (`rules::take_back`). Whether it was: not if
     /// what was kept in it would not fit in the bag.
     pub(crate) fn take(&mut self, online: bool, asks: &mut MessageWriter<Ask>, id: u32) -> bool {
+        let online = online && self.speaks();
         if rules::take_back(&mut self.has, &mut self.workings, &self.banked, id).is_err() {
             return false;
         }
@@ -196,6 +241,7 @@ impl Bag {
     /// your own plot, done here by the rules. Whether it was done or asked.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn stow(&mut self, me: Option<u64>, asks: &mut MessageWriter<Ask>, who: Option<u64>, id: u32, slot: usize, kind: &str, count: u16) -> bool {
+        let me = me.filter(|_| self.speaks());
         match (me, who) {
             (Some(me), _) => {
                 let Ok(slot) = u8::try_from(slot) else {
@@ -217,6 +263,7 @@ impl Bag {
     /// where it is done here and now. Online what comes is said by the
     /// server after ([`Taken`]).
     pub(crate) fn unstow(&mut self, me: Option<u64>, asks: &mut MessageWriter<Ask>, who: Option<u64>, id: u32, slot: usize) -> Result<Option<Stack>, rules::No> {
+        let me = me.filter(|_| self.speaks());
         match (me, who) {
             (Some(me), _) => {
                 let slot = u8::try_from(slot).map_err(|_| rules::No::Place)?;
@@ -234,6 +281,7 @@ impl Bag {
     /// Switches the light standing under `id` on `who`'s plot on or off, the
     /// same way. Whether it was done or asked.
     pub(crate) fn switch(&mut self, me: Option<u64>, asks: &mut MessageWriter<Ask>, who: Option<u64>, id: u32, on: bool) -> bool {
+        let me = me.filter(|_| self.speaks());
         match (me, who) {
             (Some(me), _) => {
                 self.ask(asks, rules::Ask::Switch { who: who.unwrap_or(me), id, on });
@@ -252,7 +300,7 @@ impl Bag {
     /// (`rules::Tell::Ran`); offline nothing is asked, and whoever ran it
     /// runs it here.
     pub(crate) fn run(&mut self, me: Option<u64>, asks: &mut MessageWriter<Ask>, who: Option<u64>, id: u32) {
-        if let Some(me) = me {
+        if let Some(me) = me.filter(|_| self.speaks()) {
             self.ask(asks, rules::Ask::Run { who: who.unwrap_or(me), id });
         }
     }
@@ -273,6 +321,7 @@ impl Bag {
         id: u32,
         coins: u32,
     ) -> bool {
+        let me = me.filter(|_| self.speaks());
         match (me, who) {
             (Some(me), _) => {
                 self.ask(asks, rules::Ask::Deposit { who: who.unwrap_or(me), id, coins });
@@ -280,10 +329,15 @@ impl Bag {
             }
             (None, None) => {
                 let stands = self.has.stands.clone();
-                let Ok(left) = rules::deposit(balance.0, &mut self.banked, &stands, id, coins) else {
+                // In a game, the game's purse, never your own coins.
+                let had = self.coins(balance.0);
+                let Ok(left) = rules::deposit(had, &mut self.banked, &stands, id, coins) else {
                     return false;
                 };
-                balance.0 = left;
+                match &mut self.purse {
+                    Some(purse) => *purse = left,
+                    None => balance.0 = left,
+                }
                 coined.write(Coined(-i64::from(coins)));
                 true
             }
@@ -304,6 +358,7 @@ impl Bag {
         id: u32,
         coins: u32,
     ) -> bool {
+        let me = me.filter(|_| self.speaks());
         match (me, who) {
             (Some(me), _) => {
                 self.ask(asks, rules::Ask::Withdraw { who: who.unwrap_or(me), id, coins });
@@ -311,10 +366,14 @@ impl Bag {
             }
             (None, None) => {
                 let stands = self.has.stands.clone();
-                let Ok(after) = rules::withdraw(balance.0, &mut self.banked, &stands, id, coins) else {
+                let had = self.coins(balance.0);
+                let Ok(after) = rules::withdraw(had, &mut self.banked, &stands, id, coins) else {
                     return false;
                 };
-                balance.0 = after;
+                match &mut self.purse {
+                    Some(purse) => *purse = after,
+                    None => balance.0 = after,
+                }
                 coined.write(Coined(i64::from(coins)));
                 true
             }
@@ -327,6 +386,7 @@ impl Bag {
     /// it was done; and nothing is said of a part that is that colour
     /// already.
     pub(crate) fn paint(&mut self, online: bool, asks: &mut MessageWriter<Ask>, id: u32, part: &str, colour: [u8; 3]) -> bool {
+        let online = online && self.speaks();
         if self.paints.colour(id, part) == Some(colour) {
             return true;
         }
@@ -346,6 +406,7 @@ impl Bag {
     /// Takes the paint off `part` of what stands under the number `id`,
     /// the same way: as its model has it again. Whether it was painted.
     pub(crate) fn unpaint(&mut self, online: bool, asks: &mut MessageWriter<Ask>, id: u32, part: &str) -> bool {
+        let online = online && self.speaks();
         if !self.paints.clear(id, part) {
             return false;
         }
@@ -407,6 +468,34 @@ impl Bag {
         self.banked = Banked::default();
         self.begin();
     }
+}
+
+/// Your own bag, put aside while a game of House Builder's is in its place
+/// ([`begin_game`]): kept as the server says it is meanwhile ([`hear`]),
+/// and back once the game is over ([`end_game`]).
+#[derive(Resource, Default, Debug)]
+pub(crate) struct Stashed(pub(crate) Option<Bag>);
+
+/// The bag is a game's from here on, with `purse` to spend: your own is put
+/// aside, or, if it already is, the last game's bag goes. What has been
+/// asked of the server on this connection is counted on as ever.
+pub(crate) fn begin_game(bag: &mut Bag, stashed: &mut Stashed, purse: u32) {
+    let mut game = Bag::for_a_game(purse);
+    (game.sent, game.answered, game.dealing) = (bag.sent, bag.answered, bag.dealing);
+    let own = std::mem::replace(bag, game);
+    if stashed.0.is_none() {
+        stashed.0 = Some(own);
+    }
+}
+
+/// The game is over: your own bag is back, if it was put aside, counting on
+/// what has been asked of the server since as the game's bag did.
+pub(crate) fn end_game(bag: &mut Bag, stashed: &mut Stashed) {
+    let Some(mut own) = stashed.0.take() else {
+        return;
+    };
+    (own.sent, own.answered, own.dealing) = (bag.sent, bag.answered, None);
+    *bag = own;
 }
 
 /// The coins in the piggy banks on the plot of each of the others in your
@@ -505,6 +594,7 @@ pub(crate) struct BagSystems;
 pub(crate) fn plugin(app: &mut App) {
     let (has, paints, workings, banked) = load();
     app.insert_resource(Bag::holding(has, paints, workings, banked))
+        .init_resource::<Stashed>()
         .init_resource::<Theirs>()
         .init_resource::<TheirPaints>()
         .init_resource::<TheirWorkings>()
@@ -557,7 +647,9 @@ fn kept_right(saved: Saved) -> Held {
 /// file and renamed over it, as the profile is.
 fn save(bag: Res<Bag>, mut kept: Local<Option<Held>>) {
     let same = |(has, paints, workings, banked): &Held| *has == bag.has && *paints == bag.paints && *workings == bag.workings && *banked == bag.banked;
-    if !bag.is_changed() || kept.as_ref().is_some_and(same) {
+    // A game's bag is never kept: what the file has is your own, put aside
+    // meanwhile, and what it was is what it is again once that is back.
+    if !bag.is_changed() || !bag.speaks() || kept.as_ref().is_some_and(same) {
         return;
     }
     // What it was loaded as is what the file has.
@@ -681,7 +773,7 @@ fn made_up(deeds: &Deeds) -> (HashMap<u64, Vec<Standing>>, HashMap<u64, Vec<Pain
 fn hear(
     mut tells: MessageReader<Tell>,
     online: Res<Online>,
-    mut bag: ResMut<Bag>,
+    (mut live, mut stashed): (ResMut<Bag>, ResMut<Stashed>),
     (mut theirs, mut their_paints, mut their_workings, mut their_banked): (ResMut<Theirs>, ResMut<TheirPaints>, ResMut<TheirWorkings>, ResMut<TheirBanked>),
     (mut taken, mut ran, mut coined): (MessageWriter<Taken>, MessageWriter<Ran>, MessageWriter<Coined>),
 ) {
@@ -692,7 +784,9 @@ fn hear(
         };
         match told {
             rules::Tell::Yours { asked, bag: yours } => {
-                bag.heard(*asked, yours);
+                own(&mut live, &mut stashed, |bag| {
+                    bag.heard(*asked, yours);
+                });
             }
             rules::Tell::Theirs { who, stands } => {
                 if theirs.0.get(who) != Some(stands) {
@@ -700,10 +794,12 @@ fn hear(
                 }
             }
             rules::Tell::Painted { who, asked, paints } if Some(*who) == me => {
-                // Only where it differs: the bag is watched for changes.
-                if *asked >= bag.sent && bag.paints.0 != *paints {
-                    bag.heard_paints(*asked, paints);
-                }
+                own(&mut live, &mut stashed, |bag| {
+                    // Only where it differs: the bag is watched for changes.
+                    if *asked >= bag.sent && bag.paints.0 != *paints {
+                        bag.heard_paints(*asked, paints);
+                    }
+                });
             }
             rules::Tell::Painted { who, paints, .. } => {
                 if their_paints.0.get(who) != Some(paints) {
@@ -713,9 +809,11 @@ fn hear(
             // The server's word on what works anywhere, yours too: anyone
             // in the channel may have changed it.
             rules::Tell::Workings { who, workings } if Some(*who) == me => {
-                if bag.workings != *workings {
-                    bag.workings = workings.clone();
-                }
+                own(&mut live, &mut stashed, |bag| {
+                    if bag.workings != *workings {
+                        bag.workings = workings.clone();
+                    }
+                });
             }
             rules::Tell::Workings { who, workings } => {
                 if their_workings.0.get(who) != Some(workings) {
@@ -732,9 +830,11 @@ fn hear(
                 });
             }
             rules::Tell::Banked { who, banked } if Some(*who) == me => {
-                if bag.banked != *banked {
-                    bag.banked = banked.clone();
-                }
+                own(&mut live, &mut stashed, |bag| {
+                    if bag.banked != *banked {
+                        bag.banked = banked.clone();
+                    }
+                });
             }
             rules::Tell::Banked { who, banked } => {
                 if their_banked.0.get(who) != Some(banked) {
@@ -745,6 +845,26 @@ fn hear(
                 coined.write(Coined(*by));
             }
         }
+    }
+}
+
+/// Does `then` to your own bag, of which the server speaks: the bag in use,
+/// or, while a game's is in its place, yours put aside ([`Stashed`]),
+/// counting on what has been asked of the server on this connection as the
+/// bag in use counts it.
+fn own(live: &mut ResMut<Bag>, stashed: &mut ResMut<Stashed>, then: impl FnOnce(&mut Bag)) {
+    if stashed.0.is_none() {
+        then(live);
+        return;
+    }
+    let counted = (live.sent, live.answered);
+    let Some(own) = stashed.0.as_mut() else {
+        return;
+    };
+    (own.sent, own.answered) = counted;
+    then(own);
+    if live.answered != own.answered {
+        live.answered = own.answered;
     }
 }
 
@@ -759,6 +879,18 @@ fn deal(
     mut asks: MessageWriter<Ask>,
 ) {
     for &deal in deals.read() {
+        // A game's bag: bought out of its purse at what a thing is worth,
+        // and sold back for all of it, here alone (`roundtown_net::builder`).
+        if let Some(purse) = bag.purse {
+            let done = match deal {
+                Deal::Buy(kind) => roundtown_net::builder::buy(&mut bag.has, kind, purse),
+                Deal::Sell(kind) => roundtown_net::builder::sell(&mut bag.has, kind, purse),
+            };
+            if let Ok(left) = done {
+                bag.purse = Some(left);
+            }
+            continue;
+        }
         if online.is() {
             if bag.waits() {
                 continue;
@@ -807,6 +939,7 @@ mod tests {
         world.init_resource::<Messages<Tell>>();
         world.init_resource::<Messages<Deal>>();
         world.init_resource::<Bag>();
+        world.init_resource::<Stashed>();
         world.init_resource::<Theirs>();
         world.init_resource::<TheirPaints>();
         world.init_resource::<TheirWorkings>();
@@ -839,6 +972,55 @@ mod tests {
 
     fn balance(world: &mut World) -> u32 {
         world.query::<&Balance>().single(world).unwrap().0
+    }
+
+    #[test]
+    fn a_game_s_bag_is_this_device_s_alone_and_your_own_comes_back_after_it() {
+        // Online, your own bag being a lamp and a car, and ten gems.
+        let mut world = world(true);
+        world.run_system_once(come_and_go).unwrap();
+        asked(&mut world);
+        world.resource_scope(|world, mut bag: Mut<Bag>| begin_game(&mut bag, &mut world.resource_mut::<Stashed>(), 100_000));
+        {
+            let bag = world.resource::<Bag>();
+            assert_eq!((bag.purse, bag.has.gems, bag.has.owned.len(), bag.speaks()), (Some(100_000), 0, 0, false));
+            let own = world.resource::<Stashed>().0.as_ref().expect("your own bag put aside");
+            assert_eq!((own.has.count(LAMP), own.has.gems), (1, 10));
+        }
+        // Bought out of the purse at what a thing is worth, a house the town
+        // sells for gems too, and sold back for all of it; your coins as
+        // they were, and nothing asked of the server.
+        world.write_message(Deal::Buy("softcouch"));
+        world.write_message(Deal::Buy("square_house_five_floor"));
+        world.run_system_once(deal).unwrap();
+        world.resource_mut::<Messages<Deal>>().clear();
+        assert_eq!(world.resource::<Bag>().purse, Some(100_000 - 400 - 1_000));
+        world.write_message(Deal::Sell("softcouch"));
+        world.run_system_once(deal).unwrap();
+        world.resource_mut::<Messages<Deal>>().clear();
+        assert_eq!(world.resource::<Bag>().purse, Some(100_000 - 1_000));
+        assert_eq!(balance(&mut world), 1_000);
+        // Stood, painted and taken back here alone.
+        world
+            .run_system_once(|mut bag: ResMut<Bag>, mut asks: MessageWriter<Ask>| {
+                assert!(bag.put(true, &mut asks, 1, "square_house_five_floor", here()));
+                assert!(bag.paint(true, &mut asks, 1, "plain_wall", [1, 2, 3]));
+            })
+            .unwrap();
+        assert!(asked(&mut world).is_empty());
+        assert_eq!(world.resource::<Bag>().has.stands.len(), 1);
+        // What the server says of your own bag meanwhile is your own bag's.
+        let mut yours = rules::Bag::new();
+        yours.gems = 25;
+        world.write_message(Tell::Bag(rules::Tell::Yours { asked: 4, bag: yours }));
+        world.run_system_once(hear).unwrap();
+        assert_eq!(world.resource::<Bag>().has.gems, 0);
+        assert_eq!(world.resource::<Stashed>().0.as_ref().map(|own| own.has.gems), Some(25));
+        // The game over, your own bag is back, as the server last said it.
+        world.resource_scope(|world, mut bag: Mut<Bag>| end_game(&mut bag, &mut world.resource_mut::<Stashed>()));
+        let bag = world.resource::<Bag>();
+        assert_eq!((bag.purse, bag.has.gems, bag.has.stands.len(), bag.paints.0.len(), bag.speaks()), (None, 25, 0, 0, true));
+        assert!(world.resource::<Stashed>().0.is_none());
     }
 
     #[test]

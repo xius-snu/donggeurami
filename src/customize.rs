@@ -134,6 +134,10 @@ const PLATE_GAP: f32 = 1.2;
 const PLATE_PAD: (f32, f32) = (2.4, 1.0);
 const PLATE_ROUND: f32 = 1.6;
 const PLATE_CLEAR: f32 = 2.0;
+/// How far down the plate stands in a game of House Builder, past the time
+/// and the theme the game has along the top of the screen in the middle,
+/// in shares of the short side of the screen (since 2026-11-29; mine).
+const UNDER_THE_GAME_S_BOARD: f32 = 17.5;
 /// The beat of the button that turns edit mode on, while it is pointed at
 /// ([`Pointed`]): how long it lasts, in seconds; how many times the button
 /// swells and comes back in that; and how much bigger than itself it is at
@@ -467,7 +471,11 @@ impl Pointed {
 /// The plate along the top of the screen that says edit mode is on: the
 /// row it stands in, from one side of the screen to the other.
 #[derive(Component)]
-struct EditingPlate;
+struct EditingPlate {
+    /// How far under where it stands in the town it stands: under a game
+    /// of House Builder's time and theme ([`UNDER_THE_GAME_S_BOARD`]).
+    down: f32,
+}
 
 /// The length of that row that lies before the plate, over your name and
 /// the gear beside it, top left: no shorter than they are wide
@@ -478,7 +486,7 @@ struct NameRoom;
 /// The line lit along the edges of your plot while edit mode is on, and the
 /// plot it was made for.
 #[derive(Component)]
-struct PlotEdge(Yard);
+struct PlotEdge(Yard, Venue);
 
 pub(crate) fn plugin(app: &mut App) {
     app.insert_resource(Customize::remembering(load()))
@@ -603,10 +611,12 @@ fn press(
     }
 }
 
-/// Whether edit mode may go on where you are: in the town, by your plot,
-/// and not in your car.
+/// Whether edit mode may go on where you are: on the island your plot is
+/// on, the town or, in a game of House Builder while its time to build
+/// runs, your plot there (since 2026-11-29); by your plot, and not in your
+/// car.
 fn by_the_plot(here: Option<Venue>, home: &Home, driving: bool) -> bool {
-    here == Some(Venue::Town) && home.near && !driving
+    here == Some(home.venue) && home.near && !driving
 }
 
 /// Ends edit mode once you are no longer by your plot ([`by_the_plot`]):
@@ -632,11 +642,12 @@ fn settle(mut customize: ResMut<Customize>, in_hand: Query<(), (With<Mine>, With
     }
 }
 
-/// Which buttons are to be by the left edge: none anywhere but in the
-/// town, out of your car; the one while you stand on your plot; and the
+/// Which buttons are to be by the left edge: none anywhere but on the
+/// island your plot is on (the town, or a game's plot while you build
+/// there), out of your car; the one while you stand on your plot; and the
 /// three for as long as edit mode is on.
 fn shown(customize: &Customize, home: &Home, here: Option<Venue>, driving: bool) -> Shown {
-    if here != Some(Venue::Town) || driving {
+    if here != Some(home.venue) || driving {
         Shown::Nothing
     } else if customize.on {
         Shown::Three(customize.tool, customize.ink)
@@ -898,21 +909,24 @@ fn plate_up(customize: &Customize) -> bool {
 /// desktop; nothing is touched otherwise.
 fn say_so(
     customize: Res<Customize>,
-    changed: Res<UiChanged>,
+    (changed, home): (Res<UiChanged>, Res<Home>),
     pictures: Res<Pictures>,
-    plates: Query<Entity, With<EditingPlate>>,
+    plates: Query<(Entity, &EditingPlate)>,
     mut commands: Commands,
 ) {
     let (wanted, up) = (plate_up(&customize), !plates.is_empty());
     let reworded = changed.is_changed() && !changed.is_added();
-    if wanted == up && !reworded {
+    // In a game of House Builder, under the time and the theme.
+    let down = if home.in_game { UNDER_THE_GAME_S_BOARD } else { 0.0 };
+    let moved = plates.iter().any(|(_, plate)| plate.down != down);
+    if wanted == up && !reworded && !moved {
         return;
     }
-    for plate in &plates {
+    for (plate, _) in &plates {
         commands.entity(plate).despawn();
     }
     if wanted {
-        commands.spawn(editing_plate(pictures.house.clone()));
+        commands.spawn(editing_plate(pictures.house.clone(), down));
     }
 }
 
@@ -928,15 +942,15 @@ fn say_so(
 /// under the screen's own buttons and the four on a thing in your hand,
 /// and over the names over heads; and neither it nor anything of it takes
 /// a press, so that what it lies over is pressed through it.
-fn editing_plate(house: Handle<Image>) -> impl Bundle {
+fn editing_plate(house: Handle<Image>, down: f32) -> impl Bundle {
     let file = crate::ui::ui();
     let colours = file.colours;
     (
-        EditingPlate,
+        EditingPlate { down },
         KeepsClear,
         Node {
             position_type: PositionType::Absolute,
-            top: Val::VMin(hud::EDGE),
+            top: Val::VMin(hud::EDGE + down),
             left: Val::VMin(hud::EDGE),
             right: Val::VMin(hud::EDGE),
             min_height: Val::VMin(hud::SMALL_BUTTON),
@@ -1031,8 +1045,8 @@ fn make_room(bars: Query<Ref<ComputedNode>, With<hud::BarLeft>>, mut rooms: Quer
 }
 
 /// The plot whose edges are lit: yours, for as long as edit mode is on.
-fn lit(customize: &Customize, home: &Home) -> Option<Yard> {
-    home.yard.filter(|_| customize.on())
+fn lit(customize: &Customize, home: &Home) -> Option<(Yard, Venue)> {
+    home.yard.filter(|_| customize.on()).map(|yard| (yard, home.venue))
 }
 
 /// Lights the edges of your plot for as long as edit mode is on ([`lit`]):
@@ -1054,7 +1068,7 @@ fn light_the_plot(
     mut commands: Commands,
 ) {
     let wanted = lit(&customize, &home);
-    let lies = edges.iter().next().map(|(_, edge)| edge.0);
+    let lies = edges.iter().next().map(|(_, edge)| (edge.0, edge.1));
     let recoloured = changed.is_changed() && !changed.is_added();
     if wanted == lies && !recoloured {
         return;
@@ -1062,14 +1076,15 @@ fn light_the_plot(
     for (edge, _) in &edges {
         commands.entity(edge).despawn();
     }
-    let Some(yard) = wanted else {
+    let Some((yard, venue)) = wanted else {
         return;
     };
     commands.spawn((
-        PlotEdge(yard),
+        PlotEdge(yard, venue),
         Name::new("Plot edge"),
-        // On the town, and drawn only there.
-        Venue::Town,
+        // On the island the plot is on, and drawn only there: the town, or
+        // a game's plot.
+        venue,
         Mesh3d(meshes.add(frame(yard.half))),
         MeshMaterial3d(materials.add(crate::range::look(crate::ui::ui().colours.bag.editing_edge))),
         edge_place(&yard),
@@ -1343,6 +1358,7 @@ mod tests {
         let mut world = World::new();
         world.insert_resource(Customize::default());
         world.init_resource::<UiChanged>();
+        world.init_resource::<Home>();
         world.insert_resource(Pictures {
             house: Handle::default(),
             brush: Handle::default(),
@@ -1584,9 +1600,9 @@ mod tests {
         customize.begin();
         assert_eq!(lit(&customize, &home), None);
         home.yard = Some(plot);
-        assert_eq!(lit(&customize, &home), Some(plot));
+        assert_eq!(lit(&customize, &home), Some((plot, Venue::Town)));
         customize.take(Wants::Brush);
-        assert_eq!(lit(&customize, &home), Some(plot));
+        assert_eq!(lit(&customize, &home), Some((plot, Venue::Town)));
         customize.take(Wants::Off);
         assert_eq!(lit(&customize, &home), None);
         // Made as edit mode comes on.

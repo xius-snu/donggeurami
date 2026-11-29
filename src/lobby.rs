@@ -576,7 +576,9 @@ pub(crate) fn put(
     if let Some(mut steering) = steering {
         steering.stop();
     }
-    if mine && !orbit.overhead {
+    // Over you, or behind the car you drive, which goes on facing its own
+    // way (`drive`), the camera is as it is wherever you arrive.
+    if mine && !orbit.overhead && !orbit.behind_car {
         orbit.yaw = OrbitCamera::behind(&at).yaw;
     }
 }

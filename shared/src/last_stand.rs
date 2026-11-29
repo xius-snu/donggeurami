@@ -141,7 +141,9 @@ pub fn waiting_spot(seat: usize) -> Vec3 {
 /// How a game of Last Stand fills, starts and pays: one to four people and
 /// never the computer, beginning 15 s after the last person joined, or at
 /// once with four (alone too, mine, so that nobody waits for a second
-/// person who is not coming; Hajun said "2~4"); 50 coins to join.
+/// person who is not coming; Hajun said "2~4"); 50 coins to join, and 400
+/// at the most to each ([`prizes`]; its card is off, and was left at these
+/// when every other game went to 100 and 400 on 2026-11-29).
 pub const SHAPE: table::Shape = table::Shape {
     most: 4,
     fewest: 1,
@@ -150,6 +152,7 @@ pub const SHAPE: table::Shape = table::Shape {
     countdown: 5.0,
     results: 20.0,
     fee: 50,
+    first: 400,
 };
 
 /// Something asked in a game of Last Stand ([`Ask::LastStand`](crate::Ask::LastStand)).
@@ -317,7 +320,7 @@ pub fn arrival(seat: usize) -> (Vec3, Quat) {
 /// alike, 10 coins for every wave the table cleared together (`total`), up to 400: five
 /// waves give the fee back.
 pub fn prizes(results: &table::Results, people: &[bool]) -> Vec<u32> {
-    let each = results.total.unwrap_or(0).saturating_mul(10).min(400);
+    let each = results.total.unwrap_or(0).saturating_mul(10).min(SHAPE.first);
     (0..results.places.len())
         .map(|seat| if people.get(seat).copied().unwrap_or(false) { each } else { 0 })
         .collect()

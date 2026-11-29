@@ -1003,7 +1003,7 @@ mod tests {
         assert_eq!(round.unmasked, Some(hider_id));
         assert!(round.swords.is_empty());
         // The second round: the finder hides, and nobody finds them before
-        // the time is up: their point, and two to none, the first's 100
+        // the time is up: their point, and two to none, the first's 400
         // coins theirs.
         server.frames(SHOWN + 0.1);
         assert_eq!(server.round().round, 1);
@@ -1018,7 +1018,7 @@ mod tests {
         scores[seeker] = 2;
         assert_eq!(results.scores, scores);
         assert_eq!((results.places[seeker], results.places[hider]), (0, 1));
-        assert_eq!((results.prizes[seeker], results.prizes[hider]), (100, 0));
+        assert_eq!((results.prizes[seeker], results.prizes[hider]), (400, 0));
         assert_eq!(server.stage(), BlendStage::Over);
         // Every crowd body sent as standing still, nothing to move it.
         assert!(crowd.iter().all(|&body| server.world.get::<Spot>(body).unwrap().still));
@@ -1177,7 +1177,7 @@ mod tests {
         let results = server.harness().table.results.clone().expect("how it came out");
         let (mut places, mut prizes) = (vec![0, 0], vec![0, 0]);
         places[hider] = 1;
-        prizes[1 - hider] = 100;
+        prizes[1 - hider] = 400;
         assert_eq!((results.scores, results.places, results.prizes), (vec![0, 0], places, prizes));
     }
 

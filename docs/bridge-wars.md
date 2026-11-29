@@ -12,36 +12,38 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
-1. Since the evening of 2026-11-18 a game costs 50 coins and pays everyone by how their team came
-2. Since 2026-11-17 four buses drive round the middle of the map, one to each lane of the ring, and every one stops short of a crossing while anyone of the players is on it
-3. Later on the night of 2026-11-16 a game is twenty minutes with no clock until its last ten seconds, the anchors break at 14:00, and from 15:00 zombies that nothing hurts come a few and then more, to fifty, which the computer's players run from
-4. Since the night of 2026-11-16 a game the computer plays alone can be looked on at, on desktop: `RT_ARENA_WATCH=1`
-5. Since the evening of 2026-11-16 two buses drive round the middle of the map and run over whoever is in front of one, who lies flat on the road for t...
-6. Since the afternoon of 2026-11-16 which team anyone is on is drawn nowhere until the fight begins, and the computer's players come into the waiting ro...
-7. Later on the night of 2026-11-15 a stick of dynamite is 1 amethyst and the falling it starts quickens to a little over a run; and whoever dies on land dr...
-8. Since the night of 2026-11-15 a seat in a game waits for whoever's connection has gone, and they are put back in it; a stick of dynamite takes the w...
-9. Since the small hours of 2026-11-15 the team you begin on is thrown for each game, each team's island is lined in its colour on the minimap, and yo...
-10. Later on the night of 2026-11-14 the two shops and the panel that says you are out are drawn as the friends' panel is
-11. Since the night of 2026-11-14 a plank is a tenth wider than Hajun's and not a quarter, whoever kills someone has their sapphire and amethyst, and the comp...
-12. Since the evening of 2026-11-14 there is a Leap Potion and a faster builder to buy, a drink shows, a potion that is on leaves sparks, the bridge is...
-13. Since the small hours of 2026-11-14 the dynamite's arch rises and falls and leans to neither side, with an X where it will land; its fuse is seen t...
-14. Since the night of 2026-11-13 there is dynamite, which cuts bridges; the computer's players no longer fall for three easy tricks, and are not all a...
-15. Later on 2026-11-13: the compass's arrow points out, the anchors are their teams' colours, and the computer's players fill their buttons, each as i...
-16. Since 2026-11-13 there are five buttons for things to use, and you hold several kinds at once
-17. Since late on the night of 2026-11-12 each of the computer's players is someone, a knock no longer stuns them, and no two fights with them go the s...
-18. Since the night of 2026-11-12 the computer's players play the game
-19. Since the evening of 2026-11-12 every game online is 2v2v2v2, people teamed up with each other first and the computer in every seat left
-20. Later on 2026-11-12: dying loses everything you hold, what is aimed is seen over the void, and a sword is held on its edge and cut downward
-21. Since 2026-11-12 Bridge Wars has two shops, and everything in Hajun's file is in the game
-22. Since the night of 2026-11-11 Bridge Wars has generators, a shop and a timetable
-23. Since the night of 2026-11-08 Bridge Wars is the server's online, eight to a game in four teams of two, with respawn anchors and bridges you build
-24. The gamepad down the right edge opens the game selector
-25. Bridge Wars
-26. The fight
-27. Online, a game of Bridge Wars is a room of your own
-28. The camera is fixed straight down over you only in the arena
-29. In the arena the buttons are Hajun's `pvpmapbuttonui.jpg`
-30. Falling off the map
+1. Since 2026-11-29 a game costs 100 coins and pays everyone 400, 200, 150 or nothing by how their team came
+2. Since 2026-11-29 the minimap shows no bridges
+3. Since the evening of 2026-11-18 a game costs 50 coins and pays everyone by how their team came
+4. Since 2026-11-17 four buses drive round the middle of the map, one to each lane of the ring, and every one stops short of a crossing while anyone of the players is on it
+5. Later on the night of 2026-11-16 a game is twenty minutes with no clock until its last ten seconds, the anchors break at 14:00, and from 15:00 zombies that nothing hurts come a few and then more, to fifty, which the computer's players run from
+6. Since the night of 2026-11-16 a game the computer plays alone can be looked on at, on desktop: `RT_ARENA_WATCH=1`
+7. Since the evening of 2026-11-16 two buses drive round the middle of the map and run over whoever is in front of one, who lies flat on the road for t...
+8. Since the afternoon of 2026-11-16 which team anyone is on is drawn nowhere until the fight begins, and the computer's players come into the waiting ro...
+9. Later on the night of 2026-11-15 a stick of dynamite is 1 amethyst and the falling it starts quickens to a little over a run; and whoever dies on land dr...
+10. Since the night of 2026-11-15 a seat in a game waits for whoever's connection has gone, and they are put back in it; a stick of dynamite takes the w...
+11. Since the small hours of 2026-11-15 the team you begin on is thrown for each game, each team's island is lined in its colour on the minimap, and yo...
+12. Later on the night of 2026-11-14 the two shops and the panel that says you are out are drawn as the friends' panel is
+13. Since the night of 2026-11-14 a plank is a tenth wider than Hajun's and not a quarter, whoever kills someone has their sapphire and amethyst, and the comp...
+14. Since the evening of 2026-11-14 there is a Leap Potion and a faster builder to buy, a drink shows, a potion that is on leaves sparks, the bridge is...
+15. Since the small hours of 2026-11-14 the dynamite's arch rises and falls and leans to neither side, with an X where it will land; its fuse is seen t...
+16. Since the night of 2026-11-13 there is dynamite, which cuts bridges; the computer's players no longer fall for three easy tricks, and are not all a...
+17. Later on 2026-11-13: the compass's arrow points out, the anchors are their teams' colours, and the computer's players fill their buttons, each as i...
+18. Since 2026-11-13 there are five buttons for things to use, and you hold several kinds at once
+19. Since late on the night of 2026-11-12 each of the computer's players is someone, a knock no longer stuns them, and no two fights with them go the s...
+20. Since the night of 2026-11-12 the computer's players play the game
+21. Since the evening of 2026-11-12 every game online is 2v2v2v2, people teamed up with each other first and the computer in every seat left
+22. Later on 2026-11-12: dying loses everything you hold, what is aimed is seen over the void, and a sword is held on its edge and cut downward
+23. Since 2026-11-12 Bridge Wars has two shops, and everything in Hajun's file is in the game
+24. Since the night of 2026-11-11 Bridge Wars has generators, a shop and a timetable
+25. Since the night of 2026-11-08 Bridge Wars is the server's online, eight to a game in four teams of two, with respawn anchors and bridges you build
+26. The gamepad down the right edge opens the game selector
+27. Bridge Wars
+28. The fight
+29. Online, a game of Bridge Wars is a room of your own
+30. The camera is fixed straight down over you only in the arena
+31. In the arena the buttons are Hajun's `pvpmapbuttonui.jpg`
+32. Falling off the map
 
 ## Games: the gamepad opens a selector, and Bridge Wars is the PvP map
 
@@ -70,6 +72,45 @@ deployed with it, the binary before kept on the VM as
 was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
+
+- **Since 2026-11-29 a game costs 100 coins and pays everyone 400, 200,
+  150 or nothing by how their team came** (Hajun, of every game on the
+  selector: "make every minigame entrance fee to be 100 right now and 1st
+  reward is 400 and also 3rd,2nd, 1st should all make a positive return,
+  whereas last place will be just maybe 0 so u lose all 100"):
+  `bridge_wars::FEE` 100 and `PRIZES` 400, 200, 150 and nothing, net
+  +300, +100, +50 and -100 (50, and 130, 60, 10 and nothing, until then;
+  the 200 and 150 mine). Teams that share a place still share what the
+  places they take up pay, so that all four still in at 20:00 now have
+  187 each, more than the fee (the fee back until then). The selector's
+  card says "Entrance fee: (coin) 100" and under it "1st Place Reward:
+  (coin) 400". The whole of it, with the other games', is at the top of
+  `docs/minigames.md`; the server deployed with it at 10:16:30 UTC that day.
+- **Since 2026-11-29 the minimap shows no bridges** (Hajun: "for bridge
+  wars minigame, i dont want the minimap to show the bridges."; they had
+  been on it since 2026-11-09, his "the full map in top down view
+  including the live bridges"). Turned off, not taken out
+  (`minimap::BRIDGES`, off; `draw_bridges` draws nothing while it is):
+  the map is the land, each team's line and the generators' marks, under
+  your dot and your teammate's, whatever is built or blown up, and a
+  bridge built off an island no longer covers its team's line where it
+  leaves. The land is drawn again as the file's colours change, as
+  before. The bridges in the world, the plank button and the rest are as
+  they were. **Mine**: Bridge Wars' map alone, by his "for bridge wars
+  minigame": Bridge Race's own (`bridge_race::map`, its card off since
+  2026-11-19) still draws its bridges. Nothing of it is networked: no
+  protocol, no deploy; a phone has it from the next APK (64 and older
+  still draw them). **Checked**: `cargo test --lib minimap`, its five
+  tests; and a hidden offline run of the desktop build (`RT_BACKGROUND=1`,
+  `RT_ARENA_WATCH=1`, a game the computer played alone, your seat too)
+  with a throwaway look in `minimap.rs`, taken out again: at 45, 100 and
+  160 s into the fight 92, 198 and 220 planks stood, and the minimap's
+  picture had not one pixel in the planks' colours (`plank`,
+  `plank_doomed`), and the same land, lines and clear each time. In its
+  pictures, the minimap enlarged, the islands stand with no bridge
+  between them, while under the camera a bridge leaves the green team's
+  island over the void. Not seen on a phone, and in no APK; nothing
+  committed.
 
 - **Since the evening of 2026-11-18 a game costs 50 coins and pays
   everyone by how their team came** (Hajun, after playing the four new
@@ -4374,7 +4415,8 @@ holds for the arena now.
     2026-11-11 the barrels; not the stands' roofs, the trees' leaves, the
     lamps' heads or the waiting room), the bridges drawn over it again in
     the planks' colour
-    whenever they change (`draw_bridges`, `Bridges::version`), and over the
+    whenever they change (`draw_bridges`, `Bridges::version`; no longer
+    since 2026-11-29, `minimap::BRIDGES`: the first entry above), and over the
     picture a dot for you (`map_me`, red) and one for each teammate
     (`map_mate`, green), placed as you move and hidden when dead
     (`place_dots`). Nobody else is on it. **Each sapphire and each

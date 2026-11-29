@@ -228,7 +228,8 @@ pub fn waiting_spot(seat: usize) -> Vec3 {
 /// most, two teams of two, the computer making up what people do not 10 s
 /// after the last person joined, as in Bridge Wars ("10second later it will
 /// fill with bots, similar to how bridge wars is working now"); 50 coins
-/// to join.
+/// to join, and 110 to each of the winning team (its card is off, and was
+/// left at these when every other game went to 100 and 400 on 2026-11-29).
 pub const SHAPE: table::Shape = table::Shape {
     most: 4,
     fewest: 1,
@@ -237,6 +238,7 @@ pub const SHAPE: table::Shape = table::Shape {
     countdown: 5.0,
     results: 15.0,
     fee: 50,
+    first: 110,
 };
 
 // ---------------------------------------------------------------- the rules
@@ -1690,7 +1692,7 @@ pub fn prizes(results: &table::Results, people: &[bool]) -> Vec<u32> {
         .map(|(seat, &place)| match people.get(seat).copied().unwrap_or(false) {
             false => 0,
             true if draw => SHAPE.fee,
-            true if place == 0 => 110,
+            true if place == 0 => SHAPE.first,
             true => 0,
         })
         .collect()

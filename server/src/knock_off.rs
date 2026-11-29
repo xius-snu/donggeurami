@@ -786,7 +786,7 @@ mod tests {
         let (places, scores, _) = played.rules.game.as_ref().expect("the game").outcome().expect("over");
         assert_eq!((results.places.clone(), results.scores.clone()), (places, scores));
         assert_eq!(results.places[0], 2, "{results:?}");
-        assert_eq!(results.prizes, vec![10, 0, 0, 0], "{results:?}");
+        assert_eq!(results.prizes, vec![150, 0, 0, 0], "{results:?}");
         assert!(played.table.seats[1..].iter().filter(|it| it.out).count() >= 2, "the computer played on to the end");
     }
 
@@ -822,7 +822,7 @@ mod tests {
         let played = world.resource::<Played>();
         assert!(played.table.over(), "played out and over");
         let results = played.table.results.clone().expect("how it came out");
-        assert_eq!((results.places[0], results.prizes[0]), (2, 10), "{results:?}");
+        assert_eq!((results.places[0], results.prizes[0]), (2, 150), "{results:?}");
         // With a person still on the ice, their device gone a while, it
         // plays on: they may be back, and the table's minute is theirs.
         let (mut world, _) = table(1, 4);

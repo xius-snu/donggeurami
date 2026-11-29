@@ -1,6 +1,6 @@
 @Turn, Event
 
-Before   Join for 50 coins. Every table gets its own island: a random blob thrown for it (blobmaker.app, both sliders all the way right), as much ice as a circle 20m across. Walk about on it while the table waits: nobody walks through anybody (1.2m apart), and walking into the sea stands you back on the nearest ice. 10 s after the last player joins, bots fill up to 4 players. Then a 5 s countdown
+Before   Join for 100 coins. Every table gets its own island: a random blob thrown for it (blobmaker.app, both sliders all the way right), as much ice as a circle 20m across. Walk about on it while the table waits: nobody walks through anybody (1.2m apart), and walking into the sea stands you back on the nearest ice. 10 s after the last player joins, bots fill up to 4 players. Then a 5 s countdown
 
 Start   Everyone starts where they stand as the countdown ends (in the sea: on the nearest ice)
 
@@ -60,9 +60,11 @@ Places: whoever stayed on longer is higher. Out at the same moment = shared plac
 
 ###### Coins:
 
-Entry: 50
+Entry: 100
 
-1st: 130 (+80) | 2nd: 60 (+10) | 3rd: 10 (-40) | 4th: 0 (-50)
+1st: 400 (+300) | 2nd: 200 (+100) | 3rd: 150 (+50) | 4th: 0 (-100)
+
+Out at the same moment = the places they take up, shared (all four at once: 187 each)
 
 
 

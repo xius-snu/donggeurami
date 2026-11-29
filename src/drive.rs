@@ -7,22 +7,41 @@
 //! facing the way you faced; press it again and you are back on your feet
 //! where the car was ([`toggle`]).
 //!
-//! The camera is fixed straight down over the car, `overhead` up: it zooms,
-//! between `overhead_nearest` and `overhead_furthest`, and nothing turns it,
-//! neither your fingers
-//! nor the stick's coming round nor a double tap (Hajun: "the camera gets
+//! **The camera is behind the car, since 2026-11-29** (Hajun: "i dont like
+//! how when u ride a car, its top down so u cant see where ur heading
+//! towards. change that camera from top down camera to like semi front
+//! facing natural view and do the smooth camera auto follow thing that we
+//! already have so u dont need to move the cam when rotating, but allow
+//! freecam"). Getting in, it stands `behind` out behind the car, looking
+//! `behind_tilt` down (`OrbitCamera::behind_the_car`), and it rides round
+//! with the car as the car turns, behind the way it is heading
+//! ([`Drive::ahead`], `crate::ride_the_car`). A finger, or the mouse with
+//! the cursor taken, turns it to look about, and a pinch or the wheel zooms
+//! it, between `behind_nearest` and `behind_furthest`, never into your
+//! eyes; left alone a second and a half, as walking's camera waits, it
+//! comes back round behind the car, and a double tap swings it there.
+//! **So the stick drives by the car, not the screen**: its up is
+//! [`Drive::ahead`], where the camera stands left alone, so that looking
+//! about turns nothing of the car, and a stick held to one side turns the
+//! car round and round as the camera comes round after it; and pulled
+//! back, past `backs_from` round from its up, it backs the car, its tail
+//! toward the stick ([`read_stick`]), where held behind the car it would
+//! have turned it round and round for ever, the camera coming round after
+//! it. From 2026-11-05 until then the camera was fixed straight down over
+//! the car, `overhead` up, zoomed between `overhead_nearest` and
+//! `overhead_furthest`, and nothing turned it (Hajun: "the camera gets
 //! fixed as top down (can still zoom in/out, but no auto follow
 //! rotate/direction/ no panning. its fixed just follow the car's plane
-//! position no rotation.)"; `OrbitCamera::overhead`). The top of the screen
-//! stays the way the camera was looking along the ground as you got in, and
-//! the stick's up is that way.
+//! position no rotation.)"; `OrbitCamera::overhead`): the top of the
+//! screen the way the camera was looking along the ground as you got in,
+//! and the stick's up that way. Turned off, not taken out ([`OVERHEAD`]).
 //!
 //! The car drives as a car does ([`Drive::go`]): its front wheels steer and
 //! its back wheels follow them, so it goes round at the radius its steering
 //! gives, `tightest` at a crawl and wider the faster it goes, never on the
-//! spot. The stick says which way to go, across the screen, and how hard:
-//! the car steers toward it the shorter way round, so that pushed behind the
-//! car it turns round in a circle (Hajun: "there is a pivot so when ur going
+//! spot. The stick says which way to go, and how hard: the car steers
+//! toward it the shorter way round, so that over the car, pushed behind it,
+//! it turned round in a circle (Hajun: "there is a pivot so when ur going
 //! forward and then u turn the joystick the other way, you will 'turn' like
 //! a real car in the closer direction so that it goes towards that
 //! direction"). The fist held, or F, is the reverse: the car slows, and
@@ -72,10 +91,10 @@
 //! numbers by myself while playing on pc"; until then constants here, my
 //! numbers, which the file starts from): the speeds, how fast it gains and
 //! loses them, how tightly it turns and how its steering answers the
-//! stick, the camera's height over it, and how its nose and tail feel for
-//! walls. [`steer`] and [`settle`] read the file as it stands every frame
-//! (`ui()`, a handle), so a save on desktop changes the car at once, and
-//! the camera's height over it goes to the new number while you drive
+//! stick, the camera behind it (or over it), and how its nose and tail feel
+//! for walls. [`steer`] and [`settle`] read the file as it stands every
+//! frame (`ui()`, a handle), so a save on desktop changes the car at once,
+//! and the camera goes to its new distance and tilt while you drive
 //! ([`retune`]). A phone drives by what the file said when its app was
 //! built.
 //!
@@ -301,10 +320,10 @@ pub(crate) struct CarPressed(pub Option<&'static str>);
 pub(crate) struct Driving(Option<Drive>);
 
 impl Driving {
-    /// Forgets how the camera was before the car fixed it over you, and
-    /// says how it was: for a game of Bridge Wars, which fixes it over you
-    /// itself and gives it back after (`arena`), so that getting out of the
-    /// car there, as going there gets you out, does not put it back first.
+    /// Forgets how the camera was before the car had it, and says how it
+    /// was: for a game of Bridge Wars, which fixes it over you itself and
+    /// gives it back after (`arena`), so that getting out of the car there,
+    /// as going there gets you out, does not put it back first.
     pub(crate) fn take_view(&mut self) -> Option<View> {
         self.0.as_mut().and_then(|drive| drive.view.take())
     }
@@ -313,6 +332,12 @@ impl Driving {
 impl Driving {
     pub(crate) fn on(&self) -> bool {
         self.0.is_some()
+    }
+
+    /// Which way is ahead in the car, for the camera to stand behind
+    /// ([`Drive::ahead`]); nothing out of it.
+    pub(crate) fn ahead(&self) -> Option<Vec2> {
+        self.0.as_ref().map(|drive| drive.ahead)
     }
 
     /// In the car, or out of it: for the tests of what is otherwise in it
@@ -336,6 +361,13 @@ struct Drive {
     steer: f32,
     /// How far it has rolled, in metres, for its wheels: back, reversing.
     rolled: f32,
+    /// Which way is ahead for the stick, across the ground: the way the car
+    /// faces, followed round at the file's `follow` ([`follow`]), which the
+    /// camera stands behind left alone (`crate::ride_the_car`). The stick's
+    /// up drives that way ([`read_stick`]): held to one side, it turns the
+    /// car round and round as the camera comes round after it, and looking
+    /// about with the camera turns nothing of the car.
+    ahead: Vec2,
     /// The camera as you had turned and zoomed it, to go back to.
     view: Option<View>,
     /// The island you got in on: sent anywhere else, you are out of it.
@@ -354,6 +386,7 @@ impl Drive {
             speed: 0.0,
             steer: 0.0,
             rolled: 0.0,
+            ahead: way,
             view: None,
             venue: None,
             from: Vec3::ZERO,
@@ -363,14 +396,16 @@ impl Drive {
 
     /// Drives for `dt` seconds, by the file's numbers, `car`: toward
     /// `wanted`, if the stick is pushed, as hard as it is pushed,
-    /// `strength`, from 0 to 1; boosted, or reversing. How far the car's
-    /// origin goes across the ground.
+    /// `strength`, from 0 to 1, or back from 0 to -1 with the stick pulled
+    /// back to back the car ([`read_stick`]); boosted, or reversing. How
+    /// far the car's origin goes across the ground.
     ///
     /// The speed goes toward what is asked: reversing, `reverse` back,
     /// whatever the stick says, braking first if it was going forward;
     /// boosted, `boost` forward whatever the stick says; otherwise `cruise`
-    /// forward as hard as the stick is pushed, and with the stick let go, a
-    /// stop. The stick says where the nose is to point, forward or back:
+    /// forward as hard as the stick is pushed, or back as hard as it is
+    /// pulled, and with the stick let go, a stop. The stick says where the
+    /// nose is to point, forward or back:
     /// the front wheels turn to bring it round toward the stick the shorter
     /// way, all the way at `full_lock_at` off it, and straight with the
     /// stick let go; no further than the speed allows ([`radius_at`]).
@@ -455,6 +490,50 @@ fn left_of(from: Vec2, to: Vec2) -> f32 {
     to.dot(left_of_way(from)).atan2(to.dot(from))
 }
 
+/// What the stick, or the keys, asks of the car ([`Drive::go`]): `push`,
+/// its right and its up, as long as 1 pushed all the way, with its up the
+/// way `ahead` across the ground, and the jump button held, `boosting`, or
+/// the fist, `reversing`. Which way the nose is to come round to, how hard
+/// (less than nothing, backing), and whether boosted or reversing.
+///
+/// Pushed up or out to a side, it drives the car round toward where it
+/// points, the shorter way, as it always has. Pulled back further round
+/// from its up than `backs_from` degrees (with the camera behind the car,
+/// since 2026-11-29; `None` over it, [`OVERHEAD`]), it backs the car toward
+/// where it points, the car's tail toward it and its nose the other way,
+/// as a car backing with its wheels turned to that side goes: straight back
+/// pulled straight back; as fast as the stick pushed up would take it
+/// forward, or, with the jump button held as well, as fast as the fist
+/// backs it, whatever the fist says. Held behind the car with the camera
+/// coming round after it, it would otherwise turn the car round and round
+/// for ever, its way round never reached. **My call**: a stick pulled back
+/// backs the car in every driving game seen from behind.
+fn read_stick(
+    push: Vec2,
+    ahead: Vec2,
+    boosting: bool,
+    reversing: bool,
+    backs_from: Option<f32>,
+) -> (Option<Vec2>, f32, bool, bool) {
+    let right = Vec2::new(-ahead.y, ahead.x);
+    let way = right * push.x + ahead * push.y;
+    let strength = push.length().min(1.0);
+    let backing = backs_from.is_some_and(|from| strength > 0.0 && push.y < from.to_radians().cos() * push.length());
+    if backing {
+        return ((-way).try_normalize(), -strength, false, reversing || boosting);
+    }
+    (way.try_normalize(), strength, boosting, reversing)
+}
+
+/// `ahead` followed round toward `way`, the way the car faces, for `dt`
+/// seconds at `rate` of the angle left a second ([`Drive::ahead`]); there
+/// to the last bit once within a ten-thousandth of a radian of it, so that
+/// a car going straight on writes nothing more.
+fn follow(ahead: Vec2, way: Vec2, rate: f32, dt: f32) -> Vec2 {
+    let left = left_of(ahead, way) * (-rate * dt).exp();
+    if left.abs() < 1e-4 { way } else { turn_way(way, -left) }
+}
+
 /// A bullet from the car's gun ([`shoot`]): where it was fired from, which
 /// way it goes and how fast, and how far it goes before it is gone
 /// ([`fly`]).
@@ -511,6 +590,16 @@ impl Gun {
 /// `assets/ui.ron` and their tests are all still here: this one word puts
 /// it back.
 const GUN: bool = false;
+
+/// Whether the camera is fixed straight down over the car, as it was from
+/// 2026-11-05 (`OrbitCamera::overhead`), with the stick going by the screen.
+/// Not since 2026-11-29 (Hajun: "change that camera from top down camera to
+/// like semi front facing natural view"): it is behind the car, riding
+/// round with it (`OrbitCamera::behind_the_car`), and the stick goes by
+/// the car ([`read_stick`]). All of the camera over the car is still here,
+/// its numbers in `assets/ui.ron` too (`car.overhead`, `overhead_nearest`,
+/// `overhead_furthest`): this one word puts it back.
+pub(crate) const OVERHEAD: bool = false;
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Driving>()
@@ -613,14 +702,15 @@ fn fly(time: Res<Time>, mut bullets: Query<(Entity, &Bullet, &mut Transform)>, m
 }
 
 /// The file read again while you drive (`ui::reread`): the camera goes to
-/// the new height over you, if that is what changed, and stays between the
-/// new nearest and furthest; the rest the car takes as it goes.
-fn retune(changed: Res<UiChanged>, driving: Res<Driving>, mut orbit: ResMut<OrbitCamera>, mut last: Local<Option<f32>>) {
+/// the new distance behind the car, or the new tilt, if that is what
+/// changed, or to the new height over it, and stays between the new
+/// nearest and furthest; the rest the car takes as it goes.
+fn retune(changed: Res<UiChanged>, mut orbit: ResMut<OrbitCamera>, mut last: Local<Option<Car>>) {
     if !changed.is_changed() {
         return;
     }
     let car = tuning();
-    let was = last.replace(car.overhead);
+    let was = last.replace(car);
     // In a game of Bridge Wars the camera's height is the game's own, and
     // nothing zooms it (`OrbitCamera::top_down`).
     if orbit.locked {
@@ -629,14 +719,27 @@ fn retune(changed: Res<UiChanged>, driving: Res<Driving>, mut orbit: ResMut<Orbi
         }
         return;
     }
-    // Over you in the car.
-    if !(orbit.overhead || driving.on()) || changed.is_added() {
+    if changed.is_added() {
         return;
     }
-    if was.is_some_and(|was| was != car.overhead) {
-        orbit.distance = car.overhead;
+    let differs = |number: fn(&Car) -> f32| was.is_some_and(|was| number(&was) != number(&car));
+    // Behind the car.
+    if orbit.behind_car {
+        if differs(|car| car.behind) {
+            orbit.distance = car.behind;
+        }
+        if differs(|car| car.behind_tilt) {
+            orbit.pitch = crate::car_tilt();
+        }
+        orbit.distance = orbit.distance.clamp(car.behind_nearest, car.behind_furthest);
     }
-    orbit.distance = orbit.distance.clamp(car.overhead_nearest, car.overhead_furthest);
+    // Over it.
+    if orbit.overhead {
+        if differs(|car| car.overhead) {
+            orbit.distance = car.overhead;
+        }
+        orbit.distance = orbit.distance.clamp(car.overhead_nearest, car.overhead_furthest);
+    }
 }
 
 /// The car, from the start: nowhere and hidden, until you get in. The red
@@ -774,12 +877,12 @@ pub(crate) fn drivable(venue: Venue) -> bool {
 }
 
 /// Into a car, at a tap on it in your bag or C, where you stand and facing
-/// the way you face, with the camera fixed over you; or out of it, at the
-/// press of its door or C, standing where the car is, with the camera back
-/// as you had it. Not while a dialog is up or the camera is on someone you
-/// talk to; and out of it, whatever is pressed, once you are sent to
-/// another island, or once the car is no longer yours, sold out from under
-/// you. Into it only where it is to be had ([`drivable`]), and only one you
+/// the way you face, with the camera behind it (or over it, [`OVERHEAD`]);
+/// or out of it, at the press of its door or C, standing where the car is,
+/// with the camera back as you had it. Not while a dialog is up or the
+/// camera is on someone you talk to; and out of it, whatever is pressed,
+/// once you are sent to another island, or once the car is no longer
+/// yours, sold out from under you. Into it only where it is to be had ([`drivable`]), and only one you
 /// own (`bag`, since 2026-11-21: everyone begins with one, and may sell
 /// it): the one tapped, or with C the one you were last in, or else the
 /// first you own ([`YourCar`]). Into another than your car was, a car of
@@ -832,7 +935,13 @@ fn toggle(
             // and out of the car everywhere for 2026-11-07, Hajun: "make
             // the camera top down for even the player mode"), there is
             // nothing to go back to.
-            let view = if orbit.overhead { None } else { Some(orbit.overhead()) };
+            let view = if orbit.overhead {
+                None
+            } else if OVERHEAD {
+                Some(orbit.overhead())
+            } else {
+                Some(orbit.behind_the_car(way))
+            };
             driving.0 = Some(Drive {
                 view,
                 venue: Some(venue),
@@ -1040,10 +1149,15 @@ pub(crate) fn steer(
     let (wanted, strength, boosting, reversing) = if dialog.0 {
         (None, 0.0, false, false)
     } else {
-        // The stick, or the keys, across the screen: its up is the way the
-        // top of the screen is along the ground.
-        let ahead = cameras.single().map_or(Vec3::NEG_Z, camera_ahead);
-        let right = ahead.cross(Vec3::Y).xz();
+        // The stick, or the keys: its up is the way ahead of the car, which
+        // the camera stands behind left alone (`Drive::ahead`), wherever
+        // you have turned the camera to look; over the car, the way the top
+        // of the screen is along the ground.
+        let ahead = if OVERHEAD {
+            cameras.single().map_or(Vec3::NEG_Z, camera_ahead).xz()
+        } else {
+            drive.ahead
+        };
         let stick = controls.stick_value;
         let push = if stick.length() >= STICK_DEADZONE {
             stick
@@ -1051,13 +1165,14 @@ pub(crate) fn steer(
             let key = |code: KeyCode| if keyboard.pressed(code) { 1.0 } else { 0.0 };
             Vec2::new(key(KeyCode::KeyD) - key(KeyCode::KeyA), key(KeyCode::KeyW) - key(KeyCode::KeyS))
         };
-        let way = right * push.x + ahead.xz() * push.y;
         let boosting = controls.jump_id.is_some() || keyboard.pressed(KeyCode::Space);
         let reversing = held.fist() || keyboard.pressed(KeyCode::KeyF);
-        (way.try_normalize(), push.length().min(1.0), boosting, reversing)
+        read_stick(push, ahead, boosting, reversing, (!OVERHEAD).then_some(car.backs_from))
     };
     drive.from = body.translation;
     let moved = drive.go(&car, &shape, wanted, strength, boosting, reversing, dt);
+    // The way ahead comes round after the car.
+    drive.ahead = follow(drive.ahead, drive.way, car.follow, dt);
     drive.asked = moved;
     let face = Some(Vec3::new(drive.way.x, 0.0, drive.way.y));
     *intent = match moved.try_normalize() {
@@ -1414,6 +1529,132 @@ mod tests {
         let mut drive = Drive::facing(Vec2::X);
         let went = driven(&mut drive, None, true, false, 4.0);
         assert!(drive.speed > car.cruise && went.y.abs() < 1e-3 && went.x > 40.0, "{drive:?} went {went}");
+    }
+
+    /// Drives `drive` a frame as `steer` does with the camera behind the
+    /// car: the stick, `push`, read by the way ahead, and the way ahead
+    /// brought round after the car. How far it went.
+    fn behind(drive: &mut Drive, push: Vec2, boosting: bool, reversing: bool) -> Vec2 {
+        let car = tuning();
+        let (wanted, strength, boosting, reversing) = read_stick(push, drive.ahead, boosting, reversing, Some(car.backs_from));
+        let moved = drive.go(&car, &Shape::default(), wanted, strength, boosting, reversing, DT);
+        drive.ahead = follow(drive.ahead, drive.way, car.follow, DT);
+        moved
+    }
+
+    #[test]
+    fn behind_the_car_the_stick_held_to_one_side_turns_it_round_and_round_as_the_camera_comes_after() {
+        let car = tuning();
+        // Up to speed straight on, the stick pushed up: the way ahead is
+        // the way the car faces, to the last bit.
+        let mut drive = Drive::facing(Vec2::NEG_Y);
+        for _ in 0..(2.0 / DT) as usize {
+            behind(&mut drive, Vec2::Y, false, false);
+        }
+        assert!((drive.speed - car.cruise).abs() < 0.01, "{drive:?}");
+        assert_eq!((drive.way, drive.ahead), (Vec2::NEG_Y, Vec2::NEG_Y));
+        // The stick held out to the right: round to the right, on and on,
+        // as tightly as it turns at that speed, never back to the left, the
+        // way ahead coming round after it and never past it. Over the car,
+        // held there, it went round until it faced the stick, and on that
+        // way.
+        let fastest = car.cruise / radius_at(&car, car.cruise);
+        let mut turned = 0.0;
+        for _ in 0..(6.0 / DT) as usize {
+            let before = drive.way;
+            behind(&mut drive, Vec2::X, false, false);
+            let turn = left_of(before, drive.way);
+            assert!(turn <= 1e-6, "turned left {turn}");
+            turned -= turn;
+            let lag = left_of(drive.way, drive.ahead);
+            assert!((0.0..std::f32::consts::FRAC_PI_2).contains(&lag), "the way ahead {lag} round from the car's");
+        }
+        assert!(turned > 0.9 * 6.0 * fastest, "{turned} radians round in 6 s, at most {fastest} a second");
+        // Pushed up again: out of the turn, and straight on, the way ahead
+        // the car's again.
+        for _ in 0..(1.5 / DT) as usize {
+            behind(&mut drive, Vec2::Y, false, false);
+        }
+        let before = drive.way;
+        for _ in 0..(1.0 / DT) as usize {
+            behind(&mut drive, Vec2::Y, false, false);
+        }
+        assert!(left_of(before, drive.way).abs() < 0.01, "still turning, from {before} to {}", drive.way);
+        assert_eq!(drive.ahead, drive.way);
+        // A little to the right of up, it turns round more gently than all
+        // the way out: the further out, the quicker round.
+        let rate = |push: Vec2| {
+            let mut drive = Drive::facing(Vec2::NEG_Y);
+            for _ in 0..(3.0 / DT) as usize {
+                behind(&mut drive, push, false, false);
+            }
+            let before = drive.way;
+            behind(&mut drive, push, false, false);
+            -left_of(before, drive.way) / DT
+        };
+        let (gently, more, most) = (rate(Vec2::from_angle(-0.1).rotate(Vec2::Y)), rate(Vec2::from_angle(-0.3).rotate(Vec2::Y)), rate(Vec2::X));
+        assert!(0.0 < gently && gently < more && more <= most + 1e-3, "{gently}, {more}, {most}");
+        assert!((most - fastest).abs() < 0.05 * fastest, "{most} against {fastest}");
+    }
+
+    #[test]
+    fn behind_the_car_the_stick_pulled_back_backs_it_its_tail_toward_the_stick() {
+        let car = tuning();
+        // Going forward along -z, the stick pulled straight back: it slows,
+        // and backs straight along +z as fast as the stick pushed up drives
+        // it, still facing -z, nothing turning it round.
+        let mut drive = Drive::facing(Vec2::NEG_Y);
+        for _ in 0..(2.0 / DT) as usize {
+            behind(&mut drive, Vec2::Y, false, false);
+        }
+        let mut went = Vec2::ZERO;
+        for _ in 0..(3.0 / DT) as usize {
+            went += behind(&mut drive, Vec2::NEG_Y, false, false);
+            assert!(drive.way.distance(Vec2::NEG_Y) < 1e-4, "{drive:?}");
+        }
+        assert!((drive.speed + car.cruise).abs() < 0.01, "{drive:?}");
+        assert!(went.y > 10.0 && went.x.abs() < 1e-3, "went {went}");
+        // With the jump button held as well, as fast as the fist backs it;
+        // never forward, as the jump button alone would take it.
+        for _ in 0..(3.0 / DT) as usize {
+            behind(&mut drive, Vec2::NEG_Y, true, false);
+            assert!(drive.speed < 0.0);
+        }
+        assert!((drive.speed + car.reverse).abs() < 0.01, "{drive:?}");
+        // Pulled back and to the right, from standing: it backs, its nose
+        // coming round to the left and its tail to the right, as a car
+        // backing with its wheels turned right goes; and it goes on round.
+        let mut drive = Drive::facing(Vec2::NEG_Y);
+        let mut went = Vec2::ZERO;
+        let back_right = Vec2::new(1.0, -1.0).normalize();
+        for _ in 0..(0.5 / DT) as usize {
+            let before = drive.way;
+            went += behind(&mut drive, back_right, false, false);
+            assert!(left_of(before, drive.way) >= -1e-6, "turned right");
+        }
+        assert!(drive.speed < 0.0, "{drive:?}");
+        assert!(left_of(Vec2::NEG_Y, drive.way) > 0.2, "facing {}", drive.way);
+        let length = Shape::default().behind;
+        let (tail, was) = (went - drive.way * length, Vec2::Y * length);
+        assert!(tail.x - was.x > 0.5 && tail.y > was.y, "its tail went from {was} to {tail}");
+        // Out to the side and a little back, short of `backs_from`, it is
+        // still driven round, forward, as the stick out to the side is.
+        let mut drive = Drive::facing(Vec2::NEG_Y);
+        let short = (car.backs_from - 5.0).to_radians();
+        let out = Vec2::new(short.sin(), short.cos());
+        for _ in 0..(1.0 / DT) as usize {
+            behind(&mut drive, out, false, false);
+        }
+        assert!(drive.speed > 0.0 && left_of(Vec2::NEG_Y, drive.way) < -0.5, "{drive:?}");
+        // Over the car, the stick behind it is a way to drive round to, as
+        // it was: forward, as hard as it is pushed.
+        let over = read_stick(Vec2::NEG_Y, Vec2::NEG_Y, false, false, None);
+        assert_eq!(over, (Some(Vec2::Y), 1.0, false, false));
+        // And behind it, its up the way ahead whichever way that is.
+        let (wanted, strength, ..) = read_stick(Vec2::Y * 0.5, Vec2::X, false, false, Some(car.backs_from));
+        assert_eq!((wanted, strength), (Some(Vec2::X), 0.5));
+        let (wanted, ..) = read_stick(Vec2::X, Vec2::NEG_Y, false, false, Some(car.backs_from));
+        assert_eq!(wanted, Some(Vec2::X), "facing -z, the stick's right is +x");
     }
 
     #[test]

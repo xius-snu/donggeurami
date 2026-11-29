@@ -947,6 +947,10 @@ struct CameraAssist {
     /// on the car, in its own space, so that what the car carries you is not
     /// taken for walking.
     last: Option<(Vec3, Option<Entity>)>,
+    /// In the car you drive, the yaw behind where it was heading the frame
+    /// before ([`ride_the_car`]): how far it has turned since is how far
+    /// the camera rides round with it. Nothing out of the car.
+    car: Option<f32>,
 }
 
 impl CameraAssist {
@@ -996,9 +1000,22 @@ impl CameraAssist {
     /// was pushed or the bus got on, whichever came later.
     fn ready(&self) -> f32 {
         let since = (self.untouched - RECENTER_AFTER).min(self.pushed.max(self.aboard));
-        let ready = (since / RECENTER_EASE_IN).clamp(0.0, 1.0);
-        ready * ready * (3.0 - 2.0 * ready)
+        eased_in(since)
     }
+
+    /// How ready the camera is to ride the car you drive round again, from
+    /// 0 to 1: not at all until your fingers, or the mouse, have been off it
+    /// for [`RECENTER_AFTER`], and then eased in over [`RECENTER_EASE_IN`].
+    fn left_alone(&self) -> f32 {
+        eased_in(self.untouched - RECENTER_AFTER)
+    }
+}
+
+/// From 0 to 1 over [`RECENTER_EASE_IN`] from `since` seconds being 0,
+/// gently at either end.
+fn eased_in(since: f32) -> f32 {
+    let ready = (since / RECENTER_EASE_IN).clamp(0.0, 1.0);
+    ready * ready * (3.0 - 2.0 * ready)
 }
 
 /// While you talk to someone (`talk`), the camera comes in from where you
@@ -1058,14 +1075,25 @@ struct OrbitCamera {
     /// your eyes. At [`SWAP_ZOOM`] either way it goes into your eyes, or back
     /// out of them.
     past: f32,
-    /// Fixed straight down over you, as it is while you drive the car
-    /// (`drive`; Hajun, 2026-11-05: "the camera gets fixed as top down (can
-    /// still zoom in/out, but no auto follow rotate/direction/ no panning.
-    /// its fixed just follow the car's plane position no rotation.)"):
-    /// neither your fingers nor anything else turns it, and it zooms
-    /// between the file's `car.overhead_nearest` and `overhead_furthest`,
-    /// never into your eyes.
+    /// Fixed straight down over you, as it was while you drove the car
+    /// until 2026-11-29 (`drive::OVERHEAD`, off since; Hajun, 2026-11-05:
+    /// "the camera gets fixed as top down (can still zoom in/out, but no
+    /// auto follow rotate/direction/ no panning. its fixed just follow the
+    /// car's plane position no rotation.)"), and as it is in a game of
+    /// Bridge Wars ([`OrbitCamera::top_down`]): neither your fingers nor
+    /// anything else turns it, and it zooms between the file's
+    /// `car.overhead_nearest` and `overhead_furthest`, never into your eyes.
     overhead: bool,
+    /// Behind the car you drive, as it is since 2026-11-29 (`drive`;
+    /// Hajun: "change that camera from top down camera to like semi front
+    /// facing natural view and do the smooth camera auto follow thing that
+    /// we already have so u dont need to move the cam when rotating, but
+    /// allow freecam"): turned as you turn it, and brought round behind the
+    /// car as it turns ([`ride_the_car`]); zoomed between the file's
+    /// `car.behind_nearest` and `behind_furthest`, never into your eyes,
+    /// and never tipped up to look from under the car, which would put it
+    /// in the car.
+    behind_car: bool,
     /// Fixed over you as high as it is, with nothing zooming it: in a game
     /// of Bridge Wars (since late on 2026-11-11; Hajun: "lock that zoom so u
     /// cannot zoom in or out"), the file's `arena.camera_height` up.
@@ -1090,6 +1118,7 @@ impl Default for OrbitCamera {
             distance: CAMERA_DISTANCE,
             past: 1.0,
             overhead: false,
+            behind_car: false,
             locked: false,
         }
     }
@@ -1108,13 +1137,16 @@ impl OrbitCamera {
     /// tall, the camera's view being so many degrees top to bottom
     /// ([`CAMERA_FOV`]); the car's `overhead`, 24 m, and zoomed between 7
     /// and 60, until then. How it was, to go back to, unless it was fixed
-    /// over you already, in the car.
+    /// over you already, or was the car's: what to go back to then is how
+    /// it was before the car (`drive::Driving::take_view`).
     fn top_down(&mut self) -> Option<View> {
-        let was = (!self.overhead).then(|| self.overhead());
+        let kept = !(self.overhead || self.behind_car);
+        let was = self.overhead();
+        self.behind_car = false;
         self.yaw = 0.0;
         self.distance = ui::ui().arena.camera_height;
         self.locked = true;
-        was
+        kept.then_some(was)
     }
 
     /// The file read again in a game of Bridge Wars: the camera goes to
@@ -1153,6 +1185,21 @@ impl OrbitCamera {
         was
     }
 
+    /// Behind the car you get into, facing `way` across the ground, as far
+    /// out as the file's `car.behind` and looking as far down as its
+    /// `behind_tilt`: the view of the car since 2026-11-29 (`drive`). How
+    /// it was, to go back to.
+    fn behind_the_car(&mut self, way: Vec2) -> View {
+        let was = self.view();
+        let car = ui::ui().car;
+        self.yaw = yaw_behind(way);
+        self.pitch = car_tilt();
+        self.distance = car.behind;
+        self.past = 1.0;
+        self.behind_car = true;
+        was
+    }
+
     /// How it is turned and zoomed now.
     fn view(&self) -> View {
         View {
@@ -1180,6 +1227,7 @@ impl OrbitCamera {
         self.distance = view.distance;
         self.past = view.past;
         self.overhead = false;
+        self.behind_car = false;
         self.locked = false;
     }
 
@@ -1188,15 +1236,21 @@ impl OrbitCamera {
     /// goes into your eyes, and that is as far in as it zooms; zoomed out
     /// from there, it is straight back behind you, as near as it stands
     /// (Hajun, 2026-10-09). Over you, it stays over you, between the file's
-    /// `car.overhead_nearest` and `overhead_furthest`; locked, in a game of
-    /// Bridge Wars, it does not zoom at all.
+    /// `car.overhead_nearest` and `overhead_furthest`; behind the car, it
+    /// stays behind it, between `car.behind_nearest` and `behind_furthest`;
+    /// locked, in a game of Bridge Wars, it does not zoom at all.
     fn zoom_by_ratio(&mut self, ratio: f32) {
         if self.locked {
             return;
         }
-        if self.overhead {
+        if self.overhead || self.behind_car {
             let car = ui::ui().car;
-            self.distance = (self.distance * ratio).clamp(car.overhead_nearest, car.overhead_furthest);
+            let (nearest, furthest) = if self.overhead {
+                (car.overhead_nearest, car.overhead_furthest)
+            } else {
+                (car.behind_nearest, car.behind_furthest)
+            };
+            self.distance = (self.distance * ratio).clamp(nearest, furthest);
             self.past = 1.0;
             return;
         }
@@ -1224,14 +1278,24 @@ impl OrbitCamera {
     }
 
     /// Turns the camera by a swipe or a move of the mouse of `delta` pixels.
-    /// Fixed over you, it does not turn.
+    /// Fixed over you, it does not turn. Behind the car, it tips no higher
+    /// than level: looking up past you it comes in low and near, which
+    /// would be inside the car.
     fn turn(&mut self, delta: Vec2) {
         if self.overhead {
             return;
         }
+        let highest = if self.behind_car { 0.0 } else { PITCH_MIN };
         self.yaw -= delta.x * LOOK_SENSITIVITY;
-        self.pitch = (self.pitch + delta.y * LOOK_SENSITIVITY).clamp(PITCH_MIN, PITCH_MAX);
+        self.pitch = (self.pitch + delta.y * LOOK_SENSITIVITY).clamp(highest, PITCH_MAX);
     }
+}
+
+/// How far down the camera looks at the car as you get into it, and once a
+/// double tap has swung it round behind the car, in radians: the file's
+/// `car.behind_tilt`, from level to straight down.
+fn car_tilt() -> f32 {
+    ui::ui().car.behind_tilt.to_radians().clamp(0.0, PITCH_MAX)
 }
 
 /// Which way along the ground `camera` faces: the way it looks, or, looking
@@ -1318,11 +1382,16 @@ fn turn_round(off: f32, strength: f32) -> f32 {
 /// walk you and the mouse turns the camera, and neither brings it round.
 /// Riding a bus brings it round on desktop too, once the mouse has been
 /// still as long (`read_mouse_look`).
+///
+/// In the car you drive (since 2026-11-29) it rides the car round instead,
+/// on a phone and on desktop alike ([`ride_the_car`]).
+#[allow(clippy::too_many_arguments)]
 fn assist_camera(
     time: Res<Time>,
     controls: Res<TouchControls>,
     dialog: Res<hud::DialogUp>,
     cars: Query<(&car::Driven, &car::Hull)>,
+    driving: Res<drive::Driving>,
     me: Query<(&Transform, &Riding), With<Player>>,
     mut assist: ResMut<CameraAssist>,
     mut orbit: ResMut<OrbitCamera>,
@@ -1339,7 +1408,15 @@ fn assist_camera(
     let riding = !dialog.0 && bus.is_some();
     assist.aboard = if riding { assist.aboard + dt } else { 0.0 };
 
-    // Fixed over you in the car, nothing brings it round.
+    // Behind the car you drive, it rides the car round.
+    match driving.ahead().filter(|_| orbit.behind_car) {
+        Some(ahead) => {
+            ride_the_car(&mut assist, &mut orbit, ahead, dt);
+            return;
+        }
+        None => assist.car = None,
+    }
+    // Fixed over you, nothing brings it round.
     if orbit.overhead {
         assist.snap = None;
         return;
@@ -1378,6 +1455,62 @@ fn snap_to(orbit: &mut OrbitCamera, yaw: f32, dt: f32) -> bool {
     orbit.yaw += yaw_left * share;
     orbit.pitch += pitch_left * share;
     false
+}
+
+/// Rides the camera round with the car you drive, behind where the car is
+/// heading, `ahead` (`drive::Drive::ahead`: the way the car faces, followed
+/// round at the file's `car.follow`, and the way the stick's up drives),
+/// so that it looks the way the car goes without your turning it (Hajun,
+/// 2026-11-29: "do the smooth camera auto follow thing that we already have
+/// so u dont need to move the cam when rotating, but allow freecam").
+/// Turned by your fingers, or the mouse, it stays where you turned it, in
+/// the world, as walking leaves it, and looking about turns nothing of the
+/// car; left alone for [`RECENTER_AFTER`], as long as walking waits, it
+/// eases in over [`RECENTER_EASE_IN`] to riding the car round again, and
+/// comes back round behind it at the file's `car.follow`. A double tap
+/// swings it straight there, as quickly as it swings round behind you on
+/// your feet ([`SNAP_RATE`]), and tips it back to the file's
+/// `car.behind_tilt`. Getting in, it is behind the car already, with
+/// nothing to wait for. Only what changes is written.
+fn ride_the_car(assist: &mut CameraAssist, orbit: &mut OrbitCamera, ahead: Vec2, dt: f32) {
+    let behind = yaw_behind(ahead);
+    let turned = match assist.car.replace(behind) {
+        Some(last) => wrap_angle(behind - last),
+        None => {
+            assist.untouched = assist.untouched.max(RECENTER_AFTER + RECENTER_EASE_IN);
+            0.0
+        }
+    };
+    let ready = assist.left_alone();
+    if ready <= 0.0 || dt <= 0.0 {
+        return;
+    }
+    let snapping = assist.snap.is_some();
+    let rate = if snapping { SNAP_RATE } else { ui::ui().car.follow };
+    let share = 1.0 - (-rate * ready * dt).exp();
+    // How far round from behind the car it is, once it has ridden round
+    // with the car as far as it is ready to; and that, coming back.
+    let mut off = wrap_angle(orbit.yaw + turned * ready - behind) * (1.0 - share);
+    if off.abs() < 1e-4 {
+        off = 0.0;
+    }
+    let yaw = behind + off;
+    if orbit.yaw != yaw {
+        orbit.yaw = yaw;
+    }
+    if snapping {
+        let tilt = car_tilt();
+        let mut pitch = orbit.pitch + (tilt - orbit.pitch) * share;
+        if (tilt - pitch).abs() < 1e-3 {
+            pitch = tilt;
+        }
+        if orbit.pitch != pitch {
+            orbit.pitch = pitch;
+        }
+        if off == 0.0 && pitch == tilt {
+            assist.snap = None;
+        }
+    }
 }
 
 struct HudLayout {
@@ -4364,6 +4497,92 @@ mod camera_tests {
         assert!(you.top_down().is_none());
         assert!(you.locked);
         assert_eq!(you.distance, height);
+    }
+
+    #[test]
+    fn behind_the_car_it_rides_round_with_it_and_waits_once_turned_to_look_about() {
+        let car = ui::ui().car;
+        let dt = 1.0 / 120.0;
+        let turned = |way: Vec2, angle: f32| (Quat::from_rotation_y(angle) * Vec3::new(way.x, 0.0, way.y)).xz();
+        let off = |orbit: &OrbitCamera, ahead: Vec2| wrap_angle(orbit.yaw - yaw_behind(ahead));
+        // Getting into the car facing -z, from a camera turned anywhere: it
+        // is behind the car, as far out and as far down as the file says.
+        let mut orbit = orbit(2.0, -0.4, 4.0);
+        let was = orbit.behind_the_car(Vec2::NEG_Y);
+        assert!(orbit.behind_car && !orbit.overhead && !orbit.locked);
+        assert_eq!((orbit.yaw, orbit.distance), (OrbitCamera::behind(&Transform::default()).yaw, car.behind));
+        assert!((orbit.pitch - car.behind_tilt.to_radians()).abs() < 1e-6);
+        // The car turning left a radian and a half a second, the camera
+        // rides round with it, just behind it, at once: the mouse had moved
+        // a moment before, which is no wait in the car.
+        let mut assist = CameraAssist::default();
+        let mut ahead = Vec2::NEG_Y;
+        ride_the_car(&mut assist, &mut orbit, ahead, dt);
+        assert_eq!(off(&orbit, ahead), 0.0);
+        let frame = |assist: &mut CameraAssist, orbit: &mut OrbitCamera, ahead: &mut Vec2| {
+            *ahead = turned(*ahead, 1.5 * dt);
+            assist.untouched += dt;
+            ride_the_car(assist, orbit, *ahead, dt);
+        };
+        for _ in 0..240 {
+            frame(&mut assist, &mut orbit, &mut ahead);
+            assert!(off(&orbit, ahead).abs() < 1e-4, "{}", off(&orbit, ahead));
+        }
+        // Turned to look out of the side, it stays where it was turned, in
+        // the world, as the car goes on round, for as long as it is touched
+        // and a second and a half after, as walking's camera waits...
+        orbit.turn(Vec2::new(-300.0, 0.0));
+        assist.touched();
+        let looked = orbit.yaw;
+        for _ in 0..(RECENTER_AFTER / dt) as usize - 1 {
+            frame(&mut assist, &mut orbit, &mut ahead);
+            assert_eq!(orbit.yaw, looked);
+        }
+        assert!(off(&orbit, ahead).abs() > 0.5);
+        // ...and then comes back round behind the car, and rides round with
+        // it again.
+        for _ in 0..(2.0 / dt) as usize {
+            frame(&mut assist, &mut orbit, &mut ahead);
+        }
+        assert!(off(&orbit, ahead).abs() < 0.01, "{}", off(&orbit, ahead));
+        // A double tap swings it straight behind the car, as quickly as it
+        // swings behind you on your feet, and back to the file's tilt.
+        orbit.turn(Vec2::new(200.0, 150.0));
+        assist.touched();
+        assist.snap_behind(&Transform::default());
+        for _ in 0..(0.75 / dt) as usize {
+            frame(&mut assist, &mut orbit, &mut ahead);
+        }
+        assert_eq!(off(&orbit, ahead), 0.0);
+        assert_eq!(orbit.pitch, car_tilt());
+        assert!(assist.snap.is_none());
+        // Zoomed, it stays behind the car, between the file's nearest and
+        // furthest, never in your eyes; and tips up no further than level,
+        // where looking up past you would put it in the car.
+        for _ in 0..40 {
+            orbit.zoom_by_ratio(0.8);
+        }
+        assert_eq!(orbit.distance, car.behind_nearest);
+        for _ in 0..40 {
+            orbit.zoom_by_ratio(1.25);
+        }
+        assert_eq!(orbit.distance, car.behind_furthest);
+        orbit.turn(Vec2::new(0.0, -1e4));
+        assert_eq!(orbit.pitch, 0.0);
+        // Into a game from the car: nothing of the car's to go back to (how
+        // it was before the car is the car's, `drive::Driving::take_view`).
+        let mut game = OrbitCamera { ..orbit };
+        assert!(game.top_down().is_none());
+        assert!(game.locked && game.overhead && !game.behind_car);
+        // Out of the car, it is as it was before, and turns and zooms as
+        // ever.
+        orbit.back_to(was);
+        assert!(!orbit.behind_car);
+        assert_eq!((orbit.yaw, orbit.pitch, orbit.distance), (2.0, -0.4, 4.0));
+        orbit.zoom_by_ratio(1.5);
+        assert_eq!(orbit.distance, 6.0);
+        orbit.turn(Vec2::new(0.0, -1e4));
+        assert_eq!(orbit.pitch, PITCH_MIN);
     }
 
     #[test]

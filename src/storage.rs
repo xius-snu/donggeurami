@@ -618,19 +618,22 @@ fn act(
             return;
         };
         let banked = banks.of(&bag, who).of(id);
-        let before = Before::Coins(banked, balance.0);
+        // What you have to put in: in a game of House Builder, the game's
+        // purse (since 2026-11-29; `bag::Bag::coins`).
+        let have = bag.coins(balance.0);
+        let before = Before::Coins(banked, have);
         if chest.asked.as_ref().is_some_and(|(since, was)| *was != before || now - since > WAIT_SECS) {
             chest.asked = None;
         }
         // The bar, dragged: that many.
         if let (Some(share), Step::Coins { into, count }) = (pressed.bar.take(), chest.step) {
-            let now = count_along(share, most_coins(into, banked, balance.0));
+            let now = count_along(share, most_coins(into, banked, have));
             if now != count {
                 chest.step = Step::Coins { into, count: now };
             }
         }
         for tap in taps {
-            let most = |into: bool| most_coins(into, banked, balance.0);
+            let most = |into: bool| most_coins(into, banked, have);
             match (tap, chest.step) {
                 (Tap::Close, _) => {
                     shut(&mut chest, &mut up);
@@ -737,7 +740,7 @@ fn shut_when_gone(
     let Some(piece) = chest.open else {
         return;
     };
-    let away = me.single().is_ok_and(|&venue| venue != Venue::Town);
+    let away = me.single().is_ok_and(|&venue| !crate::rest::rests_here(venue));
     if !pieces.contains(piece) || away || driving.on() || customize.on() {
         shut(&mut chest, &mut up);
     }
@@ -779,7 +782,7 @@ fn redraw(
     let open = chest.open.and_then(|piece| {
         let (of, mine, their) = pieces.get(piece).ok()?;
         let (who, id) = owner_of(mine, their)?;
-        let coins = (of.def.kind == rules::PIGGY).then(|| (banks.of(&bag, who).of(id), balance.single().map_or(0, |balance| balance.0)));
+        let coins = (of.def.kind == rules::PIGGY).then(|| (banks.of(&bag, who).of(id), bag.coins(balance.single().map_or(0, |balance| balance.0))));
         Some((of.def.kind, theirs.of(&bag, who).cloned().unwrap_or_default(), id, coins))
     });
     let Some((kind, held, id, coins)) = open else {

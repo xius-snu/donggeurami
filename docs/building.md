@@ -7,6 +7,39 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 65: House Builder built as your plot of the town is; the car's camera behind the car; every selector game 100 in, 400 to first; Bridge Wars' minimap without bridges
+
+2026-11-29, 19:49 here (10:49 UTC). Asked for: "push and build apk", once
+House Builder's rework was done (`docs/house-builder.md`, at the top), with
+what two other sessions had finished in the tree that day: the car's
+camera behind it (`docs/camera.md`, `docs/vehicles.md`), every game on the
+selector 100 to join and 400 to first (`docs/minigames.md`,
+`docs/bridge-wars.md`, the games' sheets), and Bridge Wars' minimap
+without bridges (`docs/bridge-wars.md`). The other session held still
+while it was built.
+
+- **The server**: deployed at 10:16:30 UTC with all of it (sha1 492ec69b,
+  by the session that did the fees). Since then nothing in `server/` has
+  changed, and in `shared/` only a line over the bots' houses that lets
+  clippy pass their turns written to the bit
+  (`#![allow(clippy::approx_constant)]`, nothing built differently), so no
+  deploy now. Protocol 27 still: APK 62 to 64 play on.
+- `versionCode` 65, read back with `aapt dump badging`. cargo ndk 4 m 50 s
+  (`release-android`), stripped from 208.9 MB to 115.6 MB,
+  `GameActivity_onCreate` and the ten `MainActivity` methods in it; Gradle
+  29 s. 140,905,834 bytes: 290 of the game's files under `assets/`, each
+  the same to the byte as the tree's; the library in it the same as the
+  stripped one. Every file under `assets/` (597) hashed before the library
+  was built and after Gradle: the same. `ui.ron` baked in as it is ("coins
+  to build with" in the stripped library).
+- Before and after it: `cargo test -p roundtown_net` (318), `-p
+  roundtown_server` (144) and `--lib` (640) on the tree as built; the
+  iPhone's type-check, whose one new warning (`bag::panel::Sort::of`,
+  used by the tests alone since the game's shop has its own categories)
+  was put right after the build with `#[cfg(test)]`: nothing built
+  differently.
+- **Not put on a phone.** No `ios-*` tag.
+
 ## APK 64: Android pushes (the first APK with `google-services.json`); the piggy bank's bar dragged, "Current Amount:"
 
 2026-11-28, 02:03 here (17:03 UTC on the 27th). Asked for: "build and

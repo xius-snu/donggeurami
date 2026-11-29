@@ -46,6 +46,14 @@ use crate::{
 /// 2026-11-25, to be tried. Off, it is as it was until then.
 pub(crate) const STAYS_IN: bool = true;
 
+/// Whether it does so in a house on a plot of House Builder's too, as in the
+/// town (since 2026-11-29; Hajun: "the camera should be similar camera
+/// mechanic as lobby too where the camera stays within the border of the
+/// house and nothing become transparent"). Off, a game's house is as it
+/// was: the camera where you zoomed it, and what is in the way see-through
+/// (`see_through::IN_HOUSE_BUILDER`, which goes with this).
+pub(crate) const IN_HOUSE_BUILDER: bool = true;
+
 /// How quickly the camera goes back out once there is room again, in
 /// seconds: as a zoom is measured, by how many times further out it is, it
 /// goes most of the way (all but a third) in this long, and all but a
@@ -260,9 +268,18 @@ pub(crate) fn mind(
         indoors.let_go();
         return;
     };
-    // Only in the town; never over you, in the car, nor in a game, nor
-    // looking on from where someone else stands.
-    if !STAYS_IN || venue != Venue::Town || orbit.overhead || orbit.locked || lookout.0.is_some() || held.0.is_some() {
+    // Only in the town, and on a plot of House Builder's; never over you,
+    // nor behind the car you drive, nor in any other game, nor looking on
+    // from where someone else stands.
+    let kept_here = venue == Venue::Town || (IN_HOUSE_BUILDER && matches!(venue, Venue::Plot(_)));
+    if !STAYS_IN
+        || !kept_here
+        || orbit.overhead
+        || orbit.behind_car
+        || orbit.locked
+        || lookout.0.is_some()
+        || held.0.is_some()
+    {
         indoors.let_go();
         return;
     }

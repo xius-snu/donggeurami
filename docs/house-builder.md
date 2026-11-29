@@ -7,6 +7,152 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Built as your plot of the town is, with a purse, and the computer's players build (2026-11-29)
+
+Hajun: "i want the housebuilder minigame to use all the assets same as when
+ur editing a house in the lobby, as well as the painting feature/house edit
+feature - all same, and maybe each round start with random coin amount
+between $100k~$150k. so players need to buy with that minigame selected
+amount of coin, and can paint too, and also the camera should be similar
+camera mechanic as lobby too where the camera stays within the border of the
+house and nothing become transparent. and also the interactables all same
+too. and make the ai bots also make some kinds of various houses."
+
+- **The purse** (`roundtown_net::builder::budget`): one of sixteen amounts
+  from 100,000 to 150,000 coins by even steps, each to the nearest thousand,
+  the same for everyone in a game and drawn afresh for each. It is the
+  game's lot (`Round::theme`, drawn at random as a game opens), whose low
+  half was already the theme: the high half is the purse, so every device
+  works it out as the server does and nothing new is sent. Said across the
+  screen as the theme goes ("You have {coins} coins to build with",
+  `words.house_builder.purse`), and shown on the coin plate top left
+  instead of your coins while you build (your coins again for the visits
+  and the results, your prize among them).
+- **The bag is the game's** (`bag::begin_game`, `end_game`, `Stashed`):
+  from the time to build until the game is over, your own bag is put aside
+  and one of the game's takes its place, empty, no gems, with the purse
+  (`Bag::purse`). Everything that works on a bag works on it as offline,
+  on this device alone, whether online or not (`Bag::speaks`): nothing of
+  it is asked of the server about your account, nothing of it is written
+  to `bag.json`, and whatever the server says of your own bag meanwhile is
+  your own bag's, put aside (`bag::hear`). Back in the town, your own bag
+  is back (once nothing of the game's is left on its plot, so that nothing
+  of one is stood on the other's plot: `stand::find_home`).
+- **The shop is the bag's window** (`bag::panel`, `opens_here`), from the
+  bag's button round the jump button, shown on your plot while you build:
+  every building there is (95: 22 houses, 5 doors, 2 windows, the rest
+  furniture and decorations), no cars, each for what it is worth in coins
+  (`builder::price`: its rarity's price, the gem houses too), out of the
+  purse; Sell gives all of it back (**mine**: the town gives half; in five
+  minutes of building a mistake should cost nothing). What you own is what
+  you have bought in the game. The hammer and its free shop of House
+  Builder's 19 are turned off (`shop::HAMMER_SHOP`).
+- **Your plot is a town's plot** (`build::game_yard`): a 24 m square, the
+  size of one in the town, in the middle of your island (40 m across), its
+  front to -z, everything put down kept inside it, the town's code all the
+  way (`build::stand`'s `Home` is your plot of the game while it is on:
+  `Home::venue`, `Home::in_game`, `builder::YourPlot`). So: out of the bag
+  in front of you, edit mode on, the hand, the brush and the tick by the
+  left edge, "Editing Mode Enabled", the plot's edges lit, dragged through
+  things with the tick grey where it cannot stand, turned to the plot's
+  45°, a house carrying what is in it, painted a floor at a time, binned
+  back into the game's bag. Standing within 3 m of it counts as on it
+  (**mine**: you arrive 2.5 m in front of it). Changed only while the time
+  to build runs; what is in your hand as it runs out is put down where it
+  is if it can stand there, and otherwise put back (`stand::leave`; until
+  now anything out was put down wherever it was).
+- **Where you arrive** (`builder::arrival`, both sides): in a row in front
+  of the plot, 2.5 m out from its front edge, 1.6 m apart, facing it
+  (**mine**: until now a ring 6 m round the island's middle, where the
+  house now stands).
+- **What you put down goes to the server as always** (`Ask::Put`, the
+  plot's space being the island's), and so does what is painted of it
+  (`Ask::HouseBuilder(Paint)`, new at the end of `Ask`); the server keeps
+  it and tells every device in the game that asked
+  (`Ask::HouseBuilder(Watch)`, sent on `Tell::Joined`;
+  `Tell::HouseBuilder(Painted)`, new at the end of `Tell`), the piece known
+  by its plot, kind and where it stands, as its `Built` says (`build::
+  Coated`). **No new protocol** (27 still): an app from before (APK 62 to
+  64) plays on, building the old way and seeing everything unpainted.
+  The server lets nothing stand on a plot that is not a building or that
+  would take what stands there past the purse (`Game::spent`).
+- **The camera** stays in a house with you on a plot of House Builder's,
+  as in the town (`indoors::IN_HOUSE_BUILDER`), and nothing goes
+  see-through there (`see_through::IN_HOUSE_BUILDER`, off). Blend In's
+  houses go see-through as they did.
+- **What works**: sitting and lying down, the lamp switched, the sink and
+  the bathtub run, storage and the piggy bank (with the game's coins), the
+  treadmill and the fan: on a plot of House Builder's as in the town
+  (`rest::rests_here`). Everyone's to sit on; what is switched, run or
+  kept only on your own plot (the others' are House Builder's pieces,
+  `Shadow`, nobody's to use), and only on your device.
+- **The computer's players build** (`roundtown_net::builder::designs`,
+  laid out by `build::designs`): 64 houses, four for each theme, laid out
+  ahead of time by the game's own rules (`premade_check::faults_with`, on a
+  builder's plot as the game reads it): a house the theme likes, toward
+  the back of the plot, a door in its front wall to one side of the middle,
+  windows round it, furniture of the theme against the walls of each
+  floor, a table with chairs in the middle, small things on the tables and
+  counters, paintings, things on the lawn, and the house painted in one of
+  the theme's colours, each floor a shade of its own. Each bot builds one
+  for the game's theme that nobody else in the game is building while one
+  is left, all of it down as building begins (offline `builder::
+  build_for_bots`, `BotBuilt`; online the server's `build_for_bots`).
+  Every taste is mine.
+- **The computer's players rate what they see**
+  (`roundtown_net::builder::quality`, `stars`): a plot with no house about
+  1 star, a house 2, up to 5 with a door, sixteen things, ten kinds of thing
+  and six painted parts; and a spread of a star and a fifth either way,
+  thrown for each (Hajun's rule for bots). Until now they rated at random,
+  and built nothing. **Mine.**
+- **The made-up lots' checker** (`premade_check`) has become what holds the
+  designs too: its limits a parameter (`Rules`), a painting on a wall held
+  to its wall as a door is, and a house's parts upstairs painted by the
+  names the game gives them (`Model::parts`, `plain_wall@2`).
+- **Checked**: `cargo test --lib` (640, among them the 64 designs held
+  to the rules again as the file has them, `build::designs::designs_bake`,
+  and a game's bag, `bag::tests::a_game_s_bag_is_this_device_s_alone...`),
+  `-p roundtown_net` (318, among them `builder`'s seven), `-p
+  roundtown_server` (144). In the desktop build, hidden, by a throwaway
+  driver taken out again: offline twice (the purse 117,000 and 130,000,
+  said across the screen as the theme went; the shop of buildings at their
+  coins, no cars; nine things bought, a 10-floor house among them, the
+  purse from 117,000 to 13,150; a sale back for all of it; a house, a door
+  and a lamp put down, the couch's tick grey against the door and so not
+  put down; the door painted with the brush; edit mode's plate, buttons
+  and lit edges; the lamp switched on by its bubble, one light lit; the
+  camera in the house with you, nothing see-through; a double bed in hand
+  as the time ran out put down where it was; all seven bots' houses at the
+  visits, 13 to 30 things each, painted; sat on a bot's couch; the results;
+  and back in the town your own bag, ten gems and all, and your coins);
+  and the plate again, under the game's time and theme. Two copies against
+  a server on this PC: the purse 123,000 on both and on the server, the six
+  bots' houses down as building began, painted on both; one copy's house,
+  its front wall painted blue, seen in that blue by the other at its visit.
+- **Deployed** with another session's fees and prizes (`docs/minigames.md`):
+  the VM runs sha1 492ec69b since 10:16:30 UTC on 2026-11-29, the one
+  before kept as `roundtown-server.prev-2026-11-29`; nobody connected
+  before, this PC's account online after, the journal clean. Nothing of
+  House Builder has been played on the VM.
+- **Not checked**: anything on a phone (in APK 65, built and pushed with
+  it at Hajun's ask, `docs/building.md`, and not put on a phone);
+  an app from before against the new server (APK 62 to 64 send nothing new,
+  and should play the old game, arriving once put back to the new row in
+  front of a plot); two people building at once on the VM.
+- **Mine, all of it but what Hajun said**: the purse's sixteen steps and
+  its thousands; a full refund; no cars in the game's shop; the plot's size
+  and where everyone arrives; within 3 m counting as on the plot; what is
+  in hand at the end; the purse on the coin plate only while building; the
+  plate under the time; every taste and colour of the bots' houses; the
+  bots' ratings. Every one is a number or a switch: `builder::{LEAST,
+  MOST, budget, sell, arrival, quality, stars}`, `designs::TASTES`,
+  `shop::HAMMER_SHOP`, `indoors::IN_HOUSE_BUILDER`,
+  `see_through::IN_HOUSE_BUILDER`.
+- To lay the bots' houses out again (after a model changes, say):
+  `RT_BAKE_DESIGNS=1 cargo test --lib designs_bake -- --nocapture` (about
+  six minutes), then build again, and deploy the server, which builds
+  them online.
+
 ## The 56 downloads three times their size (2026-11-25, afternoon)
 
 Hajun: "i think i told u to scale some of the models in mybuilds/newones by

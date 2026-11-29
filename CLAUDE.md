@@ -8,24 +8,30 @@ bundles). It plays online against a server in Seoul (`server/`; `shared/` is
 `roundtown_net`, what the two sides say and the rules both go by).
 
 **What matters now** (Hajun, 2026-11-14): the main lobby, Round Town, and
-Bridge Wars. House Builder, the build-battle game, is stalled: keep it
-working, and spend nothing on it unasked. Since 2026-11-18 the selector has
+Bridge Wars. House Builder, the build-battle game, is stalled but for what
+Hajun asks (on 2026-11-29: built as your plot of the town is, "House
+Builder" below): keep it working, and spend nothing on it unasked. Since 2026-11-18 the selector has
 the four games Hajun asked for that day, each played at a table: Blend In,
 Knock Off, Bridge Race, Last Stand (`docs/minigames.md`). Having played
 them (2026-11-19), Hajun likes Bridge Wars and Knock Off and had Bridge
 Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked.
 
-As of 2026-11-28: `PROTOCOL_VERSION` 27 (since the 27th: what is
+As of 2026-11-29: `PROTOCOL_VERSION` 27 (since the 27th: what is
 said is a number, `chat::Said`, so **APK 61 and older are told to
-update**; APK 62 and later play on), **APK 64** (`versionCode`, built
-2026-11-28, not put on a phone from here, `docs/building.md`), the server
-deployed at 05:37:38 UTC on 2026-11-28 with everything in `server/` and
-`shared/` (an app built from this tree needs it: `docs/online.md`); since
-APK 64, committed and the server's alone: a visit counts and tells again
-after five minutes, not an hour, and every visit is pushed
-(`docs/house.md`).
-**All of it committed and pushed, up to APK 64**: pushes set up, Apple's
+update**; APK 62 and later play on), **APK 65** (`versionCode`, built
+2026-11-29, not put on a phone from here, `docs/building.md`), the server
+deployed at 10:16:30 UTC on 2026-11-29 with everything in `server/` and
+`shared/` (an app built from this tree needs it: `docs/online.md`), the
+binary before kept as `.prev-2026-11-29`.
+**All of it committed and pushed, up to APK 65**: House Builder built as
+your plot of the town is, with a purse, and the computer's players
+building (`docs/house-builder.md`); the car's camera behind it
+(`docs/camera.md`); every game on the selector 100 to join and 400 to
+first (`docs/minigames.md`); Bridge Wars' minimap without bridges
+(`docs/bridge-wars.md`); a visit counts and tells again after five
+minutes, not an hour, and every visit is pushed (`docs/house.md`);
+pushes set up, Apple's
 and Google's (below); the piggy bank's bar dragged and "Current Amount:";
 the bathtub's tap, the
 piggy bank and the chandelier always on (`docs/town.md`); "My House:", net
@@ -182,7 +188,8 @@ to try again.
   most 24 point lights (`MOST_LIT`), none by day but those switched on.
 - See-through walls (`see_through.rs`) happen only inside a house, and
   never in the town since 2026-11-25 (Hajun's, `see_through::IN_THE_TOWN`,
-  off: House Builder and Blend In only), with
+  off: Blend In only; nor in House Builder since 2026-11-29,
+  `see_through::IN_HOUSE_BUILDER`, off), with
   alpha to coverage; never seen on a phone from here. Nothing of a body
   fades (`of_a_body`: five looks have eyes and a mouth that are meshes of
   their own), nor furniture (Hajun's, 2026-11-24: a bed, a chair or the
@@ -490,8 +497,9 @@ to try again.
   (`src/flick.rs`; the bag's lists alone so far), and a swipe across the
   window changes its tab (Hajun's, APK 48). **118 things** (since
   2026-11-25, APK 55): every line of Hajun's `assets/itemrarities.txt` in
-  its order, 95 buildings (House Builder's sell only their nineteen,
-  `PieceDef::house_builder`) and 23 cars, each at its rarity's price, of
+  its order, 95 buildings (House Builder's hammer sold only their
+  nineteen, `PieceDef::house_builder`; it sells all 95 out of the bag's
+  window since 2026-11-29) and 23 cars, each at its rarity's price, of
   seven rarities, Transcendent the highest, sold back for half; the six
   houses his list marks "(gem)" are bought with gems and sold back for half
   of them (`roundtown_net::bag`: **a test holds the file and `THINGS`
@@ -513,8 +521,10 @@ to try again.
   right end of the bar is moved no further than the fan of things to say
   leaves room, and the chat's small button steps in from an island.
 - The gamepad opens the selector (`src/games.rs`): four cards, two to a
-  row, Bridge Wars, Blend In, Knock Off (50 coins each) and Home Builders
-  (100), each price the coin's picture and the number. Bridge Race's and
+  row, Bridge Wars, Blend In, Knock Off and Home Builders, each saying
+  "Entrance fee: (coin) 100" and under it "1st Place Reward: (coin) 400"
+  (Hajun's, 2026-11-29: every game on it 100 to join, 400 to first).
+  Bridge Race's and
   Last Stand's cards are turned off since 2026-11-19 (`games::OFF`: the
   cards alone, the games and their tables are as they were), and so is
   the card for one to come (`games::COMING_SOON`).
@@ -666,10 +676,16 @@ to try again.
   but for **a house in the town you are in, which keeps it in there with
   you** (since 2026-11-25, Hajun's, to be tried; `src/indoors.rs`,
   `indoors::STAYS_IN`: in front of the house's walls, whole, and under its
-  ceilings, your eyes where there is no room; `docs/camera.md`). On
+  ceilings, your eyes where there is no room; `docs/camera.md`; and in
+  House Builder's since 2026-11-29, `indoors::IN_HOUSE_BUILDER`). On
   a phone the stick brings it round behind you after 1.5 s, and a double
-  tap swings it there (not in edit mode, Hajun's, 2026-11-24). In the car
-  and in Bridge Wars it is fixed straight overhead.
+  tap swings it there (not in edit mode, Hajun's, 2026-11-24). In Bridge
+  Wars it is fixed straight overhead. **In the car it is behind the car**
+  (since 2026-11-29, Hajun's; over it until then, `drive::OVERHEAD`, off),
+  riding round with it, turned to look about as on foot and back behind
+  it 1.5 s after; so the stick goes by the car, not the screen, and pulled
+  back backs it (`drive::read_stick`; numbers `car.behind*`, `follow`,
+  `backs_from`; `docs/camera.md`, `docs/vehicles.md`). Not seen on a phone.
 - Town objects are data (`src/map.rs`, a catalogue and `town.json`), edited
   by tapping (`src/editor.rs`), offline only. The edit menu's buttons stay
   on the object, each just clear of it as it is drawn (`editor::Reach`):
@@ -688,9 +704,9 @@ Hajun's `bridgewarsgameevent.md` has the items, prices, rates and timetable,
 and the game is as that file has it. The rules both sides play by are
 `roundtown_net::bridge_wars` (`shared/src/lib.rs`).
 
-- **A game**: 50 coins (`bridge_wars::FEE`, back to whoever leaves before
-  the fight), each person paid by their team's place, 130, 60, 10, 0
-  (`PRIZES`, `places`); the selector, a black loading screen, a glass
+- **A game**: 100 coins (`bridge_wars::FEE`, back to whoever leaves before
+  the fight), each person paid by their team's place, 400, 200, 150, 0
+  (`PRIZES`, `places`; since 2026-11-29); the selector, a black loading screen, a glass
   waiting room 150 m over the map; ten seconds after the last person joins the computer
   takes the seats left, its players coming in one at a time and going
   about the room each as who it is (`bots::mingle`, `BOT_GAP`); a
@@ -784,7 +800,8 @@ and the game is as that file has it. The rules both sides play by are
   the chat by the game (`chat::Feed`), names in their teams' colours.
 - The camera is fixed straight overhead, 15.5 m up, and nothing zooms it
   (`arena.camera_height`). Top right a minimap (`src/minimap.rs`), each
-  team's island lined in its colour; top left your name in your team's.
+  team's island lined in its colour, and no bridges on it since 2026-11-29
+  (Hajun's; `minimap::BRIDGES`, off); top left your name in your team's.
 - **Four buses**, the town's bus, one to each lane of the ring road round
   the pond, the outer half anticlockwise and the inner clockwise, at 14.2
   m/s (twice the 7 the town's went at then), each thrown round its lane
@@ -817,8 +834,10 @@ the fee as you join, a board top centre with Leave, a 5 s countdown, the
 game, then the results in a window (places, scores, coins paid; Leave, Play
 again) and back to the town. Leaving before play gives the fee back; a
 device that goes keeps its seat, as in Bridge Wars. Fees and prizes are in
-`docs/minigames.md`: by Hajun's rule, more than half beaten pays more than
-the fee. Each game's rules are one `Game` in `shared/`, stepped by the
+`docs/minigames.md`: by Hajun's rule since 2026-11-29, 100 to join, 400 to
+first, every place but the last more than the fee and the last nothing
+(`table::Shape::first`; Bridge Race and Last Stand, their cards off, left
+at 50). Each game's rules are one `Game` in `shared/`, stepped by the
 server online and by the device offline.
 
 - **Blend In** (online only; 2 to 4 people, no computer): on the town's map
@@ -876,13 +895,33 @@ server online and by the device offline.
   roundtown_net <name> -- --ignored --nocapture`): `many_games_of_blend_in`,
   `many_games_of_the_computer` (Knock Off), `many_races`, `stand_many`.
 
-## House Builder (stalled)
+## House Builder (stalled but for Hajun's asks)
 
-"Build Your Own House", "Home Builders" on its card: 100 coins, a lobby,
-eight builders each on a plot of their own, five minutes to build with
-pieces from a shop, 15 s visits giving 1 to 5 stars, and a leaderboard that
-pays every place. Online it is the server's (`server/src/builder.rs`). The
-shop sells only Hajun's own models (`assets/mybuilds/`, `build::PIECES`),
-loaded as they made them: fix a model in its `.blend`, never convert it.
-`src/builder.rs`, `src/build.rs`, `src/shop.rs`. All of it is in
-`docs/house-builder.md`.
+"Build Your Own House", "Home Builders" on its card: a lobby, eight
+builders each on a plot of their own, five minutes to build, 15 s visits
+giving 1 to 5 stars, and a leaderboard that pays every place. Online it is
+the server's (`server/src/builder.rs`). Hajun's models are loaded as they
+made them (`assets/mybuilds/`, `build::PIECES`): fix a model in its
+`.blend`, never convert it. `src/builder.rs`, `src/build.rs`. All of it is
+in `docs/house-builder.md`.
+
+- **Since 2026-11-29 it is built as your plot of the town is** (Hajun:
+  "use all the assets same as when ur editing a house in the lobby ... all
+  same"; not seen on a phone): out of the bag's window, every building
+  there is, bought with **the game's purse**, 100,000 to 150,000 coins,
+  the same for everyone in a game (`roundtown_net::builder::budget`: the
+  lot's high half, nothing new sent), sold back for all of it; your own
+  bag set aside meanwhile (`bag::begin_game`, `Stashed`: **a game's bag
+  never speaks to the server of your account, nor is kept in
+  `bag.json`**); a plot of a town plot's size in the middle of your island
+  (`build::game_yard`), edit mode, paint, sitting, lamps, taps, storage as
+  in the town (`build::stand`'s `Home` is the game's plot meanwhile); the
+  camera kept in the house, nothing see-through. Paint goes to the server
+  and to everyone in the game whose app asked (`Ask`/`Tell::HouseBuilder`,
+  at the ends; protocol 27 still). The hammer's free shop is turned off
+  (`shop::HAMMER_SHOP`).
+- **The computer's players build** one of 64 houses laid out ahead of time
+  by the game's own rules, four to a theme
+  (`roundtown_net::builder::designs`, baked by `RT_BAKE_DESIGNS=1 cargo
+  test --lib designs_bake`: **bake again after a model changes, and deploy
+  the server**), and rate what they see (`builder::quality`, `stars`).

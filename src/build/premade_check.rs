@@ -45,6 +45,14 @@
 //! ([`every_lot_stands_as_well_on_plots_turned_other_ways`]): none is
 //! right only by where its own plot happens to lie.
 //!
+//! **The same rules hold the houses the computer's players build in House
+//! Builder** (`super::designs`, since 2026-11-29), on a builder's plot as
+//! the game reads it, by [`faults_with`] and a few [`Rules`] of their own:
+//! more on a plot, and no bed or seat they must have. A painting on a wall
+//! is held to its wall as a door or a window is, and a part of a house
+//! upstairs is painted by the name the game gives it there (`plain_wall@2`,
+//! [`Model::parts`]).
+//!
 //! The town is its map as the game reads it, and a plot is the game's own
 //! (`land::read_plots`), its front and its sign with it: nothing here
 //! takes where a plot's sign stands for granted but
@@ -209,37 +217,43 @@ const OVER_FLOOR_INSET: f32 = 0.05;
 /// its walls fill, in the order the game numbers them (`super::walls_of`),
 /// its floors and whatever else is built into it; its triangles, and for a
 /// house those of everything but its walls, which the game makes again
-/// round their holes; and what its materials are called.
+/// round their holes; and the names its parts are painted by.
 ///
 /// The game takes a mesh for a wall, a floor, a frame, a roof or a gable
 /// by what it, or the object it is a mesh of, is called in Blender; this
 /// goes by the object's name alone, which says the same of every piece of
 /// Hajun's: none has a mesh called so under an object that is not.
-struct Model {
-    def: &'static PieceDef,
-    bounds: Bounds,
-    span: Option<Span>,
-    walls: Vec<(Vec3, Vec3)>,
-    floors: Vec<(Vec3, Vec3)>,
-    fixtures: Vec<(Vec3, Vec3)>,
-    triangles: Vec<[Vec3; 3]>,
+pub(super) struct Model {
+    pub(super) def: &'static PieceDef,
+    pub(super) bounds: Bounds,
+    pub(super) span: Option<Span>,
+    pub(super) walls: Vec<(Vec3, Vec3)>,
+    pub(super) floors: Vec<(Vec3, Vec3)>,
+    pub(super) fixtures: Vec<(Vec3, Vec3)>,
+    pub(super) triangles: Vec<[Vec3; 3]>,
     shell: Vec<[Vec3; 3]>,
-    materials: Vec<String>,
+    /// The names its parts are painted by (`super::paint::parts`): of a
+    /// house, each material on each floor it is on.
+    pub(super) parts: Vec<String>,
 }
 
-fn read(def: &'static PieceDef) -> Model {
+pub(super) fn read(def: &'static PieceDef) -> Model {
     let is_house = def.mount == Mount::House;
     let grow = |sum: Option<(Vec3, Vec3)>, (low, high): (Vec3, Vec3)| Some(sum.map_or((low, high), |(a, b): (Vec3, Vec3)| (a.min(low), b.max(high))));
     let (mut bounds, mut frame) = (None, None);
     let (mut walls, mut floors, mut fixtures) = (Vec::new(), Vec::new(), Vec::new());
     let (mut triangles, mut shell) = (Vec::new(), Vec::new());
-    let mut materials: Vec<String> = Vec::new();
+    let mut drawn: Vec<(String, f32, f32, super::paint::Shape)> = Vec::new();
     for part in glb::read(&def.model()) {
         triangles.extend_from_slice(&part.triangles);
-        if let Some(material) = &part.material
-            && !materials.contains(material)
-        {
-            materials.push(material.clone());
+        if let Some(material) = &part.material {
+            let (foot, top) = part.triangles.iter().flatten().fold((f32::INFINITY, f32::NEG_INFINITY), |(low, high), corner| (low.min(corner.y), high.max(corner.y)));
+            let shape = match part.node.as_str() {
+                node if is_house && node.starts_with("Wall") => super::paint::Shape::Wall,
+                node if is_house && node.starts_with("Floor") => super::paint::Shape::Floor,
+                _ => super::paint::Shape::Other,
+            };
+            drawn.push((material.clone(), foot, top, shape));
         }
         let corners = part.triangles.iter().flatten().map(|&corner| (corner, corner));
         let Some(filled) = corners.reduce(|(low, high), (a, b)| (low.min(a), high.max(b))) else {
@@ -267,6 +281,10 @@ fn read(def: &'static PieceDef) -> Model {
         Span::of(low, high)
     });
     walls.sort_by_key(|&(low, _)| wall_order(low));
+    let drawn: Vec<super::paint::Drawn> = drawn.iter().map(|(material, foot, top, shape)| (material.as_str(), *foot, *top, *shape)).collect();
+    let mut parts: Vec<String> = super::paint::parts(is_house, &floors, &drawn).into_iter().flatten().map(|(_, name)| name).collect();
+    parts.sort();
+    parts.dedup();
     Model {
         def,
         bounds: Bounds { low, high },
@@ -276,7 +294,7 @@ fn read(def: &'static PieceDef) -> Model {
         fixtures,
         triangles,
         shell,
-        materials,
+        parts,
     }
 }
 
@@ -303,7 +321,7 @@ fn town() -> Town {
 
 /// The corners of the footprint of something as big as `bounds` that
 /// stands as `place` has it, in order round it, across the ground.
-fn footprint(place: &Transform, bounds: Bounds) -> [Vec2; 4] {
+pub(super) fn footprint(place: &Transform, bounds: Bounds) -> [Vec2; 4] {
     let (low, high) = (bounds.low, bounds.high);
     [(low.x, low.z), (high.x, low.z), (high.x, high.z), (low.x, high.z)].map(|(x, z)| place.transform_point(Vec3::new(x, 0.0, z)).xz())
 }
@@ -311,7 +329,7 @@ fn footprint(place: &Transform, bounds: Bounds) -> [Vec2; 4] {
 /// How far apart two shapes on the ground are, each given by its corners
 /// in order round it and neither with a dent in it: nothing, if they
 /// overlap.
-fn apart(a: &[Vec2], b: &[Vec2]) -> f32 {
+pub(super) fn apart(a: &[Vec2], b: &[Vec2]) -> f32 {
     let sides = |shape: &[Vec2]| -> Vec<(Vec2, Vec2)> { (0..shape.len()).map(|at| (shape[at], shape[(at + 1) % shape.len()])).collect() };
     let reach = |shape: &[Vec2], way: Vec2| {
         shape
@@ -387,9 +405,31 @@ fn called(stood: &Standing) -> String {
     format!("{} {}", stood.kind, stood.id)
 }
 
+/// What a lot is held to beside the game's own rules: how much may stand
+/// on it, and whether it is lived in, with a bed and a seat in its house.
+#[derive(Clone, Copy)]
+pub(super) struct Rules {
+    pub(super) most_things: usize,
+    pub(super) most_triangles: usize,
+    pub(super) lived_in: bool,
+}
+
+/// A made-up lot's: [`MOST_THINGS`], [`MOST_ON_A_PLOT`], and lived in.
+const LOTS: Rules = Rules {
+    most_things: MOST_THINGS,
+    most_triangles: MOST_ON_A_PLOT,
+    lived_in: true,
+};
+
 /// Everything that is wrong with `lot` stood on `plot` of the town, whose
 /// shape is `town`: nothing, for a lot the game would let stand.
 fn faults(lot: &Lot, plot: &Plot, town: &mut Island, models: &[Model]) -> Vec<String> {
+    faults_with(lot, plot, town, models, LOTS)
+}
+
+/// The same, by `rules`: for the houses of House Builder's computer players
+/// too (`super::designs`), on a builder's plot.
+pub(super) fn faults_with(lot: &Lot, plot: &Plot, town: &mut Island, models: &[Model], rules: Rules) -> Vec<String> {
     let mut faults: Vec<String> = Vec::new();
     let yard = yard_of(plot);
     let model_of = |kind: &str| models.iter().find(|model| model.def.kind == kind);
@@ -400,7 +440,7 @@ fn faults(lot: &Lot, plot: &Plot, town: &mut Island, models: &[Model]) -> Vec<St
     if ids != (1..=lot.stands.len() as u32).collect::<Vec<_>>() {
         faults.push(format!("its things are not numbered from 1 up, each once: {ids:?}"));
     }
-    if lot.stands.len() > MOST_THINGS {
+    if lot.stands.len() > rules.most_things {
         faults.push(format!("{} things stand on it", lot.stands.len()));
     }
     let (mut houses, mut hung, mut standing) = (Vec::new(), Vec::new(), Vec::new());
@@ -415,7 +455,7 @@ fn faults(lot: &Lot, plot: &Plot, town: &mut Island, models: &[Model]) -> Vec<St
         match (model.def.mount, stood.at) {
             (Mount::House, At::Ground { x, y, z, yaw }) => houses.push((stood, model, placed(&yard, x, y, z, yaw))),
             (Mount::Floor, At::Ground { x, y, z, yaw }) => standing.push((stood, model, placed(&yard, x, y, z, yaw))),
-            (Mount::Door | Mount::Window, At::Wall { wall, along, up, face }) => {
+            (Mount::Door | Mount::Window | Mount::Hanging, At::Wall { wall, along, up, face }) => {
                 let on = OnWall {
                     wall: Entity::PLACEHOLDER,
                     along,
@@ -455,7 +495,7 @@ fn faults(lot: &Lot, plot: &Plot, town: &mut Island, models: &[Model]) -> Vec<St
             .iter()
             .enumerate()
             .filter(|&(other, beside)| other != index && beside.wall == opening.wall)
-            .map(|(_, beside)| (beside.on, beside.span, true))
+            .map(|(_, beside)| (beside.on, beside.span, beside.model.def.holed()))
             .collect();
         // Dragged to where it is, with everything else in its wall, it
         // stays where it is: a door on the floor of its storey, a window
@@ -478,7 +518,10 @@ fn faults(lot: &Lot, plot: &Plot, town: &mut Island, models: &[Model]) -> Vec<St
                 on.up
             ));
         }
-        for beside in hung[index + 1..].iter().filter(|beside| beside.wall == opening.wall) {
+        // Two holes in one wall (what hangs on it is in the way of a hole,
+        // and of what hangs on its face, as its wall has it above).
+        let holed = |hung: &Hung| hung.model.def.holed();
+        for beside in hung[index + 1..].iter().filter(|beside| beside.wall == opening.wall && holed(opening) && holed(beside)) {
             let (a, b) = (opening.hole(), beside.hole());
             if a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3] {
                 faults.push(format!("{} and {} overlap in wall {}", called(opening.stood), called(beside.stood), opening.wall));
@@ -488,7 +531,7 @@ fn faults(lot: &Lot, plot: &Plot, town: &mut Island, models: &[Model]) -> Vec<St
     // Each wall cut round its holes, as the game cuts it
     // (`super::carve_walls`).
     for (number, wall) in walls.iter_mut().enumerate() {
-        let mut holes: Vec<[f32; 4]> = hung.iter().filter(|opening| opening.wall == number).map(Hung::hole).collect();
+        let mut holes: Vec<[f32; 4]> = hung.iter().filter(|opening| opening.wall == number && opening.model.def.holed()).map(Hung::hole).collect();
         holes.sort_by(|a, b| a[0].total_cmp(&b[0]));
         wall.holes = holes;
     }
@@ -901,10 +944,10 @@ fn faults(lot: &Lot, plot: &Plot, town: &mut Island, models: &[Model]) -> Vec<St
             faults.push(format!("there is no floor in front of {}", called(thing.stood)));
         }
     }
-    if beds != 1 {
+    if rules.lived_in && beds != 1 {
         faults.push(format!("{beds} beds stand in the house"));
     }
-    if seats == 0 || fronted == 0 {
+    if rules.lived_in && (seats == 0 || fronted == 0) {
         faults.push(format!("{seats} seats stand in the house, {fronted} of them with floor in front"));
     }
 
@@ -914,7 +957,7 @@ fn faults(lot: &Lot, plot: &Plot, town: &mut Island, models: &[Model]) -> Vec<St
             faults.push(format!("{:?} is painted on nothing that stands", paint.part));
             continue;
         };
-        if !model_of(&stood.kind).is_some_and(|model| model.materials.contains(&paint.part)) {
+        if !model_of(&stood.kind).is_some_and(|model| model.parts.contains(&paint.part)) {
             faults.push(format!("{} has no part called {:?} to paint", called(stood), paint.part));
         }
         if lot.paints[..index].iter().any(|other| other.id == paint.id && other.part == paint.part) {
@@ -922,14 +965,14 @@ fn faults(lot: &Lot, plot: &Plot, town: &mut Island, models: &[Model]) -> Vec<St
         }
     }
     let drawn = triangles(lot);
-    if drawn > MOST_ON_A_PLOT {
+    if drawn > rules.most_triangles {
         faults.push(format!("{drawn} triangles are drawn for it"));
     }
     faults
 }
 
 /// How many triangles `lot` is drawn with ([`TRIANGLES`]).
-fn triangles(lot: &Lot) -> usize {
+pub(super) fn triangles(lot: &Lot) -> usize {
     lot.stands
         .iter()
         .map(|stood| TRIANGLES.iter().find(|(kind, _)| *kind == stood.kind).map_or(usize::MAX / 64, |&(_, count)| count))

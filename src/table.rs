@@ -1732,10 +1732,10 @@ mod tests {
         assert!((at(Happened::Begun) - at(Happened::Counting) - shape.countdown).abs() < near);
         // The results as long as the game has them up after it is over.
         assert!((at(Happened::Done) - at(Happened::Begun) - 20.0 - shape.results).abs() < 2.0 * near);
-        // And everyone is paid as the game pays: you first, 130.
+        // And everyone is paid as the game pays: you first, first's 400.
         let results = host.results.as_ref().unwrap();
         assert_eq!(results.places, [0, 1, 2, 3]);
-        assert_eq!(results.prizes, [130, 0, 0, 0]);
+        assert_eq!(results.prizes, [knock_off::SHAPE.first, 0, 0, 0]);
         assert_eq!(host.seats.iter().filter(|member| member.ai).count(), 3);
     }
 

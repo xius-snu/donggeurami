@@ -1,6 +1,6 @@
 @Round time, Event
 
-Before   Online only. Join for 50 coins. 2-4 real players, no bots. Starts 15 s after the 2nd player joins (at once with 4). Then a 5 s countdown
+Before   Online only. Join for 100 coins. 2-4 real players, no bots. Starts 15 s after the 2nd player joins (at once with 4). Then a 5 s countdown
 
 0:00   Choose (max 30 s): everyone picks boy/girl + skin + name. Ends early when everyone presses Ready
 
@@ -68,13 +68,13 @@ Most points wins. Ties share the place
 
 ###### Coins:
 
-Entry: 50
+Entry: 100
 
-2 players: 1st 100 | 2nd 0 | draw = 50 each
+2 players: 1st 400 | 2nd 0 | draw = 200 each
 
-3 players: 1st 110 | 2nd 40 | 3rd 0
+3 players: 1st 400 | 2nd 200 | 3rd 0
 
-4 players: 1st 120 | 2nd 70 | 3rd 10 | 4th 0
+4 players: 1st 400 | 2nd 200 | 3rd 150 | 4th 0
 
 
 
