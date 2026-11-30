@@ -92,7 +92,7 @@ use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::picking::pointer::PointerId;
 use bevy::prelude::*;
 use roundtown_net::bridge_wars::{
-    DRINK_SECS, DYNAMITE_FURTHEST, DYNAMITE_HAND, DYNAMITE_NEAREST, DYNAMITE_RADIUS, DYNAMITE_TAP, FIREBALL_AHEAD, FIREBALL_RADIUS,
+    DRINK_SECS, DYNAMITE_FURTHEST, DYNAMITE_HAND, DYNAMITE_NEAREST, DYNAMITE_RADIUS, DYNAMITE_TAP, FIREBALL_AHEAD, FIREBALL_REACH,
     FIREBALL_RANGE, Lob, lob_track,
 };
 use roundtown_net::{Stack, UTILITY_SLOTS, Utility};
@@ -117,9 +117,11 @@ const QUICK_TAP: f32 = 0.3;
 /// seconds: longer than the server takes to say one is gone, so that a
 /// second is never asked for with none left.
 const AIM_REST: f32 = 0.5;
-/// The band a fireball's aim lays on the ground, in metres: as wide as the
-/// ball and a little, from where it sets out to where it bursts.
-const FIREBALL_BAND: f32 = 2.0 * FIREBALL_RADIUS + 0.2;
+/// The band a fireball's aim lays on the ground, in metres: as wide as it
+/// reaches either side of its way (`FIREBALL_REACH`, since 2026-11-30; the
+/// ball and a little until then), from where it sets out to where it
+/// bursts: whoever has any of themselves in the band is met.
+const FIREBALL_BAND: f32 = 2.0 * FIREBALL_REACH;
 /// And a builder's: as wide as its bridge, and this long, which is off the
 /// screen whichever way it points.
 const BUILDER_BAND: f32 = 2.0 * bridge::HALF_WIDTH;
@@ -1356,8 +1358,10 @@ mod tests {
         assert_eq!(timer_text(0.0), "");
         assert_eq!(timer_text(-200.0), "");
         // The bands are narrow and long: the fireball's as far as it
-        // flies, the builder's as wide as its bridge.
-        assert!(FIREBALL_BAND < 1.2 && FIREBALL_AHEAD + FIREBALL_RANGE > 10.0 * FIREBALL_BAND);
+        // flies and as wide as it reaches either side of its way (wider
+        // since 2026-11-30, still a fraction of its length), the builder's
+        // as wide as its bridge.
+        assert!(FIREBALL_BAND < 1.6 && FIREBALL_AHEAD + FIREBALL_RANGE > 8.0 * FIREBALL_BAND);
         assert!((BUILDER_BAND - 2.726 * 1.1).abs() < 1e-3);
     }
 

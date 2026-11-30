@@ -151,6 +151,7 @@
 //! [`clock`], [`bar_width`], [`on_screen`] and [`feed_line_by`].
 
 
+mod laser;
 #[cfg(test)]
 mod nav_bake;
 mod squash;
@@ -661,6 +662,9 @@ struct Game {
     /// no other counts (`melee.hurt_time`, as a body is).
     anchors: [f32; ARENA_TEAMS],
     anchor_hurt: [f32; ARENA_TEAMS],
+    /// Offline, how each anchor mends and when its laser may next shoot
+    /// (`rules::Wards`, since 2026-11-30): online the server's.
+    wards: rules::Wards,
     /// The seats out for good: dead with their anchor broken.
     out: [bool; ARENA_SEATS],
     /// How far into the fight it is, in seconds: what the timetable goes
@@ -887,7 +891,8 @@ impl Game {
     }
 
     /// A bus has killed whoever is in `victim` where they stood, their
-    /// feet at `at`, offline (`squash`, since 2026-11-16): what they held
+    /// feet at `at`, offline (`squash`, since 2026-11-16), or an anchor's
+    /// laser has (since 2026-11-30, [`ward_offline`]): what they held
     /// of sapphire and amethyst is thrown out round them on the road, as
     /// it is from anyone killed on land ([`Game::slain`]), there being
     /// nobody whose doing it was to have it otherwise. One of the
@@ -978,6 +983,8 @@ impl Game {
             Ware::BetterShields => team.shields,
             Ware::Trap => team.traps,
             Ware::BuildSpeed => team.build_speed,
+            Ware::AnchorLaser => team.laser,
+            Ware::FortifyAnchor => team.fortify,
             _ => 1,
         };
         Some(Fed(Feed::Bought {
@@ -1356,6 +1363,8 @@ pub(crate) fn plugin(app: &mut App) {
     squash::plugin(app);
     // A game the computer plays alone, to be watched (`RT_ARENA_WATCH`).
     watch::plugin(app);
+    // The anchors' lasers, drawn.
+    laser::plugin(app);
     app.add_message::<Ask>()
         .add_message::<Want>()
         .add_message::<Used>()
@@ -1395,7 +1404,7 @@ pub(crate) fn plugin(app: &mut App) {
                     .after(ai::steer)
                     .after(crate::start_punch)
                     .before(crate::move_bodies),
-                (reap, deal_damage, fireballs_offline, dynamites_offline, hit_anchors, regen, outfit_offline, respawn, break_anchors)
+                (reap, deal_damage, fireballs_offline, dynamites_offline, hit_anchors, ward_offline, regen, outfit_offline, respawn, break_anchors)
                     .chain()
                     .after(crate::move_bodies)
                     .after(fire::fly)
@@ -2416,6 +2425,7 @@ fn open(
         health: Vec::new(),
         anchors: [if online { rules::ANCHOR_HEALTH } else { ui().arena.anchor_health }; ARENA_TEAMS],
         anchor_hurt: [0.0; ARENA_TEAMS],
+        wards: rules::Wards::default(),
         out: [false; ARENA_SEATS],
         elapsed: 0.0,
         said: 0.0,
@@ -2731,6 +2741,10 @@ fn sell(
             continue;
         }
         let me = game.me;
+        // Nothing for an anchor that is broken (`rules::for_the_anchor`).
+        if rules::for_the_anchor(ware) && game.anchors[usize::from(game.my_team())] <= 0.0 {
+            continue;
+        }
         let mut held = stock.held;
         if game.outfits.buy(me, ware, &mut held) {
             stock.held = held;
@@ -2867,12 +2881,14 @@ fn outfit_offline(
 /// it burst. Online the server does all of it, and its fireballs are only
 /// drawn here.
 fn fireballs_offline(
+    time: Res<Time>,
     game: Option<ResMut<Game>>,
     balls: Query<(Entity, &fire::Ball)>,
     mut bodies: Query<
         (Entity, &Transform, &Venue, &mut Health, &Seat, &mut Shove, &mut PlayerJump, Has<Zombie>),
         (With<WalkCycle>, Without<Dead>),
     >,
+    mut bridges: ResMut<bridge::Bridges>,
     mut fed: MessageWriter<Fed>,
     mut commands: Commands,
 ) {
@@ -2893,6 +2909,14 @@ fn fireballs_offline(
             continue;
         }
         let burst = flight.at();
+        // Its blast takes the planks of any bridge it reaches, and no more
+        // of it (since 2026-11-30, `rules::FIREBALL_PLANKS`; nothing to
+        // fall after them), before it knocks anyone: as the server has it.
+        let nav = game.brains.as_deref_mut().map(|brains| &mut brains.nav);
+        let holed = dynamite::blow_within(&mut bridges, nav, false, burst.xz(), rules::FIREBALL_PLANKS, flying.seat as u8, time.elapsed_secs_f64());
+        if !holed.taken.is_empty() {
+            info!("seat {}'s fireball burst at {:.1}, taking {} planks", flying.seat, burst.xz(), holed.taken.len());
+        }
         let mut hurt = false;
         for (body, at, venue, mut health, seat, mut shove, mut jump, zombie) in &mut bodies {
             if *venue != Venue::Arena || arena_team(seat.0) == team || !rules::in_blast(burst, at.translation) {
@@ -2913,9 +2937,10 @@ fn fireballs_offline(
                 fed.write(said);
             }
             spawn_number(&mut commands, at.translation, damage);
-            // Knocked from where it burst, whatever they were reeling from.
+            // Knocked from where it burst, whatever they were reeling from,
+            // harder than a punch (since 2026-11-30).
             shove.hurt = 0.0;
-            shove.knock(&mut jump, burst.xz(), at.translation.xz(), false);
+            shove.knock_by(&mut jump, burst.xz(), at.translation.xz(), false, rules::FIREBALL_KNOCK, rules::FIREBALL_LIFT);
             if health.gone() {
                 let dead = game.die(seat.0);
                 commands.entity(body).insert(dead);
@@ -4091,6 +4116,7 @@ fn drive_bots(
                 game.anchor_hurt[team] = file.melee.hurt_time;
                 game.outfits.reveal(seat);
                 game.anchors[team] = (game.anchors[team] - damage).max(0.0);
+                game.wards.struck(team);
                 let anchor = ARENA_ANCHORS[team];
                 spawn_number(&mut commands, Vec3::new(anchor.x, 1.2, anchor.y), damage);
                 commands.entity(entity).insert(Punching::next());
@@ -4104,6 +4130,7 @@ fn drive_bots(
             }
             if let Some(ware) = order.buy
                 && rules::at_a_shop(here, rules::sold_at(ware))
+                && !(rules::for_the_anchor(ware) && game.anchors[usize::from(arena_team(seat))] <= 0.0)
                 && game.outfits.buy(seat, ware, &mut purses[seat])
             {
                 squad.bought(seat, ware, elapsed);
@@ -4117,6 +4144,8 @@ fn drive_bots(
                         Ware::BetterShields => team.shields,
                         Ware::Trap => team.traps,
                         Ware::BuildSpeed => team.build_speed,
+                        Ware::AnchorLaser => team.laser,
+                        Ware::FortifyAnchor => team.fortify,
                         _ => 1,
                     };
                     fed.write(Fed(Feed::Bought {
@@ -4370,6 +4399,8 @@ pub(crate) fn feed_line_by(feed: &Feed, seats: &[Member], team_of: &dyn Fn(usize
                 Ware::HealPool => &market.heal_pool,
                 Ware::Trap => &market.trap,
                 Ware::BuildSpeed => market.build_speed.get(step)?,
+                Ware::AnchorLaser => market.anchor_laser.get(step)?,
+                Ware::FortifyAnchor => market.fortify.get(step)?,
                 _ => return None,
             };
             chat::spans(&words.bought, ink, &[("name", name, colour), ("ware", ware, colours.chat.text)])
@@ -4386,6 +4417,11 @@ pub(crate) fn feed_line_by(feed: &Feed, seats: &[Member], team_of: &dyn Fn(usize
         Feed::RunOver { seat } => {
             let (name, colour) = who(seat)?;
             chat::spans(&words.run_over, ink, &[("name", name, colour)])
+        }
+        Feed::Zapped { seat, team } => {
+            let (name, colour) = who(seat)?;
+            let whose = team_name(team);
+            chat::spans(&words.zapped, ink, &[("name", name, colour), ("team", &whose, colours.arena.team(team))])
         }
     })
 }
@@ -4583,6 +4619,7 @@ fn hit_anchors(
                 let me = game.me;
                 game.outfits.reveal(me);
                 game.anchors[team] = (game.anchors[team] - damage).max(0.0);
+                game.wards.struck(team);
                 if game.anchors[team] <= 0.0 {
                     info!("team {team}'s anchor is broken");
                     fed.write(Fed(Feed::AnchorBroken {
@@ -4591,6 +4628,68 @@ fn hit_anchors(
                     }));
                 }
             }
+        }
+    }
+}
+
+/// The anchors, offline (since 2026-11-30, `rules::Wards`): each that stands
+/// and has been left alone a while mends toward the most it can have, the
+/// file's `arena.anchor_health` fortified ([`rules::anchor_most`]); and each
+/// whose team has the laser shoots the nearest of another team it can see,
+/// you among them: its damage off their health, less what a shield keeps
+/// off, a number off them, the line drawn ([`laser::Shot`]), and dead at
+/// none, as the chat says, what they held of sapphire and amethyst lying
+/// round them as anyone's does who dies on land ([`Game::run_down`]).
+/// Online the server does all of it.
+fn ward_offline(
+    time: Res<Time>,
+    game: Option<ResMut<Game>>,
+    mut bodies: Query<(Entity, &Transform, &Venue, &mut Health, &Seat, Has<Zombie>), (With<WalkCycle>, Without<Dead>)>,
+    mut shots: MessageWriter<laser::Shot>,
+    mut fed: MessageWriter<Fed>,
+    mut commands: Commands,
+) {
+    if !offline_fight(&game) {
+        return;
+    }
+    let mut game = game.expect("checked");
+    if !game.playing() {
+        return;
+    }
+    let dt = time.delta_secs();
+    let base = ui().arena.anchor_health;
+    let most: [f32; ARENA_TEAMS] = std::array::from_fn(|team| rules::anchor_most(base, &game.outfits.teams[team]));
+    let game = &mut *game;
+    game.wards.mend(dt, &mut game.anchors, &most);
+    let elapsed = game.elapsed;
+    let standing: Vec<(usize, Vec3)> = bodies
+        .iter()
+        .filter(|(_, _, venue, _, seat, zombie)| **venue == Venue::Arena && !*zombie && seat.0 < ARENA_SEATS)
+        .filter(|(_, _, _, _, seat, _)| !game.outfits.kit(seat.0).unseen(elapsed))
+        .map(|(_, at, _, _, seat, _)| (seat.0, at.translation))
+        .collect();
+    for zap in game.wards.shoot(dt, &game.anchors, &game.outfits.teams, &standing) {
+        let Some((body, at, _, mut health, seat, _)) =
+            bodies.iter_mut().find(|(_, _, venue, _, seat, _)| **venue == Venue::Arena && seat.0 == zap.seat)
+        else {
+            continue;
+        };
+        let damage = game.outfits.through(seat.0, zap.damage);
+        health.take(damage);
+        spawn_number(&mut commands, at.translation, damage);
+        shots.write(laser::Shot {
+            team: zap.team,
+            at: at.translation,
+        });
+        if health.gone() {
+            fed.write(Fed(Feed::Zapped {
+                seat: seat.0 as u8,
+                team: zap.team,
+            }));
+            game.run_down(seat.0, at.translation);
+            let dead = game.die(seat.0);
+            commands.entity(body).insert(dead);
+            info!("team {}'s anchor shot seat {} dead", zap.team, seat.0);
         }
     }
 }
@@ -5149,11 +5248,13 @@ fn place_anchor_bars(
         return;
     };
     let in_arena = me.single().ok() == Some(&Venue::Arena) && game.playing();
-    let full = if game.online { rules::ANCHOR_HEALTH } else { ui().arena.anchor_health };
+    let base = if game.online { rules::ANCHOR_HEALTH } else { ui().arena.anchor_health };
     let eye = GlobalTransform::from(*eye);
     for (bar, mut shown, mut place, node, children) in &mut bars {
         let team = usize::from(bar.0);
         let anchor = ARENA_ANCHORS[team];
+        // As much as it can have, fortified or not (since 2026-11-30).
+        let full = rules::anchor_most(base, &game.outfits.teams[team]);
         let point = (in_arena && game.anchors[team] > 0.0)
             .then(|| camera.world_to_viewport(&eye, Vec3::new(anchor.x, ANCHOR_BAR_OVER, anchor.y)).ok())
             .flatten()
@@ -5627,6 +5728,7 @@ mod tests {
         health: Vec::new(),
         anchors: [120.0; ARENA_TEAMS],
         anchor_hurt: [0.0; ARENA_TEAMS],
+        wards: rules::Wards::default(),
         out: [false; ARENA_SEATS],
         elapsed: 0.0,
         said: 0.0,

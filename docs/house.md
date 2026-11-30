@@ -6,6 +6,148 @@
 > how things stand; the quick chat's half of the same day is in
 > `docs/chat-and-text.md`.
 
+## +50 coins for the first rating of each house in a season (2026-11-30)
+
+Hajun: "i also want +50 coin for the first time you rate a person's house,
+so similar coin animation, except the center should be towards the submit
+button when u press submit. only one time for each person's house per
+season, so no additional coin reward for rating modification even after
+person changed their house."
+
+- **The server pays it** (`server/src/house.rs`): a rating kept, or the
+  same as kept, pays its rater `house::RATE_REWARD` (50) if they have not
+  been paid for that house this season (`Houses::reward`; the season is
+  ranks', `rank::season_at`), and never again that season, changed or not,
+  the house changed or not; the next season the first rating, or the same
+  rating sent again, pays once more. Paid into the account in the database
+  with a line of the coins' history ("house rated", `Bank::credit`, whose
+  answer tells the device its balance), or with no database onto the body
+  (`pay_rewards`). An app from before, which cannot change a rating, is paid
+  for its first as anyone is.
+- **What is kept**: the season the rater was last paid for each house, with
+  the rating (`house_ratings.rewarded`, added as the server first starts
+  with it). The ratings already there count as paid in season 1, when they
+  were given: whoever rated a house before there was any pay is paid again
+  only from season 2. Nothing new is said: the app sees its balance rise
+  by 50 just after its Submit.
+- **On the screen** (`src/rating.rs`, `src/coins.rs`; `docs/town-hud.md`,
+  at the top): every Submit says the 50 may come, from where Submit is; the
+  rise, when it comes within eight seconds, bursts out of there as six
+  coins, "+50" over them, and they fly into the coin top left as the number
+  counts up.
+- `privacy.html` (the website's repository) says it, of the same day: the
+  season a rating last paid, and coins for rating a house among the coins'
+  history.
+
+My calls: the ratings from before counting as paid this season (so that
+nobody changing an old rating is paid for a change); a Submit that changes
+nothing paying in a new season as a changed one does; the line of history
+"house rated".
+
+**Checked**: the server's tests: `Houses::reward` by seasons and raters;
+the database's start reading back the season paid
+(`what_was_kept_is_held_again_as_the_server_starts`, and the ignored
+database test written for it); and a town of two on the server's own
+systems, a first rating paid onto the body and told, a change, the same
+again, and a rating of the owner's house changed by a lamp all paid
+nothing more. **Two copies against a server on this PC** (hidden, no
+database, a throwaway driver taken out again): Dubu on Mochi's plot was
+offered the stars at fifteen seconds, gave four, and pressed Submit: the
+server "is paid 50 for rating ...'s house, the first time in season 1",
+the balance went 1,000 to 1,050, the number top left stayed 1,000 while
+six coins burst out of where Submit had been with "+50" over them (below
+"Thanks for rating!", clear of it), and counted to 1,026 and 1,050 as they
+flew in; Dubu then changed the rating to one and a half: kept, nothing
+paid, nothing flown. **Not checked**: a phone.
+
+## Your rating shown on a house you rated, and changed from there (2026-11-30)
+
+Hajun: "right now, when u visit a house u already rated, u dont see any
+rating bar. so if u visit a house u already rated, it should show like "You
+rated this house:" and the star rating u gave in the same bottom middle
+part. and a pencil icon on the right and if u press it or the star it
+brings the rating panel so u can modify ur rating. also this should be the
+same way u rate a house that has been changed, so instead of a blank rating
+panel for a house u rated before but changed, it should show like u already
+rated this house, and u can edit ur rating."
+
+- **On a house you have rated**, fifteen seconds on its plot, as for one
+  you have not: the same plate at the bottom middle says **"You rated this
+  house:"** (`words.house.you_rated`), your stars under it as you gave
+  them, by halves, and **a pencil on their right** (`colours.house.pencil`,
+  white; drawn as solid as the one beside your title in your profile).
+- **A press anywhere on the plate**, the pencil or the stars, opens the
+  rating's window as it was, **with your stars and your words already in
+  it**, to change; Submit keeps the change ("Thanks for rating!"), and
+  Cancel, or a press off the window, leaves your rating as it was. Once you
+  have rated, the plate stays, with your rating as it is now (it used to
+  go).
+- **A house changed since you rated it** is shown the same way, with the
+  rating you gave it before, instead of five blank stars. Submit, changed
+  or not, keeps it for the land as it stands now.
+- **The server** (`server/src/house.rs`): such an app is offered every
+  house it stays on long enough, its rating with it (`house::Tell::Offer`),
+  and may rate again whenever it is offered, as often as it likes
+  (`Houses::give`); the same stars and words for the same land are nothing
+  to keep. **The owner is told** of a rating as before ("Someone just rated
+  your house", across the screen or pushed), but of the same person's again
+  only five minutes after they were last told of it (`house::RATED_AGAIN`);
+  every change is kept, and the House tab shows the latest, newest first.
+- What is said, and why old apps are untouched: `docs/online.md`, at the
+  top. An app from before (APK 66 and older) goes on as it was: nothing on
+  land it rated as it stands, blank stars on land changed since.
+
+Calls that were mine: the same fifteen seconds for the plate as for the
+stars; the whole plate one press, rather than the pencil and each star
+apart (Hajun's "press it or the star" read as either opening the window,
+and a star pressed does not set the stars, which would change your rating
+by opening it); your words in the window too, not only the stars; the
+plate staying after Submit, with the new rating; no word on the plate that
+the house has changed since (he asked for it to look the same); the
+owner told again after five minutes, the number his for visits, so that a
+rating changed back and forth cannot buzz a phone; the pencil's size and
+colour; a Submit with nothing changed thanked and kept as nothing; and the
+line across the screen ("Thanks for rating!") taken down as the window
+opens, which it covered when the plate, staying, was pressed again at once.
+
+Checked: the tests. `roundtown_net`: the two new variants on the wire after
+everything an app from before knows, and back. The server's: `Houses::give`
+(kept, the same, refused to an app from before, the owner told again only
+five minutes on, the same stars for changed land kept with it); and a town
+of three on the server's own systems, `track` and `hear` run as the server
+runs them: an app that shows its rating and one from before, both having
+rated the land as it stands, at fifteen seconds the first offered its
+rating and the other nothing; the first changing it twice, the owner told
+once; the other refused; off the plot, the first's plate taken away; the
+owner putting a lamp down, and both back: the first shown its rating for
+the changed land, the other the blank stars, as it always was, and its
+rating of the changed land kept. The game's: the window opened from the
+plate with the rating in it, words and all, and on a house not rated by a
+star's half alone. Whole suites: `roundtown_net` 335, the server's 153,
+the game's 649, all passing. Clippy has nothing in the new code (the
+game's `--tests` stops on errors in `hud.rs` and `settings.rs` tests from
+before).
+
+**Two copies against a server on this PC** (hidden, no database, a
+throwaway driver taken out again), twice: Dubu on Mochi's plot had, at
+fifteen seconds, the blank stars ("Rate Mochi's house"), and gave 3.5 with
+Cute and Cozy; the plate then said "You rated this house:" over three and a
+half stars and the pencil (enlarged: the pencil whole, leaning up to the
+right, white on the plate); a press on its stars opened the window at 3.5,
+Cute and Cozy lit; 4.5 and Cozy let go, Submit: the plate at 4.5, the server
+kept 9 halves, and Mochi had "Someone just rated your house!" once, not for
+the change. Off the plot, the plate went; Mochi put a lamp down; back on, at
+fifteen seconds the plate again, 4.5, for the changed land; a press on the
+pencil itself opened the window at 4.5 with Cute; Cancel left it as it was.
+
+**Not checked**: anything on a phone; the server on the VM (**not
+deployed**: the same tree has another session's Bridge Wars work, protocol
+28, in `shared/`, so a server built from it now would turn away APK 66 and
+older; it goes with an APK, at Hajun's word); **in no APK**; an app from
+before against the new server other than in the server's tests; a push of
+a changed rating arriving on a phone. **Since: deployed at 07:49 UTC on
+2026-11-30 and in APK 67**, with protocol 28 (`docs/building.md`).
+
 ## A visit tells again after five minutes, and every visit is pushed (2026-11-28)
 
 Hajun, told the rules (a visit counted and told once an hour for each

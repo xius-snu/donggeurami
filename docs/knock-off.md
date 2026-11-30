@@ -6,6 +6,7 @@
 
 ## Contents
 
+0. 2026-11-30: the ice breaks most at first and less and less after, and the computer's players are bolder; games over a turn shorter
 1. Later on 2026-11-27: a jump button, and the power column and Ready over it; everyone hops, the computer's players now and then; APK 62, deployed, never seen running
 2. 2026-11-27: every table its own island, thrown as blobmaker.app throws its blobs, and everyone begins where they stood; protocol 26, the server deployed, APK 61
 3. Later on the evening of 2026-11-18: the stick is taken anywhere on the screen but round the buttons
@@ -14,6 +15,52 @@
 6. Later still on 2026-11-18, after a play-test: the camera comes in as the ice breaks, a hit is felt, nothing stands over the play, the ice breaks into pieces, and whoever wins has a moment
 7. Later on 2026-11-18, after a check of it: the last person to leave is paid for their place online too, where you came is the game's own word for it, a device that comes back is held ready if it was, and every slide begins on every device the moment it begins
 8. Since 2026-11-18 Knock Off is a game people play, online and offline: four on a disc of ice in the sea, everyone aiming at once in secret and sliding at once, the ice breaking a metre a turn
+
+## 2026-11-30: the ice breaks most at first and less and less after, and the computer's players are bolder; games over a turn shorter
+
+Hajun: "also, in knock off minigame, make it so the size of the island
+becomes smaller much quicker initially, and then slows as it becomes
+smaller. i want the game to end a bit quicker than now. also make the ai's
+play more active in general rather than safe."
+
+- **The ice keeps 85% of its size each turn** (`knock_off::KEEPS`,
+  `size_in`), its outline made smaller toward its middle as before: on the
+  old 12 m disc, 1.8 m off its edge after the first turn, then 1.5, 1.3,
+  1.1 and less every turn, 1.7 m out in the thirteenth, after which it is
+  gone as before. Until now it lost a twelfth of the whole island every
+  turn (a metre of the disc), the same at the last as at the first. It is
+  multiplied out a turn at a time, which comes to the same on every
+  machine.
+- **The computer's players are bolder**, every kind alike, its own
+  leanings on top as before (`knock_off/computer.rs`): putting someone in
+  the sea counts half as much again (`KO` 2 to 3); ending the turn deep in
+  the ice and keeping clear of the others count less (`SAFE` 4 to 2.5,
+  `CROWD` 1.5 to 0.8); leaving the others near the edge a little more
+  (`HEM` 0.6 to 0.8); and standing still and stepping out of someone's way
+  are leaned to less (`IDLE` 0.6, `DODGE` 0.2 off their scores). Going into
+  the sea itself costs what it did.
+- **What came of it**, 200 whole games of the computer alone
+  (`many_games_of_the_computer`, from seed 1000): over in **4.8 turns** on
+  average, **4 the median**, where it was 6.0 and 6 (the ice alone made it
+  5.3 and 5); 339 of the 626 who went in went in the first two turns (266
+  of 619 before); every kind still wins some, the careful ones no longer
+  far ahead; going in by its own move alone is still rare, the wildcard's
+  12% of its turns the most (the test allows under 15), and with two left
+  7% (3.9 before). The levels still order, Bronze clearly last
+  (`many_games_of_the_computer_s_levels`).
+- The tests: the sizes turn by turn; two that counted on the ice taking
+  whoever stands 7 m out at the end of the sixth turn take them at the end
+  of the fourth now; the whole-games test wants a median of 3 to 6 turns
+  (5 to 9 before). `knockoffgameevent.md` says the new sizes.
+
+Calls that were mine: 85% a turn, which keeps the thirteen turns and the
+end after them; how much bolder, by the numbers above, tuned by whole
+games of the computer alone. Nothing new is said: the server and every
+device work the sizes out from the turn, so the server is deployed with it.
+Seen once, hidden, against a server on this PC: someone who never aimed,
+among three of the computer: one knocked in in the first turn, the ice
+taking two at the end of the second, over. Not checked: a game played by
+a person against them, on a phone or here.
 
 ## Later on 2026-11-27: a jump button, and the power column and Ready over it; everyone hops, the computer's players now and then; APK 62, deployed, never seen running
 

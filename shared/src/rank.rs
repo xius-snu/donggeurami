@@ -24,23 +24,26 @@
 //! of the level each was picked at** ([`Tier::computer_sr`]), which never
 //! changes: with nearly every seat the computer's, the scale holds still.
 //!
-//! **Placements**: a new account is very unsure, at 1000, hidden, for five
-//! games ([`PLACEMENTS`]); then shown a little under its MMR, and never
-//! above Diamond the first time ([`FIRST_MOST`]). **After them**, about
-//! +15 for first and -15 for last of four equals ([`K`]), x1.5 to x0.5 by
-//! how far SR is from MMR ([`PULL`]); the top half of a table never loses
-//! SR and the bottom half never gains. **Tiers** are Hajun's bands
-//! ([`Tier`]); three games of protection after going up one ([`GUARD`]);
-//! from Diamond, a week away loses 12 a day, never under 1500 ([`decay`]).
-//! **Seasons** run two months ([`Season`]); at the end of one, gems by the
-//! best tier reached and a title for each game placed in ([`gems_for`],
-//! [`Title`]), and MMR pulled a fifth of the way to the game's middle
-//! ([`RESET`]), five placements again. **Top 100**: the hundred highest SR
-//! among those Master or above with twenty games of the season ([`TOP`]).
+//! **Everyone begins at Bronze** (since later on 2026-11-30, Hajun's; five
+//! placements with nothing shown until then): a new account is at MMR 1000,
+//! very unsure, and shown at 600 SR from its first game ([`START_SR`]).
+//! **While SR is under MMR it climbs**, by place alone: 160 for first of a
+//! table to 30 for last ([`climb`]), so that average play is Gold by the
+//! fifth game and three firsts by the third. **After that**, about +15 for
+//! first and -15 for last of four equals ([`K`]), x1.5 to x0.5 by how far
+//! SR is from MMR ([`PULL`]); the top half of a table never loses SR and
+//! the bottom half never gains. **Tiers** are Hajun's bands ([`Tier`]);
+//! three games of protection after going up one ([`GUARD`]); from Diamond,
+//! a week away loses 12 a day, never under 1500 ([`decay`]). **Seasons**
+//! run two months ([`Season`]); at the end of one, gems by the best tier
+//! reached and a title for each game played in ([`gems_for`], [`Title`]),
+//! MMR pulled a fifth of the way to the game's middle ([`RESET`]), and SR
+//! back at 600, to climb again. **Top 100**: the hundred highest SR among
+//! those Master or above with twenty games of the season ([`TOP`]).
 //!
 //! **The computer's levels** ([`pick_tier`]): each of the computer's
 //! players at a table is one of the seven tiers, thrown about the average
-//! MMR of the people there (Hajun: "if the avg SR is like 1050, maybe 60%
+//! SR of the people there (Hajun: "if the avg SR is like 1050, maybe 60%
 //! of the ai can be gold, 40% can be silver"), and is called by it ("Gold
 //! Ddong", [`computer_name`]).
 
@@ -81,10 +84,37 @@ pub fn game_numbered(number: i16) -> Option<Minigame> {
 
 // ---------------------------------------------------------------- numbers
 
-/// Where everyone begins, MMR and SR alike: the bottom of Gold (Hajun's
-/// answer, 2026-11-30: his bands came down to a quarter of a thousand each,
-/// and his 2000 had become the Grandmaster line).
+/// Where everyone's MMR begins, the hidden guess at how good they are: the
+/// bottom of Gold (Hajun's answer, 2026-11-30: his bands came down to a
+/// quarter of a thousand each, and his 2000 had become the Grandmaster
+/// line).
 pub const START: f32 = 1000.0;
+/// **Where everyone's SR begins, shown from their first game** (since later
+/// on 2026-11-30; Hajun: "i dont like that at first your rank starts at
+/// unranked. it should atleast visually start at bronze ... so there is no
+/// more 'placement match' concept just everyone start at bronze"): near
+/// the top of Bronze. Until then five placements were played with nothing
+/// shown, and the first SR was MMR less half its unsureness.
+pub const START_SR: u16 = 600;
+/// **How far a game takes SR up while it climbs to where the rating has
+/// them**, under their MMR ([`climb`]): first of a table this much, last
+/// this much, the places between in a straight line, whatever the game
+/// expected of them (Hajun: "lets say a new account, u play bridgewars and
+/// u win 1st place in ur first match, then u promote to silver, then play
+/// again, and u win but stay in silver ... u would be gold on ur 5th game
+/// if u just play normal and maybe even 3rd game if u won 1st alot"). From
+/// 600 at four to a table: a first is Silver (760), two are Silver still
+/// (920), three are Gold (1080); seconds and thirds by turns are Gold on
+/// the fifth game (1097); lasts climb 30 a game, to where the rating has
+/// them. Mine, to his marks.
+pub const CLIMB_FIRST: f32 = 160.0;
+pub const CLIMB_LAST: f32 = 30.0;
+/// How far past where the rating has someone (their MMR) their SR climbs,
+/// before it moves as games go and settles back to it ([`PULL`]): so that
+/// thirds and seconds by turns, which is about where an ordinary player
+/// comes, are Gold by the fifth game as well. A climb is once a season:
+/// once over, SR is never climbed again until the next ([`Rating::placing`]).
+pub const CLIMB_PAST: f32 = 40.0;
 /// How unsure the rating is of someone new, and of someone back for a new
 /// season at the least ([`RESET`]), in SR: as wide as a band and a fifth
 /// either way, the first (350 until the same day: five firsts placed a
@@ -98,11 +128,6 @@ pub const TAU: f32 = 4.0;
 /// The least a rating's unsureness shrinks to in one game, as a share of
 /// what it was.
 const KAPPA: f32 = 1e-4;
-/// How many games are played unranked, the SR hidden: Hajun's five.
-pub const PLACEMENTS: u8 = 5;
-/// The most a first placement shows, ever: Master and above are climbed
-/// into, never placed into.
-pub const FIRST_MOST: u16 = 1749;
 /// SR against equals at a table: about this for first of four, as much off
 /// for last; and how far apart SR and MMR are for a win to count half again
 /// (and a loss half), at the most.
@@ -260,9 +285,12 @@ pub struct Rating {
     /// Hidden: the guess at how good, and how unsure of it.
     pub mmr: f32,
     pub sigma: f32,
-    /// Shown, once placed this season; the placements played this season
-    /// (to [`PLACEMENTS`]); games played this season; the highest SR of
-    /// the season.
+    /// Shown: from the first game since later on 2026-11-30, [`START_SR`]
+    /// at first (none until five placements had been played, until then);
+    /// whether it is still climbing to where the rating has them this
+    /// season, 1, or has got there, 0 ([`climb`]; the placements played,
+    /// until then, which the database's column for it still says); games
+    /// played this season; the highest SR of the season.
     pub sr: Option<u16>,
     pub placing: u8,
     pub games: u32,
@@ -272,21 +300,23 @@ pub struct Rating {
     /// When the last game of it was, in seconds since 1970 (what decay
     /// goes by).
     pub played: u64,
-    /// Placed in some season before: a placement then is not a first one.
+    /// Placed in some season before, when there were placements: kept, as
+    /// the database keeps it, and gone by no more.
     pub placed_ever: bool,
 }
 
 impl Rating {
-    /// Someone new, in `season`.
+    /// Someone new, in `season`: at the bottom of Gold to the rating, and
+    /// shown near the top of Bronze ([`START_SR`]), to climb from.
     pub fn new(season: u16) -> Self {
         Self {
             season,
             mmr: START,
             sigma: START_SIGMA,
-            sr: None,
-            placing: 0,
+            sr: Some(START_SR),
+            placing: 1,
             games: 0,
-            best: None,
+            best: Some(START_SR),
             guard: 0,
             played: 0,
             placed_ever: false,
@@ -298,28 +328,34 @@ impl Rating {
         self.sr.map(|sr| decay(sr, self.played, now))
     }
 
-    /// What it counts as for picking the computer's level and for a group's
-    /// average: its SR, or while placing its MMR.
+    /// What it counts as for picking the computer's level: its SR (Hajun:
+    /// "the difficulty of the avg SR of all the players in that game"), or,
+    /// while that is still climbing to where the rating has them, its MMR
+    /// (mine, since everyone began at Bronze, later on 2026-11-30): someone
+    /// new, shown at Bronze, plays the computer at about their own level,
+    /// so that their games say how good they are. Against Bronze's, an
+    /// ordinary player's seconds and thirds would count as losses to the
+    /// weakest, and their climb end in Silver.
     pub fn standing(&self, now: u64) -> f32 {
-        self.shown(now).map_or(self.mmr, f32::from)
+        self.shown(now).map_or(self.mmr, |sr| f32::from(sr).max(self.mmr))
     }
 
     /// Into `season` from an older one ([`RESET`]): MMR pulled toward
-    /// `middle`, the rating less sure of it, and placements again.
+    /// `middle`, the rating less sure of it, and SR back near the top of
+    /// Bronze, to climb again ([`START_SR`]; five placements again until
+    /// later on 2026-11-30).
     pub fn roll_into(&mut self, season: u16, middle: f32) {
         if season <= self.season {
             return;
         }
-        if self.sr.is_some() {
-            self.placed_ever = true;
-        }
+        self.placed_ever = true;
         self.season = season;
         self.mmr = middle + (self.mmr - middle) * RESET;
         self.sigma = self.sigma.max(SEASON_SIGMA);
-        self.sr = None;
-        self.placing = 0;
+        self.sr = Some(START_SR);
+        self.placing = 1;
         self.games = 0;
-        self.best = None;
+        self.best = Some(START_SR);
         self.guard = 0;
     }
 }
@@ -458,8 +494,9 @@ pub fn rate(sides: &[Side], beta: f32) -> Rated {
 }
 
 /// What a game did to someone's rating, for their device to show: the SR
-/// before and after (None while placing), the placements played this
-/// season, the change, and whether they went up or down a tier.
+/// before and after (both always there since later on 2026-11-30; None
+/// while placing until then), the placements played (none now), the
+/// change, and whether they went up or down a tier.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 pub struct Change {
     pub game: Minigame,
@@ -473,59 +510,54 @@ pub struct Change {
 
 /// `rating`, a person's, after a game in which they came `place` of
 /// `sides` (sides tied sharing a place), their side having done `score`
-/// against what was expected of it, MMR now `after` ([`rate`]), at `now`.
-/// Placing: counted, and after the last of them the SR shown; placed: the
-/// SR moved ([`step`]). Returns what it did.
+/// against what was expected of it, MMR now `after` ([`rate`]), at `now`:
+/// the SR climbs while it is under where the rating has them, and a little
+/// past it, the first time this season ([`climb`], [`CLIMB_PAST`]), and is
+/// moved as the game went from then on ([`step`]). Returns what it did.
+/// (One from before, still placing, begins from [`START_SR`].)
 pub fn apply(game: Minigame, rating: &mut Rating, after: Player, place: u8, sides: usize, score: f32, now: u64) -> Change {
-    let before = rating.shown(now);
     // Whatever decay there was is so from now on.
-    rating.sr = before;
+    let sr = rating.shown(now).unwrap_or(START_SR);
     rating.mmr = after.mu;
     rating.sigma = after.sigma;
     rating.games = rating.games.saturating_add(1);
     rating.played = now;
-    let mut change = Change {
-        game,
-        before,
-        after: None,
-        placing: rating.placing,
-        delta: 0,
-        promoted: false,
-        demoted: false,
-    };
-    match rating.sr {
-        None => {
-            rating.placing = (rating.placing + 1).min(PLACEMENTS);
-            change.placing = rating.placing;
-            if rating.placing >= PLACEMENTS {
-                let most = if rating.placed_ever { SR_MOST } else { FIRST_MOST };
-                let shown = (rating.mmr - rating.sigma * 0.5).round().clamp(f32::from(SR_LEAST), f32::from(most)) as u16;
-                rating.sr = Some(shown);
-                rating.best = Some(shown);
-                rating.guard = 0;
-                rating.placed_ever = true;
-                change.after = Some(shown);
-            }
-        }
-        Some(sr) => {
-            let next = step(sr, rating.mmr, place, sides, score);
-            // Up a tier: a few games it cannot take you out of again. Down
-            // one while they last: held at its line.
-            let (was, now_tier) = (Tier::of(sr), Tier::of(next));
-            let next = if now_tier < was && rating.guard > 0 { was.floor() } else { next };
-            rating.guard = rating.guard.saturating_sub(1);
-            if Tier::of(next) > was {
-                rating.guard = GUARD;
-                change.promoted = true;
-            }
-            change.demoted = Tier::of(next) < was;
-            rating.sr = Some(next);
-            rating.best = Some(rating.best.map_or(next, |best| best.max(next)));
-            change.after = Some(next);
-            change.delta = i16::try_from(i32::from(next) - i32::from(sr)).unwrap_or(0);
-        }
+    // Climbing, until it has once come to where the rating has them: and
+    // then never again this season, SR going as games go about MMR.
+    let climbing = rating.placing > 0 && f32::from(sr) < rating.mmr + CLIMB_PAST;
+    rating.placing = u8::from(climbing);
+    let next = if climbing { climb(sr, place, sides) } else { step(sr, rating.mmr, place, sides, score) };
+    // Up a tier: a few games it cannot take you out of again. Down one
+    // while they last: held at its line.
+    let was = Tier::of(sr);
+    let next = if Tier::of(next) < was && rating.guard > 0 { was.floor() } else { next };
+    rating.guard = rating.guard.saturating_sub(1);
+    let promoted = Tier::of(next) > was;
+    if promoted {
+        rating.guard = GUARD;
     }
-    change
+    rating.sr = Some(next);
+    rating.best = Some(rating.best.map_or(next, |best| best.max(next)));
+    Change {
+        game,
+        before: Some(sr),
+        after: Some(next),
+        placing: rating.placing,
+        delta: i16::try_from(i32::from(next) - i32::from(sr)).unwrap_or(0),
+        promoted,
+        demoted: Tier::of(next) < was,
+    }
+}
+
+/// SR `sr` after a game, climbing to where the rating has someone
+/// ([`apply`]): up by [`CLIMB_FIRST`] for first of `sides`, [`CLIMB_LAST`]
+/// for last, and in a straight line between, `place` from 0 (sides tied
+/// sharing a place). Never down: what the game says of how good they are
+/// is the MMR's to say, which is where the climb ends.
+pub fn climb(sr: u16, place: u8, sides: usize) -> u16 {
+    let last = sides.saturating_sub(1).max(1) as f32;
+    let up = CLIMB_LAST + (CLIMB_FIRST - CLIMB_LAST) * (1.0 - f32::from(place).min(last) / last);
+    (f32::from(sr) + up).round().clamp(f32::from(SR_LEAST), f32::from(SR_MOST)) as u16
 }
 
 /// SR `sr` after a game that came `place` of `sides`, its side having done
@@ -671,9 +703,10 @@ pub struct Board {
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 pub struct Standing {
     pub game: Minigame,
-    /// Shown, once placed this season.
+    /// Shown: from the first game, since later on 2026-11-30 ([`START_SR`]
+    /// before it); once placed this season, until then.
     pub sr: Option<u16>,
-    /// Placements played this season.
+    /// Placements played this season: none since then.
     pub placing: u8,
     /// Games this season.
     pub games: u32,
@@ -809,37 +842,17 @@ mod tests {
         assert!(moved_alone > 10.0 && (moved_alone - moved_teamed).abs() < moved_alone * 0.35, "{moved_alone} {moved_teamed}");
     }
 
-    #[test]
-    fn five_placements_then_a_little_under_mmr_never_past_diamond_the_first_time() {
+    /// A newcomer's first games of Knock Off against the computer at their
+    /// level (as the server seats it, `pick_tier` about their SR), coming
+    /// `places` (of four), one game after another: their SR after each, and
+    /// their MMR at the end.
+    fn climbed(places: &[u8]) -> (Vec<u16>, f32) {
         let mut rating = Rating::new(1);
-        for game in 0..PLACEMENTS {
-            let won = Player { mu: rating.mmr + 400.0, sigma: rating.sigma * 0.8, fixed: false };
-            let change = apply(Minigame::KnockOff, &mut rating, won, 0, 4, 0.5, 1_000 + u64::from(game));
-            assert_eq!(change.placing, game + 1);
-            assert_eq!(change.after.is_some(), game + 1 == PLACEMENTS);
-        }
-        let shown = rating.sr.expect("placed");
-        assert_eq!(shown, FIRST_MOST, "MMR {} capped", rating.mmr);
-        assert!(rating.placed_ever);
-        // Another season: no cap.
-        rating.roll_into(2, 1100.0);
-        assert_eq!((rating.sr, rating.placing, rating.games), (None, 0, 0));
-        rating.mmr = 2600.0;
-        for game in 0..PLACEMENTS {
-            let after = Player { mu: rating.mmr, sigma: 60.0, fixed: false };
-            apply(Minigame::KnockOff, &mut rating, after, 0, 4, 0.5, 2_000 + u64::from(game));
-        }
-        assert!(rating.sr.expect("placed") > FIRST_MOST);
-    }
-
-    /// A newcomer's five placements of Knock Off against the computer at
-    /// their level (as the server seats it, `pick_tier` about their MMR),
-    /// coming `places` (of four) each game: where they are placed, and
-    /// their MMR after.
-    fn placed_after(places: [u8; 5]) -> (u16, f32) {
-        let mut rating = Rating::new(1);
+        let mut shown = Vec::new();
         for (game, &place) in places.iter().enumerate() {
-            let tier = pick_tier(rating.standing(0), 0.5);
+            // (The computer's level thrown as the server throws it, here
+            // low and high by turns: about their standing, either way.)
+            let tier = pick_tier(rating.standing(0), if game % 2 == 0 { 0.3 } else { 0.7 });
             let mut others = (0..4u8).filter(|&other| other != place);
             let sides: Vec<Side> = (0..4)
                 .map(|seat| {
@@ -851,22 +864,76 @@ mod tests {
                 })
                 .collect();
             let rated = rate(&sides, beta(Minigame::KnockOff));
-            apply(Minigame::KnockOff, &mut rating, rated.players[0][0], place, 4, rated.score[0], 1_000 + game as u64);
+            let change = apply(Minigame::KnockOff, &mut rating, rated.players[0][0], place, 4, rated.score[0], 1_000 + game as u64);
+            assert_eq!((change.before.is_some(), change.after), (true, rating.sr));
+            if std::env::var_os("RT_SAY_MMR").is_some() {
+                println!("  game {game}: {tier:?} computer, came {place}: SR {:?} MMR {:.0}", rating.sr, rating.mmr);
+            }
+            shown.push(rating.sr.expect("shown"));
         }
-        (rating.sr.expect("placed"), rating.mmr)
+        (shown, rating.mmr)
     }
 
     #[test]
+    fn everyone_begins_at_bronze_and_climbs_a_first_is_silver_three_are_gold_and_average_play_is_gold_by_the_fifth() {
+        // Shown from the start, near the top of Bronze: no placements.
+        let new = Rating::new(1);
+        assert_eq!((new.sr, new.shown(0), new.placing), (Some(START_SR), Some(START_SR), 1));
+        assert_eq!(Tier::of(START_SR), Tier::Bronze);
+        // Hajun's: a first is Silver; a second first, Silver still; a third
+        // game not won, Silver still; a win after it, Gold.
+        let (wins, _) = climbed(&[0, 0, 2, 0]);
+        assert_eq!(wins.iter().map(|sr| Tier::of(*sr)).collect::<Vec<_>>(), [Tier::Silver, Tier::Silver, Tier::Silver, Tier::Gold], "{wins:?}");
+        // Three firsts: Gold on the third game.
+        let (wins, _) = climbed(&[0, 0, 0]);
+        assert_eq!(Tier::of(wins[1]), Tier::Silver, "{wins:?}");
+        assert_eq!(Tier::of(wins[2]), Tier::Gold, "{wins:?}");
+        // Average play, seconds and thirds: Gold on the fifth game, not
+        // before.
+        for places in [[1, 2, 1, 2, 1], [2, 1, 2, 1, 2]] {
+            let (average, _) = climbed(&places);
+            assert_eq!(Tier::of(average[3]), Tier::Silver, "{places:?}: {average:?}");
+            assert_eq!(Tier::of(average[4]), Tier::Gold, "{places:?}: {average:?}");
+        }
+        // Never down while climbing, and the worst still climb a little,
+        // to where the rating has them, and no further: steadily last, the
+        // climb is over under Gold.
+        let (lasts, mmr) = climbed(&[3; 12]);
+        assert!(lasts.windows(2).all(|two| two[1] + 25 >= two[0]), "{lasts:?}");
+        assert!(lasts[0] > START_SR && *lasts.last().unwrap() < 1000, "{lasts:?} at MMR {mmr}");
+        // A climb is by place alone: first to last of four.
+        assert_eq!((climb(600, 0, 4), climb(600, 3, 4)), (760, 630));
+        assert_eq!(climb(600, 1, 2), 630);
+        // A climb is over once SR is a little past where the rating has
+        // them, and is once a season: from then on SR goes as games go, a
+        // first no more than any other, even after a fall under MMR.
+        let mut rating = Rating { sr: Some(1150), mmr: 1100.0, ..Rating::new(1) };
+        let even = Player { mu: 1100.0, sigma: 80.0, fixed: false };
+        let change = apply(Minigame::BridgeWars, &mut rating, even, 3, 4, -0.5, 5);
+        assert!(change.delta < 0 && rating.placing == 0, "{change:?}");
+        rating.sr = Some(1050);
+        let change = apply(Minigame::BridgeWars, &mut rating, even, 0, 4, 0.5, 6);
+        assert!(change.delta > 0 && change.delta < 30 && rating.placing == 0, "{change:?}");
+        // A new season: back near the top of Bronze, to climb again.
+        let mut rating = Rating { sr: Some(1640), best: Some(1700), mmr: 1650.0, games: 40, placing: 0, ..Rating::new(1) };
+        rating.roll_into(2, 1100.0);
+        assert_eq!((rating.season, rating.sr, rating.best, rating.games, rating.placing), (2, Some(START_SR), Some(START_SR), 0, 1));
+        assert!(rating.mmr > 1100.0 && rating.mmr < 1650.0);
+    }
+
+    /// How a newcomer climbs, by what they come, for looking at:
+    /// `cargo test -p roundtown_net climbs_as_they_go -- --ignored --nocapture`.
+    #[test]
     #[ignore]
-    fn placements_as_they_go() {
-        for places in [[0; 5], [0, 0, 0, 1, 0], [0, 1, 0, 1, 0], [1; 5], [1, 2, 1, 2, 1], [2; 5], [3; 5], [0, 3, 0, 3, 0]] {
-            println!("{places:?}: placed {:?}", placed_after(places));
+    fn climbs_as_they_go() {
+        for places in [vec![0; 8], vec![0, 0, 2, 0, 1], vec![0, 1, 0, 1, 0], vec![1; 8], vec![1, 2, 1, 2, 1, 2, 1, 2], vec![2; 8], vec![3; 12], vec![0, 3, 0, 3, 0]] {
+            println!("{places:?}: {:?}", climbed(&places));
         }
     }
 
     #[test]
     fn up_a_tier_three_games_cannot_take_you_out_of_it() {
-        let mut rating = Rating { sr: Some(1245), placing: PLACEMENTS, ..Rating::new(1) };
+        let mut rating = Rating { sr: Some(1245), placing: 0, ..Rating::new(1) };
         let change = apply(Minigame::BridgeWars, &mut rating, Player { mu: 1245.0, sigma: 50.0, fixed: false }, 0, 4, 0.5, 10);
         assert!(change.promoted && rating.sr.unwrap() >= 1250 && rating.guard == GUARD);
         for _ in 0..GUARD {

@@ -13,7 +13,21 @@
 //! (`house::land_print`), and the offer is taken back as they walk off.
 //!
 //! **Ratings** ([`hear`]): one to a rater and a house, the last given; the
-//! owner is told as of a visit, "Someone just rated your house". **A house's
+//! owner is told as of a visit, "Someone just rated your house", and of a
+//! rating changed no sooner than `house::RATED_AGAIN` after the last they
+//! were told of by the same rater ([`Houses::give`]). **An app that shows
+//! the rating it gave** (`house::Ask::Mine`, since 2026-11-30; such devices
+//! are `Houses::minders`) is offered the stars on every house it
+//! stays on long enough, its own rating with them (`house::Tell::Offer`),
+//! rated as it stands or not, may change it as often as it likes while it
+//! is offered, and is told its rating as it is kept once it has rated; an
+//! app from before is offered them only for land it has not rated as it
+//! stands, and told `house::Tell::MayRate`, as it always was. **The first
+//! rating someone gives a house in a season pays them** `house::RATE_REWARD`
+//! coins (since 2026-11-30; [`Houses::reward`], [`pay_rewards`]): once a
+//! season for each house, whatever is changed after; the season last paid is
+//! kept with the rating (`house_ratings.rewarded`), and the ratings given
+//! before there was any pay count as paid in the first. **A house's
 //! stats** and **the board** are worked out as they are asked for, from
 //! what is held here, the names from `social`, what stands on each plot from
 //! the bags (`bag::Holds`, `Towns::land`). An account deleted is left out
@@ -33,9 +47,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use bevy::prelude::*;
 use bevy_replicon::prelude::*;
 use postgres::Client;
-use roundtown_net::house::{self, Ask as Asked, Board, Platform, Rateable, Ranked, Rating, Stats, Tell as Told};
-use roundtown_net::{Ask, Spot, Tell, Venue, land};
+use roundtown_net::house::{self, Ask as Asked, Board, Offer, Platform, Rateable, Ranked, Rating, Stats, Tell as Told, Yours};
+use roundtown_net::{Ask, Spot, Tell, Venue, land, rank};
 
+use crate::accounts::Bank;
 use crate::bag::Holds;
 use crate::players::{Account, Body, Everyone, Plays, Who, tell};
 use crate::push::{Push, Pusher};
@@ -47,7 +62,10 @@ const TRACK_EVERY: f32 = 0.5;
 
 /// The tables, made if they are not there yet, after `accounts`' own:
 /// every visit counted, every rating, every device's push token, each gone
-/// with either account it names.
+/// with either account it names. With each rating, the season its rater was
+/// last paid for rating that house (`house::RATE_REWARD`, since
+/// 2026-11-30): the column is added as it first starts, the ratings there
+/// then counting as paid in season 1, when they were given.
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS house_visits (
     owner BIGINT NOT NULL REFERENCES players (id) ON DELETE CASCADE,
@@ -66,6 +84,7 @@ CREATE TABLE IF NOT EXISTS house_ratings (
     CHECK (rater <> owner)
 );
 CREATE INDEX IF NOT EXISTS house_ratings_owner ON house_ratings (owner);
+ALTER TABLE house_ratings ADD COLUMN IF NOT EXISTS rewarded INTEGER NOT NULL DEFAULT 1;
 CREATE TABLE IF NOT EXISTS push_tokens (
     player BIGINT PRIMARY KEY REFERENCES players (id) ON DELETE CASCADE,
     platform TEXT NOT NULL,
@@ -128,6 +147,37 @@ pub(crate) struct Houses {
     offers: HashMap<u64, (u64, f64)>,
     /// The devices that have asked to be told about houses.
     watchers: HashSet<Entity>,
+    /// Those of them whose apps show the rating they gave a house and let
+    /// it be changed (`house::Ask::Mine`): offered `house::Tell::Offer`.
+    minders: HashSet<Entity>,
+    /// When each rater's rating of each house was last told to its owner,
+    /// by the two.
+    told: HashMap<(u64, u64), f64>,
+    /// The season each rater was last paid for rating each house, by the
+    /// two ([`Houses::reward`]).
+    rewarded: HashMap<(u64, u64), u16>,
+}
+
+/// What came of a rating given ([`Houses::give`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Gave {
+    /// Not taken: the land as it stands is rated already, by an app from
+    /// before, which cannot change a rating.
+    Refused,
+    /// The rating kept already, of the same land: nothing to keep, nobody
+    /// to tell.
+    Same,
+    /// Kept, in place of any before it; and whether its owner is to be told.
+    Kept { tell: bool },
+}
+
+/// Whether someone who has stayed long enough on a house is offered its
+/// stars, from an app that may change a rating (`changes`) or one from
+/// before, they having rated the land whose print is `rated`, if they have,
+/// and its print now being `print`: always, to the first; to the other,
+/// unless they have rated it as it stands.
+fn offers(changes: bool, rated: Option<u64>, print: u64) -> bool {
+    changes || rated != Some(print)
 }
 
 impl Houses {
@@ -146,7 +196,21 @@ impl Houses {
             }
         }
         houses.tokens = kept.tokens.into_iter().map(|(player, platform, token)| (player, (platform, token))).collect();
+        houses.rewarded = kept.rewarded.into_iter().map(|(rater, owner, season)| ((rater, owner), season)).collect();
         houses
+    }
+
+    /// Whether `rater`'s rating of `owner`'s house, just kept or the same
+    /// as kept, pays them `house::RATE_REWARD` in `season`: the first of the
+    /// season does, and no other, whatever is changed after (Hajun's). Paid,
+    /// it is held as paid.
+    pub(crate) fn reward(&mut self, rater: u64, owner: u64, season: u16) -> bool {
+        let paid = self.rewarded.entry((rater, owner)).or_insert(0);
+        if *paid >= season {
+            return false;
+        }
+        *paid = season;
+        true
     }
 
     /// `visitor` has stayed long enough on `owner`'s house at `unix`: a
@@ -176,7 +240,10 @@ impl Houses {
         (self.visits.get(&owner).copied().unwrap_or(0), week as u32)
     }
 
-    /// The print of `owner`'s land that `rater` rated last, if they have.
+    /// The print of `owner`'s land that `rater` rated last, if they have:
+    /// the tests' (`track` reads it off the ratings itself, its stays
+    /// borrowed meanwhile, and [`Houses::give`] the rating whole).
+    #[cfg(test)]
     pub(crate) fn rated(&self, rater: u64, owner: u64) -> Option<u64> {
         self.ratings.get(&owner)?.get(&rater).map(|given| given.land)
     }
@@ -184,6 +251,44 @@ impl Houses {
     /// `rater`'s rating of `owner`'s house, in place of any before it.
     pub(crate) fn rate(&mut self, rater: u64, owner: u64, given: Given) {
         self.ratings.entry(owner).or_default().insert(rater, given);
+    }
+
+    /// `rater`'s rating of `owner`'s house as they are shown it, if they
+    /// have given it one: of whatever land it was given for.
+    pub(crate) fn yours(&self, rater: u64, owner: u64) -> Option<Yours> {
+        let given = self.ratings.get(&owner)?.get(&rater)?;
+        Some(Yours {
+            halves: given.halves,
+            words: given.words.clone(),
+        })
+    }
+
+    /// `rater`'s rating `given` of `owner`'s house at `unix`, from an app
+    /// that may change a rating (`changes`, `house::Ask::Mine`) or one from
+    /// before: kept in place of the one before, unless that one is of the
+    /// land as it stands and the app cannot change it, or it is the same;
+    /// and its owner to be told of it, unless they were told of this
+    /// rater's within `house::RATED_AGAIN`.
+    pub(crate) fn give(&mut self, rater: u64, owner: u64, given: Given, changes: bool, unix: f64) -> Gave {
+        if let Some(before) = self.ratings.get(&owner).and_then(|raters| raters.get(&rater))
+            && before.land == given.land
+        {
+            if !changes {
+                return Gave::Refused;
+            }
+            if before.halves == given.halves && before.words == given.words {
+                return Gave::Same;
+            }
+        }
+        self.rate(rater, owner, given);
+        let tell = self.told.get(&(rater, owner)).is_none_or(|&last| unix - last >= house::RATED_AGAIN);
+        if tell {
+            self.told.insert((rater, owner), unix);
+            if self.told.len() > 4_096 {
+                self.told.retain(|_, &mut last| unix - last < house::RATED_AGAIN);
+            }
+        }
+        Gave::Kept { tell }
     }
 
     /// The ratings of `owner`'s house by those of `known` (an account not
@@ -231,13 +336,15 @@ impl Houses {
 
 /// Everything kept about houses, as it is read as the server starts: every
 /// rating, its rater and house; how many visits each house has had; the
-/// visits of the past week; and every push token.
+/// visits of the past week; every push token; and the season each rater
+/// was last paid for rating each house.
 #[derive(Default, Debug, PartialEq)]
 pub(crate) struct Kept {
     pub ratings: Vec<(u64, u64, Given)>,
     pub visits: Vec<(u64, u32)>,
     pub recent: Vec<(u64, u64, f64)>,
     pub tokens: Vec<(u64, Platform, String)>,
+    pub rewarded: Vec<(u64, u64, u16)>,
 }
 
 /// How a platform is written in the database.
@@ -260,11 +367,11 @@ fn platform_named(name: &str) -> Option<Platform> {
 fn set_up(db: &mut Client) -> Result<Kept, postgres::Error> {
     db.batch_execute(SCHEMA)?;
     let account = |n: i64| n as u64;
-    let ratings = db
-        .query(
-            "SELECT rater, owner, halves, words, land, extract(epoch FROM at)::float8 FROM house_ratings",
-            &[],
-        )?
+    let rows = db.query(
+        "SELECT rater, owner, halves, words, land, extract(epoch FROM at)::float8, rewarded FROM house_ratings",
+        &[],
+    )?;
+    let ratings = rows
         .iter()
         .map(|row| {
             let given = Given {
@@ -274,6 +381,13 @@ fn set_up(db: &mut Client) -> Result<Kept, postgres::Error> {
                 at: row.get(5),
             };
             (account(row.get(0)), account(row.get(1)), given)
+        })
+        .collect();
+    let rewarded = rows
+        .iter()
+        .map(|row| {
+            let season = row.get::<_, i32>(6).clamp(0, i32::from(u16::MAX)) as u16;
+            (account(row.get(0)), account(row.get(1)), season)
         })
         .collect();
     let visits = db
@@ -299,14 +413,18 @@ fn set_up(db: &mut Client) -> Result<Kept, postgres::Error> {
         visits,
         recent,
         tokens,
+        rewarded,
     })
 }
 
-/// Something to be written down, the game's loop having gone by it.
+/// Something to be written down, the game's loop having gone by it: a
+/// rating with the season it paid its rater in, if it did (0 if not); and a
+/// rating kept as it was that paid in `season`.
 #[derive(Clone, Debug, PartialEq)]
 enum Job {
     Visit { owner: u64, visitor: u64 },
-    Rate { rater: u64, owner: u64, halves: u8, words: Vec<u8>, land: u64 },
+    Rate { rater: u64, owner: u64, halves: u8, words: Vec<u8>, land: u64, rewarded: u16 },
+    Rewarded { rater: u64, owner: u64, season: u16 },
     Token { player: u64, platform: Platform, token: String },
     Forget(String),
 }
@@ -341,14 +459,29 @@ fn write(db: &mut Client, job: &Job) -> Result<(), postgres::Error> {
             halves,
             words,
             land,
+            rewarded,
         } => {
             db.execute(
                 &format!(
-                    "INSERT INTO house_ratings (rater, owner, halves, words, land) \
-                     SELECT $1::bigint, $2::bigint, $3::smallint, $4::integer, $5::bigint WHERE {BOTH} \
-                     ON CONFLICT (rater, owner) DO UPDATE SET halves = $3, words = $4, land = $5, at = now()"
+                    "INSERT INTO house_ratings (rater, owner, halves, words, land, rewarded) \
+                     SELECT $1::bigint, $2::bigint, $3::smallint, $4::integer, $5::bigint, $6::integer WHERE {BOTH} \
+                     ON CONFLICT (rater, owner) DO UPDATE SET halves = $3, words = $4, land = $5, at = now(), \
+                     rewarded = GREATEST(house_ratings.rewarded, $6)"
                 ),
-                &[&row(*rater), &row(*owner), &i16::from(*halves), &(house::words_to_bits(words) as i32), &(*land as i64)],
+                &[
+                    &row(*rater),
+                    &row(*owner),
+                    &i16::from(*halves),
+                    &(house::words_to_bits(words) as i32),
+                    &(*land as i64),
+                    &i32::from(*rewarded),
+                ],
+            )?;
+        }
+        Job::Rewarded { rater, owner, season } => {
+            db.execute(
+                "UPDATE house_ratings SET rewarded = GREATEST(rewarded, $3) WHERE rater = $1 AND owner = $2",
+                &[&row(*rater), &row(*owner), &i32::from(*season)],
             )?;
         }
         Job::Token { player, platform, token } => {
@@ -430,17 +563,55 @@ pub(crate) fn plugin(app: &mut App, db: Option<String>) {
     };
     app.insert_resource(houses)
         .insert_resource(keeper)
+        .add_message::<Rewarded>()
         .add_observer(forget)
         .add_systems(
             PreUpdate,
-            hear.after(crate::players::PlayerSystems).run_if(in_state(ServerState::Running)),
+            (hear, pay_rewards)
+                .chain()
+                .after(crate::players::PlayerSystems)
+                .run_if(in_state(ServerState::Running)),
         )
         .add_systems(Update, (track, forget_tokens).run_if(in_state(ServerState::Running)));
+}
+
+/// The account `who` is to be paid `house::RATE_REWARD` for a house's first
+/// rating of the season ([`hear`], [`pay_rewards`]).
+#[derive(Message, Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Rewarded {
+    pub who: u64,
+}
+
+/// Pays each rater their coins for a house's first rating of the season:
+/// into their account in the database, whose answer tells their device
+/// (`fees::credited`), with its line of the coins' history; or without one,
+/// onto their body, if they are still here, as a table's prize is.
+fn pay_rewards(
+    mut rewards: MessageReader<Rewarded>,
+    bank: Res<Bank>,
+    everyone: Res<Everyone>,
+    mut bodies: Query<&mut Body>,
+    mut tells: MessageWriter<ToClients<Tell>>,
+) {
+    for &Rewarded { who } in rewards.read() {
+        if bank.kept() {
+            bank.credit(who, house::RATE_REWARD, "house rated", None);
+            continue;
+        }
+        let Some(mut body_of) = everyone.0.get(&Who(who)).and_then(|&body| bodies.get_mut(body).ok()) else {
+            continue;
+        };
+        body_of.coins = body_of.coins.saturating_add(house::RATE_REWARD);
+        if let Some(client) = body_of.client {
+            tell(&mut tells, client, Tell::Balance(body_of.coins));
+        }
+    }
 }
 
 /// A device has gone: it is told nothing more.
 fn forget(remove: On<Remove, ConnectedClient>, mut houses: ResMut<Houses>) {
     houses.watchers.remove(&remove.entity);
+    houses.minders.remove(&remove.entity);
 }
 
 /// Tells the device `client` about houses, if it asked to be told.
@@ -448,6 +619,19 @@ fn tell_house(tells: &mut MessageWriter<ToClients<Tell>>, houses: &Houses, clien
     if houses.watchers.contains(&client) {
         tell(tells, client, Tell::House(told));
     }
+}
+
+/// Tells the device `client` that it may rate a house, or no longer may:
+/// an app that shows the rating it gave (`house::Ask::Mine`) with that
+/// rating, `house::Tell::Offer`; one from before as it always was,
+/// `house::Tell::MayRate`.
+fn tell_offer(tells: &mut MessageWriter<ToClients<Tell>>, houses: &Houses, client: Entity, offer: Option<Offer>) {
+    let told = if houses.minders.contains(&client) {
+        Told::Offer(offer)
+    } else {
+        Told::MayRate(offer.map(|Offer { owner, name, .. }| Rateable { owner, name }))
+    };
+    tell_house(tells, houses, client, told);
 }
 
 /// What stands on `owner`'s plot, and its paint: their bag's, while they
@@ -503,6 +687,7 @@ fn hear(
     keeper: Res<Keeper>,
     pusher: Res<Pusher>,
     mut houses: ResMut<Houses>,
+    mut rewards: MessageWriter<Rewarded>,
     mut tells: MessageWriter<ToClients<Tell>>,
 ) {
     let now = time.elapsed_secs_f64();
@@ -533,6 +718,17 @@ fn hear(
                     tell_house(&mut tells, &houses, client, Told::MayRate(Some(rateable)));
                 }
             }
+            Asked::Mine => {
+                houses.minders.insert(client);
+                // Already on a plot they were offered, or that was rated as
+                // it stands: offered it, with their rating.
+                if let Some(stay) = houses.stays.get(&body)
+                    && stay.offered.is_some()
+                {
+                    let offer = offer_of(stay.owner, who, &houses, &social, &towns);
+                    tell_house(&mut tells, &houses, client, Told::Offer(Some(offer)));
+                }
+            }
             Asked::Push { platform, token } => {
                 if !house::token_ok(token) {
                     continue;
@@ -557,8 +753,13 @@ fn hear(
                     continue;
                 }
                 // Only from someone offered it: on the plot now, or a moment
-                // ago.
-                let on_it = houses.stays.get(&body).is_some_and(|stay| stay.owner == owner && stay.offered.is_some() && !stay.rated);
+                // ago. An app that shows the rating it gave may change it
+                // as often as it likes while it stays.
+                let changes = houses.minders.contains(&client);
+                let on_it = houses
+                    .stays
+                    .get(&body)
+                    .is_some_and(|stay| stay.owner == owner && stay.offered.is_some() && (changes || !stay.rated));
                 let lately = houses.offers.get(&who).is_some_and(|&(house, until)| house == owner && now <= until);
                 if !(on_it || lately) {
                     debug!("{who} rated {owner}'s house, not offered to");
@@ -566,31 +767,60 @@ fn hear(
                 }
                 let (stands, paints) = land_of(owner, &everyone, &holds, &towns);
                 let print = house::land_print(stands, paints);
-                if houses.rated(who, owner) == Some(print) {
-                    continue;
-                }
+                let unix = unix_now();
                 let given = Given {
                     halves,
                     words: words.clone(),
                     land: print,
-                    at: unix_now(),
+                    at: unix,
                 };
-                houses.rate(who, owner, given);
-                keeper.keep(Job::Rate {
-                    rater: who,
-                    owner,
-                    halves,
-                    words,
-                    land: print,
-                });
-                if let Some(stay) = houses.stays.get_mut(&body) {
+                let gave = houses.give(who, owner, given, changes, unix);
+                if gave == Gave::Refused {
+                    continue;
+                }
+                // The first rating of the house this season, kept or the
+                // same as kept: paid for.
+                let season = rank::season_at(unix as u64).number;
+                let paid = houses.reward(who, owner, season);
+                match gave {
+                    Gave::Refused => {}
+                    Gave::Same => {
+                        if paid {
+                            keeper.keep(Job::Rewarded { rater: who, owner, season });
+                        }
+                    }
+                    Gave::Kept { tell } => {
+                        keeper.keep(Job::Rate {
+                            rater: who,
+                            owner,
+                            halves,
+                            words,
+                            land: print,
+                            rewarded: if paid { season } else { 0 },
+                        });
+                        if tell {
+                            tell_owner(owner, Told::Rated, (house::RATED, "rated"), &everyone, &bodies, &houses, &pusher, &mut tells);
+                        }
+                        info!("{who} rated {owner}'s house {halves} halves");
+                    }
+                }
+                if paid {
+                    rewards.write(Rewarded { who });
+                    info!("{who} is paid {} for rating {owner}'s house, the first time in season {season}", house::RATE_REWARD);
+                }
+                if on_it && let Some(stay) = houses.stays.get_mut(&body) {
                     stay.rated = true;
                 }
                 houses.offers.remove(&who);
-                tell_house(&mut tells, &houses, client, Told::MayRate(None));
+                // Still on the plot: the stars go, or, for an app that shows
+                // it, stay, with the rating as it is kept now. Rated from
+                // somewhere else a moment after walking off, they were
+                // taken away already.
+                if on_it {
+                    let offer = changes.then(|| offer_of(owner, who, &houses, &social, &towns));
+                    tell_offer(&mut tells, &houses, client, offer);
+                }
                 tell_house(&mut tells, &houses, client, Told::Thanks);
-                tell_owner(owner, Told::Rated, (house::RATED, "rated"), &everyone, &bodies, &houses, &pusher, &mut tells);
-                info!("{who} rated {owner}'s house {halves} halves");
             }
             Asked::Stats(whose) => {
                 let owner = whose.unwrap_or(who);
@@ -615,6 +845,17 @@ fn rateable(owner: u64, social: &Social, towns: &Towns) -> Rateable {
         .or_else(|| towns.land(owner).map(|lot| lot.name.clone()))
         .unwrap_or_default();
     Rateable { owner, name }
+}
+
+/// The house of `owner` as `rater` is offered it ([`tell_offer`]): its
+/// owner, the name on its sign, and the rating they gave it, if they did.
+fn offer_of(owner: u64, rater: u64, houses: &Houses, social: &Social, towns: &Towns) -> Offer {
+    let Rateable { owner, name } = rateable(owner, social, towns);
+    Offer {
+        owner,
+        name,
+        yours: houses.yours(rater, owner),
+    }
 }
 
 /// The stats of `owner`'s house, its land being `land`: none for an
@@ -707,7 +948,7 @@ fn track(
     let mut staying = HashSet::new();
     // What came of it, to be done once every stay has been looked at.
     let mut visited: Vec<(u64, u64, String)> = Vec::new();
-    let mut offered: Vec<(Entity, Entity, u64)> = Vec::new();
+    let mut offered: Vec<(Entity, u64, u64)> = Vec::new();
     let mut ended: Vec<(Entity, Stay)> = Vec::new();
     for (entity, body, spot, venue, account) in &bodies {
         // People, here, on foot in the town.
@@ -753,11 +994,12 @@ fn track(
             let print = house::land_print(stands, paints);
             stay.offered = Some(print);
             let rated = houses.ratings.get(&owner).and_then(|raters| raters.get(&visitor)).map(|given| given.land);
-            if rated == Some(print) {
-                // Rated as it stands: nothing to offer this stay.
-                stay.rated = true;
+            if offers(houses.minders.contains(&client), rated, print) {
+                offered.push((client, owner, visitor));
             } else {
-                offered.push((entity, client, owner));
+                // Rated as it stands, by an app that cannot change a
+                // rating: nothing to offer this stay.
+                stay.rated = true;
             }
         }
     }
@@ -769,20 +1011,27 @@ fn track(
         }
     }
     for (body, stay) in ended {
-        if stay.offered.is_none() || stay.rated {
+        if stay.offered.is_none() {
             continue;
         }
         let Ok((_, held, ..)) = bodies.get(body) else {
             continue;
         };
+        // An app from before was offered nothing it had rated as it
+        // stands, and had the stars taken away as it rated; an app that
+        // shows the rating it gave was offered the house either way.
+        let changes = held.client.is_some_and(|client| houses.minders.contains(&client));
+        if stay.rated && !changes {
+            continue;
+        }
         houses.offers.insert(held.who.0, (stay.owner, now + house::OFFER_STANDS));
         if let Some(client) = held.client {
-            tell_house(&mut tells, houses, client, Told::MayRate(None));
+            tell_offer(&mut tells, houses, client, None);
         }
     }
-    for (_, client, owner) in offered {
-        let rateable = rateable(owner, &social, &towns);
-        tell_house(&mut tells, houses, client, Told::MayRate(Some(rateable)));
+    for (client, owner, visitor) in offered {
+        let offer = offer_of(owner, visitor, houses, &social, &towns);
+        tell_offer(&mut tells, houses, client, Some(offer));
     }
     for (owner, visitor, name) in visited {
         if !houses.visit(owner, visitor, unix) {
@@ -814,6 +1063,8 @@ fn forget_tokens(pusher: Res<Pusher>, keeper: Res<Keeper>, mut houses: ResMut<Ho
 
 #[cfg(test)]
 mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+
     use super::*;
 
     fn given(halves: u8, at: f64) -> Given {
@@ -866,6 +1117,314 @@ mod tests {
     }
 
     #[test]
+    fn a_rating_is_kept_changed_or_refused_and_its_owner_told_again_only_five_minutes_on() {
+        let mut houses = Houses::default();
+        let rating = |halves: u8, words: Vec<u8>, land: u64| Given { halves, words, land, at: 0.0 };
+        let yours = |halves: u8, words: Vec<u8>| Some(Yours { halves, words });
+        assert_eq!(houses.yours(10, 1), None);
+        // The first: kept, and told.
+        assert_eq!(houses.give(10, 1, rating(6, vec![1], 77), true, 1_000.0), Gave::Kept { tell: true });
+        assert_eq!(houses.yours(10, 1), yours(6, vec![1]));
+        // The same again: nothing to keep, nobody to tell.
+        assert_eq!(houses.give(10, 1, rating(6, vec![1], 77), true, 1_010.0), Gave::Same);
+        // Changed a moment later, its stars or only its words: kept, its
+        // owner not told again so soon.
+        assert_eq!(houses.give(10, 1, rating(9, vec![1, 3], 77), true, 1_020.0), Gave::Kept { tell: false });
+        assert_eq!(houses.give(10, 1, rating(9, vec![3], 77), true, 1_030.0), Gave::Kept { tell: false });
+        assert_eq!(houses.yours(10, 1), yours(9, vec![3]));
+        // Five minutes after they were told: told again.
+        let again = 1_000.0 + house::RATED_AGAIN;
+        assert_eq!(houses.give(10, 1, rating(4, vec![3], 77), true, again), Gave::Kept { tell: true });
+        // An app from before cannot change the rating of the land as it
+        // stands; it rates it again once the land has changed, as it always
+        // did.
+        assert_eq!(houses.give(10, 1, rating(2, vec![], 77), false, 5_000.0), Gave::Refused);
+        assert_eq!(houses.yours(10, 1), yours(4, vec![3]));
+        assert_eq!(houses.give(10, 1, rating(2, vec![], 78), false, 5_000.0), Gave::Kept { tell: true });
+        assert_eq!(houses.rated(10, 1), Some(78));
+        // The same stars and words for land changed since: kept, with the
+        // land as it stands.
+        assert_eq!(houses.give(10, 1, rating(2, vec![], 79), true, 5_001.0), Gave::Kept { tell: false });
+        assert_eq!(houses.rated(10, 1), Some(79));
+        // Another rater, and another house, are told of each their own.
+        assert_eq!(houses.give(11, 1, rating(8, vec![], 79), true, 5_002.0), Gave::Kept { tell: true });
+        assert_eq!(houses.give(10, 2, rating(8, vec![], 5), false, 5_003.0), Gave::Kept { tell: true });
+        // Offered: always, to an app that shows the rating it gave; to one
+        // from before, unless it rated the land as it stands.
+        assert!(offers(true, Some(78), 78) && offers(true, None, 78));
+        assert!(!offers(false, Some(78), 78));
+        assert!(offers(false, Some(77), 78) && offers(false, None, 78));
+    }
+
+    /// A bare town of `people`, numbered from 100, each seated in it on a
+    /// plot of their own with their device, known by name, and standing in
+    /// the pond's middle, which is nobody's plot: their bodies and their
+    /// devices.
+    fn town(people: u64) -> (App, Vec<Entity>, Vec<Entity>) {
+        let mut app = App::new();
+        app.add_message::<ToClients<Tell>>()
+            .add_message::<FromClient<Ask>>()
+            .add_message::<Rewarded>()
+            .init_resource::<Towns>()
+            .init_resource::<Everyone>()
+            .init_resource::<Houses>()
+            .init_resource::<Time>()
+            .insert_resource(Bank::Memory)
+            .insert_resource(Keeper(None))
+            .insert_resource(Pusher::nowhere())
+            .insert_resource(Social::new(crate::accounts::Snapshot::default()));
+        let (mut bodies, mut devices) = (Vec::new(), Vec::new());
+        for id in 100..100 + people {
+            let body = app.world_mut().spawn_empty().id();
+            let device = app.world_mut().spawn((ConnectedClient { max_size: 1_200 }, Plays(body))).id();
+            let (channel, plot) = app.world_mut().resource_mut::<Towns>().sit(body, id, None);
+            let name = format!("Person {id}");
+            let member = roundtown_net::Member {
+                id,
+                name: name.clone(),
+                look: "boy".into(),
+                ai: false,
+            };
+            app.world_mut().entity_mut(body).insert((
+                Body::person(device, Who(id), Room::Town(channel), plot, Some(channel), 0, 0.0),
+                Spot::default(),
+                Venue::Town,
+                Account(member),
+                Holds::of(&crate::accounts::Record::made_up()),
+            ));
+            app.world_mut().resource_mut::<Everyone>().0.insert(Who(id), body);
+            app.world_mut().resource_mut::<Social>().enroll(id, &name, None, 0);
+            bodies.push(body);
+            devices.push(device);
+        }
+        (app, bodies, devices)
+    }
+
+    /// What `device` has been told about houses since this was last asked.
+    fn told(app: &mut App, device: Entity) -> Vec<Told> {
+        let mut all = app.world_mut().resource_mut::<Messages<ToClients<Tell>>>();
+        let (mut theirs, mut rest) = (Vec::new(), Vec::new());
+        for sent in all.drain() {
+            let to_it = matches!(sent.targets, SendTargets::Single(ClientId::Client(to)) if to == device);
+            match sent.message {
+                Tell::House(told) if to_it => theirs.push(told),
+                message => rest.push(ToClients {
+                    targets: sent.targets,
+                    message,
+                }),
+            }
+        }
+        for sent in rest {
+            all.write(sent);
+        }
+        theirs
+    }
+
+    fn ask(app: &mut App, device: Entity, asked: Asked) {
+        app.world_mut().write_message(FromClient {
+            client_id: ClientId::Client(device),
+            message: Ask::House(asked),
+        });
+        app.world_mut().run_system_once(hear).unwrap();
+        // A system run once reads from the first of what is there.
+        app.world_mut().resource_mut::<Messages<FromClient<Ask>>>().clear();
+    }
+
+    /// `secs` go by, who is on whose plot looked at as often as the server
+    /// looks.
+    fn wait(app: &mut App, secs: f32) {
+        for _ in 0..(secs / TRACK_EVERY).ceil() as u32 {
+            app.world_mut().resource_mut::<Time>().advance_by(Duration::from_secs_f32(TRACK_EVERY));
+            app.world_mut().run_system_once(track).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_house_rated_is_offered_with_the_rating_to_an_app_that_shows_it_and_as_it_always_was_to_one_from_before() {
+        let (mut app, bodies, devices) = town(3);
+        // The first's house; the second's app shows the rating it gave,
+        // the third's is from before and never says so.
+        let (owner, new, old) = (100, 101, 102);
+        for &device in &devices {
+            ask(&mut app, device, Asked::Watch);
+        }
+        ask(&mut app, devices[1], Asked::Mine);
+        let print = |app: &App| {
+            let held = app.world().get::<Holds>(bodies[0]).unwrap();
+            house::land_print(&held.bag.stands, &held.paints.0)
+        };
+        // Both visitors rated the land as it stands, before.
+        let land = print(&app);
+        let given = |halves: u8, words: Vec<u8>| Given { halves, words, land, at: 1.0 };
+        app.world_mut().resource_mut::<Houses>().rate(new, owner, given(6, vec![1, 4]));
+        app.world_mut().resource_mut::<Houses>().rate(old, owner, given(8, vec![]));
+        // Both onto the first's plot, a while.
+        let plot = usize::from(app.world().get::<Body>(bodies[0]).unwrap().seat);
+        let [x, z] = land::HOMES[plot];
+        let on_it = Spot::of(Vec3::new(x, 0.0, z), Quat::IDENTITY);
+        let stand = |app: &mut App, spot: Spot| {
+            for &body in &bodies[1..] {
+                *app.world_mut().get_mut::<Spot>(body).unwrap() = spot;
+            }
+        };
+        stand(&mut app, on_it);
+        for &device in &devices {
+            told(&mut app, device);
+        }
+        wait(&mut app, house::RATE_SECS + 1.0);
+        let yours = |halves: u8, words: Vec<u8>| Some(Yours { halves, words });
+        let offer = |yours: Option<Yours>| {
+            Told::Offer(Some(Offer {
+                owner,
+                name: "Person 100".into(),
+                yours,
+            }))
+        };
+        assert_eq!(told(&mut app, devices[1]), [offer(yours(6, vec![1, 4]))], "the stars with its rating");
+        assert!(told(&mut app, devices[2]).is_empty(), "rated as it stands: nothing, as it always was");
+        let visits = told(&mut app, devices[0]);
+        assert_eq!(visits.len(), 2, "both visits told: {visits:?}");
+        // The second changes its rating: kept, the stars stay with it as it
+        // is now, and the owner is told.
+        ask(&mut app, devices[1], Asked::Rate { owner, halves: 9, words: vec![2] });
+        assert_eq!(told(&mut app, devices[1]), [offer(yours(9, vec![2])), Told::Thanks]);
+        assert_eq!(app.world().resource::<Houses>().yours(new, owner), yours(9, vec![2]));
+        assert_eq!(told(&mut app, devices[0]), [Told::Rated]);
+        // And again at once: kept, the owner not told again so soon.
+        ask(&mut app, devices[1], Asked::Rate { owner, halves: 10, words: vec![5, 2] });
+        assert_eq!(told(&mut app, devices[1]), [offer(yours(10, vec![2, 5])), Told::Thanks]);
+        assert!(told(&mut app, devices[0]).is_empty());
+        // The third's app cannot change the rating of the land as it
+        // stands: refused, as it always was.
+        ask(&mut app, devices[2], Asked::Rate { owner, halves: 2, words: vec![] });
+        assert!(told(&mut app, devices[2]).is_empty());
+        assert_eq!(app.world().resource::<Houses>().yours(old, owner), yours(8, vec![]));
+        // Off the plot: the second's stars go; the third had none.
+        stand(&mut app, Spot::default());
+        wait(&mut app, 1.0);
+        assert_eq!(told(&mut app, devices[1]), [Told::Offer(None)]);
+        assert!(told(&mut app, devices[2]).is_empty());
+        // The owner puts a lamp down, and the two come back.
+        app.world_mut().get_mut::<Holds>(bodies[0]).unwrap().bag.stands.push(roundtown_net::bag::Standing {
+            id: 1,
+            kind: roundtown_net::bag::LAMP.into(),
+            at: roundtown_net::At::Ground {
+                x: 1.0,
+                y: 0.0,
+                z: 2.0,
+                yaw: 0.0,
+            },
+        });
+        assert_ne!(print(&app), land);
+        stand(&mut app, on_it);
+        wait(&mut app, house::RATE_SECS + 1.0);
+        // The second is shown its rating though the land has changed; the
+        // third is offered the stars afresh, as it always was.
+        assert_eq!(told(&mut app, devices[1]), [offer(yours(10, vec![2, 5]))]);
+        let rateable = Rateable {
+            owner,
+            name: "Person 100".into(),
+        };
+        assert_eq!(told(&mut app, devices[2]), [Told::MayRate(Some(rateable))]);
+        assert!(told(&mut app, devices[0]).is_empty(), "the same visitors within five minutes: no visit");
+        // The third rates the land as it is now: kept, its stars gone, the
+        // owner told.
+        ask(&mut app, devices[2], Asked::Rate { owner, halves: 4, words: vec![0] });
+        assert_eq!(told(&mut app, devices[2]), [Told::MayRate(None), Told::Thanks]);
+        assert_eq!(told(&mut app, devices[0]), [Told::Rated]);
+        assert_eq!(app.world().resource::<Houses>().rated(old, owner), Some(print(&app)));
+        // The second gives the land as it is now the same stars and words:
+        // kept, of this land now.
+        ask(&mut app, devices[1], Asked::Rate { owner, halves: 10, words: vec![2, 5] });
+        assert_eq!(told(&mut app, devices[1]), [offer(yours(10, vec![2, 5])), Told::Thanks]);
+        assert_eq!(app.world().resource::<Houses>().rated(new, owner), Some(print(&app)));
+        assert!(told(&mut app, devices[0]).is_empty());
+        // A rating of nobody's offer, or of the owner's own house, is
+        // nobody's to take.
+        ask(&mut app, devices[0], Asked::Rate { owner, halves: 10, words: vec![] });
+        assert!(told(&mut app, devices[0]).is_empty());
+        // Coming online again on the plot, an app that shows its rating is
+        // offered it as it said so.
+        ask(&mut app, devices[1], Asked::Mine);
+        assert_eq!(told(&mut app, devices[1]), [offer(yours(10, vec![2, 5]))]);
+    }
+
+    #[test]
+    fn a_house_s_first_rating_in_a_season_pays_once_however_it_is_changed_after() {
+        let mut houses = Houses::default();
+        assert!(houses.reward(10, 1, 1), "the first");
+        assert!(!houses.reward(10, 1, 1), "changed, the same season");
+        assert!(houses.reward(11, 1, 1) && houses.reward(10, 2, 1), "another rater, another house");
+        assert!(houses.reward(10, 1, 2), "the next season");
+        assert!(!houses.reward(10, 1, 2));
+        assert!(!houses.reward(10, 1, 1), "never for a season gone by");
+    }
+
+    /// The coins told to `device` since this was last asked, and taken.
+    fn balances(app: &mut App, device: Entity) -> Vec<u32> {
+        let mut all = app.world_mut().resource_mut::<Messages<ToClients<Tell>>>();
+        let (mut theirs, mut rest) = (Vec::new(), Vec::new());
+        for sent in all.drain() {
+            let to_it = matches!(sent.targets, SendTargets::Single(ClientId::Client(to)) if to == device);
+            match sent.message {
+                Tell::Balance(coins) if to_it => theirs.push(coins),
+                message => rest.push(ToClients {
+                    targets: sent.targets,
+                    message,
+                }),
+            }
+        }
+        for sent in rest {
+            all.write(sent);
+        }
+        theirs
+    }
+
+    #[test]
+    fn a_rater_is_paid_for_a_house_s_first_rating_and_not_again_after_it_is_changed() {
+        let (mut app, bodies, devices) = town(2);
+        let (owner, rater) = (100, 101);
+        for &device in &devices {
+            ask(&mut app, device, Asked::Watch);
+        }
+        ask(&mut app, devices[1], Asked::Mine);
+        let plot = usize::from(app.world().get::<Body>(bodies[0]).unwrap().seat);
+        let [x, z] = land::HOMES[plot];
+        *app.world_mut().get_mut::<Spot>(bodies[1]).unwrap() = Spot::of(Vec3::new(x, 0.0, z), Quat::IDENTITY);
+        wait(&mut app, house::RATE_SECS + 1.0);
+        let coins = |app: &App| app.world().get::<Body>(bodies[1]).unwrap().coins;
+        let before = coins(&app);
+        let rate = |app: &mut App, halves: u8| -> Vec<Rewarded> {
+            ask(app, devices[1], Asked::Rate { owner, halves, words: vec![] });
+            app.world_mut().run_system_once(pay_rewards).unwrap();
+            app.world_mut().resource_mut::<Messages<Rewarded>>().drain().collect()
+        };
+        // The first rating: paid, onto the body with no database, and told.
+        assert_eq!(rate(&mut app, 7), [Rewarded { who: rater }]);
+        assert_eq!(coins(&app), before + house::RATE_REWARD);
+        assert_eq!(balances(&mut app, devices[1]), [before + house::RATE_REWARD]);
+        // Changed, and the same again: nothing more.
+        assert!(rate(&mut app, 9).is_empty());
+        assert!(rate(&mut app, 9).is_empty());
+        // The owner changes their house, and it is rated again: nothing more
+        // this season.
+        app.world_mut().get_mut::<Holds>(bodies[0]).unwrap().bag.stands.push(roundtown_net::bag::Standing {
+            id: 1,
+            kind: roundtown_net::bag::LAMP.into(),
+            at: roundtown_net::At::Ground {
+                x: 1.0,
+                y: 0.0,
+                z: 2.0,
+                yaw: 0.0,
+            },
+        });
+        assert!(rate(&mut app, 4).is_empty());
+        assert_eq!(coins(&app), before + house::RATE_REWARD);
+        assert!(balances(&mut app, devices[1]).is_empty());
+        assert_eq!(app.world().resource::<Houses>().yours(rater, owner).map(|yours| yours.halves), Some(4));
+    }
+
+    #[test]
     fn a_token_is_one_account_s_at_a_time() {
         let mut houses = Houses::default();
         houses.hold_token(1, Platform::Android, "abc".into());
@@ -903,20 +1462,30 @@ mod tests {
         };
         let jobs = [
             Job::Visit { owner, visitor },
+            // Paid in a season far off, so as to be nobody's real one.
             Job::Rate {
                 rater: visitor,
                 owner,
                 halves: 6,
                 words: vec![1, 2],
                 land: u64::MAX - 3,
+                rewarded: 900,
             },
-            // Rated again, for the land changed: in the first's place.
+            // Rated again, for the land changed: in the first's place, the
+            // season paid kept.
             Job::Rate {
                 rater: visitor,
                 owner,
                 halves: 9,
                 words: vec![0, 8, 15],
                 land: 42,
+                rewarded: 0,
+            },
+            // Rated the same in a later season, and paid for that.
+            Job::Rewarded {
+                rater: visitor,
+                owner,
+                season: 901,
             },
             Job::Token {
                 player: owner,
@@ -950,6 +1519,7 @@ mod tests {
         assert_eq!(rated.len(), 1, "one rating to a rater and a house");
         let given = &rated[0].2;
         assert_eq!((given.halves, given.words.clone(), given.land), (9, vec![0, 8, 15], 42));
+        assert!(after.rewarded.contains(&(visitor, owner, 901)), "the season last paid");
         let tokens: Vec<&(u64, Platform, String)> = after.tokens.iter().filter(|(_, _, token)| token.starts_with("scratch-token")).collect();
         assert_eq!(tokens, [&(visitor, Platform::Android, "scratch-token-1".to_string())]);
         // And the server's own copy of it all, as it starts.
@@ -973,11 +1543,15 @@ mod tests {
             visits: vec![(1, 40)],
             recent: vec![(1, 2, unix - 2.0 * 86_400.0), (1, 3, unix - 60.0)],
             tokens: vec![(1, Platform::Ios, "aa".into())],
+            rewarded: vec![(10, 1, 1)],
         };
         let mut houses = Houses::from_kept(kept, unix);
         assert_eq!(houses.visits_of(1, unix), (40, 2));
         assert_eq!(houses.rated(10, 1), Some(77));
         assert!(houses.tokens.contains_key(&1));
+        // Paid in the first season: not again in it, and in the next.
+        assert!(!houses.reward(10, 1, 1));
+        assert!(houses.reward(10, 1, 2));
         // Someone who counted a minute ago does not count again yet.
         assert!(!houses.visit(1, 3, unix));
         assert!(houses.visit(1, 2, unix));

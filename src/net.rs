@@ -757,11 +757,18 @@ fn hear(
             // Someone's punch landed on you: knocked back from where they
             // stand, as the server has it, on your own device, whose moves
             // then show everyone where it took you.
-            Tell::Knocked { from, running, .. } => {
+            Tell::Knocked { from, running, blown, .. } => {
                 if let Ok((_, transform, _, mut jump, _, _, _, _, Some(mut shove))) = bodies.get_mut(you) {
                     let (at, _) = placed(from, &cars);
                     let here = transform.translation.xz();
-                    shove.knock(&mut jump, at.translation.xz(), here, *running);
+                    // A fireball's blast knocks harder than a punch (since
+                    // 2026-11-30).
+                    let (back, up) = if *blown {
+                        (roundtown_net::bridge_wars::FIREBALL_KNOCK, roundtown_net::bridge_wars::FIREBALL_LIFT)
+                    } else {
+                        (1.0, 1.0)
+                    };
+                    shove.knock_by(&mut jump, at.translation.xz(), here, *running, back, up);
                 }
             }
             Tell::PutBack { arrival, spot } => {
@@ -818,7 +825,9 @@ fn hear(
             | Tell::HouseBuilder(_)
             // Where a search for a game stands (`search`).
             | Tell::Search(_)
-            | Tell::Rank(_) => {}
+            | Tell::Rank(_)
+            // An anchor's laser has shot someone (`arena::laser`).
+            | Tell::Zapped { .. } => {}
         }
     }
 }

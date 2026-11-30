@@ -7,6 +7,49 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Protocol 28 out, with APK 67; a house's first rating of a season paid (2026-11-30)
+
+- **The server deployed at 07:49:24 UTC** (16:49 in Korea; `docs/building.md`,
+  APK 67, has the deploy and the check after it) with everything in the tree
+  that day, at Hajun's "build apk and push": protocol 28 (Bridge Wars' anchors, laser,
+  fortifying, fireball, the computer's players by level:
+  `docs/bridge-wars.md`; everyone's rank from Bronze: `docs/ranks.md`), your
+  rating shown and changed (`house::Ask::Mine`, `Tell::Offer`, below), the
+  first rating of each house in a season paid 50 (`docs/house.md`, at the
+  top), and Knock Off's ice and computer (`docs/knock-off.md`). **APK 66 and
+  older are told to update**; APK 67 plays.
+- **What is kept, new**: `house_ratings.rewarded`, the season each rater was
+  last paid for rating each house, added as the server first starts with
+  it, every rating there then counting as paid in season 1; and a line of
+  `coin_changes` saying "house rated" for each 50 paid. Nothing new is sent:
+  the device sees its balance rise just after its Submit.
+- **Tried first on a copy of the live database** on the VM (`copy_scratch`,
+  SERVER.md's recipe): the ignored `house::tests::the_database_keeps_visits_
+  ratings_and_tokens` through it, writing and reading back a rating's paid
+  season (the column added, `integer`, default 1; the copy's ratings all 1
+  after); then its `ranks` emptied and the new server started on it: "4
+  ratings ... kept", "0 ratings and 0 season titles kept", listening. Dropped
+  after.
+
+## Your rating shown: `house::Ask::Mine` and `house::Tell::Offer` at the ends (2026-11-30)
+
+What it is: the top entry of `docs/house.md`. What is said:
+`house::Ask::Mine` (5 on the wire inside `Ask::House`, after `Board`), said
+once by the app as it comes online, after `Watch`: "show me the rating I
+gave a house, and let me change it"; and `house::Tell::Offer(Option<Offer>)`
+(6 inside `Tell::House`, after `Board`), `Offer { owner, name, yours:
+Option<Yours> }`, `Yours { halves, words }`, which the server says **only to
+a device that asked** (`Houses::minders`), in place of `MayRate`
+(`your_rating_goes_over_the_wire_after_everything_an_app_from_before_knows`).
+**No protocol number of its own**: protocol 27 when it was written (a peer's
+Bridge Wars work in the same tree has 28 for its own reasons). **An app from
+before** never asks, and is offered, told and refused as it always was.
+**An app with it, against a server from before**: the server drops `Mine`
+unread, and the app, told `MayRate`, shows the blank stars as before and
+nothing on land it rated as it stands. So it shows once both are out, the
+server deployed and an app built with it, and either alone changes nothing
+for anyone.
+
 ## Searching from the town: `Ask::Searching` and `Tell::Search` at the ends (2026-11-30)
 
 What it is: the top entry of `docs/minigames.md`. What is said:

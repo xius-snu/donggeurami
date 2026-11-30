@@ -7,6 +7,79 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## What a game pays you flies into your coins, back in the town (2026-11-30)
+
+Hajun: "i want to add a visual effect for after minigame finish, u getting
+coin. so after match finish and ur back in the lobby, it should popup bunch
+of small coinicon and then they all go toward your coin icon in left corner
+and ur coin number increase and also there is small "+400" white text that
+shows how much coin is being added with black stroke that pops up and
+floats up fade in the middle of where the coin icon poped up. u can do sth
+similar to brawlstar's animation of trophies being added after match
+ends." And a little later, of the +50 a house's first rating of a season
+pays (`docs/house.md`, at the top): "similar coin animation, except the
+center should be towards the submit button when u press submit".
+
+- **What a game pays you is held back** (`src/coins.rs`, `coins::Held`):
+  your balance rising while a game you are in is over, its results up
+  (Bridge Wars from its "Victory!", by `arena::Fighting`; a table's game,
+  `TableView::over`; House Builder, `builder::Game::over`), is its prize,
+  and the number top left is your balance less it (`hud::count_balance`).
+  A rise a frame before the game says it is over still counts (it waits a
+  second to be known, `coins::UNSURE`), and so does one in the four seconds
+  after you are back in the town from a game that was over, a prize the
+  database answers late (`GRACE`). A fee given back, the game not begun, is
+  no prize: it shows at once, as it always did. Games played one after
+  another without the town between come in as one sum.
+- **Back in the town**, six tenths of a second after you arrive, it bursts
+  out of the middle of the screen as coins, `coin.png` 4.4 hundredths of the
+  short side across (the one top left is 5): more for more, sixteen for
+  400, six for 50 (`count`), out every way round up to 16 hundredths of the
+  short side, each popping a little past its size and back, one after
+  another round the ring. Over them "+400" (`words.coins.won`) in white
+  with a black stroke (`colours.coins`; eight black copies round the white,
+  as the headlines' stroke is made, thicker), coming up from nothing,
+  rising seven hundredths and fading out by 1.6 s. The coins hang a moment,
+  drifting on, and from 0.65 s fly one after another, the ones nearest the
+  corner first, a twentieth of a second apart, each drawn back a little and
+  then quicker and quicker into the coin top left along a curve that bows
+  toward the side it came out on, landing a little smaller than it. As each
+  lands its share goes on the number (sixteen of 25 for 400) and the coin
+  top left swells a third and back in a sixth of a second, the number a
+  little; all in by about two seconds.
+- **Coins waited for from something on the screen** (`Coins::expect`): the
+  rating's Submit says the 50 may come, from where it is (`rating::act`);
+  the next rise of that much in the town within eight seconds bursts out of
+  there at once (ten hundredths out at the most), "+50" over it.
+- Each coin is moved by its `UiTransform` alone, which lays nothing out
+  again; the number is written as each lands.
+
+**My calls**: the burst out of the middle of the screen (the character
+under it); how many coins for how many; the timings above; the coins a
+little smaller than the one top left; the stroke 8% of the words' size;
+over everything but the opening's cover, windows too
+(`builder::DIALOG_LAYER` + 7); a fee given back not flown; a prize answered
+late still flown.
+
+**Checked**: `cargo test --lib` (the shares, the curves, a coin's way from
+the burst into the corner, a prize held for the town and burst out a moment
+after, a fee given back not, one said late still flown, an expected rise
+once and not for long). Hidden desktop runs with a throwaway driver taken
+out again: offline, 400 as though back from a game, by day: the number
+stayed 1,000 while they burst and hung, counted 1,100, 1,200, 1,275 as they
+landed, 1,400 at two seconds; "+400" and the corner enlarged, the stroke
+whole round the white, the coin swollen mid-way; then a rating's 50 out of
+a point low on the right; and again by night, as legible. **Online**, two
+copies against a server on this PC (no database): Dubu rated Mochi's house
+and its 50 burst out of where Submit had been (`docs/house.md`); then
+searched for Knock Off from the town, came second, tied, against the
+computer, and was paid 175 while the results were up: the number top left
+stayed 950 through the results and the way back, and in the town, under
+"Donggeurami Town" and the rank's plate, "+175" burst out of the middle
+as eleven coins and counted it to 1,014 and 1,125. **Not checked**: a
+phone; Bridge Wars' and House Builder's prizes flown in (the same watch on
+their own word that they are over, by unit tests of the watch alone).
+
 ## Your profile: a tap on your name, and Newcomer, everyone's title (2026-11-30)
 
 Hajun: "make the profile tab according to the profiletabdesign1~3.png. this

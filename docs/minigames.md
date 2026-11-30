@@ -9,6 +9,7 @@ share. Dated entries, newest first.
 
 ## Contents
 
+00. 2026-11-30, later still: every row of the results says its coins, the computer's too; the search's Cancel redder; what a game pays flies in back in the town
 0. 2026-11-30, later: ranks, the selector redrawn, Blend In's card off (`docs/ranks.md`)
 1. 2026-11-30: you search for a game from the town, and everyone goes in together
 2. 2026-11-29: every game on the selector 100 to join and 400 to first, said on its card
@@ -17,6 +18,33 @@ share. Dated entries, newest first.
 5. Later on the evening of 2026-11-18: Knock Off's stick anywhere, Bridge Race's grants and dynamite, Last Stand's chests struck open
 6. The evening of 2026-11-18: Bridge Wars costs 50 too, prices drawn with the coin, and twelve asks after a play
 7. Since 2026-11-18 four new games are on the selector, each played at a table
+
+## 2026-11-30, later still: every row of the results says its coins, the computer's too; the search's Cancel redder; what a game pays flies in back in the town
+
+- **Every row of a table's results says its coins** (Hajun: "in the end
+  game of the minigame where u see ur place and the coin reward u got, u
+  should see how much coin every person got, not just urs"): a person's
+  row what they were paid, as before; the computer's, which said nothing of
+  coins (it is paid nothing), what its place pays a person by the game's own
+  rules (`table::rows`, the game's `prizes` with every seat a person's),
+  "+300" for two tied first, "0" for the last. The computer goes by a
+  person's name since the ranks, and passes for one. House Builder's results
+  said everyone's already; Bridge Wars' end says no places, only "Victory!"
+  or "Defeat" and your own coins under it (offered to Hajun: a list of all
+  eight there too).
+- **The search's Cancel** (Hajun: "the cancel button box background is too
+  pinkish, make it more reddish"): the red of the bag's Sell, solid,
+  `#d54645`, lit `#ec6261` (`colours.search.cancel`, `cancel_lit`), where it
+  was `#c66675`, read off his picture.
+- **What a game pays you flies into your coins** once you are back in the
+  town: `docs/town-hud.md`, at the top.
+
+**Checked**: `cargo test --lib` (the rows of a Knock Off table, a person
+and the computer tied first, each "+300" by the rules, the third "+150").
+Hidden, against a server on this PC: a search for Knock Off from the town,
+its bar's Cancel the new red; the game against three of the computer, and
+its results: "Silver Ggul +400", "Dubu +175", "Silver Maru +175" (tied
+second), "Gold Sagwa 0", each with the coin. **Not checked**: a phone.
 
 ## 2026-11-30, later: ranks, the selector redrawn, Blend In's card off
 

@@ -636,11 +636,13 @@
         // window; the plate behind the stars along the bottom; and the
         // words to choose from in a rating, at rest, lit under the
         // pointer, and chosen, and the words on them, not chosen and
-        // chosen.
+        // chosen. The pencil beside your stars on a house you have rated
+        // (since 2026-11-30), which brings your rating up to change it.
         house: (
             star: "#ffcc33",
             star_off: "#ffffff66",
             plate: "#66666673",
+            pencil: "#ffffff",
             word: "#ffffff1f",
             word_lit: "#ffffff38",
             word_on: "#ffcc33",
@@ -650,7 +652,8 @@
         // The bar top centre while you search for a game, standing in the
         // town (since 2026-11-30, Hajun's matchmakingdesign.png): its plate,
         // the words on it, the time under them, the line after the game's
-        // name, and Cancel, at rest and lit.
+        // name, and Cancel, at rest and lit (the red of the bag's Sell, solid,
+        // since Hajun found his picture's #c66675 "too pinkish", 2026-11-30).
         search: (
             // (Blended as light is, not as a drawing program blends: the
             // plate's 4d looks as Hajun's picture's 26 does.)
@@ -658,9 +661,17 @@
             words: "#ffffff",
             soft: "#ffffff6a",
             line: "#ffffff99",
-            cancel: "#c66675",
-            cancel_lit: "#d4808d",
+            cancel: "#d54645",
+            cancel_lit: "#ec6261",
             cancel_words: "#ffffff",
+        ),
+        // The coins that fly into your balance top left, back in the town
+        // after a game and as a house's first rating of the season pays:
+        // what is added, written over where they burst out ("+400"), and the
+        // stroke round it.
+        coins: (
+            words: "#ffffff",
+            stroke: "#000000",
         ),
         // Your profile, a tap on your name top left (since 2026-11-30,
         // Hajun's profiletabdesign1.png to 3): the plate of Newcomer, the
@@ -1006,6 +1017,14 @@
             // Builders send, as a share of a run ({percent}).
             build_speed: ("Advanced Builder", "Master Builder", "Grand Builder"),
             build_speed_stat: "{percent}% speed",
+            // The anchor's laser, step by step: it shoots whoever of
+            // another team comes near your anchor, {damage} a shot every
+            // {seconds} seconds. And Fortify Anchor, step by step: {health}
+            // more your anchor can have, which it mends into.
+            anchor_laser: ("Anchor Laser", "Laser II", "Laser III"),
+            anchor_laser_stat: "{damage} dmg / {seconds}s",
+            fortify: ("Fortify Anchor", "Fortify II", "Fortify III"),
+            fortify_stat: "+{health} anchor hp",
         ),
         // The friends' panel. Its two headings: {online} of {all} your
         // friends are here; {count} of {most} are in your group. Who leads
@@ -1156,6 +1175,9 @@
             // A bus ran {name} over, and that was the last of their
             // health.
             run_over: "{name} was run over by a bus.",
+            // {team}'s anchor's laser shot {name}, and that was the last
+            // of their health.
+            zapped: "{name} was shot by {team}'s anchor.",
         ),
 
         // The tables the four games of 2026-11-18 are played at. Under the
@@ -1686,7 +1708,8 @@
             not_empty: "Take the coins out of the piggy bank first.",
         ),
         // Houses. Rating one: over the stars along the bottom of the
-        // screen on someone's plot ({name} is whose); the words to choose
+        // screen on someone's plot ({name} is whose), and over yours on a
+        // house you have rated (Hajun's, 2026-11-30); the words to choose
         // from in the rating's window, up to three, sixteen of them, which
         // the server keeps by their place in this list (put none before
         // another, change one only for what means the same); the line over
@@ -1701,6 +1724,7 @@
         // and what stands there while either is on its way.
         house: (
             rate: "Rate {name}'s house",
+            you_rated: "You rated this house:",
             adjectives: [
                 "Cute",
                 "Cool",
@@ -1752,6 +1776,11 @@
             elapsed: "Time Elapsed: {time}",
             cancel: "Cancel",
         ),
+        // The coins that fly into your balance top left: what is written
+        // over where they burst out, {coins} how many.
+        coins: (
+            won: "+{coins}",
+        ),
         // Your profile, a tap on your name top left (since 2026-11-30):
         // before your coins, the heading of the box that chooses a title,
         // and the titles there are, Newcomer everyone's to begin with.
@@ -1764,16 +1793,16 @@
         // selector (Hajun's minigameselectordesign.png): its title,
         // {season} the season's number; the button to the board; on each
         // card your tier's name over its badge (or "Unranked", or "Top
-        // 100"), what is under the badge ({sr}, or the placements played
-        // {done} of {of}), your group's average under that while you are in
+        // 100"), what is under the badge ({sr}; everyone begins at 600,
+        // Bronze), your group's average under that while you are in
         // one ({sr}; Hajun: "(Group: 1020 SR)"), what it says offline, where
         // nothing is rated, and the band's second line; along the bottom
         // right when the season ends ({count}). The tiers' names. The board
         // (minigameselectordesign_leaderboard.png): its heading, a row's
         // games ({count}), and what it says with nobody on it, while it is
-        // on its way, and offline. After a game, the plate top centre: a
-        // placement played, placed, up or down a tier, or the SR moved
-        // ({delta}, "+15"). A season's title on your profile: S1 Bridge
+        // on its way, and offline. After a game, the plate top centre: up or
+        // down a tier, or the SR moved ({delta}, "+15"). A season's title
+        // on your profile: S1 Bridge
         // Wars Gold, S1 Bridge Wars Top 25.
         rank: (
             title: "Play (Season {season})",
@@ -1782,7 +1811,6 @@
             unranked: "Unranked",
             top: "Top 100",
             sr: "{sr} SR",
-            placements: "{done}/{of} Placements",
             group: "(Group: {sr} SR)",
             offline: "Not rated offline",
             ends_days: "Season ends in {count} days",
@@ -1798,11 +1826,9 @@
             grandmaster: "Grandmaster",
             board: "Leaderboard",
             games_played: "{count} Games Played",
-            board_empty: "Nobody has placed yet this season",
+            board_empty: "Nobody has played yet this season",
             board_waiting: "Loading...",
             board_offline: "Online only",
-            placement: "Placement {done}/{of}",
-            placed: "Placed in {tier}! {sr} SR",
             promoted: "Promoted to {tier}! {sr} SR",
             demoted: "Down to {tier}. {sr} SR",
             changed: "{sr} SR ({delta})",

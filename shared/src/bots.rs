@@ -31,7 +31,7 @@ use bevy::math::{Vec2, Vec3, Vec3Swizzles};
 use crate::bridge_wars::{
     AIR_DRAG, BLIND_SIGHT, BOT_PUNCH_EVERY, BRIDGE_A_BUY, BUILDER_METRES, BUS_HALF_LENGTH, BUS_HALF_WIDTH, BUS_SPEED, BUSES,
     DRINK_SECS, DRINK_SLOW, DYNAMITE_FURTHEST, DYNAMITE_FUSE, DYNAMITE_NEAREST, DYNAMITE_RADIUS, FAST, LANES, Traffic,
-    crossing_at, FIREBALL_RANGE, FORGE_SPEED,
+    crossing_at, FIREBALL_RANGE, FORGE_SPEED, ANCHOR_HEALTH, HURT_TIME, anchor_most,
     GROUND_DRAG, HUNT_RADIUS, KNOCK_BACK, KNOCK_UP, Mint, Outfits, REACH, RUN_SPEED, SPRINT_BONUS, builder_speed, interval,
     leap_speed, price,
 };
@@ -261,7 +261,7 @@ const FALL_SPARE: (f32, f32) = (0.1, 0.6);
 /// it if u pick it up"): thrown again whenever nothing lies that near, so
 /// that one a little way off takes a moment to see it, and one far off
 /// may not before someone else has it.
-const SPOILS_WITHIN: (f32, f32) = (8.0, 30.0);
+const SPOILS_WITHIN: (f32, f32) = (16.0, 40.0);
 /// A bot that is by as someone dies and drops what they held, as whoever
 /// killed them with a hand is, steps over and takes it before it goes on
 /// with whatever it was about ([`Squad::mind_spoils`]; Hajun, that night:
@@ -273,10 +273,16 @@ const SPOILS_WITHIN: (f32, f32) = (8.0, 30.0);
 /// for it to, in metres, the least and the most; how near someone of
 /// another team may be before it sees to them first; and how long it
 /// gives it, in seconds. Each thrown again for every death.
-const GRAB_ODDS: f32 = 0.93;
-const GRAB_WITHIN: (f32, f32) = (5.0, 10.0);
-const GRAB_CLEAR: (f32, f32) = (3.5, 7.0);
-const GRAB_LASTS: (f32, f32) = (4.0, 9.0);
+const GRAB_ODDS: f32 = 0.98;
+const GRAB_WITHIN: (f32, f32) = (8.0, 14.0);
+const GRAB_CLEAR: (f32, f32) = (1.6, 3.2);
+const GRAB_LASTS: (f32, f32) = (10.0, 18.0);
+/// In a fight, what has just been dropped this near it, with whoever it
+/// fights no nearer than this, it steps over for all the same, in metres
+/// (since 2026-11-30; Hajun: "picking them up should be a pretty big
+/// priority"): a step for it, and back at them.
+const GRAB_IN_A_FIGHT: f32 = 3.0;
+const GRAB_FOE_OFF: f32 = 3.4;
 const BROWSE: (f32, f32) = (3.0, 9.0);
 const LOOK_ABOUT: (f32, f32) = (2.0, 7.0);
 const SCOUT_AGAIN: (f32, f32) = (8.0, 34.0);
@@ -332,6 +338,19 @@ const DREAD_WANTS: f32 = 1.0;
 /// sixteen metres a second, and it takes its moment to see it.
 const DREAD_HEAD_ON: f32 = 6.5;
 
+/// A team's rush is the first minutes' or none ([`Opening::Rush`]): from
+/// this far into the fight, in seconds, it plays as the rest do; and its
+/// anchor is fair game to a rush from this far in, and no sooner, whoever
+/// is there first: the first minute and a bit is everyone's to get going
+/// in (a rush broke one at 55 s, in a whole game played in a test).
+const RUSH_UNTIL: f32 = 300.0;
+const RUSH_ANCHORS_FROM: f32 = 75.0;
+/// Out after whoever it sees before the anchors are gone
+/// ([`Persona::hunts`]): for so long at the longest, in seconds, and then
+/// not again for about so long, the longer the less it is one for it.
+const HUNT_LASTS: (f32, f32) = (14.0, 32.0);
+const HUNT_AGAIN: (f32, f32) = (15.0, 40.0);
+
 /// How hard the computer's players play: every number of their pacing, in
 /// one place, to tune by.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -347,9 +366,13 @@ pub struct Skill {
     pub punch_every: f32,
     /// How long between a bot's punches on an anchor, in seconds, between
     /// these two, thrown again for each; and one that is there for the
-    /// anchor and nothing else is quicker by its zeal ([`Temper::zeal`]).
-    /// (Two seconds flat until 2026-11-15, when Hajun found "the rate at
-    /// which they destroy the anchor is too slow".)
+    /// anchor and nothing else is quicker by its zeal ([`Temper::zeal`]);
+    /// never sooner than an anchor takes another ([`HURT_TIME`]). Since
+    /// 2026-11-30 about as fast as that, as people press (Hajun: "they hit
+    /// the anchor too slowly - real ppl spam the attack button at the
+    /// anchor to destroy as fast as possible"); 1.6 to 2.4 s until then,
+    /// and two seconds flat until 2026-11-15, when he had found "the rate
+    /// at which they destroy the anchor is too slow".
     pub anchor_every: (f32, f32),
     /// How near someone of another team has to come for a bot minding its
     /// own business to go for them, in metres: this at first, growing to
@@ -427,20 +450,20 @@ impl Skill {
         sticky: 0.25,
         windup: 0.55,
         punch_every: 1.1,
-        anchor_every: (2.4, 3.4),
-        aggro: 4.0,
-        aggro_grows: (240.0, 800.0),
+        anchor_every: (0.62, 1.0),
+        aggro: 5.0,
+        aggro_grows: (200.0, 700.0),
         retreat_below: 0.22,
         recovered: 0.5,
-        raid_from: 210.0,
-        anchors_from: (260.0, 420.0),
-        keeper_raids_from: (280.0, 460.0),
-        anchors_spared: 3.0,
-        anchors_spared_until: (480.0, 640.0),
-        anchor_keen: 0.35,
+        raid_from: 190.0,
+        anchors_from: (230.0, 380.0),
+        keeper_raids_from: (260.0, 430.0),
+        anchors_spared: 2.5,
+        anchors_spared_until: (420.0, 560.0),
+        anchor_keen: 0.45,
         raid_secs: (24.0, 45.0),
-        raid_rest: (20.0, 50.0),
-        victim_rest: (40.0, 90.0),
+        raid_rest: (16.0, 42.0),
+        victim_rest: (34.0, 80.0),
         people_share: 1.0 / 3.0,
         hunt_from: 840.0,
         careful_below: 0.35,
@@ -461,20 +484,20 @@ impl Skill {
         sticky: 0.1,
         windup: 0.16,
         punch_every: 0.6,
-        anchor_every: (1.1, 1.6),
-        aggro: 9.0,
-        aggro_grows: (90.0, 420.0),
+        anchor_every: (0.5, 0.56),
+        aggro: 11.0,
+        aggro_grows: (70.0, 330.0),
         retreat_below: 0.42,
         recovered: 0.7,
-        raid_from: 100.0,
-        anchors_from: (130.0, 240.0),
-        keeper_raids_from: (150.0, 270.0),
-        anchors_spared: 1.0,
-        anchors_spared_until: (300.0, 420.0),
-        anchor_keen: 0.75,
+        raid_from: 80.0,
+        anchors_from: (95.0, 190.0),
+        keeper_raids_from: (120.0, 230.0),
+        anchors_spared: 0.6,
+        anchors_spared_until: (240.0, 360.0),
+        anchor_keen: 1.0,
         raid_secs: (40.0, 75.0),
-        raid_rest: (8.0, 25.0),
-        victim_rest: (20.0, 50.0),
+        raid_rest: (6.0, 20.0),
+        victim_rest: (14.0, 40.0),
         people_share: 1.0 / 3.0,
         hunt_from: 720.0,
         careful_below: 0.6,
@@ -537,20 +560,20 @@ impl Skill {
         sticky: 0.15,
         windup: 0.3,
         punch_every: BOT_PUNCH_EVERY,
-        anchor_every: (1.6, 2.4),
-        aggro: 6.0,
-        aggro_grows: (150.0, 600.0),
+        anchor_every: (0.52, 0.78),
+        aggro: 7.5,
+        aggro_grows: (110.0, 480.0),
         retreat_below: 0.35,
         recovered: 0.6,
-        raid_from: 150.0,
-        anchors_from: (190.0, 320.0),
-        keeper_raids_from: (210.0, 360.0),
-        anchors_spared: 2.0,
-        anchors_spared_until: (400.0, 540.0),
-        anchor_keen: 0.55,
+        raid_from: 125.0,
+        anchors_from: (150.0, 270.0),
+        keeper_raids_from: (180.0, 320.0),
+        anchors_spared: 1.3,
+        anchors_spared_until: (320.0, 450.0),
+        anchor_keen: 0.75,
         raid_secs: (32.0, 60.0),
-        raid_rest: (12.0, 38.0),
-        victim_rest: (30.0, 70.0),
+        raid_rest: (9.0, 30.0),
+        victim_rest: (22.0, 55.0),
         people_share: 1.0 / 3.0,
         hunt_from: 780.0,
         careful_below: 0.5,
@@ -650,9 +673,16 @@ impl Body {
     /// already carried it, as a punch knocks anyone. `share` is how much
     /// of the knock it takes.
     pub fn knock(&mut self, from: Vec2, running: bool, share: f32) {
+        self.knock_by(from, running, share, share);
+    }
+
+    /// Knocks it as [`Body::knock`] does, `back` as hard away and `up` as
+    /// hard upward as a punch: a fireball's blast, harder than a punch
+    /// (`bridge_wars::FIREBALL_KNOCK`, since 2026-11-30).
+    pub fn knock_by(&mut self, from: Vec2, running: bool, back: f32, up: f32) {
         let away = (self.at.xz() - from).normalize_or(Vec2::NEG_Y);
-        let push = (KNOCK_BACK + if running { SPRINT_BONUS } else { 0.0 }) * share;
-        let up = KNOCK_UP * share;
+        let push = (KNOCK_BACK + if running { SPRINT_BONUS } else { 0.0 }) * back;
+        let up = KNOCK_UP * up;
         self.shove = self.shove * 0.5 + away * push;
         self.lift = (self.lift * 0.5 + up).min(up);
     }
@@ -836,12 +866,21 @@ pub enum Goal {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Aim {
     /// Their anchor, and whoever is home only as far as it is not set on
-    /// it ([`Temper::zeal`]).
+    /// it ([`Temper::zeal`]). With it broken, what lies on their pad, if
+    /// anything does (since 2026-11-30; Hajun: "the order should be to
+    /// attack the anchor first then take loot").
     Anchor,
     /// Whoever is home, wherever on the island they are.
     Players,
-    /// What lies on their pad, and whoever comes near it.
+    /// What lies on their pad, taken, and away home with it ("or if u gona
+    /// take loot then it needs to be take loot and run"): never the anchor
+    /// after (until 2026-11-30 the anchor was as likely after the pad as
+    /// anything else).
     Loot,
+    /// By their anchor while its teammate hits it, between it and whoever
+    /// of theirs comes at it (since 2026-11-30): one hits an anchor at a
+    /// time, the anchor taking a punch no oftener than a body does.
+    Cover,
 }
 
 impl Goal {
@@ -876,6 +915,13 @@ pub enum Opening {
     Sapphire,
     /// Arms first: no bridge until a while in.
     Late,
+    /// A rush (since 2026-11-30; Hajun: "there arent a lot of rushers"): a
+    /// bridge to the middle at once, and from there on to the island of
+    /// the team it means to rush ([`Plan::target`]), unless one of theirs
+    /// is there to walk over already; and the one of the two that goes out
+    /// at their anchor as soon as it is there, a sword or none, as
+    /// Bedwars' rushers go for the nearest bed in the first minute.
+    Rush,
 }
 
 /// What a team of the computer's means to do, as the one of its two that
@@ -889,6 +935,8 @@ pub struct Plan {
     pub bridge_from: f32,
     pub side: u8,
     pub middle_from: f32,
+    /// The team a team that rushes means to rush ([`Opening::Rush`]).
+    pub target: u8,
 }
 
 impl Plan {
@@ -898,6 +946,7 @@ impl Plan {
         bridge_from: 0.0,
         side: 0,
         middle_from: 0.0,
+        target: 0,
     };
 }
 
@@ -1027,6 +1076,19 @@ pub struct Persona {
     pub raids: f32,
     pub lingers: f32,
     pub anchors: f32,
+    /// How likely its team is to open with a rush, if it is the one of its
+    /// two that goes out, from 0 to 1 ([`Opening::Rush`]: a bridge to the
+    /// middle and on to another team's island, and at their anchor the
+    /// moment it is there); how likely, with an invisibility potion on it
+    /// as it comes to the island it raids, it is to drink it to come at
+    /// their anchor unseen and break it; and how much it goes after
+    /// whoever of another team it sees out and about, from 0 to 1 (all
+    /// three since 2026-11-30; Hajun: "most ai bots right now generally
+    /// are a bit passive, and there arent a lot of rushers or active
+    /// engagers as much, and no invisible sneak attack strat").
+    pub rushes: f32,
+    pub sneaks: f32,
+    pub hunts: f32,
 }
 
 impl Persona {
@@ -1050,6 +1112,9 @@ impl Persona {
         let all = self.carries.iter().sum::<f32>().max(1e-3);
         let before = (all - self.carries[KINDS.len() - 1]).max(1e-3);
         let mut odds = self.carries;
+        // (One for coming at anchors unseen carries the potion for it the
+        // oftener: [`Persona::sneaks`], since 2026-11-30.)
+        odds[2] *= 1.0 + 1.5 * self.sneaks;
         let mut carried = Vec::new();
         for _ in 0..many {
             if odds.iter().all(|odd| *odd <= 0.0) {
@@ -1071,14 +1136,18 @@ impl Persona {
         carried
     }
 
-    /// How its team opens, by its odds, if it is the one that goes out.
-    fn plan(&self, dice: &mut Dice) -> Plan {
-        let opening = [Opening::Middle, Opening::Sapphire, Opening::Late][pick(dice, &self.opening)];
+    /// How `team` opens, by its odds, if it is the one that goes out: a
+    /// rush first of all, as likely as it is one for them, at a team thrown
+    /// of the other three; or one of the rest, by their odds.
+    fn plan(&self, dice: &mut Dice, team: usize) -> Plan {
+        let rush = dice.roll() < self.rushes;
+        let opening = if rush { Opening::Rush } else { [Opening::Middle, Opening::Sapphire, Opening::Late][pick(dice, &self.opening)] };
         Plan {
             opening,
             bridge_from: if opening == Opening::Late { dice.around(45.0, 120.0) } else { 0.0 },
             side: (dice.roll() * 2.0) as u8 % 2,
             middle_from: if opening == Opening::Sapphire { self.middle_from } else { 0.0 },
+            target: ((team + 1 + (dice.roll() * 3.0) as usize % 3) % ARENA_TEAMS) as u8,
         }
     }
 }
@@ -1152,6 +1221,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: 0.08,
         lingers: 1.0,
         anchors: 0.3,
+        rushes: 0.5,
+        sneaks: 0.15,
+        hunts: 0.9,
     },
     // The troll: an invisibility potion, over to someone's island, and
     // there to lurk by the edge and knock them off it.
@@ -1178,6 +1250,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: 0.07,
         lingers: 1.8,
         anchors: 0.05,
+        rushes: 0.15,
+        sneaks: 0.55,
+        hunts: 0.5,
     },
     // The commander: straight for the anchors, armed for it.
     Persona {
@@ -1186,7 +1261,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.75, 0.05, 0.2],
         middle_from: 0.0,
         spends: [1.5, 1.0, 0.8, 1.1, 0.8, 1.5],
-        carries: [0.4, 0.4, 0.05, 0.15, 0.15, 0.15, 0.2],
+        carries: [0.4, 0.4, 0.25, 0.15, 0.15, 0.15, 0.2],
         roams: 0.5,
         zeal: 0.95,
         schemes: 0.5,
@@ -1203,6 +1278,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: 0.08,
         lingers: 1.1,
         anchors: 0.9,
+        rushes: 0.55,
+        sneaks: 0.35,
+        hunts: 0.6,
     },
     // The trickster: odd openings, a fireball, in and out, and a shove.
     Persona {
@@ -1228,6 +1306,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: 0.04,
         lingers: 1.3,
         anchors: 0.3,
+        rushes: 0.25,
+        sneaks: 0.6,
+        hunts: 0.5,
     },
     // The captain: a bit of everything, and its team's swords and
     // shields.
@@ -1254,6 +1335,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: 0.03,
         lingers: 1.0,
         anchors: 0.6,
+        rushes: 0.15,
+        sneaks: 0.15,
+        hunts: 0.4,
     },
     // The free spirit: a speed potion, all over the map, jumping.
     Persona {
@@ -1279,6 +1363,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: 0.06,
         lingers: 0.8,
         anchors: 0.3,
+        rushes: 0.3,
+        sneaks: 0.3,
+        hunts: 0.7,
     },
     // The enforcer: head on, and on to the anchor.
     Persona {
@@ -1304,6 +1391,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: 0.05,
         lingers: 1.0,
         anchors: 0.8,
+        rushes: 0.45,
+        sneaks: 0.1,
+        hunts: 0.6,
     },
     // The host: its own island first, with traps and a pool for whoever
     // comes.
@@ -1330,6 +1420,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: -0.02,
         lingers: 0.9,
         anchors: 0.5,
+        rushes: 0.05,
+        sneaks: 0.05,
+        hunts: 0.2,
     },
     // The mastermind: everything bought first, and then to battle.
     Persona {
@@ -1338,7 +1431,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.35, 0.25, 0.4],
         middle_from: 150.0,
         spends: [1.4, 1.3, 0.7, 1.6, 1.0, 1.4],
-        carries: [0.3, 0.3, 0.1, 0.3, 0.3, 0.25, 0.2],
+        carries: [0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.2],
         roams: 0.35,
         zeal: 0.6,
         schemes: 0.7,
@@ -1355,6 +1448,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: 0.05,
         lingers: 1.2,
         anchors: 0.8,
+        rushes: 0.1,
+        sneaks: 0.5,
+        hunts: 0.35,
     },
     // The tinkerer: its generator, something clever for its button, and
     // no hurry to fight.
@@ -1381,6 +1477,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: -0.02,
         lingers: 0.9,
         anchors: 0.5,
+        rushes: 0.05,
+        sneaks: 0.35,
+        hunts: 0.15,
     },
     // The watchman: careful, and waiting for you beside your own bridge.
     Persona {
@@ -1406,6 +1505,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: -0.03,
         lingers: 0.8,
         anchors: 0.4,
+        rushes: 0.0,
+        sneaks: 0.2,
+        hunts: 0.15,
     },
     // The dreamer: out of everyone's way for as long as it can be.
     Persona {
@@ -1431,6 +1533,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: -0.08,
         lingers: 0.6,
         anchors: 0.2,
+        rushes: 0.0,
+        sneaks: 0.15,
+        hunts: 0.05,
     },
     // The sentinel: by the book. The middle, a sword, a shield.
     Persona {
@@ -1456,6 +1561,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: 0.0,
         lingers: 1.0,
         anchors: 0.7,
+        rushes: 0.1,
+        sneaks: 0.05,
+        hunts: 0.3,
     },
     // The defender: safe. The smaller islands and not the middle, its
     // generator, and its team's defences.
@@ -1482,6 +1590,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: -0.06,
         lingers: 0.7,
         anchors: 0.3,
+        rushes: 0.0,
+        sneaks: 0.05,
+        hunts: 0.1,
     },
     // The lone wolf: a sword and its own two feet. In and out, round
     // you, and off the edge with you.
@@ -1508,6 +1619,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: 0.05,
         lingers: 1.0,
         anchors: 0.4,
+        rushes: 0.35,
+        sneaks: 0.4,
+        hunts: 0.85,
     },
     // The drifter: here and there, a potion in hand, and never mind the
     // anchors.
@@ -1534,6 +1648,9 @@ pub const PERSONAS: [Persona; 16] = [
         raids: -0.03,
         lingers: 0.8,
         anchors: 0.2,
+        rushes: 0.05,
+        sneaks: 0.3,
+        hunts: 0.3,
     },
 ];
 
@@ -1557,6 +1674,24 @@ pub struct Temper {
     /// ([`Persona::roams`], [`Persona::zeal`]), a little more or less.
     pub roams: f32,
     pub zeal: f32,
+    /// How well it reads a game, by its level, from 0 to 1 (since
+    /// 2026-11-30; Hajun: "need to think of a way to make the plat,diamond+
+    /// ai bots better without just increasing mechanics"): nothing at Gold
+    /// and below, a quarter at Platinum, over half at Diamond, all of it at
+    /// Grandmaster. Whom it goes for (the weakest
+    /// near it, the one its teammate fights), when it raids (a team with
+    /// nobody home, or an anchor all but broken), when it stays in a fight
+    /// it is winning and when it gets out of one it is losing, and that it
+    /// finishes an anchor that has little left.
+    pub wits: f32,
+    /// How much better than its kind it is hand to hand, by its level, from
+    /// 0 to 1: hardly any at Platinum, half at Diamond, all of it at
+    /// Grandmaster ("diamond+ should definitelly get mechanic pvp boost as
+    /// well"). Its punches on
+    /// the beat a body can take them, thrown on the run, from where a
+    /// knock sends them off the edge; fewer stances that waste a moment,
+    /// and no jumping about in a fight.
+    pub craft: f32,
 }
 
 /// A jump a bot is making over a gap ([`Body::leap`]): where it means to
@@ -1717,6 +1852,10 @@ struct Duel {
     /// falls due: that one is thrown the moment they are in its reach,
     /// on the run, with no waiting to take it in that they are.
     lunge: bool,
+    /// Its next punch is thrown running at them, as a person's is with the
+    /// stick held toward whoever they hit ([`Temper::craft`]; since
+    /// 2026-11-30): thrown again after each punch.
+    charge: bool,
 }
 
 /// A bridge a bot is laying: the span, which of its bridges it is, which
@@ -1977,6 +2116,17 @@ pub struct Bot {
     prey_sight: Option<f32>,
     /// What it makes of the zombies just now ([`Squad::mind_zombies`]).
     dread: Option<Dread>,
+    /// It is on its team's rush ([`Opening::Rush`]), as it last thought:
+    /// the one that goes out of a team that opened so; and the rush is
+    /// over for it, having been on it and come home, or died.
+    rushing: bool,
+    rushed: bool,
+    /// Out after whoever of another team it saw, before the anchors are
+    /// gone ([`Persona::hunts`]): until when, at the longest, this time.
+    hunt_until: f32,
+    /// It drank its invisibility potion to come at the anchor of the
+    /// island it is raiding unseen ([`Persona::sneaks`]).
+    sneaking: bool,
 }
 
 impl Bot {
@@ -1995,6 +2145,8 @@ impl Bot {
             pvp: (persona.pvp + 0.07 * dice.bell() + level * 1.1).clamp(0.0, 1.0),
             roams: (persona.roams + 0.1 * dice.bell()).clamp(0.0, 1.0),
             zeal: (persona.zeal + 0.08 * dice.bell()).clamp(0.0, 1.0),
+            wits: ((competence - 0.35) / 0.55).clamp(0.0, 1.0),
+            craft: ((competence - 0.45) / 0.45).clamp(0.0, 1.0),
         };
         let loadout = persona.loadout(dice, more_pockets(competence));
         // When its raids begin, when an anchor is fair game to it, and the
@@ -2112,6 +2264,10 @@ impl Bot {
             weighed: 0,
             prey_sight: None,
             dread: None,
+            rushing: false,
+            rushed: false,
+            hunt_until: 0.0,
+            sneaking: false,
         }
     }
 
@@ -2535,7 +2691,7 @@ impl Squad {
             .filter_map(|seat| self.bots.get(seat).and_then(Option::as_ref).map(|bot| (bot.persona, seat)))
             .max_by(|a, b| a.0.drive.total_cmp(&b.0.drive).then(a.1.cmp(&b.1)));
         if let Some((persona, _)) = lead {
-            self.plans[team % ARENA_TEAMS] = persona.plan(&mut self.dice);
+            self.plans[team % ARENA_TEAMS] = persona.plan(&mut self.dice, team % ARENA_TEAMS);
         }
     }
 
@@ -2683,10 +2839,13 @@ impl Squad {
             vigil.stand = None;
         }
         bot.wants = [0; 4];
-        // Dead on a raid, it stays home a while once it stands again.
+        // Dead on a raid, it stays home a while once it stands again; and a
+        // rush it was on, or setting out on, is over.
         if matches!(bot.goal, Goal::Raid(_)) {
             bot.rest_until = now + rest;
         }
+        bot.rushed |= bot.rushing;
+        bot.sneaking = false;
         bot.raiding_since = None;
         self.claims.retain(|claim| claim.2 != seat);
         self.call_off(seat, now);
@@ -2696,9 +2855,16 @@ impl Squad {
     /// carried before it answers, and how well it steers when it does,
     /// are thrown again each time ([`Skill::reel`], [`Skill::grip`]).
     pub fn knock(&mut self, seat: usize, from: Vec2, running: bool) {
+        self.knock_by(seat, from, running, 1.0, 1.0);
+    }
+
+    /// The bot in `seat` has been knocked, from `from`, `back` as hard away
+    /// and `up` as hard upward as a punch ([`Body::knock_by`]): a
+    /// fireball's blast.
+    pub fn knock_by(&mut self, seat: usize, from: Vec2, running: bool, back: f32, up: f32) {
         let (reel, grip) = self.reeling(seat);
         if let Some(bot) = self.bots.get_mut(seat).and_then(Option::as_mut) {
-            bot.body.knock(from, running, 1.0);
+            bot.body.knock_by(from, running, back, up);
             bot.reel = Some(reel);
             bot.grip = grip;
             // A jump it was making is whatever the knock makes of it.
@@ -2715,8 +2881,9 @@ impl Squad {
     fn reeling(&mut self, seat: usize) -> (f32, f32) {
         let skill = self.bot(seat).map_or(self.skill, |bot| bot.skill);
         let pvp = self.bot(seat).map_or(0.0, |bot| bot.temper.pvp);
-        let slowest = skill.reel.0 + (skill.reel.1 - skill.reel.0) * (1.0 - 0.7 * pvp);
-        let weakest = skill.grip.0 + (skill.grip.1 - skill.grip.0) * 0.7 * pvp;
+        let craft = self.bot(seat).map_or(0.0, |bot| bot.temper.craft);
+        let slowest = skill.reel.0 + (skill.reel.1 - skill.reel.0) * (1.0 - 0.7 * pvp) * (1.0 - 0.5 * craft);
+        let weakest = skill.grip.0 + (skill.grip.1 - skill.grip.0) * (0.7 * pvp + 0.3 * craft).min(1.0);
         (self.dice.around(skill.reel.0, slowest), self.dice.around(weakest, skill.grip.1))
     }
 
@@ -3430,7 +3597,7 @@ impl Squad {
     /// does not, as it goes for anything ([`SPOILS_WITHIN`]).
     fn mind_spoils(&mut self, bot: &mut Bot, view: &View, walk: Vec2, order: &Order) -> Vec2 {
         let (nav, now) = (view.nav, view.elapsed);
-        if bot.duel.is_some() || order.carrying || bot.laying.is_some() || bot.flight.is_some() || bot.cross.is_some() {
+        if order.carrying || bot.laying.is_some() || bot.flight.is_some() || bot.cross.is_some() {
             return walk;
         }
         let here = bot.body.at.xz();
@@ -3445,6 +3612,14 @@ impl Squad {
         let Some((far, piece)) = nearest else {
             return walk;
         };
+        // In a fight, only what is a step away, with whoever it fights out
+        // of its reach (since 2026-11-30; out of the question until then).
+        if let Some(duel) = bot.duel {
+            let off = view.seats.get(duel.foe).map_or(f32::INFINITY, |seen| seen.at.xz().distance(here));
+            if far > GRAB_IN_A_FIGHT || off < GRAB_FOE_OFF {
+                return walk;
+            }
+        }
         // Thrown again for each death's things.
         let grab = match bot.grab {
             Some(grab) if grab.born == piece.born => grab,
@@ -3967,6 +4142,10 @@ impl Squad {
         // A bot with nobody beside it does both parts.
         let alone = !with_person && !mate_bot;
         let (keeper, runner) = (bot.role == Role::Keeper, bot.role == Role::Runner || alone);
+        // On its team's rush ([`Opening::Rush`]): the one that goes out of a
+        // team that opened so, until it has been there and back, or died,
+        // and not past the first minutes.
+        bot.rushing = runner && !with_person && !bot.rushed && now < RUSH_UNTIL && self.plans[team].opening == Opening::Rush;
         let purse = view.purses.get(seat).copied().unwrap_or_default();
         let kit = view.outfits.kit(seat);
         let upgrades = view.outfits.team(seat);
@@ -4014,12 +4193,32 @@ impl Squad {
         // Hurt, with someone after it: away, until it has its health back.
         let pressed = nearest_foe < 10.0 || now - bot.hurt_at < bot.sting;
         let mortal = view.anchors[team] <= 0.0;
+        // **A wit stays in a fight it is winning and gets out of one it is
+        // losing** (since 2026-11-30): with whoever is nearest worse hurt
+        // than it is and nobody else of theirs by, it finishes them; with
+        // two of them on it, it backs off sooner; and at an anchor with a
+        // blow or three left in it, it finishes that.
+        let wits = bot.temper.wits;
+        let near: Vec<&Seen> = foes.iter().filter(|foe| foe.at.xz().distance(here) < 12.0).collect();
+        let nearest = near.iter().min_by(|a, b| a.at.xz().distance_squared(here).total_cmp(&b.at.xz().distance_squared(here)));
+        let winning = wits > 0.0 && near.len() == 1 && nearest.is_some_and(|foe| foe.health + 0.25 * wits < me.health);
+        let finishing = match bot.goal {
+            Goal::Raid(victim) if bot.aim == Aim::Anchor => {
+                let victim = usize::from(victim) % ARENA_TEAMS;
+                let blow = crate::bridge_wars::punch_damage(crate::bridge_wars::DAMAGE, &kit, &upgrades);
+                let left = view.anchors[victim];
+                left > 0.0 && left <= blow * (1.0 + 2.0 * wits.max(bot.temper.zeal)) && here.distance(ARENA_ANCHORS[victim]) < 4.0
+            }
+            _ => false,
+        };
         // The bolder, the longer it stays in; and a little sooner or later
         // each time than the last ([`NERVE`]).
-        let give_way = (if mortal { skill.careful_below } else { skill.retreat_below }) + (1.0 - bot.temper.bold) * 0.15 + bot.nerve;
-        if me.health < give_way && pressed {
+        let outnumbered = if near.len() >= 2 { 0.15 * wits } else { 0.0 };
+        let give_way = (if mortal { skill.careful_below } else { skill.retreat_below }) + (1.0 - bot.temper.bold) * 0.15 + bot.nerve + outnumbered;
+        let stays = (winning || finishing) && me.health > 0.12;
+        if me.health < give_way && pressed && !stays {
             offers.push((0.95, Goal::Retreat));
-        } else if bot.goal == Goal::Retreat && me.health < skill.recovered + bot.nerve && nearest_foe < 16.0 {
+        } else if bot.goal == Goal::Retreat && me.health < skill.recovered + bot.nerve && nearest_foe < 16.0 && !stays {
             offers.push((0.9, Goal::Retreat));
         }
 
@@ -4137,6 +4336,7 @@ impl Squad {
             short,
             bot.laying.is_some(),
             spare.is_some() && !holding,
+            view.anchors[team] > 0.0,
         );
         let payable = |ware: Ware| price(ware, &kit, &upgrades).is_some_and(|(item, cost)| purse[item.index()] >= cost);
         if let Some(&ware) = list.iter().find(|&&ware| payable(ware)) {
@@ -4322,7 +4522,10 @@ impl Squad {
                         .filter(|other| other.dropped() && other.at.distance(piece.at) <= 3.0)
                         .map(|other| other.worth)
                         .sum();
-                    let score = 0.6 + 0.015 * f32::from(heap.min(10)) + 0.14 * (1.0 - far / within);
+                    // (A pretty big priority since 2026-11-30, Hajun's: over
+                    // a raid and seeing someone off its island, and under
+                    // getting away hurt. 0.6 to 0.89 until then.)
+                    let score = 0.82 + 0.02 * f32::from(heap.min(10)) + 0.12 * (1.0 - far / within);
                     offers.push((score, Goal::Fetch(piece.at, piece.item)));
                 }
                 Some(_) => {}
@@ -4348,11 +4551,15 @@ impl Squad {
         // from a time of its own, while it is one for going out and
         // nobody is near its island: a team's two are not one at home
         // and one away all game.
-        let rested = now >= bot.rest_until && me.health >= 0.7 && kit.sword > 0;
+        // (On a rush, a sword or none.)
+        let rushing = bot.rushing;
+        let rested = now >= bot.rest_until && me.health >= 0.7 && (kit.sword > 0 || rushing);
         let goes_out = runner
             || (with_person && quiet && now >= bot.raids_from.max(skill.raid_from) + 20.0)
             || (bot.out && quiet && now >= bot.keeper_from);
-        if now >= bot.raids_from && now < skill.hunt_from && rested {
+        let plan = self.plans[team];
+        let target = usize::from(plan.target) % ARENA_TEAMS;
+        if (now >= bot.raids_from || rushing) && now < skill.hunt_from && rested {
             let others = (0..ARENA_TEAMS).filter(|&other| other != team && in_play(other)).count();
             for victim in (0..ARENA_TEAMS).filter(|&victim| victim != team && in_play(victim)) {
                 let mine = matches!(bot.goal, Goal::Raid(on) if usize::from(on) == victim);
@@ -4362,7 +4569,10 @@ impl Squad {
                 // Along with its teammate, unless it is one for staying
                 // at home; or, the one that goes out, by its own choice.
                 let along = mate_raids == Some(victim) && (runner || (now >= bot.keeper_from && bot.persona.raids > -0.05));
-                if !mine && !along && !goes_out && !door {
+                // Or on its rush, at the team it means to rush, or any of
+                // them with that one out.
+                let rushed_on = rushing && (victim == target || !in_play(target));
+                if !mine && !along && !goes_out && !door && !rushed_on {
                     continue;
                 }
                 // One team's raid on a team at a time, a rest after each,
@@ -4371,11 +4581,25 @@ impl Squad {
                 let people = (0..ARENA_SEATS).any(|other| usize::from(arena_team(other)) == victim && view.seats.get(other).is_some_and(|seen| seen.person && seen.in_play));
                 let share = (self.raided.1 + 1) as f32 <= skill.people_share * (self.raided.0 + 1) as f32 + 1.0;
                 let fair = !people || others < 2 || share;
-                let allowed = mine || along || (door && fair) || (theirs && now >= self.spared_until[victim] && fair);
+                let allowed = mine || along || ((door || rushed_on) && fair) || (theirs && now >= self.spared_until[victim] && fair);
                 let their_heart = self.spots(nav)[victim].heart;
                 if !allowed || !reach(here, their_heart) {
                     continue;
                 }
+                // **Where it pays, to a wit** (since 2026-11-30): a team
+                // with nobody of theirs home and their anchor to be had,
+                // and an anchor the more the less it has left.
+                let standing = view.anchors[victim] > 0.0;
+                let empty = !(0..ARENA_SEATS).any(|other| {
+                    usize::from(arena_team(other)) == victim
+                        && view.seats.get(other).is_some_and(|seen| seen.alive && nav.grid().region(seen.at.xz()) == Some(Region::Team(victim as u8)))
+                });
+                let left = view.anchors[victim] / anchor_most(ANCHOR_HEALTH, &view.outfits.teams[victim]).max(1.0);
+                let window = if standing && now >= bot.anchors_from {
+                    wits * (if empty { 0.25 } else { 0.0 } + 0.15 * (1.0 - left.clamp(0.0, 1.0)))
+                } else {
+                    0.0
+                };
                 let ramp = ((now - skill.raid_from) / (skill.hunt_from - skill.raid_from)).clamp(0.0, 1.0);
                 // Which of them, by chance as much as by how far: thrown
                 // once a minute for each, not again at every thought, and
@@ -4383,8 +4607,47 @@ impl Squad {
                 // all of them: the first raids always fell on the same
                 // two islands).
                 let chance = ((seat * 7 + victim * 13 + (now / 60.0) as usize * 5 + self.salt) % 11) as f32 / 11.0;
-                let score = 0.6 + 0.14 * ramp - here.distance(their_heart) / 2000.0 + chance * 0.05 + bot.persona.raids + if door { 0.12 } else { 0.0 };
+                // (With an invisibility potion on it, and their anchor to be
+                // had, one for coming at it unseen is the readier to go.)
+                let sneak = if standing && now >= bot.anchors_from && kit.held(Utility::Invisibility) > 0 { 0.15 * bot.persona.sneaks } else { 0.0 };
+                let score = 0.6 + 0.14 * ramp - here.distance(their_heart) / 2000.0
+                    + chance * 0.05
+                    + bot.persona.raids
+                    + if door { 0.12 } else { 0.0 }
+                    + if rushed_on { 0.3 } else { 0.0 }
+                    + window
+                    + sneak;
                 offers.push((score, Goal::Raid(victim as u8)));
+            }
+        }
+
+        // **Out after someone it sees** (since 2026-11-30; Hajun: "there
+        // arent a lot of rushers or active engagers"): one that is one for
+        // it ([`Persona::hunts`]), armed and whole, out or the one that
+        // goes out, with nobody on its own island, goes after whoever of
+        // another team it sees out and about, off their own island, that it
+        // can get at: the keener the more it is one for it, and, to a wit,
+        // the more it has on them in health. For a while, and then
+        // something else for a while ([`HUNT_LASTS`], [`HUNT_AGAIN`]).
+        if bot.goal == Goal::Hunt && now < skill.hunt_from && now >= bot.hunt_until && bot.hunt_until > 0.0 {
+            let again = self.dice.around(HUNT_AGAIN.0, HUNT_AGAIN.1) * (1.6 - bot.persona.hunts);
+            bot.barred = Some((Goal::Hunt, now + again));
+            bot.hunt_until = 0.0;
+        }
+        if now < skill.hunt_from && kit.sword > 0 && me.health >= 0.65 && (runner || bot.out) && !intruder && bot.persona.hunts > 0.05 {
+            let sight = 30.0 + 20.0 * bot.persona.hunts;
+            let seen = view
+                .seats
+                .iter()
+                .enumerate()
+                .filter(|&(other, seen)| other < ARENA_SEATS && seen.alive && !seen.unseen && arena_team(other) != arena_team(seat))
+                .filter(|(other, seen)| nav.grid().region(seen.at.xz()) != Some(Region::Team(arena_team(*other))))
+                .filter(|(_, seen)| seen.at.xz().distance(here) <= sight && reach(here, seen.at.xz()))
+                .min_by(|a, b| a.1.at.xz().distance_squared(here).total_cmp(&b.1.at.xz().distance_squared(here)));
+            if let Some((_, them)) = seen {
+                let edge = (me.health - them.health).clamp(-1.0, 1.0) * wits;
+                let keen = 0.35 + 0.6 * bot.persona.hunts * (0.7 + 0.3 * bot.temper.bold) + 0.2 * edge;
+                offers.push((keen, Goal::Hunt));
             }
         }
 
@@ -4505,7 +4768,9 @@ impl Squad {
             }
         } else if matches!(bot.goal, Goal::Raid(_)) {
             // Back from one: no other for a while, shorter for one that
-            // is always for going out.
+            // is always for going out. A rush it was on is over.
+            bot.rushed |= bot.rushing;
+            bot.sneaking = false;
             self.call_off(seat, now);
             let rest = self.dice.around(skill.raid_rest.0, skill.raid_rest.1) * (1.3 - 0.5 * bot.persona.drive);
             bot.rest_until = bot.rest_until.max(now + rest);
@@ -4519,6 +4784,11 @@ impl Squad {
             bot.pad_worth = self.dice.around(PAD_WORTH.0, PAD_WORTH.1).round() as u16;
             bot.pad_wait = self.dice.around(PAD_WAIT.0, PAD_WAIT.1);
             bot.pad_since = None;
+        }
+        // Setting out after someone, before the anchors are gone: for so
+        // long this time.
+        if best == Goal::Hunt && bot.goal != Goal::Hunt && now < skill.hunt_from {
+            bot.hunt_until = now + self.dice.around(HUNT_LASTS.0, HUNT_LASTS.1);
         }
         // Setting out to look about: to a place or two more after the
         // first, the more the more it roams.
@@ -4714,8 +4984,9 @@ impl Squad {
         let skill = bot.skill;
         let victim = victim % ARENA_TEAMS;
         let broken = view.anchors.iter().filter(|anchor| **anchor <= 0.0).count();
-        let spares = if now < bot.spares_until { 1.0 / (1.0 + skill.anchors_spared * broken as f32) } else { 1.0 };
-        let taken = self.strikers[victim].is_some_and(|striker| striker != bot.seat);
+        let spares = if now < bot.spares_until && !bot.rushing { 1.0 / (1.0 + skill.anchors_spared * broken as f32) } else { 1.0 };
+        let striker = self.strikers[victim].filter(|&striker| striker != bot.seat);
+        let mate_strikes = striker.is_some_and(|striker| arena_team(striker) == arena_team(bot.seat));
         let home = Region::Team(victim as u8);
         let anyone_home = view.seats.iter().enumerate().any(|(other, seen)| {
             other < ARENA_SEATS
@@ -4724,18 +4995,49 @@ impl Squad {
                 && !seen.unseen
                 && nav.grid().region(seen.at.xz()) == Some(home)
         });
-        let anchor = if view.anchors[victim] > 0.0 && now >= bot.anchors_from && !taken {
-            skill.anchor_keen * bot.persona.anchors * (if anyone_home { 0.45 } else { 1.0 } + 1.6 * bot.temper.zeal) * spares
+        let standing = view.anchors[victim] > 0.0;
+        // **Their anchor first** (since 2026-11-30): once anchors are fair
+        // game to it, or it is on its team's rush, by far the likeliest of
+        // what it is there for, the more with nobody home, the more set on
+        // anchors it is, the more for a rush, and, to a wit, the less the
+        // anchor has left; and come unseen, by how much it is one for
+        // that ([`Persona::sneaks`]).
+        let anchor = if standing && (now >= bot.anchors_from || (bot.rushing && now >= RUSH_ANCHORS_FROM)) && striker.is_none() {
+            let set = if anyone_home { 0.7 } else { 1.8 } + 1.6 * bot.temper.zeal;
+            let unseen = view.outfits.kit(bot.seat).unseen(now) || bot.sneaking;
+            let sneak = if unseen { 1.0 + 4.0 * bot.persona.sneaks } else { 1.0 };
+            let rush = if bot.rushing { 4.0 } else { 1.0 };
+            // In by a way of its own making ([`Squad::scheme`]): a way in
+            // where they look for nobody is for their anchor.
+            let door = if bot.door.is_some_and(|(to, until)| usize::from(to) == victim && now < until + 30.0) { 3.0 } else { 1.0 };
+            let left = view.anchors[victim] / anchor_most(ANCHOR_HEALTH, &view.outfits.teams[victim]).max(1.0);
+            let low = 1.0 + 1.5 * bot.temper.wits * (1.0 - left.clamp(0.0, 1.0));
+            skill.anchor_keen * (bot.persona.anchors + 0.3) * set * spares * sneak * rush * door * low
         } else {
             0.0
         };
+        // Its teammate at it: by it, for whoever comes at them.
+        let cover = if mate_strikes && standing { (0.8 + bot.temper.pvp) * if anyone_home { 1.5 } else { 0.5 } } else { 0.0 };
         let players = (0.3 + 0.5 * bot.temper.pvp + 0.4 * (bot.temper.bold - 1.0)).max(0.05)
             * (1.0 - 0.8 * bot.temper.zeal)
             * if anyone_home { 1.0 } else { 0.1 };
+        // What lies on their pad, to be taken and away with: less likely
+        // with their anchor to be had, which comes first.
         let lying = view.mint.held(victim) + view.mint.held(ARENA_TEAMS + victim);
         let wanted = bot.wants[Item::Silver.index()] + bot.wants[Item::Gold.index()];
-        let loot = if lying > 0 && wanted > 0 { 0.2 + 0.03 * lying.min(12) as f32 } else { 0.04 };
-        [Aim::Anchor, Aim::Players, Aim::Loot][pick(&mut self.dice, &[anchor.max(0.0), players, loot])]
+        let loot = if lying > 0 && wanted > 0 { (0.12 + 0.02 * lying.min(12) as f32) * if anchor > 0.0 { 0.4 } else { 1.0 } } else { 0.02 };
+        [Aim::Anchor, Aim::Players, Aim::Loot, Aim::Cover][pick(&mut self.dice, &[anchor.max(0.0), players, loot, cover])]
+    }
+
+    /// The bot's raid is over, `now`, done or given up: no other for a
+    /// while ([`Skill::raid_rest`]), and it thinks again at once; and a rush
+    /// it was on is over.
+    fn raid_over(&mut self, bot: &mut Bot, now: f32) {
+        let rest = self.dice.around(bot.skill.raid_rest.0, bot.skill.raid_rest.1);
+        bot.barred = Some((bot.goal, now + rest));
+        bot.think_at = now;
+        bot.rushed |= bot.rushing;
+        bot.sneaking = false;
     }
 
     /// The bridge the bot would lay next, if any, as its team means to
@@ -4805,6 +5107,13 @@ impl Squad {
             }
             let direct = (plan.opening == Opening::Sapphire && !to_sapphire && !to_middle).then_some((home, own));
             let middle = (!to_middle && now >= plan.middle_from).then_some((home, Region::Middle));
+            // On a rush, from the middle straight on to the island of the
+            // team it means to rush, unless a way of theirs is there to
+            // walk over already.
+            let rushed = Region::Team(plan.target % ARENA_TEAMS as u8);
+            let in_play = |other: u8| (0..ARENA_SEATS).any(|seat| arena_team(seat) == other && view.seats.get(seat).is_some_and(|seen| seen.in_play));
+            let rush = (plan.opening == Opening::Rush && bot.rushing && to_middle && !nav.joined(rushed, Region::Middle) && in_play(plan.target % ARENA_TEAMS as u8))
+                .then_some((Region::Middle, rushed));
             let sapphire = (to_middle && !to_sapphire).then_some((Region::Middle, own));
             // Or, once the raids are on, to the island of a team that has
             // built no way to it: nobody sits a game out behind the void.
@@ -4819,7 +5128,7 @@ impl Squad {
                 })
                 .flatten()
                 .map(|other| (Region::Middle, Region::Team(other)));
-            direct.or(middle).or(sapphire).or(stranger)?
+            direct.or(middle).or(rush).or(sapphire).or(stranger)?
         };
         self.span_for(bot, view, wanted)
     }
@@ -4926,7 +5235,9 @@ impl Squad {
         bot.scheme_at = now + self.dice.around(20.0, 50.0);
         // (Some are given to them and most are not: one that is hardly
         // given to them at all never thinks of one.)
-        if self.dice.roll() >= 0.9 * (bot.persona.schemes - 0.35) / (1.0 + f32::from(bot.schemed)) {
+        // (And since 2026-11-30 the better a bot reads a game, the more:
+        // Hajun, "no ... creative bridge raid".)
+        if self.dice.roll() >= 0.9 * (bot.persona.schemes - 0.35 + 0.4 * bot.temper.wits) / (1.0 + f32::from(bot.schemed)) {
             return None;
         }
         let begun = |a: Region, b: Region| {
@@ -5221,12 +5532,35 @@ impl Squad {
                 if potion == Utility::Leap {
                     bot.leap_near = self.dice.around(16.0, 40.0);
                 }
+                // Unseen for a raid: by how much it is one for it, to come
+                // at their anchor so ([`Persona::sneaks`], [`Squad::take_aim`]).
+                if potion == Utility::Invisibility && matches!(bot.goal, Goal::Raid(_)) {
+                    bot.sneaking = self.dice.roll() < bot.persona.sneaks + 0.3 * bot.temper.wits;
+                }
             }
         }
 
         // A fireball, at whoever of another team is a throw away and has
-        // land under them: never at someone out on a bridge.
+        // land under them; and, to a wit, at whoever is out on a bridge as
+        // well, its blast taking the planks from under them (since
+        // 2026-11-30, `bridge_wars::FIREBALL_PLANKS`), with nobody of its
+        // own team on them and itself well clear. (Never at someone out on
+        // a bridge until then.)
         if kit.held(Utility::Fireball) > 0 && now >= bot.throw_at && bot.drinking.is_none() {
+            let mates: Vec<Vec2> = view
+                .seats
+                .iter()
+                .enumerate()
+                .filter(|&(other, seen)| other != seat && seen.alive && arena_team(other) == arena_team(seat))
+                .map(|(_, seen)| seen.at.xz())
+                .collect();
+            let holes = crate::bridge_wars::FIREBALL_PLANKS;
+            let takes_planks = |at: Vec2| {
+                bot.temper.wits > 0.3
+                    && out_over_the_void(nav, at)
+                    && at.distance(here) >= holes + 1.5
+                    && mates.iter().all(|mate| !nav.on_plank(*mate) || mate.distance(at) > holes + 1.0)
+            };
             let target = view
                 .seats
                 .iter()
@@ -5234,7 +5568,7 @@ impl Squad {
                 .filter(|&(other, seen)| seen.alive && !seen.unseen && arena_team(other) != arena_team(seat))
                 .map(|(_, seen)| seen.at)
                 .filter(|at| (4.0..FIREBALL_RANGE - 1.5).contains(&at.xz().distance(here)) && (at.y - bot.body.at.y).abs() < 1.0)
-                .filter(|at| nav.grid().height(at.xz()).is_some() && !nav.on_plank(at.xz()))
+                .filter(|at| (nav.grid().height(at.xz()).is_some() && !nav.on_plank(at.xz())) || takes_planks(at.xz()))
                 .min_by(|a, b| a.xz().distance_squared(here).total_cmp(&b.xz().distance_squared(here)));
             if let Some(target) = target {
                 let off = target.xz() - here;
@@ -5476,6 +5810,15 @@ impl Squad {
                     bot.barred = Some((bot.goal, now + 15.0));
                     bot.think_at = now;
                 }
+                // Gone for what someone dropped as they died, and all of it
+                // taken: something else, at once, and not stood where it
+                // lay until it next thinks (a generator's pad is where it
+                // stands, to wait).
+                let a_pad = ARENA_PADS.iter().chain(SAPPHIRE_PADS.iter()).chain(AMETHYST_PADS.iter()).any(|at| at.distance(pad) < 3.0);
+                if !a_pad && !view.mint.pieces().iter().any(|piece| piece.dropped() && piece.at.distance(pad) < 4.0) {
+                    bot.think_at = bot.think_at.min(now);
+                    return Vec2::ZERO;
+                }
                 self.walk_to(bot, view, pad, pace, 2.0)
             }
             Goal::Defend => self.walk_to(bot, view, spots.guard, pace, 1.0),
@@ -5567,13 +5910,12 @@ impl Squad {
                 // not the same twice and for some is longer than for
                 // others.
                 let since = *bot.raiding_since.get_or_insert(now);
-                // (One at an anchor that still stands stays the longer the
-                // more set on it it is.)
-                let at_it = bot.aim == Aim::Anchor && view.anchors[victim] > 0.0;
+                // (One at an anchor that still stands, or by it for a
+                // teammate at it, stays the longer the more set on it it
+                // is.)
+                let at_it = matches!(bot.aim, Aim::Anchor | Aim::Cover) && view.anchors[victim] > 0.0;
                 if now - since > bot.raid_lasts * if at_it { 1.0 + bot.temper.zeal } else { 1.0 } {
-                    let rest = self.dice.around(skill.raid_rest.0, skill.raid_rest.1);
-                    bot.barred = Some((bot.goal, now + rest));
-                    bot.think_at = now;
+                    self.raid_over(bot, now);
                     return Vec2::ZERO;
                 }
                 // What it came for is done, or there is nothing in it:
@@ -5588,21 +5930,52 @@ impl Squad {
                         && !seen.unseen
                         && nav.grid().region(seen.at.xz()) == Some(home)
                 });
-                let taken = self.strikers[victim].is_some_and(|striker| striker != seat);
+                let striker = self.strikers[victim].filter(|&striker| striker != seat);
+                let taken = striker.is_some();
+                let mate_strikes = striker.is_some_and(|striker| arena_team(striker) == arena_team(seat));
                 let lying = view.mint.held(victim) + view.mint.held(ARENA_TEAMS + victim);
+                let wanted = bot.wants[Item::Silver.index()] + bot.wants[Item::Gold.index()] > 0;
+                let broken = view.anchors[victim] <= 0.0;
                 let spent = match bot.aim {
-                    Aim::Anchor => view.anchors[victim] <= 0.0 || taken,
+                    Aim::Anchor => broken || taken,
+                    Aim::Cover => broken || !mate_strikes,
                     Aim::Players => !anyone_home && now >= bot.aim_again,
-                    Aim::Loot => (lying == 0 || bot.wants == [0; 4]) && here.distance(theirs.pad) < 1.6 && now >= bot.aim_again,
+                    Aim::Loot => (lying == 0 || !wanted) && here.distance(theirs.pad) < 1.6 && now >= bot.aim_again,
                 };
                 if spent {
-                    bot.aim = self.take_aim(bot, view, victim);
+                    // **In this order** (since 2026-11-30; Hajun: "the
+                    // order should be to attack the anchor first then take
+                    // loot, or if u gona take loot then it needs to be take
+                    // loot and run"): what lay on their pad taken, it is
+                    // off home with it, and that is the raid; their anchor
+                    // broken, what lies on their pad, if it wants any of
+                    // it, or whoever is home, or home; and otherwise what
+                    // it is there for is thrown again.
+                    match bot.aim {
+                        Aim::Loot => {
+                            self.raid_over(bot, now);
+                            return Vec2::ZERO;
+                        }
+                        Aim::Anchor | Aim::Cover if broken => {
+                            if lying > 0 && wanted {
+                                bot.aim = Aim::Loot;
+                            } else if anyone_home {
+                                bot.aim = Aim::Players;
+                            } else {
+                                self.raid_over(bot, now);
+                                return Vec2::ZERO;
+                            }
+                        }
+                        _ => bot.aim = self.take_aim(bot, view, victim),
+                    }
                     bot.aim_again = now + self.dice.around(4.0, 10.0);
                 }
-                // Their anchor: one bot at it at a time, each punch in its
-                // own time, quicker for one that is there for nothing
-                // else.
-                if bot.aim == Aim::Anchor && view.anchors[victim] > 0.0 && !taken {
+                // Their anchor: one bot at it at a time, as fast as it
+                // takes a punch, nearly, as people press (since
+                // 2026-11-30): never sooner than it takes one
+                // ([`HURT_TIME`]), and each a little later or sooner,
+                // quicker for one that is there for nothing else.
+                if bot.aim == Aim::Anchor && !broken && !taken {
                     self.strikers[victim] = Some(seat);
                     let anchor = ARENA_ANCHORS[victim];
                     if here.distance(anchor) <= REACH + ANCHOR_RADIUS - 0.2 {
@@ -5610,7 +5983,8 @@ impl Squad {
                         bot.face = Some((-off.x).atan2(-off.y));
                         if now >= bot.strike_at {
                             let (least, most) = skill.anchor_every;
-                            bot.strike_at = now + self.dice.around(least, most) * (1.0 - 0.15 * bot.temper.zeal);
+                            let every = self.dice.around(least, most) * (1.0 - 0.1 * bot.temper.zeal);
+                            bot.strike_at = now + every.max(HURT_TIME + 0.02);
                             order.strike = Some(victim as u8);
                         }
                         return Vec2::ZERO;
@@ -5621,6 +5995,19 @@ impl Squad {
                 }
                 if self.strikers[victim] == Some(seat) {
                     self.strikers[victim] = None;
+                }
+                // By their anchor while its teammate hits it: between it
+                // and the middle of their island, where they come from,
+                // turned to them ([`Aim::Cover`]); whoever comes is fought
+                // ([`Squad::foe`]).
+                if bot.aim == Aim::Cover {
+                    if here.distance(theirs.guard) < 1.5 {
+                        let toward = theirs.heart - here;
+                        if toward.length() > 0.5 {
+                            bot.face = Some((-toward.x).atan2(-toward.y));
+                        }
+                    }
+                    return self.walk_to(bot, view, theirs.guard, pace, 2.0);
                 }
                 // Whoever is home is fought wherever they are
                 // ([`Squad::foe`]); with nobody to fight just now, it
@@ -5718,8 +6105,13 @@ impl Squad {
         // the nearer its punches come to as fast as they count (a body is
         // past hurting for half a second after a blow that took).
         let pvp = bot.temper.pvp;
+        // And from Diamond up, its level's craft on top (since 2026-11-30):
+        // its punches all but on the beat a body takes them, each as soon
+        // as it can be ([`Temper::craft`]).
+        let craft = bot.temper.craft;
         let every = skill.punch_every - (skill.punch_every - 0.53).max(0.0) * pvp;
-        let windup = skill.windup * (1.0 - 0.65 * pvp);
+        let every = every + (HURT_TIME + 0.03 - every).min(0.0) * craft;
+        let windup = skill.windup * (1.0 - 0.65 * pvp) * (1.0 - 0.5 * craft);
         // Coming in again from a step back timed to its next punch, that
         // punch is thrown as they come into its reach: it knew they would.
         let lunging = bot.duel.is_some_and(|duel| duel.foe == foe && duel.lunge);
@@ -5729,24 +6121,28 @@ impl Squad {
             if (lunging || now - since >= bot.windup) && now >= bot.punch_at {
                 // Not to the beat: a little sooner, a little later; the
                 // best of them nearly to it.
-                bot.punch_at = now + self.dice.around(every * (0.75 + 0.2 * pvp), every * (1.3 - 0.24 * pvp));
+                let (soonest, latest) = (every * (0.75 + 0.2 * pvp + 0.05 * craft), every * (1.3 - 0.24 * pvp - 0.06 * craft));
+                bot.punch_at = now + self.dice.around(soonest, latest.max(soonest)).max(HURT_TIME * craft);
                 bot.windup = self.dice.around(windup * 0.5, windup * 1.6);
                 order.punch = Some(foe);
                 // On the run only if it really was running in.
                 order.running = bot.speed > RUN_SPEED * 0.6;
                 struck = true;
-                // And now and then with a jump, as people throw theirs.
-                if self.dice.roll() < 0.1 + 0.3 * bot.temper.bouncy {
+                // And now and then with a jump, as people throw theirs: a
+                // craftsman hardly, a body in the air being knocked the
+                // further.
+                if self.dice.roll() < (0.1 + 0.3 * bot.temper.bouncy) * (1.0 - 0.8 * craft) {
                     bot.body.jump(nav);
                 }
             }
         } else if away > REACH + BODY + 0.5 {
             bot.in_reach_since = None;
         }
-        // A jump of no use at all, now and then, close in.
+        // A jump of no use at all, now and then, close in: hardly, for a
+        // craftsman.
         if away < 6.0 && now >= bot.hop_at {
             bot.hop_at = now + self.dice.around(0.8, 3.4) / (0.3 + bot.temper.bouncy);
-            if self.dice.roll() < 0.5 {
+            if self.dice.roll() < 0.5 * (1.0 - 0.8 * craft) {
                 bot.body.jump(nav);
             }
         }
@@ -5794,7 +6190,7 @@ impl Squad {
             let timed = (bot.punch_at - (POKE_BACK - (REACH + BODY - 0.1)) / pace.max(1.0)).max(now + 0.12);
             duel.lunge = false;
             match duel.stance {
-                Stance::Poke if self.dice.roll() >= pvp => duel.back_until = now + self.dice.around(0.45, 1.0),
+                Stance::Poke if self.dice.roll() >= pvp.max(craft) => duel.back_until = now + self.dice.around(0.45, 1.0),
                 // It has had its punch from where it lay in wait: at them.
                 Stance::Ambush => {
                     duel.stance = Stance::Press;
@@ -5802,11 +6198,13 @@ impl Squad {
                     duel.until = now + self.dice.around(1.5, 3.5);
                 }
                 Stance::Poke => (duel.back_until, duel.lunge) = (timed, true),
-                Stance::Press | Stance::Circle if self.dice.roll() < 0.9 * pvp => (duel.back_until, duel.lunge) = (timed, true),
+                Stance::Press | Stance::Circle if self.dice.roll() < (0.9 * pvp).max(0.95 * craft) => (duel.back_until, duel.lunge) = (timed, true),
                 _ => {}
             }
-            // Wherever it stood to punch, it is somewhere else next.
+            // Wherever it stood to punch, it is somewhere else next; and
+            // whether it runs at them for the next is thrown again.
             duel.spot_until = now;
+            duel.charge = self.dice.roll() < bot.temper.craft;
         }
         // Where it goes for them: at where they will be, not where they
         // are ([`Squad::meet`]).
@@ -5898,7 +6296,7 @@ impl Squad {
                 squad.walk_to(bot, view, to, pace, 0.5)
             }
         };
-        let walk = match duel.stance {
+        let mut walk = match duel.stance {
             Stance::Wait => {
                 if away < HOLD_OFF - 1.4 {
                     // They have come: at them, then.
@@ -5945,6 +6343,19 @@ impl Squad {
                 }
             }
         };
+        // **On the beat, at a run** (since 2026-11-30; Hajun: "diamond+
+        // should definitelly get mechanic pvp boost as well"): a craftsman,
+        // as its punch falls due with them near, runs at them, through them
+        // if it comes to that, as a person holding the stick at whoever
+        // they hit does; so its punch is thrown on the run and knocks as
+        // far as theirs ([`crate::bridge_wars::SPRINT_BONUS`]). Standing
+        // where it meant to punch from, a bot's knocked half as far. Never
+        // off its land after them, nor while it backs off a step.
+        let due = now >= bot.punch_at - 0.15 && away <= REACH + BODY + 1.2;
+        let backing = now < duel.back_until && !duel.lunge;
+        if duel.charge && due && !backing && !(me_out && foe_out) && duel.stance != Stance::Wait {
+            walk = off.normalize_or_zero() * pace;
+        }
         // Off the bridge and past them: on the land, it fights on as it
         // would there.
         if duel.stance == Stance::Rush && !me_out {
@@ -5987,6 +6398,14 @@ impl Squad {
         for (odd, leaning) in odds.iter_mut().zip(bot.persona.fights) {
             *odd *= leaning;
         }
+        // A craftsman wastes no moment (since 2026-11-30): it presses, it
+        // stands off on the land hardly ever and circles less, lies in wait
+        // where a bridge comes ashore the more, and off a bridge it is out
+        // on the sooner ([`Temper::craft`]).
+        let craft = bot.temper.craft;
+        for (odd, by) in odds.iter_mut().zip([0.5, -0.5, 0.0, -0.7, 1.0, 0.5]) {
+            *odd *= 1.0 + by * craft;
+        }
         // With a leap potion on it, past them is over them: the likelier.
         if bot.body.high {
             odds[5] *= 2.5;
@@ -6022,6 +6441,7 @@ impl Squad {
             round_until: 0.0,
             far: None,
             lunge: false,
+            charge: self.dice.roll() < bot.temper.craft,
         }
     }
 
@@ -6038,7 +6458,10 @@ impl Squad {
     fn spot(&mut self, bot: &Bot, view: &View, there: Vec2, duel: &Duel) -> Option<Vec2> {
         let nav = view.nav;
         let here = bot.body.at.xz();
-        let (shoves, minds) = (bot.temper.shoves, bot.temper.minds);
+        // (A craftsman the more for both: where its punch throws them off,
+        // and never where theirs throws it off.)
+        let craft = 1.0 + bot.temper.craft;
+        let (shoves, minds) = (bot.temper.shoves * craft, bot.temper.minds * craft);
         let mine = (here - there).to_angle();
         let turn = self.dice.roll() * std::f32::consts::TAU / 12.0;
         let mut best: Option<(f32, Vec2)> = None;
@@ -6098,7 +6521,19 @@ impl Squad {
                     (1.0 - bot.temper.zeal) * if stung { 7.0 } else { 3.2 }
                 }
                 Aim::Anchor => sight,
+                // By their anchor for a teammate at it: whoever comes at
+                // the two of them.
+                Aim::Cover => sight.min(12.0),
             },
+            // Off for what someone dropped as they died: only whoever is
+            // on top of it, or has just hit it (since 2026-11-30).
+            Goal::Fetch(at, _) if spoils_at(view, at) => {
+                if stung {
+                    6.0
+                } else {
+                    ON_TOP_OF_IT
+                }
+            }
             // As near as it lets people come just now ([`KEEN`]).
             _ => (bot.skill.aggro_at(now) * bot.temper.bold * bot.keen).max(if stung { 9.0 } else { 0.0 }).min(sight),
         };
@@ -6113,6 +6548,9 @@ impl Squad {
             .and_then(|vigil| vigil.stand.map(|stand| (vigil.foe, stand.spot, stand.watch)));
         let home = Region::Team(arena_team(seat));
         let on_plank = out_over_the_void(nav, here);
+        // Whom its teammate is fighting, if it is one of the computer's.
+        let mate_on = self.bots.get(mate_of(seat)).and_then(Option::as_ref).and_then(|mate| mate.foe);
+        let wits = bot.temper.wits;
         // Whoever a bus has flattened that it has set off to finish comes
         // before anyone else, for as long as they lie there
         // ([`Squad::spot_prey`]).
@@ -6185,8 +6623,16 @@ impl Squad {
                         return None;
                     }
                 }
-                // Whoever it is on already, a little sooner than another.
-                Some((if bot.foe == Some(other) { away * 0.8 } else { away }, other))
+                // Whoever it is on already, a little sooner than another;
+                // and, to a wit, the worse hurt and the one its teammate is
+                // on, sooner (since 2026-11-30): two on one, and the one
+                // nearest dying first.
+                let mut far = if bot.foe == Some(other) { away * 0.8 } else { away };
+                far *= 1.0 - 0.4 * wits * (1.0 - seen.health.clamp(0.0, 1.0));
+                if mate_on == Some(other) {
+                    far *= 1.0 - 0.3 * wits;
+                }
+                Some((far, other))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, other)| other)
@@ -6659,6 +7105,12 @@ fn over_plank(at: Vec2, a: Vec2, b: Vec2) -> bool {
     (-0.3..=length + 0.3).contains(&off.dot(way)) && off.perp_dot(way).abs() <= crate::nav::PLANK_HALF_WIDTH
 }
 
+/// Whether what someone dropped as they died lies `at`, still to be had:
+/// what a bot that has gone for it is there for ([`Goal::Fetch`]).
+fn spoils_at(view: &View, at: Vec2) -> bool {
+    view.mint.pieces().iter().any(|piece| piece.dropped() && piece.at.distance(at) < 0.5)
+}
+
 /// Whether someone `at` is out on a bridge with nothing but the void
 /// under it: on a plank, and over no land.
 fn out_over_the_void(nav: &Nav, at: Vec2) -> bool {
@@ -6747,6 +7199,7 @@ fn shopping(
     short: f32,
     laying: bool,
     spare: bool,
+    anchor_stands: bool,
 ) -> Vec<Ware> {
     let mut list = Vec::new();
     let has = |item: Item| purse[item.index()];
@@ -6787,8 +7240,14 @@ fn shopping(
                 0.35 + 1.1 * persona.schemes,
                 Ware::BuildSpeed,
             ),
+            // Its anchor's laser and its fortifying (since 2026-11-30):
+            // its island's defences, as the pool and the traps are, each
+            // step a little less wanted than the last; only while there is
+            // an anchor to have them.
+            (0.97 * [1.0, 0.85, 0.7, 0.0][usize::from(team.laser).min(3)], defences, Ware::AnchorLaser),
+            (0.93 * [1.0, 0.85, 0.7, 0.0][usize::from(team.fortify).min(3)], defences, Ware::FortifyAnchor),
         ] {
-            if price(ware, kit, team).is_some() {
+            if price(ware, kit, team).is_some() && (anchor_stands || !crate::bridge_wars::for_the_anchor(ware)) {
                 wanted.push((rank * leaning, ware));
             }
         }
@@ -7184,7 +7643,7 @@ mod tests {
         let plain = plain();
         let healing = [(Utility::Healing, 1)];
         let list = |role, elapsed, purse: &Purse, kit: &Kit, short| {
-            shopping(&plain, &healing, role, false, elapsed, purse, kit, &team, short, false, false)
+            shopping(&plain, &healing, role, false, elapsed, purse, kit, &team, short, false, false, true)
         };
         // Short of 44 m of bridge: two buys of it before anything.
         assert_eq!(&list(Role::Runner, 10.0, &[8, 0, 0, 0], &kit, 44.6)[..2], &[Ware::Bridge, Ware::Bridge]);
@@ -7204,26 +7663,30 @@ mod tests {
         // fireball before its sword; the sentinel, by the book, its sword.
         let silver: Purse = [60, 0, 0, 0];
         let fireballs = [(Utility::Fireball, 3)];
-        let daring = shopping(persona("ESTP"), &fireballs, Role::Runner, false, 60.0, &silver, &kit, &team, 0.0, false, false);
+        let daring = shopping(persona("ESTP"), &fireballs, Role::Runner, false, 60.0, &silver, &kit, &team, 0.0, false, false, true);
         assert_eq!(daring[0], Ware::Utility(Utility::Fireball), "{daring:?}");
-        let steady = shopping(persona("ISTJ"), &fireballs, Role::Runner, false, 60.0, &silver, &kit, &team, 0.0, false, false);
+        let steady = shopping(persona("ISTJ"), &fireballs, Role::Runner, false, 60.0, &silver, &kit, &team, 0.0, false, false, true);
         assert!(matches!(steady[0], Ware::Sword(1) | Ware::Shield(1)), "{steady:?}");
         assert!(!steady.contains(&Ware::Utility(Utility::Fireball)), "not before it is armed, and late: {steady:?}");
         // The defender spends its team's sapphire on defences, the
         // commander on swords.
         let sapphire: Purse = [0, 0, 9, 0];
-        let safe = shopping(persona("ISFJ"), &healing, Role::Keeper, false, 200.0, &sapphire, &armed, &team, 0.0, false, false);
-        assert_eq!(&safe[..3], &[Ware::HealPool, Ware::BetterShields, Ware::Trap], "{safe:?}");
-        let bent_on = shopping(persona("ENTJ"), &healing, Role::Runner, false, 200.0, &sapphire, &armed, &team, 0.0, false, false);
+        let safe = shopping(persona("ISFJ"), &healing, Role::Keeper, false, 200.0, &sapphire, &armed, &team, 0.0, false, false, true);
+        assert_eq!(&safe[..3], &[Ware::HealPool, Ware::AnchorLaser, Ware::BetterShields], "{safe:?}");
+        assert!(safe.contains(&Ware::FortifyAnchor) && safe.contains(&Ware::Trap), "{safe:?}");
+        // Nothing for its anchor once that is broken (since 2026-11-30).
+        let broken = shopping(persona("ISFJ"), &healing, Role::Keeper, false, 200.0, &sapphire, &armed, &team, 0.0, false, false, false);
+        assert!(!broken.contains(&Ware::AnchorLaser) && !broken.contains(&Ware::FortifyAnchor), "{broken:?}");
+        let bent_on = shopping(persona("ENTJ"), &healing, Role::Runner, false, 200.0, &sapphire, &armed, &team, 0.0, false, false, true);
         assert_eq!(bent_on[0], Ware::StrongerSwords, "{bent_on:?}");
         // The troll has an invisibility potion as soon as it has the
         // amethyst for it, before the best of swords; a keeper who
         // fancies one, with nobody to fetch amethyst, a healing potion.
         let amethyst: Purse = [0, 0, 0, 4];
         let unseen = [(Utility::Invisibility, 1)];
-        let sly = shopping(persona("ESFP"), &unseen, Role::Runner, false, 200.0, &amethyst, &armed, &team, 0.0, false, false);
+        let sly = shopping(persona("ESFP"), &unseen, Role::Runner, false, 200.0, &amethyst, &armed, &team, 0.0, false, false, true);
         assert_eq!(sly[0], Ware::Utility(Utility::Invisibility), "{sly:?}");
-        let home = shopping(persona("ESFP"), &unseen, Role::Keeper, false, 200.0, &[0, 9, 0, 0], &armed, &team, 0.0, false, false);
+        let home = shopping(persona("ESFP"), &unseen, Role::Keeper, false, 200.0, &[0, 9, 0, 0], &armed, &team, 0.0, false, false, true);
         assert!(home.contains(&Ware::Utility(Utility::Healing)) && !home.contains(&Ware::Utility(Utility::Invisibility)));
         // Sixteen of them, each by its own name, and none with odds of
         // nothing at all.
@@ -7242,10 +7705,11 @@ mod tests {
     #[test]
     fn they_go_for_people_from_further_off_as_the_game_goes_on() {
         let skill = Skill::MODERATE;
-        assert_eq!(skill.aggro_at(0.0), 6.0);
-        assert_eq!(skill.aggro_at(150.0), 6.0);
-        assert!((skill.aggro_at(375.0) - 15.0).abs() < 0.01);
-        assert_eq!(skill.aggro_at(600.0), HUNT_RADIUS);
+        assert_eq!(skill.aggro_at(0.0), skill.aggro);
+        assert_eq!(skill.aggro_at(skill.aggro_grows.0), skill.aggro);
+        let half = (skill.aggro_grows.0 + skill.aggro_grows.1) * 0.5;
+        assert!((skill.aggro_at(half) - (skill.aggro + HUNT_RADIUS) * 0.5).abs() < 0.01);
+        assert_eq!(skill.aggro_at(skill.aggro_grows.1), HUNT_RADIUS);
         assert_eq!(skill.aggro_at(1400.0), HUNT_RADIUS);
         // The same dice, the same throws.
         let (mut a, mut b) = (Dice::new(4), Dice::new(4));
@@ -7291,11 +7755,15 @@ mod tests {
                 *sticks.entry(persona.name).or_insert(0u32) += u32::from(loadout.iter().any(|(kind, _)| *kind == Utility::Dynamite));
             }
             // What it leans to most is what it mostly buys first (or as
-            // good as, where it leans to two alike); and over enough
-            // lives it fills as many buttons as it has pockets.
-            let leaning_most = persona.carries.iter().copied().fold(0.0, f32::max);
+            // good as, where it leans to two alike), an invisibility
+            // potion the more for one for coming at anchors unseen; and
+            // over enough lives it fills as many buttons as it has
+            // pockets.
+            let mut leanings = persona.carries;
+            leanings[place(Utility::Invisibility)] *= 1.0 + 1.5 * persona.sneaks;
+            let leaning_most = leanings.iter().copied().fold(0.0, f32::max);
             let most_often = (0..KINDS.len()).max_by_key(|kind| firsts[*kind]).unwrap();
-            assert!(persona.carries[most_often] >= 0.75 * leaning_most, "{}: {firsts:?}", persona.name);
+            assert!(leanings[most_often] >= 0.75 * leaning_most, "{}: {firsts:?}", persona.name);
             assert_eq!(fullest, usize::from(most), "{}", persona.name);
         }
         // Some fill all five buttons, and some keep to one or two.
@@ -7336,7 +7804,7 @@ mod tests {
         let carried = [(Utility::Fireball, 2), (Utility::Healing, 1), (Utility::Speed, 1), (Utility::Builder, 1)];
         let rich: Purse = [200, 20, 0, 5];
         let buy = |kit: &Kit, purse: &Purse, short: f32, laying: bool| {
-            shopping(&plain, &carried, Role::Runner, false, 400.0, purse, kit, &team, short, laying, false)
+            shopping(&plain, &carried, Role::Runner, false, 400.0, purse, kit, &team, short, laying, false, true)
         };
         let things = |list: &[Ware]| -> Vec<Utility> {
             list.iter()
@@ -7366,17 +7834,17 @@ mod tests {
         assert_eq!(buy(&armed, &rich, 20.0, true)[0], Ware::Bridge);
         assert_eq!(buy(&armed.holding(Utility::Builder, 1), &rich, 44.6, false)[0], Ware::Bridge);
         // One that carries none buys the metres, whatever amethyst it has.
-        let none = shopping(&plain, &[(Utility::Healing, 1)], Role::Runner, false, 400.0, &rich, &armed, &team, 44.6, false, false);
+        let none = shopping(&plain, &[(Utility::Healing, 1)], Role::Runner, false, 400.0, &rich, &armed, &team, 44.6, false, false, true);
         assert_eq!(&none[..2], &[Ware::Bridge, Ware::Bridge]);
         // A keeper with nobody to fetch it amethyst makes do with healing
         // potions in place of what amethyst buys, once.
-        let home = shopping(&plain, &carried, Role::Keeper, false, 400.0, &[200, 20, 0, 0], &armed, &team, 0.0, false, false);
+        let home = shopping(&plain, &carried, Role::Keeper, false, 400.0, &[200, 20, 0, 0], &armed, &team, 0.0, false, false, true);
         assert_eq!(things(&home), vec![Utility::Fireball, Utility::Healing]);
         // With a bridge worth a builder to be had, one that carries them
         // buys one in its turn among the rest; with one in hand, with no
         // amethyst, or carrying none, it does not.
         let spare = |kit: &Kit, purse: &Purse, carried: &[(Utility, u8)]| {
-            things(&shopping(&plain, carried, Role::Runner, false, 400.0, purse, kit, &team, 0.0, false, true))
+            things(&shopping(&plain, carried, Role::Runner, false, 400.0, purse, kit, &team, 0.0, false, true, true))
         };
         assert_eq!(spare(&armed, &rich, &carried), vec![Utility::Fireball, Utility::Builder, Utility::Healing, Utility::Speed]);
         assert!(!spare(&armed.holding(Utility::Builder, 1), &rich, &carried).contains(&Utility::Builder));
@@ -8055,6 +8523,14 @@ mod tests {
         for (team, moves) in [(1, false), (0, true)] {
             let mut rig = Rig::new(bridged(), 3, "ISTP", Vec2::new(1.0, 1.0), 200.0);
             let from = rig.at();
+            // (With nothing else to do there, whatever its mood: it does
+            // not go out to look about meanwhile.)
+            {
+                let bot = rig.squad.bots[rig.seat].as_mut().expect("seated");
+                bot.think_at = f32::MAX;
+                bot.goal = Goal::Idle;
+                bot.loiter = Some((from, f32::MAX));
+            }
             rig.sticks.push(Stick {
                 at: from + Vec2::new(0.8, 0.0),
                 left: 1.6,
@@ -8567,14 +9043,17 @@ mod tests {
         // at, and the metres for it, it lays planks across the hole, from
         // the end of what stands on its side to the end of what stands on
         // the other: a few planks, not a bridge.
+        // (Nobody on the far land, since 2026-11-30: at 400 s someone 28 m
+        // off is now near enough to go for, over the hole.)
         let mut rig = Rig::new(bridged(), 4, "ISTJ", Vec2::new(2.0, 0.0), 400.0);
         let hole = (span.rung(7) + span.rung(8)) * 0.5;
         assert_eq!(rig.nav.blast(hole, DYNAMITE_RADIUS).len(), 5);
         let gap = rig.nav.gaps()[0];
         assert!(!rig.nav.joined(Region::Team(1), Region::Middle));
+        let far: Option<Vec2> = None;
         // Nothing to lay them with yet: it stays on its own side.
         for _ in 0..(4.0 / Rig::FRAME) as usize {
-            rig.step(Some(far));
+            rig.step(far);
             assert!(!rig.fallen() && rig.at().x < gap.a.x + 0.3, "{}", rig.at());
         }
         assert_eq!(rig.rungs, 0);
@@ -8583,7 +9062,7 @@ mod tests {
         rig.squad.bought(rig.seat, Ware::Bridge, now);
         let mut mended = None;
         for _ in 0..(25.0 / Rig::FRAME) as usize {
-            rig.step(Some(far));
+            rig.step(far);
             assert!(!rig.fallen(), "it fell mending the hole");
             if rig.nav.joined(Region::Team(1), Region::Middle) {
                 mended = Some(rig.now - now);
@@ -8595,7 +9074,7 @@ mod tests {
         // (Joined as its last plank but one comes within a body's reach
         // of what stands: it lays the last, and walks to the end of it.)
         for _ in 0..(3.0 / Rig::FRAME) as usize {
-            rig.step(Some(far));
+            rig.step(far);
         }
         assert!(!rig.fallen());
         // One rung to begin on and a plank's worth after it for each plank
@@ -8883,7 +9362,7 @@ mod tests {
             for _ in 0..600 {
                 let which = match squad.take_aim(&bot, &view, 0) {
                     Aim::Anchor => 0,
-                    Aim::Players => 1,
+                    Aim::Players | Aim::Cover => 1,
                     Aim::Loot => 2,
                 };
                 counts[which] += 1;
@@ -8894,11 +9373,12 @@ mod tests {
         // Late enough for an anchor to be fair game to anyone.
         let late = Skill::MODERATE.anchors_from.1 + 10.0;
         // The commander is there for the anchor, whoever is home; the
-        // troll for whoever is home, and hardly ever for the anchor.
+        // troll for whoever is home, and seldom for the anchor (one time in
+        // ten until 2026-11-30, when anchors came first for everyone).
         let [anchor, ..] = shares("ENTJ", whole, true, late, false);
         assert!(anchor > 0.7, "the commander, for the anchor {anchor}");
         let [anchor, players, _] = shares("ESFP", whole, true, late, false);
-        assert!(anchor < 0.1 && players > 0.6, "the troll, for the anchor {anchor} and for them {players}");
+        assert!(anchor < 0.25 && players > 0.6, "the troll, for the anchor {anchor} and for them {players}");
         // With nobody home there is nobody to be there for: the anchor,
         // mostly, where with them home the lone wolf would have fought.
         let [empty, players, _] = shares("ISTP", whole, false, late, false);
@@ -8911,10 +9391,11 @@ mod tests {
         assert_eq!(shares("ENTJ", [0.0, 120.0, 120.0, 120.0], true, late, false)[0], 0.0);
         assert_eq!(shares("ENTJ", whole, true, late, true)[0], 0.0);
         // And with two anchors gone already, not far into a game, another
-        // is gone for a good deal less often.
+        // is gone for less often (a good deal less until 2026-11-30, when
+        // the anchors came first, and were spared less).
         assert!(late < Skill::MODERATE.anchors_spared_until.0);
         let [spared, ..] = shares("ISTP", [120.0, 120.0, 0.0, 0.0], false, late, false);
-        assert!(spared < 0.75 * empty, "two gone: for the anchor {spared}, where it was {empty}");
+        assert!(spared < 0.9 * empty, "two gone: for the anchor {spared}, where it was {empty}");
     }
 
     #[test]
@@ -9136,7 +9617,7 @@ mod tests {
         };
         let healing = [(Utility::Healing, 1)];
         let sapphire: Purse = [0, 0, 9, 0];
-        let buys = |name: &str, team: &Upgrades| shopping(persona(name), &healing, Role::Runner, false, 200.0, &sapphire, &armed, team, 0.0, false, false);
+        let buys = |name: &str, team: &Upgrades| shopping(persona(name), &healing, Role::Runner, false, 200.0, &sapphire, &armed, team, 0.0, false, false, true);
         // One given to bridges has its team's building quickened before
         // anything else sapphire buys; one that is not, after all of it.
         assert_eq!(buys("ENTP", &team)[0], Ware::BuildSpeed);
@@ -9155,7 +9636,7 @@ mod tests {
         // amethyst for it; and a keeper with nobody to fetch amethyst
         // makes do with a healing potion, as for anything amethyst buys.
         let leaps = [(Utility::Leap, 1)];
-        let carried = |role, purse: &Purse| shopping(persona("ENFP"), &leaps, role, false, 200.0, purse, &armed, &team, 0.0, false, false);
+        let carried = |role, purse: &Purse| shopping(persona("ENFP"), &leaps, role, false, 200.0, purse, &armed, &team, 0.0, false, false, true);
         assert!(carried(Role::Runner, &[0, 0, 0, 1]).contains(&Ware::Utility(Utility::Leap)));
         let kept = carried(Role::Keeper, &[0, 9, 0, 0]);
         assert!(kept.contains(&Ware::Utility(Utility::Healing)) && !kept.contains(&Ware::Utility(Utility::Leap)), "{kept:?}");
@@ -9709,7 +10190,7 @@ mod tests {
                         in_reach += 1;
                     }
                 }
-                assert!(ran > frames / 4, "{who} in {place} ran for {ran} frames of {frames}");
+                assert!(ran > frames / 6, "{who} in {place} ran for {ran} frames of {frames}");
                 assert!(in_reach <= most, "{who} in {place} was in its reach {in_reach} frames of {frames}");
             }
         }

@@ -35,11 +35,11 @@ Claude fill here:
 
 (all numbers below are mine, yours to change.)
 
-each game has its own rank: bridge wars, knock off, blend in and home builders each keep their own SR, MMR, placements, top100 and season badges. you see it on each game's card in the selector, after every game (+15, "placement 3/5", "promoted to gold!"), on profiles, and on the top100 board.
+each game has its own rank: bridge wars, knock off, blend in and home builders each keep their own SR, MMR, top100 and season badges. you see it on each game's card in the selector, after every game (+15, "promoted to gold!"), on profiles, and on the top100 board.
 
 two numbers per player per game:
 - MMR (hidden): the honest guess at how good you are, plus how sure it is. moves a lot while unsure (new account, new season), little once sure. picking the AI's level and (later) matchmaking go by MMR.
-- SR (shown): moves after every game by an amount you can read, and is always pulled toward MMR: while your SR is under your MMR, wins give more and losses take less, and the other way round. placements, protection, decay and the soft reset only touch SR (or how sure MMR is), never what MMR believes.
+- SR (shown): moves after every game by an amount you can read, and is always pulled toward MMR: while your SR is under your MMR, wins give more and losses take less, and the other way round. the climb from bronze, protection, decay and the soft reset only touch SR (or how sure MMR is), never what MMR believes.
 
 how one game changes it:
 - every finish counts as a set of head-to-heads: you beat everyone you placed above, lost to everyone above you, and a tie is half. MMR says what each pair was expected to do, so beating much weaker players gives almost nothing and losing to much stronger costs almost nothing. lopsided games stay fair, which is why this works with 3 people online and with 3 million.
@@ -50,23 +50,24 @@ how one game changes it:
 - only your place counts: no streak bonus, no kills/score bonus (overwatch dropped both).
 - quitting or closing the app mid-game still counts: you're placed where the game puts you, and a game that closes because all its people left (or nobody was connected for a minute) places them all last. today such a game ends with no result, which would let you dodge a loss.
 
-new account / placements:
-- starts at MMR 1000 and SR 1000, the bottom of gold, very unsure. SR hidden: "unranked, placement 2/5".
-- the 5 placement games move MMR semi-fast (a strong newcomer can be ~1500 after 5).
-- after game 5: SR = MMR minus half of how unsure it still is, so you're placed a little low and climb into your rank. a first placement is never above diamond (1749): master and up are climbed into, never placed into.
+new account (since later on 2026-11-30, your "no more placement match concept just everyone start at bronze"; until then 5 hidden placement games):
+- MMR starts at 1000, very unsure, as before; SR is shown from the first game, at 600, near the top of bronze.
+- while SR is under MMR (and up to 40 past it) it climbs by your place alone, never down: +160 for 1st of 4, +117 for 2nd, +73 for 3rd, +30 for 4th. so a first is silver (760), two firsts still silver (920), three firsts gold (1080); win, win, 3rd, win is silver, silver, silver, gold; 2nd and 3rd by turns is gold on the 5th game. MMR still moves semi-fast meanwhile (a strong newcomer can be ~1500 after 5), and the climb follows it up.
+- the climb is once a season: once SR has caught up with MMR it moves as below (+15/-15 and so on), even if it later falls under MMR.
+- while you're still climbing, the AI's level goes by your MMR, not your shown SR: so a newcomer's games are fair, and the climb ends where they belong (always last: it stops in bronze).
 
 tiers:
 - protection: for 3 games after going up a tier, you can't drop out of it.
 - decay (diamond and up): after 7 days without playing that game, -12 SR a day, never below 1500. MMR isn't touched, so you climb back fast.
 
 top100 (per game, per season):
-- the 100 highest SR among players who are master or up (1750+), have placed, and have played 20 games of it this season.
+- the 100 highest SR among players who are master or up (1750+) and have played 20 games of it this season.
 - the top100 badge (top100_notext with your place number drawn on it) replaces your tier badge.
 - a board of the hundred with your own place under it. while few people play it will be short, which is fine.
 
 seasons (every 2 months; season 1 = the day it ships to 2027-01-31, then feb-mar, apr-may..., starting 00:00 KST):
-- at the end: gems for the highest tier you reached in each game you placed in (bronze 5, silver 10, gold 15, platinum 25, diamond 40, master 60, grandmaster 100, top100 at the end 150), plus that season's badge for each of those games on your profile, which anyone can open. your title = the best badge of your latest season.
-- soft reset: MMR pulled 20% toward that game's middle and made less sure, then 5 placement games again, with last season's badge shown greyed meanwhile.
+- at the end: gems for the highest tier you reached in each game you played in (bronze 5, silver 10, gold 15, platinum 25, diamond 40, master 60, grandmaster 100, top100 at the end 150), plus that season's badge for each of those games on your profile, which anyone can open. your title = the best badge of your latest season.
+- soft reset: MMR pulled 20% toward that game's middle and made less sure, and SR back to 600 (bronze) to climb again.
 
 getting the 8/21/32/25/10/3/1 split without forcing it:
 - with your bands, that split is about a bell curve centred on ~1165, ~300 to each side (a bit more at the top).
@@ -78,7 +79,7 @@ getting the 8/21/32/25/10/3/1 split without forcing it:
 
 when the town gets big:
 - matchmaking by MMR: you join the forming game nearest your MMR. its reach starts narrow (+-150) and widens while it waits, and how many people are playing sets the reach, so with few online everyone plays together as now. no switch to flip.
-- groups: no limit for now (but later ill probably make it 500 SR - unranked counts as 1000 SR.).
+- groups: no limit for now (but later ill probably make it 500 SR - unranked counts as 1000 SR.). (since everyone starts at bronze there is no unranked: someone still climbing would count by their MMR.)
 - bridge wars teams balanced by MMR when 8 people are in.
 - your "for now" on AI at every rank: once master+ games fill with people, AI can be kept out of them (or AI games stop counting up there). your call then.
 

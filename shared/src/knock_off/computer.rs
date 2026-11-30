@@ -46,13 +46,22 @@ use crate::knock_off::{Ending, Slide};
 /// shove's being thrown about its kind's); being the one left; standing
 /// well inside the next turn's ice, at the most; leaving someone else near
 /// its edge, at the most; and ending right up against someone, at the most
-/// ([`Persona::wary`]). All mine, to tune by whole games.
+/// ([`Persona::wary`]). All mine, to tune by whole games. **Bolder since
+/// 2026-11-30** (Hajun: "make the ai's play more active in general rather
+/// than safe"): putting someone in worth half as much again (it was 2),
+/// and standing well inside the ice and keeping clear of the others worth
+/// less (4 and 1.5), every kind alike, its own leanings on top.
 const LIFE: f32 = 15.0;
-const KO: f32 = 2.0;
+const KO: f32 = 3.0;
 const WIN: f32 = 2.0;
-const SAFE: f32 = 4.0;
-const HEM: f32 = 0.6;
-const CROWD: f32 = 1.5;
+const SAFE: f32 = 2.5;
+const HEM: f32 = 0.8;
+const CROWD: f32 = 0.8;
+/// How much less every kind leans to standing still than its own leaning
+/// says, and to stepping out of someone's way, in score (since 2026-11-30,
+/// as above: mine).
+const IDLE: f32 = 0.6;
+const DODGE: f32 = 0.2;
 
 /// How much more going into the sea itself costs for each one fewer on the
 /// ice than four, as a share of [`LIFE`], thrown each turn between these
@@ -664,7 +673,7 @@ impl Mind {
         let mut moves = vec![Move {
             way: Vec2::ZERO,
             power: 0,
-            leaning: temper.still - 0.5 * temper.hard,
+            leaning: temper.still - 0.5 * temper.hard - IDLE,
         }];
         let mut add = |way: Vec2, power: f32, leaning: f32| {
             let power = power.round().clamp(1.0, f32::from(MOST_POWER)) as u8;
@@ -721,10 +730,10 @@ impl Mind {
             // room as the disc as big as the ice.
             let room = (AREA_RADIUS * size / 8.0).clamp(0.3, 1.0);
             for power in [dice.around(1.0, 3.0), dice.around(3.0, 5.5)] {
-                add(aside, power * room, 0.0);
-                add(-aside, power * room, 0.0);
+                add(aside, power * room, -DODGE);
+                add(-aside, power * room, -DODGE);
             }
-            add(back, dice.around(1.0, 3.0) * room, 0.0);
+            add(back, dice.around(1.0, 3.0) * room, -DODGE);
         }
         moves
     }

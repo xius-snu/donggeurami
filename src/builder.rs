@@ -330,7 +330,7 @@ pub(crate) struct Fill {
 
 /// A game of House Builder, from joining it to leaving it.
 #[derive(Resource)]
-struct Game {
+pub(crate) struct Game {
     /// Everyone in it, in seat order: offline you first, then whoever came
     /// after. A builder's plot is their seat.
     seats: Vec<Member>,
@@ -377,8 +377,9 @@ enum Stage {
 }
 
 impl Game {
-    /// The game is over, and its results are up.
-    fn over(&self) -> bool {
+    /// The game is over, and its results are up: what is paid you then is
+    /// its prize (`coins`).
+    pub(crate) fn over(&self) -> bool {
         matches!(self.stage, Stage::Over { .. })
     }
 

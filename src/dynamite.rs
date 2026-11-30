@@ -262,7 +262,15 @@ pub(crate) struct Blown {
 /// from what follows is, is each game's own to say, by its own teams, as
 /// Bridge Wars' does (`arena::dynamites_offline`, which is made of this).
 pub(crate) fn blow(bridges: &mut Bridges, nav: Option<&mut Nav>, falls: bool, at: Vec2, by: u8, now: f64) -> Blown {
-    let taken = bridges.blast(at, DYNAMITE_RADIUS);
+    blow_within(bridges, nav, falls, at, DYNAMITE_RADIUS, by, now)
+}
+
+/// [`blow`], with a blast that reaches `radius` across the ground: a
+/// fireball's, which takes its planks and leaves the rest of the bridge
+/// standing (`roundtown_net::bridge_wars::FIREBALL_PLANKS`, since
+/// 2026-11-30, `falls` false).
+pub(crate) fn blow_within(bridges: &mut Bridges, nav: Option<&mut Nav>, falls: bool, at: Vec2, radius: f32, by: u8, now: f64) -> Blown {
+    let taken = bridges.blast(at, radius);
     let mut later = Vec::new();
     if let Some(nav) = nav {
         for (seat, chain, index, rung) in bridges.laid() {
@@ -359,6 +367,15 @@ fn hear_blasts(
     let mut take = |blast: &Blasted| {
         let at = Vec3::new(blast.x, blast.y, blast.z);
         bridges.break_planks(&blast.planks);
+        // A fireball's (since 2026-11-30): its planks gone and nothing to
+        // fall after them, the plank you are laying if it reached it, and
+        // its burst drawn as the fireball went, with no stick to take away.
+        if blast.fireball {
+            if clock - blast.at <= BLEW_LATELY {
+                bridges.blast_tip(at.xz(), roundtown_net::bridge_wars::FIREBALL_PLANKS);
+            }
+            return;
+        }
         // (Whose stick it was is the server's to know: it says whose doing
         // a fall was.)
         bridges.doom(blast.later().map(|(plank, after)| (plank, now + (blast.at + f64::from(after) - clock))), u8::MAX);

@@ -27,7 +27,31 @@
 //! of mine), up to three, a press choosing one and another letting it go;
 //! and at its foot Cancel in the window's red, left, and Submit in its
 //! green, right. A press outside it is Cancel. Submit sends the rating
-//! (`house::Ask::Rate`); the server keeps it, and the stars go.
+//! (`house::Ask::Rate`); the server keeps it, and the stars go. **The first
+//! rating you give a house in a season pays you** `house::RATE_REWARD`
+//! coins, once a season for each house, changed or not (since 2026-11-30;
+//! Hajun: "+50 coin for the first time you rate a person's house ... the
+//! center should be towards the submit button when u press submit"): the
+//! server pays them, and they burst out of where Submit was and fly into
+//! your balance (`coins`).
+//!
+//! **A house you have rated** (since 2026-11-30; Hajun: "if u visit a house
+//! u already rated, it should show like "You rated this house:" and the
+//! star rating u gave in the same bottom middle part. and a pencil icon on
+//! the right and if u press it or the star it brings the rating panel so u
+//! can modify ur rating. also this should be the same way u rate a house
+//! that has been changed, so instead of a blank rating panel for a house u
+//! rated before but changed, it should show like u already rated this
+//! house, and u can edit ur rating"): the server offers it as it offers
+//! one you have not, at the same fifteen seconds, with your rating
+//! (`house::Tell::Offer`, to an app that says it shows it,
+//! `house::Ask::Mine`), changed since or not. The plate then says "You
+//! rated this house:" over your stars, as you gave them, and a pencil on
+//! their right; a press anywhere on it, the pencil or the stars, opens the
+//! window with your stars and words as you gave them, to be changed and
+//! sent again. Once you have rated, the plate stays, with your rating as it
+//! is kept now. A server from before offers the stars as it always did
+//! (`house::Tell::MayRate`), with no rating of yours.
 //!
 //! What the server says to the house's owner of it, and of a visit, while
 //! their app is open, is said across their screen here too ([`hear`]):
@@ -36,7 +60,7 @@
 //! their phone is pushed it (`push`).
 
 use bevy::prelude::*;
-use roundtown_net::house::{self, Ask as HouseAsk, Rateable, Tell as HouseTell};
+use roundtown_net::house::{self, Ask as HouseAsk, Offer, Tell as HouseTell};
 use roundtown_net::{Ask, Tell};
 
 use crate::builder::{self, DIALOG_LAYER, Fill, StarImage};
@@ -55,6 +79,13 @@ const BAR_STAR: f32 = 7.0;
 const BAR_GAP: f32 = 0.8;
 const BAR_TEXT: f32 = 2.6;
 const BAR_UP: f32 = 3.0;
+/// The pencil on the right of your stars, on a house you have rated: how
+/// big, the room between it and the last star, and how full it is drawn, in
+/// shares of half its picture (as solid as the one Hajun drew beside your
+/// title, `profile`'s). Mine.
+const PENCIL: f32 = 4.6;
+const PENCIL_GAP: f32 = 1.8;
+const PENCIL_SHAFT: f32 = 0.27;
 /// The window: how wide, its stars and the room between them, the words to
 /// choose from (how wide each, how tall, how big its words and the room
 /// between them) and the line over them.
@@ -71,10 +102,11 @@ const TOAST_TEXT: f32 = 4.0;
 const TOAST_DOWN: f32 = 58.0;
 const TOAST_SECS: f32 = 3.5;
 
-/// What the server last said you may rate, and the window while it is up.
+/// What the server last said you may rate, with your rating of it if you
+/// have given it one, and the window while it is up.
 #[derive(Resource, Default)]
 pub(crate) struct Rating {
-    pub(crate) may: Option<Rateable>,
+    pub(crate) may: Option<Offer>,
     open: Option<Choice>,
 }
 
@@ -99,12 +131,36 @@ impl Choice {
     }
 }
 
+/// The window as a press on the plate along the bottom opens it, for the
+/// house `offer` is, `tap` being what was pressed: on a house you have not
+/// rated, a star's half, with so many halves given and no words; on one
+/// you have, the plate anywhere, with your stars and words as you gave
+/// them, to be changed. Nothing for a press that is not the plate's.
+fn opened(offer: &Offer, tap: RateTap) -> Option<Choice> {
+    match (tap, &offer.yours) {
+        (RateTap::Bar(halves), None) => Some(Choice {
+            owner: offer.owner,
+            halves,
+            words: Vec::new(),
+        }),
+        (RateTap::Edit, Some(yours)) => Some(Choice {
+            owner: offer.owner,
+            halves: yours.halves.clamp(house::HALVES_LEAST, house::HALVES_MOST),
+            words: house::chosen(&yours.words).unwrap_or_default(),
+        }),
+        _ => None,
+    }
+}
+
 /// What a press on something of the rating's does.
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub(crate) enum RateTap {
     /// One of the stars along the bottom: opens the window with so many
     /// halves given.
     Bar(u8),
+    /// The plate along the bottom on a house you have rated, its pencil or
+    /// its stars: opens the window with your rating, to change it.
+    Edit,
     /// One of the window's stars: so many halves.
     Star(u8),
     Word(u8),
@@ -147,9 +203,22 @@ fn hear(mut tells: MessageReader<Tell>, online: Res<Online>, mut rating: ResMut<
         let ui = ui();
         let words = &ui.words.house;
         match told {
+            // From a server from before, or one not yet told that this app
+            // shows your rating (`Mine` comes after `Watch`): the stars
+            // with no rating of yours.
             HouseTell::MayRate(may) => {
-                if rating.may != *may {
-                    rating.may.clone_from(may);
+                let may = may.clone().map(|may| Offer {
+                    owner: may.owner,
+                    name: may.name,
+                    yours: None,
+                });
+                if rating.may != may {
+                    rating.may = may;
+                }
+            }
+            HouseTell::Offer(offer) => {
+                if rating.may != *offer {
+                    rating.may.clone_from(offer);
                 }
             }
             HouseTell::Thanks => said = Some(words.thanks.clone()),
@@ -194,11 +263,13 @@ fn clear_toasts(time: Res<Time>, mut toasts: Query<(Entity, &mut Toast)>, mut co
 }
 
 /// Tells a server this device has just come online with that it shows
-/// houses' stars and words (`house::Ask::Watch`).
+/// houses' stars and words (`house::Ask::Watch`), and, after it, the rating
+/// it gave a house, to be changed (`house::Ask::Mine`).
 fn say_so_on_coming_online(online: Res<Online>, mut was: Local<bool>, mut asks: MessageWriter<Ask>) {
     let now = online.is();
     if now && !*was {
         asks.write(Ask::House(HouseAsk::Watch));
+        asks.write(Ask::House(HouseAsk::Mine));
     }
     *was = now;
 }
@@ -214,15 +285,21 @@ fn press(click: On<Pointer<Click>>, taps: Query<&RateTap>, mut pressed: ResMut<T
     }
 }
 
-/// Does what was pressed: a star along the bottom opens the window, the
-/// window's own change what is chosen, Cancel shuts it, Submit sends the
-/// rating and shuts it. Escape on desktop is Cancel.
+/// Does what was pressed: a star along the bottom, or the plate of a house
+/// you have rated, opens the window, the window's own change what is
+/// chosen, Cancel shuts it, Submit sends the rating and shuts it. Escape on
+/// desktop is Cancel. **The coins of a house's first rating in a season**
+/// (`house::RATE_REWARD`, since 2026-11-30) burst out of where Submit was
+/// as the server pays them (`coins`): every Submit says they may come.
+#[allow(clippy::too_many_arguments)]
 fn act(
     mut taps: ResMut<Taps>,
     mut rating: ResMut<Rating>,
     mut up: ResMut<DialogUp>,
     keyboard: Res<ButtonInput<KeyCode>>,
     online: Res<Online>,
+    buttons: Query<(&RateTap, &UiGlobalTransform, &ComputedUiRenderTargetInfo)>,
+    mut coins: ResMut<crate::coins::Coins>,
     mut asks: MessageWriter<Ask>,
 ) {
     let mut taps = std::mem::take(&mut taps.0);
@@ -232,16 +309,12 @@ fn act(
     }
     for tap in taps {
         match tap {
-            RateTap::Bar(halves) => {
-                let Some(may) = rating.may.clone() else {
+            RateTap::Bar(_) | RateTap::Edit => {
+                let Some(choice) = rating.may.as_ref().and_then(|may| opened(may, tap)) else {
                     continue;
                 };
                 if rating.open.is_none() && !up.0 {
-                    rating.open = Some(Choice {
-                        owner: may.owner,
-                        halves,
-                        words: Vec::new(),
-                    });
+                    rating.open = Some(choice);
                     up.0 = true;
                 }
             }
@@ -268,10 +341,21 @@ fn act(
                         words: open.words,
                     }));
                     up.0 = false;
+                    coins.expect(house::RATE_REWARD, submit_at(&buttons).unwrap_or(Vec2::splat(0.5)));
                 }
             }
         }
     }
+}
+
+/// Where the window's Submit is on the screen, the middle of it, as shares
+/// of the screen's width and height from its top left, once it is laid
+/// out.
+fn submit_at(buttons: &Query<(&RateTap, &UiGlobalTransform, &ComputedUiRenderTargetInfo)>) -> Option<Vec2> {
+    buttons.iter().find_map(|(&tap, place, target)| {
+        let size = target.physical_size().as_vec2();
+        (tap == RateTap::Submit && size.min_element() > 0.0).then(|| place.translation / size)
+    })
 }
 
 /// How much of the star numbered `star` (from 0) `halves` fills: none, half
@@ -366,7 +450,9 @@ pub(crate) fn spawn_star(commands: &mut Commands, parent: Entity, image: &Handle
 
 /// Puts the stars up along the bottom while you may rate a house and
 /// nothing is up over the screen, in the town, and takes them away
-/// otherwise; draws them again as the house or the file changes.
+/// otherwise; draws them again as the house, your rating of it, or the file
+/// changes. On a house you have rated, "You rated this house:" over your
+/// stars and a pencil on their right, the whole plate one press.
 #[allow(clippy::too_many_arguments)]
 fn show_bar(
     rating: Res<Rating>,
@@ -375,7 +461,8 @@ fn show_bar(
     me: Query<&Venue, With<Player>>,
     bars: Query<Entity, With<Bar>>,
     star_image: Option<Res<StarImage>>,
-    mut drawn_for: Local<Option<Rateable>>,
+    mut images: ResMut<Assets<Image>>,
+    (mut drawn_for, mut pencil): (Local<Option<Offer>>, Local<Handle<Image>>),
     mut commands: Commands,
 ) {
     let wanted = rating
@@ -409,6 +496,10 @@ fn show_bar(
             Pickable::IGNORE,
         ))
         .id();
+    let line = match may.yours {
+        None => fill(&ui.words.house.rate, &[("name", &may.name)]),
+        Some(_) => ui.words.house.you_rated.clone(),
+    };
     let inside = commands
         .spawn((
             ChildOf(plate),
@@ -422,7 +513,7 @@ fn show_bar(
                 ..default()
             },
             BackgroundColor(colours.house.plate),
-            children![hud::words(fill(&ui.words.house.rate, &[("name", &may.name)]), BAR_TEXT, colours.text)],
+            children![hud::words(line, BAR_TEXT, colours.text)],
         ))
         .id();
     let row = commands
@@ -430,15 +521,38 @@ fn show_bar(
             ChildOf(inside),
             Node {
                 column_gap: Val::VMin(BAR_GAP),
+                align_items: AlignItems::Center,
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
+    let Some(yours) = may.yours else {
+        // Not rated yet: each half of each star a press of its own.
+        for number in 0..5u8 {
+            let halves = (RateTap::Bar(2 * number + 1), RateTap::Bar(2 * number + 2));
+            spawn_star(&mut commands, row, &star_image.0, BAR_STAR, 0.0, Some(halves));
+        }
+        return;
+    };
+    // Rated: your stars as you gave them, only shown, and the pencil on
+    // their right; a press anywhere on the plate opens the window.
+    commands.entity(inside).insert((RateTap::Edit, Button));
     for number in 0..5u8 {
-        let halves = (RateTap::Bar(2 * number + 1), RateTap::Bar(2 * number + 2));
-        spawn_star(&mut commands, row, &star_image.0, BAR_STAR, 0.0, Some(halves));
+        spawn_star(&mut commands, row, &star_image.0, BAR_STAR, filled(number, yours.halves), None);
     }
+    if *pencil == Handle::default() {
+        *pencil = images.add(hud::pencil_of(PENCIL_SHAFT));
+    }
+    commands.spawn((
+        ChildOf(row),
+        Node {
+            margin: UiRect::left(Val::VMin(PENCIL_GAP - BAR_GAP)),
+            ..default()
+        },
+        Pickable::IGNORE,
+        children![window::picture(pencil.clone(), Val::VMin(PENCIL), colours.house.pencil)],
+    ));
 }
 
 /// Puts the window up while a rating is being chosen, drawn again whole as
@@ -447,6 +561,7 @@ fn draw_window(
     rating: Res<Rating>,
     changed: Res<UiChanged>,
     windows: Query<Entity, With<Window>>,
+    toasts: Query<Entity, With<Toast>>,
     star_image: Option<Res<StarImage>>,
     mut commands: Commands,
 ) {
@@ -454,12 +569,21 @@ fn draw_window(
     if !rating.is_changed() && !restyle {
         return;
     }
+    let opening = windows.is_empty();
     for window in &windows {
         commands.entity(window).despawn();
     }
     let (Some(open), Some(star_image)) = (&rating.open, star_image) else {
         return;
     };
+    // A line across the screen would stand over the window: "Thanks for
+    // rating!" is still up when the plate, which stays, is pressed again at
+    // once to change the rating. It goes as the window opens.
+    if opening {
+        for toast in &toasts {
+            commands.entity(toast).despawn();
+        }
+    }
     let ui = ui();
     let (colours, said) = (&ui.colours, &ui.words.house);
     // Over the whole screen, a press on it outside the window being Cancel.
@@ -616,6 +740,58 @@ mod tests {
     }
 
     #[test]
+    fn a_house_rated_opens_the_window_with_the_rating_as_it_was_given_and_one_not_with_the_star_pressed() {
+        let new = Offer {
+            owner: 7,
+            name: "Mochi".into(),
+            yours: None,
+        };
+        // Not rated: a star's half opens it with so many halves and no
+        // words; the plate as a whole is no press.
+        assert_eq!(
+            opened(&new, RateTap::Bar(7)),
+            Some(Choice {
+                owner: 7,
+                halves: 7,
+                words: Vec::new(),
+            })
+        );
+        assert_eq!(opened(&new, RateTap::Edit), None);
+        // Rated: the plate, pencil or stars, opens it with the rating as it
+        // was given, its words chosen as they were, to be changed.
+        let rated = Offer {
+            yours: Some(house::Yours {
+                halves: 9,
+                words: vec![2, 8],
+            }),
+            ..new.clone()
+        };
+        let mut choice = opened(&rated, RateTap::Edit).expect("the window");
+        assert_eq!(
+            choice,
+            Choice {
+                owner: 7,
+                halves: 9,
+                words: vec![2, 8],
+            }
+        );
+        assert_eq!(opened(&rated, RateTap::Bar(3)), None, "its stars are only shown");
+        choice.toggle(8);
+        choice.toggle(0);
+        assert_eq!(choice.words, [2, 0], "a word let go of and another chosen");
+        // Whatever a server sent, the window opens on a rating there is.
+        let wrong = Offer {
+            yours: Some(house::Yours {
+                halves: 40,
+                words: vec![3, 3, 99],
+            }),
+            ..new
+        };
+        let choice = opened(&wrong, RateTap::Edit).expect("the window");
+        assert!(house::halves_ok(choice.halves) && choice.words.is_empty());
+    }
+
+    #[test]
     fn the_file_has_a_word_for_every_one_the_server_keeps() {
         let file = ui();
         assert_eq!(file.words.house.adjectives.len(), house::WORDS);
@@ -626,3 +802,4 @@ mod tests {
         );
     }
 }
+

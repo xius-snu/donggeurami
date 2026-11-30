@@ -291,7 +291,20 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// ([`Tell::Said`], [`chat::Said`]), where it was the words alone, and the
 /// server passes on no line typed ([`chat::TYPED`]); with them, houses are
 /// visited and rated ([`house`], [`Ask::House`], [`Tell::House`]).
-pub const PROTOCOL_VERSION: u32 = 27;
+///
+/// 28 since 2026-11-30 (Hajun: "make the anchor regenerate slowly until
+/// full for like 5 second after 10 second of not being attacked. also add
+/// in the upgrade shop an upgrade for making the anchor shoot laser and
+/// upgading the laser strength after lvl 2, and also add a fortify anchor
+/// upgrade that just makes the max anchor hp larger"): a team's
+/// [`Upgrades`] has how strong its anchor's laser is and how far its
+/// anchor is fortified, which an app from before cannot read; two wares
+/// for them ([`Ware::AnchorLaser`], [`Ware::FortifyAnchor`]); a laser's
+/// shot told to the game ([`Tell::Zapped`]) and a death by one to the chat
+/// ([`chat::Feed::Zapped`]); and an anchor that mends, and can have more
+/// than it began with, which an app from before would draw past its bar's
+/// end ([`bridge_wars::Wards`], [`bridge_wars::anchor_most`]).
+pub const PROTOCOL_VERSION: u32 = 28;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -1033,6 +1046,19 @@ pub enum Ware {
     /// Hajun's file: "Advanced Builder ... Master Builder ... Grand
     /// Builder"). At the upgrade shop, three steps.
     BuildSpeed,
+    /// The next step of the team's anchor's laser (since 2026-11-30;
+    /// Hajun: "add in the upgrade shop an upgrade for making the anchor
+    /// shoot laser and upgading the laser strength after lvl 2"): the
+    /// first has it shoot whoever of another team comes near it, and the
+    /// two after hit harder ([`bridge_wars::LASER_DAMAGE`]). At the
+    /// upgrade shop.
+    AnchorLaser,
+    /// The next step of the team's anchor's fortifying ("a fortify anchor
+    /// upgrade that just makes the max anchor hp larger (not full heal)"):
+    /// so much more the anchor can have ([`bridge_wars::FORTIFY`]), and
+    /// nothing given back of what it has lost; its mending fills the rest
+    /// in ([`bridge_wars::Wards`]). At the upgrade shop, three steps.
+    FortifyAnchor,
 }
 
 /// How many buttons Bridge Wars has for things to use ([`Utility`]): the
@@ -1210,7 +1236,9 @@ impl Kit {
 /// [`bridge_wars::BETTER_SHIELDS_MOST`]), whether it has a heal pool, how
 /// many blindness traps wait on its island, and how far its building has
 /// been quickened (0 to [`bridge_wars::BUILD_SPEED_MOST`], since
-/// 2026-11-14).
+/// 2026-11-14). And since 2026-11-30 how strong its anchor's laser is (0,
+/// none, to [`bridge_wars::LASER_MOST`]) and how far its anchor has been
+/// fortified (0 to [`bridge_wars::FORTIFY_MOST`]), sent after the rest.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Upgrades {
     pub forge: u8,
@@ -1219,6 +1247,8 @@ pub struct Upgrades {
     pub heal_pool: bool,
     pub traps: u8,
     pub build_speed: u8,
+    pub laser: u8,
+    pub fortify: u8,
 }
 
 pub mod bots;
@@ -2223,8 +2253,17 @@ pub mod bridge_wars {
             | Ware::BetterShields
             | Ware::HealPool
             | Ware::Trap
-            | Ware::BuildSpeed => Shop::Upgrades,
+            | Ware::BuildSpeed
+            | Ware::AnchorLaser
+            | Ware::FortifyAnchor => Shop::Upgrades,
         }
+    }
+
+    /// Whether `ware` is for the team's anchor, and to be had only while
+    /// it stands: there is nothing to fortify, nor anything to shoot from,
+    /// once it is broken.
+    pub fn for_the_anchor(ware: Ware) -> bool {
+        matches!(ware, Ware::AnchorLaser | Ware::FortifyAnchor)
     }
 
     /// How much more a punch takes with each sword in hand, by its tier
@@ -2272,6 +2311,172 @@ pub mod bridge_wars {
     /// one of the computer's players lays its own.
     pub fn builder_speed(team: &Upgrades) -> f32 {
         RUN_SPEED * build_pace(team)
+    }
+
+    // ---------------------------------------------------------- the anchors
+
+    /// How a respawn anchor mends (since 2026-11-30; Hajun: "make the
+    /// anchor regenerate slowly until full for like 5 second after 10
+    /// second of not being attacked"): once no punch has taken from it for
+    /// `MEND_AFTER` seconds, it comes back to whole over `MEND_SECS`, from
+    /// whatever it had left as it began to. A punch that takes stops it,
+    /// and the wait begins again. A broken anchor mends no more.
+    pub const MEND_AFTER: f32 = 10.0;
+    pub const MEND_SECS: f32 = 5.0;
+    /// Fortify Anchor, at the upgrade shop (since 2026-11-30; Hajun: "a
+    /// fortify anchor upgrade that just makes the max anchor hp larger
+    /// (not full heal)"): so much more an anchor can have, a step, of how
+    /// many steps, each for so much sapphire. Nothing of what it had lost
+    /// comes back with a step: it mends into the more as it mends, at once
+    /// if it has been left alone long enough ([`MEND_AFTER`]). Half the
+    /// anchor's own each step, three steps and their prices, mine (Last
+    /// Stand's, which it is like, gave 250 a step and all of it back).
+    pub const FORTIFY: f32 = 60.0;
+    pub const FORTIFY_MOST: u8 = 3;
+    pub const FORTIFY_PRICES: [u16; 3] = [2, 4, 6];
+    /// The Anchor Laser, at the upgrade shop (since 2026-11-30; Hajun: "an
+    /// upgrade for making the anchor shoot laser and upgading the laser
+    /// strength after lvl 2"; like Last Stand's Anchor Beam): with its
+    /// first step the anchor shoots, every `LASER_EVERY` seconds, the
+    /// nearest of another team that it can see within `LASER_REACH` of it,
+    /// across the ground and no more than `LASER_HIGH` over or under it,
+    /// for `LASER_DAMAGE` of its step, less what their shield keeps off;
+    /// and each step after hits harder. Never whoever is unseen, and it
+    /// knocks nobody, nor stops a punch from taking (it is no blow). How
+    /// far it reaches covers the island about the anchor and the last few
+    /// metres of a bridge coming ashore by it. All of its numbers mine.
+    pub const LASER_EVERY: f32 = 1.5;
+    pub const LASER_REACH: f32 = 10.0;
+    pub const LASER_HIGH: f32 = 4.0;
+    pub const LASER_DAMAGE: [f32; 4] = [0.0, 6.0, 10.0, 15.0];
+    pub const LASER_MOST: u8 = 3;
+    pub const LASER_PRICES: [u16; 3] = [3, 5, 8];
+
+    /// The most a team's anchor can have: `base`, what any begins with
+    /// ([`ANCHOR_HEALTH`] online; a game played offline goes by the file's),
+    /// and [`FORTIFY`] for each step its team has fortified it.
+    pub fn anchor_most(base: f32, team: &Upgrades) -> f32 {
+        base + FORTIFY * f32::from(team.fortify.min(FORTIFY_MOST))
+    }
+
+    /// What the anchor's laser takes from whoever it shoots, for a team
+    /// with `team`: nothing without one.
+    pub fn laser_damage(team: &Upgrades) -> f32 {
+        LASER_DAMAGE[usize::from(team.laser.min(LASER_MOST))]
+    }
+
+    /// Whoever of another team than `team`'s an anchor's laser shoots
+    /// next, of `standing` (by seat, where their feet are: everyone alive
+    /// that it could see), if anyone: the nearest of them in its reach.
+    pub fn laser_target(team: usize, standing: &[(usize, Vec3)]) -> Option<usize> {
+        let anchor = super::ARENA_ANCHORS[team % ARENA_TEAMS];
+        standing
+            .iter()
+            .filter(|(seat, at)| {
+                *seat < ARENA_SEATS
+                    && usize::from(arena_team(*seat)) != team
+                    && Vec2::new(at.x, at.z).distance(anchor) <= LASER_REACH
+                    && (at.y - PAD_TOP).abs() <= LASER_HIGH
+            })
+            .min_by(|a, b| {
+                let far = |at: Vec3| Vec2::new(at.x, at.z).distance_squared(anchor);
+                far(a.1).total_cmp(&far(b.1))
+            })
+            .map(|(seat, _)| *seat)
+    }
+
+    /// What a laser has done in a frame: `team`'s anchor shot whoever is
+    /// in `seat`, for `damage` before their shield.
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    pub struct Zap {
+        pub team: u8,
+        pub seat: usize,
+        pub damage: f32,
+    }
+
+    /// What keeps each team's anchor, beside its health, by team (since
+    /// 2026-11-30): how long since a punch last took from it, and how fast
+    /// it is mending, to what ([`MEND_AFTER`]); and how long until its
+    /// laser may shoot again ([`LASER_EVERY`]). The server's online, and
+    /// the device's own in a game played offline, as the [`Mint`] is.
+    #[derive(Clone, Copy, PartialEq, Debug, Default)]
+    pub struct Wards {
+        calm: [f32; ARENA_TEAMS],
+        mending: [f32; ARENA_TEAMS],
+        toward: [f32; ARENA_TEAMS],
+        laser_in: [f32; ARENA_TEAMS],
+    }
+
+    impl Wards {
+        /// A punch has taken from `team`'s anchor: no mending until it has
+        /// been left alone [`MEND_AFTER`] again.
+        pub fn struck(&mut self, team: usize) {
+            if team < ARENA_TEAMS {
+                self.calm[team] = 0.0;
+                self.mending[team] = 0.0;
+            }
+        }
+
+        /// How long since a punch last took from `team`'s anchor, in
+        /// seconds.
+        pub fn calm(&self, team: usize) -> f32 {
+            self.calm.get(team).copied().unwrap_or(0.0)
+        }
+
+        /// Whether `team`'s anchor is mending now.
+        pub fn mending(&self, team: usize) -> bool {
+            self.mending.get(team).is_some_and(|rate| *rate > 0.0)
+        }
+
+        /// The anchors, `dt` seconds on: each that stands and has been
+        /// left alone long enough mends toward the most it can have,
+        /// `most`, as much a second as brings it there in [`MEND_SECS`]
+        /// from where it was as it began to, or as the most it can have
+        /// last changed.
+        pub fn mend(&mut self, dt: f32, anchors: &mut [f32; ARENA_TEAMS], most: &[f32; ARENA_TEAMS]) {
+            for team in 0..ARENA_TEAMS {
+                self.calm[team] += dt;
+                let (left, whole) = (anchors[team], most[team]);
+                if left <= 0.0 || left >= whole || self.calm[team] < MEND_AFTER {
+                    self.mending[team] = 0.0;
+                    continue;
+                }
+                if self.mending[team] <= 0.0 || self.toward[team] != whole {
+                    self.mending[team] = (whole - left) / MEND_SECS;
+                    self.toward[team] = whole;
+                }
+                anchors[team] = (left + self.mending[team] * dt).min(whole);
+            }
+        }
+
+        /// The lasers, `dt` seconds on: each anchor that stands, of a team
+        /// with one (`teams`), shoots the nearest of another team it sees
+        /// within its reach of `standing` (by seat, their feet: everyone
+        /// alive and seen), as often as it may ([`laser_target`]). Who was
+        /// shot, by whom, and for how much.
+        pub fn shoot(&mut self, dt: f32, anchors: &[f32; ARENA_TEAMS], teams: &[Upgrades; ARENA_TEAMS], standing: &[(usize, Vec3)]) -> Vec<Zap> {
+            let mut zaps = Vec::new();
+            for team in 0..ARENA_TEAMS {
+                let damage = laser_damage(&teams[team]);
+                if damage <= 0.0 || anchors[team] <= 0.0 {
+                    self.laser_in[team] = 0.0;
+                    continue;
+                }
+                self.laser_in[team] = (self.laser_in[team] - dt).max(0.0);
+                if self.laser_in[team] > 0.0 {
+                    continue;
+                }
+                if let Some(seat) = laser_target(team, standing) {
+                    self.laser_in[team] = LASER_EVERY;
+                    zaps.push(Zap {
+                        team: team as u8,
+                        seat,
+                        damage,
+                    });
+                }
+            }
+            zaps
+        }
     }
 
     /// How many of `utility` its button holds: three fireballs
@@ -2378,6 +2583,11 @@ pub mod bridge_wars {
             Ware::BetterShields => step(&[2, 3, 4, 6], team.shields),
             Ware::HealPool if !team.heal_pool => Some((Item::Sapphire, 1)),
             Ware::Trap => step(&[1, 2, 4], team.traps),
+            // The anchor's laser and its fortifying (since 2026-11-30, in
+            // sapphire as the rest of the upgrade shop is; the prices
+            // mine): [`LASER_PRICES`], [`FORTIFY_PRICES`].
+            Ware::AnchorLaser => step(&LASER_PRICES, team.laser),
+            Ware::FortifyAnchor => step(&FORTIFY_PRICES, team.fortify),
             // Once a life: with one, there is none to buy.
             Ware::Compass if !kit.compass => Some((Item::Amethyst, 2)),
             _ => None,
@@ -2415,6 +2625,8 @@ pub mod bridge_wars {
             Ware::Trap => team.traps += 1,
             Ware::Compass => kit.compass = true,
             Ware::BuildSpeed => team.build_speed += 1,
+            Ware::AnchorLaser => team.laser += 1,
+            Ware::FortifyAnchor => team.fortify += 1,
         }
         true
     }
@@ -2488,20 +2700,33 @@ pub mod bridge_wars {
     pub const BUILDER_METRES: f32 = 100.0;
     pub const BUILDER_SPEED: f32 = 5.0;
 
-    /// A fireball: what its blast takes off everyone it reaches ("20
-    /// dmg"); how fast it flies and how far, in metres a second and
-    /// metres; how big the ball is; how high over the thrower's feet it
-    /// flies and how far in front of them it sets out; and how far its
-    /// blast reaches from where it bursts, across the ground and up or
-    /// down. All but the damage are mine: a range that ends about where
-    /// the screen does under the camera over you, which shows 11 m up and
-    /// down from you, so that whoever throws it sees it burst (20 m, for
-    /// its first hours, burst off the screen); a ball that can be seen
-    /// coming; a blast three bodies wide.
-    pub const FIREBALL_DAMAGE: f32 = 20.0;
+    /// A fireball: what its blast takes off everyone it reaches (30 since
+    /// 2026-11-30; Hajun: "make fireball do more knockback and dmg";
+    /// "20 dmg" in his file until then); how fast it flies and how far, in
+    /// metres a second and metres; how big the ball is; how high over the
+    /// thrower's feet it flies and how far in front of them it sets out;
+    /// and how far its blast reaches from where it bursts, across the
+    /// ground and up or down. All but the first damage are mine: a range
+    /// that ends about where the screen does under the camera over you,
+    /// which shows 11 m up and down from you, so that whoever throws it
+    /// sees it burst (20 m, for its first hours, burst off the screen); a
+    /// ball that can be seen coming; a blast three bodies wide.
+    pub const FIREBALL_DAMAGE: f32 = 30.0;
     pub const FIREBALL_SPEED: f32 = 22.0;
     pub const FIREBALL_RANGE: f32 = 12.0;
     pub const FIREBALL_RADIUS: f32 = 0.4;
+    /// How near its way a body has to be for the ball to meet it, from the
+    /// ball's middle, in metres (since 2026-11-30; Hajun: "make its hitbox
+    /// slightly wider so its easier to hit"): more than the ball is wide,
+    /// where until then it was the ball itself, 0.4 m. With a body's own
+    /// width, anyone whose middle is within 1.2 m of its way is met.
+    pub const FIREBALL_REACH: f32 = 0.75;
+    /// How much harder than a punch thrown standing its blast knocks,
+    /// away and up (since 2026-11-30; "make fireball do more knockback"; a
+    /// punch's knock until then): about as far as a punch thrown on the
+    /// run, and higher. Mine.
+    pub const FIREBALL_KNOCK: f32 = 1.8;
+    pub const FIREBALL_LIFT: f32 = 1.4;
     pub const FIREBALL_HEIGHT: f32 = 1.0;
     pub const FIREBALL_AHEAD: f32 = 0.9;
     pub const BLAST_RADIUS: f32 = 3.0;
@@ -2553,13 +2778,22 @@ pub mod bridge_wars {
             self.flown >= FIREBALL_RANGE
         }
 
-        /// Whether it has met a body whose feet are at `feet`.
+        /// Whether it has met a body whose feet are at `feet`: within its
+        /// reach of its way ([`FIREBALL_REACH`]), at a body's height.
         pub fn meets(&self, feet: Vec3) -> bool {
             let at = self.at();
             let across = Vec2::new(at.x - feet.x, at.z - feet.z).length();
-            across <= FIREBALL_RADIUS + BODY && at.y >= feet.y - 0.2 && at.y <= feet.y + 2.0
+            across <= FIREBALL_REACH + BODY && at.y >= feet.y - 0.2 && at.y <= feet.y + 2.0
         }
     }
+
+    /// How far round where a fireball bursts its blast takes the planks of
+    /// any bridge, in metres across the ground (since 2026-11-30; Hajun:
+    /// "fireball should also destroy bridge only at the region of explosion
+    /// (not whole bridge)"): as far as it reaches anyone, and no more: the
+    /// rest of the bridge stands, where a stick of dynamite's comes down
+    /// after its blast ([`crate::nav::Nav::cascade`]).
+    pub const FIREBALL_PLANKS: f32 = BLAST_RADIUS;
 
     /// Whether a fireball bursting at `centre` reaches a body whose feet
     /// are at `feet`.
@@ -4291,6 +4525,11 @@ pub struct Dynamite {
 /// at its time, and one that comes into the game later, or again, has the
 /// planks whose time has passed gone at once, with no blast drawn for a
 /// stick that blew before it was there.
+///
+/// And since 2026-11-30 where a fireball burst and the planks its blast
+/// took, `fireball`, with nothing to fall after them
+/// ([`bridge_wars::FIREBALL_PLANKS`]): no stick to take away, and the
+/// burst drawn as the fireball goes.
 #[derive(Component, Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[component(immutable)]
 pub struct Blasted {
@@ -4300,6 +4539,7 @@ pub struct Blasted {
     pub planks: Vec<(u8, u16, u16)>,
     pub at: f64,
     pub later: Vec<(u8, u16, u16, u16)>,
+    pub fireball: bool,
 }
 
 impl Blasted {
@@ -4860,6 +5100,9 @@ pub mod chat {
         /// health (since 2026-11-16; last, so that the rest are sent as
         /// they were).
         RunOver { seat: u8 },
+        /// `team`'s anchor's laser shot them, and what it took was the last
+        /// of their health (since 2026-11-30, `bridge_wars::Wards`).
+        Zapped { seat: u8, team: u8 },
     }
 
     impl Feed {
@@ -6618,8 +6861,10 @@ pub enum Tell {
     /// The player whose [`Member::id`] is `by` punched you, standing at
     /// `from` (in the island's space, or on a bus, in the bus's): your own
     /// device knocks your body back from there, and sends where it goes as
-    /// it does any move. `running`, they hit you on the move.
-    Knocked { by: u64, from: Spot, running: bool },
+    /// it does any move. `running`, they hit you on the move; `blown`, it
+    /// was their fireball's blast, which knocks harder
+    /// ([`bridge_wars::FIREBALL_KNOCK`]; since 2026-11-30).
+    Knocked { by: u64, from: Spot, running: bool, blown: bool },
     /// What you asked for cannot be done.
     Refused(Refusal),
     /// The shop has sold you this ([`Ask::Buy`]): its price is out of what
@@ -6710,8 +6955,14 @@ pub enum Tell {
     /// that asked ([`Ask::Searching`]). With no new protocol.
     Search(search::Search),
     /// Something about ranks ([`rank::Tell`], since 2026-11-30): only to an
-    /// app that asked ([`rank::Ask::Watch`]). Last, with no new protocol.
+    /// app that asked ([`rank::Ask::Watch`]). With no new protocol.
     Rank(rank::Tell),
+    /// In a game of Bridge Wars, `team`'s anchor's laser has shot whoever
+    /// is in `seat` (since 2026-11-30, `bridge_wars::Wards`): told to
+    /// everyone in the game as it happens, for the line to be drawn from
+    /// the anchor to them. What it took comes as their health does
+    /// ([`ArenaRound`]).
+    Zapped { team: u8, seat: u8 },
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -7757,6 +8008,14 @@ mod tests {
         assert_eq!(steps(Ware::Trap, &|team| team.traps += 1), [1, 2, 4]);
         assert_eq!(steps(Ware::StrongerSwords, &|team| team.swords = true), [4]);
         assert_eq!(steps(Ware::HealPool, &|team| team.heal_pool = true), [1]);
+        // The anchor's laser and its fortifying (since 2026-11-30): three
+        // steps each, for the anchor alone.
+        assert_eq!(steps(Ware::AnchorLaser, &|team| team.laser += 1), bridge_wars::LASER_PRICES);
+        assert_eq!(steps(Ware::FortifyAnchor, &|team| team.fortify += 1), bridge_wars::FORTIFY_PRICES);
+        assert_eq!(bridge_wars::LASER_PRICES.len(), usize::from(bridge_wars::LASER_MOST));
+        assert_eq!(bridge_wars::FORTIFY_PRICES.len(), usize::from(bridge_wars::FORTIFY_MOST));
+        assert!(bridge_wars::for_the_anchor(Ware::AnchorLaser) && bridge_wars::for_the_anchor(Ware::FortifyAnchor));
+        assert!(!bridge_wars::for_the_anchor(Ware::Forge) && !bridge_wars::for_the_anchor(Ware::HealPool));
         // Buying takes the price and gives the thing; without the price,
         // nothing changes.
         let (mut purse, mut kit, mut team): (Purse, Kit, Upgrades) = ([9, 7, 3, 0], bare, none);
@@ -8128,9 +8387,10 @@ mod tests {
             planks: vec![(3, 1, 4), (3, 1, 5), (3, 1, 6), (3, 1, 7), (3, 1, 8)],
             at: 1_794_000_000.25,
             later: Vec::new(),
+            fireball: false,
         };
         let sent = postcard::to_allocvec(&blast).unwrap();
-        assert!(sent.len() <= 41, "{} bytes", sent.len());
+        assert!(sent.len() <= 42, "{} bytes", sent.len());
         assert_eq!(postcard::from_bytes::<Blasted>(&sent).unwrap(), blast);
         // With the rest of a bridge from an island to the middle falling
         // after them, thirty planks at a quarter of a second apart: six
@@ -8152,6 +8412,102 @@ mod tests {
         assert_eq!(Blasted::later_of(&[((0, 0, 0), 500.0)]), vec![(0, 0, 0, u16::MAX)]);
         let used = postcard::to_allocvec(&Use::Dynamite { heading: 1.0, far: 6.0 }).unwrap();
         assert_eq!(postcard::from_bytes::<Use>(&used).unwrap(), Use::Dynamite { heading: 1.0, far: 6.0 });
+    }
+
+    #[test]
+    fn an_anchor_left_alone_mends_to_whole_and_fortifying_raises_its_whole_and_gives_nothing_back() {
+        use bridge_wars::{ANCHOR_HEALTH, FORTIFY, MEND_AFTER, MEND_SECS, Wards, anchor_most};
+        let dt = 0.05;
+        let mut wards = Wards::default();
+        let mut anchors = [ANCHOR_HEALTH, 30.0, 0.0, 100.0];
+        let most = [ANCHOR_HEALTH; ARENA_TEAMS];
+        // Hit just now: nothing comes back for ten seconds.
+        for team in 0..ARENA_TEAMS {
+            wards.struck(team);
+        }
+        let run = |wards: &mut Wards, anchors: &mut [f32; ARENA_TEAMS], most: &[f32; ARENA_TEAMS], secs: f32| {
+            for _ in 0..(secs / dt).round() as usize {
+                wards.mend(dt, anchors, most);
+            }
+        };
+        run(&mut wards, &mut anchors, &most, MEND_AFTER - 0.2);
+        assert_eq!(anchors, [ANCHOR_HEALTH, 30.0, 0.0, 100.0]);
+        assert!(!wards.mending(1));
+        // Then it mends, a little at a time, and is whole five seconds on,
+        // from however little it had: the broken one stays broken.
+        run(&mut wards, &mut anchors, &most, 0.2 + MEND_SECS * 0.5);
+        assert!(wards.mending(1));
+        assert!((anchors[1] - (30.0 + (ANCHOR_HEALTH - 30.0) * 0.5)).abs() < 2.0, "{anchors:?}");
+        assert!((anchors[3] - (100.0 + (ANCHOR_HEALTH - 100.0) * 0.5)).abs() < 1.0, "{anchors:?}");
+        run(&mut wards, &mut anchors, &most, MEND_SECS * 0.5 + 0.1);
+        assert_eq!(anchors, [ANCHOR_HEALTH, ANCHOR_HEALTH, 0.0, ANCHOR_HEALTH]);
+        // A punch that takes stops it, and the wait begins again.
+        anchors[1] = 50.0;
+        wards.struck(1);
+        run(&mut wards, &mut anchors, &most, MEND_AFTER + 1.0);
+        assert!(anchors[1] > 50.0 && anchors[1] < 80.0, "{anchors:?}");
+        let mended = anchors[1];
+        wards.struck(1);
+        run(&mut wards, &mut anchors, &most, MEND_AFTER - 0.5);
+        assert_eq!(anchors[1], mended);
+        // Fortified, it can have more, and has nothing more for it until
+        // it mends into it: at once, left alone long enough.
+        let fortified = Upgrades { fortify: 2, ..Upgrades::default() };
+        assert_eq!(anchor_most(ANCHOR_HEALTH, &fortified), ANCHOR_HEALTH + 2.0 * FORTIFY);
+        assert_eq!(anchor_most(ANCHOR_HEALTH, &Upgrades { fortify: 9, ..fortified }), ANCHOR_HEALTH + 3.0 * FORTIFY);
+        let mut wards = Wards::default();
+        let mut anchors = [ANCHOR_HEALTH; ARENA_TEAMS];
+        run(&mut wards, &mut anchors, &most, MEND_AFTER + 1.0);
+        let more = [anchor_most(ANCHOR_HEALTH, &fortified), ANCHOR_HEALTH, ANCHOR_HEALTH, ANCHOR_HEALTH];
+        wards.mend(dt, &mut anchors, &more);
+        assert!(anchors[0] > ANCHOR_HEALTH && anchors[0] < ANCHOR_HEALTH + 5.0, "{anchors:?}");
+        run(&mut wards, &mut anchors, &more, MEND_SECS);
+        assert_eq!(anchors[0], more[0]);
+        // And one under attack keeps what it had when it was fortified.
+        let mut wards = Wards::default();
+        let mut anchors = [80.0; ARENA_TEAMS];
+        wards.struck(0);
+        run(&mut wards, &mut anchors, &more, 2.0);
+        assert_eq!(anchors[0], 80.0);
+    }
+
+    #[test]
+    fn an_anchor_s_laser_shoots_the_nearest_foe_it_sees_every_so_often_and_harder_by_its_step() {
+        use bridge_wars::{ANCHOR_HEALTH, LASER_DAMAGE, LASER_EVERY, LASER_REACH, Wards, Zap, laser_target};
+        let dt = 0.05;
+        let anchor = ARENA_ANCHORS[0];
+        let at = |off: Vec2| Vec3::new(anchor.x + off.x, PAD_TOP, anchor.y + off.y);
+        let toward = (ARENA_ISLANDS[0] - anchor).normalize();
+        // Seat 1 is of team 1, seat 4 a teammate of seat 0's, team 0.
+        let standing = vec![(4, at(toward * 2.0)), (1, at(toward * 6.0)), (2, at(toward * 3.0)), (12, at(toward * 1.0))];
+        // The nearest of another team, never a teammate nor a zombie.
+        assert_eq!(laser_target(0, &standing), Some(2));
+        // Nobody out of its reach, nor high over it, nor fallen under it.
+        assert_eq!(laser_target(0, &[(1, at(toward * (LASER_REACH + 0.5)))]), None);
+        assert_eq!(laser_target(0, &[(1, at(Vec2::X) + Vec3::Y * 6.0)]), None);
+        assert_eq!(laser_target(0, &[(1, at(Vec2::X) - Vec3::Y * 6.0)]), None);
+        assert_eq!(laser_target(0, &[(1, at(Vec2::X) + Vec3::Y * 2.0)]), Some(1));
+        // No laser, no shot; with one, a shot at once and then every so
+        // often, harder for each step.
+        let mut wards = Wards::default();
+        let anchors = [ANCHOR_HEALTH; ARENA_TEAMS];
+        let mut teams = [Upgrades::default(); ARENA_TEAMS];
+        assert!(wards.shoot(dt, &anchors, &teams, &standing).is_empty());
+        teams[0].laser = 1;
+        assert_eq!(wards.shoot(dt, &anchors, &teams, &standing), vec![Zap { team: 0, seat: 2, damage: LASER_DAMAGE[1] }]);
+        let mut shots = 1;
+        for _ in 0..(LASER_EVERY * 2.0 / dt).round() as usize + 3 {
+            shots += wards.shoot(dt, &anchors, &teams, &standing).len();
+        }
+        assert_eq!(shots, 3);
+        teams[0].laser = 3;
+        let mut wards = Wards::default();
+        assert_eq!(wards.shoot(dt, &anchors, &teams, &standing)[0].damage, LASER_DAMAGE[3]);
+        assert!(LASER_DAMAGE[1] < LASER_DAMAGE[2] && LASER_DAMAGE[2] < LASER_DAMAGE[3]);
+        // A broken anchor shoots nobody.
+        let mut wards = Wards::default();
+        let broken = [0.0, ANCHOR_HEALTH, ANCHOR_HEALTH, ANCHOR_HEALTH];
+        assert!(wards.shoot(dt, &broken, &teams, &standing).is_empty());
     }
 
     #[test]

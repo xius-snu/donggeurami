@@ -412,7 +412,11 @@ fn keep_icons(assets: Res<AssetServer>, mut commands: Commands) {
 
 /// Your balance, top left.
 #[derive(Component)]
-struct BalanceText;
+pub(crate) struct BalanceText;
+
+/// The coin beside it, which the coins a game pays you fly into (`coins`).
+#[derive(Component)]
+pub(crate) struct BalanceCoin;
 
 /// How many gems you have, under it (`bag`, since 2026-11-21).
 #[derive(Component)]
@@ -635,7 +639,7 @@ pub(crate) fn plugin(app: &mut App) {
                 restyle.after(relayout),
                 show_name.after(restyle),
                 colour_name.after(restyle),
-                count_balance.after(restyle),
+                count_balance.after(restyle).after(crate::coins::CoinSystems),
                 count_gems.after(restyle),
                 show_health.after(restyle),
                 show_resources.after(restyle),
@@ -1901,6 +1905,7 @@ fn balance(assets: &AssetServer) -> impl Bundle {
         Pickable::IGNORE,
         children![
             (
+                BalanceCoin,
                 ImageNode::new(assets.load(COIN_ICON)),
                 Node {
                     width: Val::VMin(BALANCE_ICON),
@@ -1961,21 +1966,23 @@ fn count_gems(bag: Res<Bag>, mut texts: Query<&mut Text, With<GemsText>>) {
 /// Shows your balance whenever it changes, and on a number put up afresh
 /// ([`restyle`]): in a game of House Builder, while its time to build runs,
 /// what is left of the game's purse (since 2026-11-29; `bag::Bag::purse`),
-/// and your own coins again for the visits and the results, your prize
-/// among them.
+/// and your own coins again for the visits and the results. Less what a
+/// game has paid you until its coins have flown into it back in the town,
+/// and anything else that flies in, as each lands (since 2026-11-30;
+/// `coins::Held`).
 fn count_balance(
     me: Query<Ref<Balance>, With<Player>>,
-    (bag, building): (Res<crate::bag::Bag>, Res<crate::builder::Building>),
+    (bag, building, held): (Res<crate::bag::Bag>, Res<crate::builder::Building>, Res<crate::coins::Held>),
     mut texts: Query<&mut Text, With<BalanceText>>,
 ) {
     let Ok(balance) = me.single() else {
         return;
     };
     for mut text in &mut texts {
-        if !(balance.is_changed() || bag.is_changed() || building.is_changed() || text.is_added()) {
+        if !(balance.is_changed() || bag.is_changed() || building.is_changed() || held.is_changed() || text.is_added()) {
             continue;
         }
-        let coins = if building.0.is_some() { bag.coins(balance.0) } else { balance.0 };
+        let coins = if building.0.is_some() { bag.coins(balance.0) } else { balance.0.saturating_sub(held.0) };
         let label = money(coins);
         if text.0 != label {
             text.0 = label;

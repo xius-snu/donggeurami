@@ -7,6 +7,40 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 67: coins flying into your balance, +50 for a house's first rating of a season, everyone's coins in the results, Knock Off quicker and bolder; protocol 28's Bridge Wars and ranks from Bronze; your rating shown and changed
+
+2026-11-30, 16:49 here (07:49 UTC). Asked for: "and then build apk and push",
+after the coins flying in (`docs/town-hud.md`), the rating's +50
+(`docs/house.md`), everyone's coins in the results and the search's Cancel
+(`docs/minigames.md`), and Knock Off's ice and computer (`docs/knock-off.md`),
+all of the same afternoon; with what two other sessions had finished in the
+tree that day and left documented for an APK and a deploy together, both
+sessions ended by then: protocol 28's Bridge Wars and ranks from Bronze
+(roundtown-1c: `docs/bridge-wars.md`, `docs/ranks.md`) and your rating shown
+and changed (roundtown-40: `docs/house.md`).
+
+- **The server**: deployed at 07:49:24 UTC with all of it, down about a
+  second, the binary before kept as `.prev-2026-11-30b` (sha1 f743a65c; the
+  new one 6df25a40). Nobody had been connected for the hour before. While it
+  was stopped, **everyone's ranks were reset**, as `docs/ranks.md` asks
+  (Hajun's "reset every player's rank"): the `ranks` table dumped to
+  `/var/backups/roundtown/ranks-before-reset-2026-11-30.dump` (three rows)
+  and emptied; it started with "0 ratings and 0 season titles kept", "5
+  ratings ... kept" (houses'), the column `house_ratings.rewarded` added.
+  The new SQL was tried first on a copy of the live database
+  (`docs/online.md`, at the top). Checked after with this PC's own account
+  (똥#3690, a scratch `APPDATA` with a copy of `device.id`, the same by
+  sha1), hidden: connected, "똥#3690 joined", the town's clock within 16 ms,
+  the journal clean. **Protocol 28: APK 66 and older are told to update.**
+- `versionCode` 67, read back with `aapt dump badging`. cargo ndk 4 m 14 s
+  (`release-android`), stripped from 210.9 MB to 116.4 MB,
+  `GameActivity_onCreate` and the ten `MainActivity` methods in it, the new
+  "+{coins}" in it (`ui.ron` and the models hashed the same before and
+  after); Gradle 20 s. 142,174,904 bytes: 308 of the game's files under
+  `assets/`, each equal byte for byte to the one on disk (`assets/ranks`
+  left out, the 18 badges in), the library equal to the stripped one.
+- **Not put on a phone.**
+
 ## APK 66: ranks, the selector and its Leaderboard as Hajun drew them, searching from the town, your profile
 
 2026-11-30, 04:05 here (19:05 UTC on the 29th). Asked for: "then push to git,

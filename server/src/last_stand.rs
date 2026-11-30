@@ -242,6 +242,7 @@ impl LastStand {
                             planks: Vec::new(),
                             at: ctx.clock,
                             later: Vec::new(),
+                            fireball: false,
                         },
                     );
                     self.blasts.push((blast, 0.0));

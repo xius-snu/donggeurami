@@ -26,9 +26,10 @@
 //!    the ice has stopped, bouncing off each other; whoever's middle passes
 //!    the edge goes into the sea and is out ([`Slide`]: the same on every
 //!    machine to the bit, from the same start).
-//! 4. **Break** ([`BREAK`], mine): the edge of the ice breaks off, a twelfth
-//!    of the island a turn ([`size_in`]), and takes whoever stands on what
-//!    breaks.
+//! 4. **Break** ([`BREAK`], mine): the edge of the ice breaks off, the most
+//!    at first and less and less as it gets smaller ([`KEEPS`], [`size_in`];
+//!    a twelfth of the island a turn until 2026-11-30), and takes whoever
+//!    stands on what breaks.
 //!
 //! until one is left, who wins ("You keep going until last player surviving
 //! is the winner"), or nobody. Places go by when you went in, the last first:
@@ -74,9 +75,9 @@ use computer::{Habits, Mind};
 
 /// How far the ice reached from the middle while the island was a disc
 /// (Hajun's `iceisland.glb`, 24 m across, until 2026-11-27), in metres: the
-/// size the ice's breaking is counted against, a twelfth of it a turn
-/// ([`size_in`]), and where a seat stands before its island is known
-/// ([`arrival`]).
+/// size the ice's breaking was counted against, a twelfth of it a turn
+/// until 2026-11-30 ([`size_in`]), and where a seat stands before its
+/// island is known ([`arrival`]).
 pub const RADIUS: f32 = 12.0;
 
 /// How far out from the deepest spot of the ice toward its own side
@@ -164,24 +165,35 @@ const ON_THE_LINE: f32 = 0.001;
 /// its mind, it weighs then.
 const THINK_A_STEP: usize = 24;
 
+/// How much of its size the ice keeps from one turn to the next, its
+/// outline made smaller toward its middle: so that it loses the most at
+/// first and less and less as it gets smaller (since 2026-11-30; Hajun:
+/// "make it so the size of the island becomes smaller much quicker
+/// initially, and then slows as it becomes smaller. i want the game to end
+/// a bit quicker than now"). Until then it lost a twelfth of the whole
+/// island every turn, the same at the last as at the first.
+pub const KEEPS: f32 = 0.85;
+
 /// How big the ice is during `turn` (counted from 1), as a share of the
 /// whole island, its outline made smaller toward its middle ([`Floe`]): the
-/// whole of it the first turn, a twelfth less each turn after to three
-/// twelfths in the tenth, then a sixteenth of a twelfth less each turn to
-/// none (mine: the island's edge cracks and breaks off at the end of every
-/// turn, as the shrinking ice of the penguin games does, so that every game
-/// ends, and ends with everyone close together). As the disc of 12 m it was
-/// until 2026-11-27 broke: 12, 11 ... 3, 2.25, 1.5, 0.75 m out, and none.
-/// Before the first turn, the whole island.
+/// whole of it the first turn, and [`KEEPS`] of what it was each turn after,
+/// to the last turn there is, after which it is gone (the island's edge
+/// cracks and breaks off at the end of every turn, as the shrinking ice of
+/// the penguin games does, so that every game ends, and ends with everyone
+/// close together: mine). On the disc of 12 m the island was until
+/// 2026-11-27: 12, 10.2, 8.7, 7.4, 6.3, 5.3 m out and so on, 1.7 in the
+/// last turn, and none; until 2026-11-30, 12, 11 ... 3, 2.25, 1.5, 0.75 m
+/// out, and none. Multiplied out a turn at a time, which comes to the same
+/// on every machine. Before the first turn, the whole island.
 pub fn size_in(turn: u16) -> f32 {
-    match turn {
-        0..=1 => 1.0,
-        2..=10 => f32::from(13 - turn) / RADIUS,
-        11 => 2.25 / RADIUS,
-        12 => 1.5 / RADIUS,
-        13 => 0.75 / RADIUS,
-        _ => 0.0,
+    if turn > LAST_TURN {
+        return 0.0;
     }
+    let mut size = 1.0;
+    for _ in 1..turn {
+        size *= KEEPS;
+    }
+    size
 }
 
 /// How big the ice is once `turn` is over and the edge has broken off: what
@@ -1158,17 +1170,28 @@ mod tests {
     }
 
     #[test]
-    fn the_ice_breaks_a_twelfth_a_turn_and_then_to_nothing() {
-        // As the disc of 12 m broke, a metre a turn and then by threes of
-        // quarters.
-        let sizes: Vec<f32> = (1..=LAST_TURN + 1).map(|turn| size_in(turn) * RADIUS).collect();
-        assert_eq!(sizes, [12.0, 11.0, 10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.25, 1.5, 0.75, 0.0]);
+    fn the_ice_breaks_most_at_first_and_less_and_less_and_then_to_nothing() {
+        // As the disc of 12 m would break: 1.8 m off its edge the first
+        // turn, then less every turn, to 1.7 m out in the last.
+        let sizes: Vec<f32> = (1..=LAST_TURN + 1).map(|turn| (size_in(turn) * RADIUS * 10.0).round() / 10.0).collect();
+        assert_eq!(sizes, [12.0, 10.2, 8.7, 7.4, 6.3, 5.3, 4.5, 3.8, 3.3, 2.8, 2.4, 2.0, 1.7, 0.0]);
         assert_eq!(size_in(0), 1.0);
         assert_eq!(size_after(LAST_TURN), 0.0);
         assert_eq!(size_after(u16::MAX), 0.0);
+        let mut broke = f32::INFINITY;
         for turn in 1..=LAST_TURN {
             assert!(size_after(turn) < size_in(turn), "turn {turn}");
+            // Each turn's break smaller than the one before, but the last.
+            let off = size_in(turn) - size_after(turn);
+            if turn < LAST_TURN {
+                assert!(off < broke, "turn {turn}");
+                broke = off;
+            }
         }
+        // At first a good deal more than the twelfth of the whole it broke
+        // by until 2026-11-30: half as much again and more.
+        assert!(1.0 - size_in(2) > 1.5 / 12.0);
+        assert!(size_in(LAST_TURN) - size_after(LAST_TURN) > 0.0);
         // The arrow is as long as the slide; ten all but crosses the round
         // island, and goes most of the way across one of blobmaker's.
         assert_eq!(reach(10), 10.0 * METRES_A_POWER);
@@ -1192,7 +1215,7 @@ mod tests {
         assert_eq!(begun, vec![Event::Aim { turn: 1 }]);
         let round = game.round();
         assert_eq!((round.stage, round.since, round.until), (KnockStage::Aim, CLOCK, CLOCK + f64::from(FIRST_AIM)));
-        assert_eq!((round.size, round.next_size), (1.0, 11.0 / 12.0));
+        assert_eq!((round.size, round.next_size), (1.0, KEEPS));
         // Nobody stood anywhere: everyone on their spot, facing the middle.
         for seat in 0..4 {
             let (at, yaw) = game.at(seat);
@@ -1380,14 +1403,15 @@ mod tests {
     #[test]
     fn standing_still_the_ice_takes_everyone_and_they_share_first() {
         // Four people who never aim: on their spots, 7 m out, until the
-        // ice breaks to 6 m at the end of the sixth turn and takes them all.
+        // ice breaks to 6.3 m at the end of the fourth turn and takes them
+        // all (the sixth, to 6 m, until 2026-11-30).
         let mut game = on_the_disc(4, &[true; 4], 1);
         let mut events = game.begin(CLOCK, &[]);
         events.extend(run(&mut game, 0.1, 1000.0));
         let (places, scores, total) = game.outcome().expect("over");
-        assert_eq!(game.turn(), 6);
+        assert_eq!(game.turn(), 4);
         assert_eq!(places, vec![0; 4]);
-        assert_eq!(scores, vec![5; 4]);
+        assert_eq!(scores, vec![3; 4]);
         assert_eq!(total, None);
         let fell: Vec<&Event> = events.iter().filter(|event| matches!(event, Event::Fell { .. })).collect();
         assert_eq!(fell.len(), 4);
@@ -1435,15 +1459,15 @@ mod tests {
         assert!(events.contains(&Event::Fell { seat: 1, by: None, broke: false }), "{events:?}");
         assert_eq!(game.round().out, vec![None, Some(1), None, Some(1)]);
         // Seat 2 slides to the middle the second turn; seat 0 stays, and the
-        // ice takes it at the end of the sixth.
+        // ice takes it at the end of the fourth.
         run_to(&mut game, KnockStage::Aim, 0.05);
         assert_eq!(game.turn(), 2);
         game.aim(2, -arrival(2).0.xz(), 3);
         run(&mut game, 0.05, 1000.0);
         let (places, scores, _) = game.outcome().expect("over");
-        assert_eq!(game.turn(), 6);
+        assert_eq!(game.turn(), 4);
         assert_eq!(places, vec![1, 2, 0, 3]);
-        assert_eq!(scores, vec![5, 0, 6, 0]);
+        assert_eq!(scores, vec![3, 0, 4, 0]);
         let results = table::Results { places, ..default() };
         assert_eq!(prizes(&results, &[true; 4]), vec![200, 150, 400, 0]);
         // Whoever came first is the one still on the ice, and over is over.
@@ -1988,10 +2012,12 @@ mod tests {
             assert!(game.turns >= 1 && game.turns <= LAST_TURN, "seed {}: {} turns", game.seed, game.turns);
             assert!(!game.first.is_empty(), "seed {}", game.seed);
         }
-        // Not too short and not too long: half of them by about the middle
-        // of the ice's breaking.
+        // Not too short and not too long: half of them by the fourth or
+        // fifth turn (since 2026-11-30, the ice breaking most at first and
+        // the computer bolder, Hajun: "i want the game to end a bit quicker
+        // than now"; the sixth until then).
         let median = tally.turns[tally.turns.len() / 2];
-        assert!((5..=9).contains(&median), "median {median} turns");
+        assert!((3..=6).contains(&median), "median {median} turns");
         // Every kind wins some, and none more than half of the games it is in.
         for (of, persona) in PERSONAS.iter().enumerate() {
             assert!(tally.won[of] > 0, "{} never won", persona.name);

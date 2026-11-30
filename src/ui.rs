@@ -677,6 +677,7 @@ pub(crate) struct Colours {
     pub storage: StorageColours,
     pub house: HouseColours,
     pub search: SearchColours,
+    pub coins: CoinColours,
     pub profile: ProfileColours,
     pub rank: RankColours,
 }
@@ -800,6 +801,18 @@ pub(crate) struct SearchColours {
     pub cancel_lit: Color,
     #[serde(deserialize_with = "colour")]
     pub cancel_words: Color,
+}
+
+/// The coins that fly into your balance (`coins`, since 2026-11-30): what
+/// is added, written over where they burst out ("+400"), and the stroke
+/// round it (Hajun's: "white text ... with black stroke").
+#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CoinColours {
+    #[serde(deserialize_with = "colour")]
+    pub words: Color,
+    #[serde(deserialize_with = "colour")]
+    pub stroke: Color,
 }
 
 /// The bag's colours (`bag`, since 2026-11-21): the colour each rarity's
@@ -1157,6 +1170,10 @@ pub(crate) struct HouseColours {
     pub star_off: Color,
     #[serde(deserialize_with = "colour")]
     pub plate: Color,
+    /// The pencil beside your stars on a house you have rated (since
+    /// 2026-11-30).
+    #[serde(deserialize_with = "colour")]
+    pub pencil: Color,
     #[serde(deserialize_with = "colour")]
     pub word: Color,
     #[serde(deserialize_with = "colour")]
@@ -1676,6 +1693,7 @@ pub(crate) struct Words {
     pub storage: StorageWords,
     pub house: HouseWords,
     pub search: SearchWords,
+    pub coins: CoinWords,
     pub profile: ProfileWords,
     pub rank: RankWords,
 }
@@ -1692,13 +1710,14 @@ pub(crate) struct ProfileWords {
 
 /// Ranks' words (`rank`, `games`, `leaderboard`, since 2026-11-30): the
 /// selector's title (`{season}`), its Leaderboard button, a card's second
-/// band line, the heading over a badge with no rank or a Top 100 place,
-/// what is under the badge (`{sr}`; `{done}` of `{of}` placements), a
-/// group's average (`{sr}`), a card offline, when the season ends
-/// (`{count}`), the tiers' names; the board's heading, a row's games
-/// (`{count}`), and what it says empty, on its way and offline; what a game
-/// did, after it (`{done}`, `{of}`, `{tier}`, `{sr}`, `{delta}`); and a
-/// season's title (`{season}`, `{game}`, `{tier}`, `{top}`).
+/// band line, the heading over a badge offline or with a Top 100 place,
+/// what is under the badge (`{sr}`), a group's average (`{sr}`), a card
+/// offline, when the season ends (`{count}`), the tiers' names; the board's
+/// heading, a row's games (`{count}`), and what it says empty, on its way
+/// and offline; what a game did, after it (`{tier}`, `{sr}`, `{delta}`);
+/// and a season's title (`{season}`, `{game}`, `{tier}`, `{top}`). (No
+/// placements' words since later on 2026-11-30: everyone begins at
+/// Bronze.)
 #[derive(Deserialize, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RankWords {
@@ -1708,7 +1727,6 @@ pub(crate) struct RankWords {
     pub unranked: String,
     pub top: String,
     pub sr: String,
-    pub placements: String,
     pub group: String,
     pub offline: String,
     pub ends_days: String,
@@ -1727,8 +1745,6 @@ pub(crate) struct RankWords {
     pub board_empty: String,
     pub board_waiting: String,
     pub board_offline: String,
-    pub placement: String,
-    pub placed: String,
     pub promoted: String,
     pub demoted: String,
     pub changed: String,
@@ -1749,6 +1765,14 @@ pub(crate) struct SearchWords {
     pub cancel: String,
 }
 
+/// The coins that fly into your balance (`coins`, since 2026-11-30): what
+/// is written over where they burst out, `{coins}` how many ("+400").
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CoinWords {
+    pub won: String,
+}
+
 /// Houses' words (since 2026-11-27): rating one (`rating`), the line over
 /// the stars along the bottom (`{name}`, whose land it is), the words to
 /// choose from in a rating, in the order the server keeps them by, the
@@ -1764,6 +1788,9 @@ pub(crate) struct SearchWords {
 #[serde(deny_unknown_fields)]
 pub(crate) struct HouseWords {
     pub rate: String,
+    /// Over your stars on a house you have rated (Hajun's, 2026-11-30:
+    /// "You rated this house:").
+    pub you_rated: String,
     pub adjectives: Vec<String>,
     pub pick_words: String,
     pub cancel: String,
@@ -2177,6 +2204,9 @@ pub(crate) struct ChatWords {
     /// A bus ran someone over, and it killed them (`{name}`; since
     /// 2026-11-16).
     pub run_over: String,
+    /// An anchor's laser shot someone dead (`{name}`), `{team}`'s (since
+    /// 2026-11-30).
+    pub zapped: String,
 }
 
 /// The friends' panel (`friends`): its headings, with `{online}` and `{all}`
@@ -2512,6 +2542,13 @@ pub(crate) struct MarketWords {
     /// each (`{percent}` of a run).
     pub build_speed: [String; 3],
     pub build_speed_stat: String,
+    /// The anchor's laser, by its step, and the line under each
+    /// (`{damage}` a shot, every `{seconds}`); and its fortifying, by its
+    /// step, and the line under each (`{health}` more); since 2026-11-30.
+    pub anchor_laser: [String; 3],
+    pub anchor_laser_stat: String,
+    pub fortify: [String; 3],
+    pub fortify_stat: String,
 }
 
 #[derive(Deserialize, PartialEq, Debug)]

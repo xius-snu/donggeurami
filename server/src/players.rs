@@ -619,6 +619,7 @@ fn hear(
                         by,
                         from,
                         running: *running,
+                        blown: false,
                     },
                 );
             }

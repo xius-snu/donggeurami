@@ -609,14 +609,14 @@ fn shelves(shop: Shop) -> Vec<Vec<Ware>> {
             .map(Ware::Utility)
             .collect(),
         ],
-        Shop::Upgrades => vec![vec![
-            Ware::Forge,
-            Ware::StrongerSwords,
-            Ware::BetterShields,
-            Ware::HealPool,
-            Ware::Trap,
-            Ware::BuildSpeed,
-        ]],
+        // The team's own: its generator, swords, shields and building;
+        // and its island's, the heal pool, the trap and, since
+        // 2026-11-30, its anchor's laser and fortifying (one row of six
+        // until then).
+        Shop::Upgrades => vec![
+            vec![Ware::Forge, Ware::StrongerSwords, Ware::BetterShields, Ware::BuildSpeed],
+            vec![Ware::HealPool, Ware::Trap, Ware::AnchorLaser, Ware::FortifyAnchor],
+        ],
     }
 }
 
@@ -804,6 +804,31 @@ pub(crate) fn offer(ware: Ware, outfit: &Outfit, held: &Purse) -> Offer {
                 words.build_speed[step].clone(),
                 fill(&words.build_speed_stat, &[("percent", &percent(rules::BUILD_PACE[step + 1]))]),
                 Some((team.build_speed, rules::BUILD_SPEED_MOST)),
+            )
+        }
+        // The anchor's laser, step by step: what the next shoots for, or,
+        // with every step taken, the last (since 2026-11-30).
+        Ware::AnchorLaser => {
+            let step = usize::from(team.laser.min(rules::LASER_MOST - 1));
+            (
+                Picture::Beam,
+                colours.arena.anchor_mine.with_alpha(1.0),
+                words.anchor_laser[step].clone(),
+                fill(
+                    &words.anchor_laser_stat,
+                    &[("damage", &whole(rules::LASER_DAMAGE[step + 1])), ("seconds", &format!("{}", rules::LASER_EVERY))],
+                ),
+                Some((team.laser, rules::LASER_MOST)),
+            )
+        }
+        Ware::FortifyAnchor => {
+            let step = usize::from(team.fortify.min(rules::FORTIFY_MOST - 1));
+            (
+                Picture::Crystal,
+                colours.arena.anchor_mine.with_alpha(1.0),
+                words.fortify[step].clone(),
+                fill(&words.fortify_stat, &[("health", &whole(rules::FORTIFY))]),
+                Some((team.fortify, rules::FORTIFY_MOST)),
             )
         }
     };
@@ -1290,16 +1315,21 @@ mod tests {
         use roundtown_net::{Kit, Upgrades};
         let bare = Outfit::default();
         // Every ware of both shops is on a shelf once, the item shop's in
-        // three rows and the upgrade shop's in one, no row longer than
-        // six cards: a row of six is of narrower cards, so that it is no
-        // more than a card's width wider than a row of five was, and
-        // ends short of the second button on a screen of sixteen by nine.
-        // Seven things go on the buttons: the Bridge Builder stands
-        // beside the bridge, and the other six are a row.
+        // three rows and the upgrade shop's in two (one of six until the
+        // anchor's two came, 2026-11-30), no row longer than six cards: a
+        // row of six is of narrower cards, so that it is no more than a
+        // card's width wider than a row of five was, and ends short of
+        // the second button on a screen of sixteen by nine. Seven things
+        // go on the buttons: the Bridge Builder stands beside the bridge,
+        // and the other six are a row.
         let (items, upgrades) = (shelves(Shop::Items), shelves(Shop::Upgrades));
-        assert_eq!((items.len(), upgrades.len()), (3, 1));
+        assert_eq!((items.len(), upgrades.len()), (3, 2));
         assert_eq!(items.iter().map(Vec::len).sum::<usize>(), 15);
-        assert_eq!(upgrades[0].len(), 6);
+        assert_eq!(upgrades.iter().map(Vec::len).collect::<Vec<_>>(), [4, 4]);
+        for ware in [Ware::AnchorLaser, Ware::FortifyAnchor] {
+            assert!(upgrades.iter().flatten().any(|sold| *sold == ware), "{ware:?} is not sold");
+            assert_eq!(rules::sold_at(ware), Shop::Upgrades);
+        }
         for utility in Utility::ALL {
             assert!(items.iter().flatten().any(|ware| *ware == Ware::Utility(utility)), "{utility:?} is not sold");
         }
@@ -1393,6 +1423,8 @@ mod tests {
                 swords: true,
                 heal_pool: false,
                 build_speed: 1,
+                laser: 3,
+                fortify: 1,
             },
         };
         let rich: Purse = [99; 4];
@@ -1430,6 +1462,19 @@ mod tests {
         assert_eq!(offer(Ware::StrongerSwords, &armed, &rich).state, State::Owned);
         assert!(matches!(offer(Ware::HealPool, &armed, &rich).state, State::Buy { cost: 1, .. }));
         assert_eq!(offer(Ware::Forge, &bare, &rich).name, ui().words.market.forge[0]);
+        // The anchor's laser and its fortifying (since 2026-11-30), step by
+        // step: the laser here at its last step, the fortifying at its
+        // second, each card named for the step it sells.
+        let laser = offer(Ware::AnchorLaser, &armed, &rich);
+        assert_eq!((laser.state, laser.pips, laser.picture), (State::Max, Some((3, 3)), Picture::Beam));
+        assert_eq!(laser.name, ui().words.market.anchor_laser[2]);
+        let fortify = offer(Ware::FortifyAnchor, &armed, &rich);
+        let cost = rules::FORTIFY_PRICES[1];
+        assert_eq!((fortify.state, fortify.pips), (State::Buy { item: Item::Sapphire, cost, able: true }, Some((1, 3))));
+        assert_eq!((fortify.name.as_str(), fortify.picture), (ui().words.market.fortify[1].as_str(), Picture::Crystal));
+        let first = offer(Ware::AnchorLaser, &bare, &rich);
+        let cost = rules::LASER_PRICES[0];
+        assert_eq!((first.name.as_str(), first.state), (ui().words.market.anchor_laser[0].as_str(), State::Buy { item: Item::Sapphire, cost, able: true }));
         // The leap potion, 1 amethyst, five times as high for 45 s; and
         // the team's building, three steps for 4, 8 and 16 sapphire, each
         // card saying how fast the team builds once it has it.

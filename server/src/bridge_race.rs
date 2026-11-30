@@ -117,6 +117,7 @@ impl BridgeRace {
                     planks,
                     at: ctx.clock,
                     later: Blasted::later_of(&later),
+                    fireball: false,
                 };
                 let entity = ctx.spawn_in_room(table, blasted);
                 self.kept.push(entity);

@@ -125,16 +125,26 @@ impl Ranks {
     }
 
     /// The average of `people`'s standing in `game` ([`Rating::standing`]),
-    /// each by their SR or while placing their MMR: what the computer's
-    /// players at their table are seated at levels thrown about
-    /// (`rank::pick_tier`; Hajun: "the AI's chosen during each game are the
-    /// difficulty of the avg SR of all the players in that game"); where
-    /// everyone begins, with nobody.
+    /// each by their SR, or their MMR while their SR still climbs to it:
+    /// what the computer's players at their table are seated at levels
+    /// thrown about (`rank::pick_tier`; Hajun: "the AI's chosen during each
+    /// game are the difficulty of the avg SR of all the players in that
+    /// game"); where everyone's MMR begins, with nobody.
     pub(crate) fn average(&self, game: Minigame, people: &[u64], now: u64) -> f32 {
         if people.is_empty() {
             return rank::START;
         }
         people.iter().map(|&who| self.rating(who, game).standing(now)).sum::<f32>() / people.len() as f32
+    }
+
+    /// The average of `people`'s SR in `game`, as each is shown: their
+    /// group's line on the selector ("Group: 1020 SR").
+    fn shown_average(&self, game: Minigame, people: &[u64], now: u64) -> f32 {
+        if people.is_empty() {
+            return f32::from(rank::START_SR);
+        }
+        let sr = |who: u64| f32::from(self.rating(who, game).shown(now).unwrap_or(rank::START_SR));
+        people.iter().map(|&who| sr(who)).sum::<f32>() / people.len() as f32
     }
 
     /// Everyone in the Top 100 of `game` this season, in order
@@ -171,7 +181,7 @@ impl Ranks {
                     placing: if rating.season == self.season { rating.placing } else { 0 },
                     games: if rating.season == self.season { rating.games } else { 0 },
                     top,
-                    group: (!group.is_empty()).then(|| self.average(game, &group, now).round().clamp(0.0, f32::from(u16::MAX)) as u16),
+                    group: (!group.is_empty()).then(|| self.shown_average(game, &group, now).round().clamp(0.0, f32::from(u16::MAX)) as u16),
                 }
             })
             .collect();
@@ -280,7 +290,7 @@ fn set_up(db: &mut Client) -> Result<Kept, postgres::Error> {
                     mmr: row.get(3),
                     sigma: row.get(4),
                     sr: small(row.get(5)),
-                    placing: row.get::<_, i16>(6).clamp(0, i16::from(rank::PLACEMENTS)) as u8,
+                    placing: row.get::<_, i16>(6).clamp(0, 5) as u8,
                     games: row.get::<_, i32>(7).max(0) as u32,
                     best: small(row.get(8)),
                     guard: row.get::<_, i16>(9).clamp(0, 255) as u8,
@@ -605,11 +615,13 @@ pub(crate) fn rate(ranks: &mut Ranks, played: &Played, now: u64) -> Vec<(u64, Ch
     changes
 }
 
-/// A season over: closed (since 2026-11-30, `rank::Season`). Everyone placed
-/// in a game is given its title and gems by the best tier they reached in
+/// A season over: closed (since 2026-11-30, `rank::Season`). Everyone who
+/// played a game of it (placed in it, until there were no placements, later
+/// that day) is given its title and gems by the best tier they reached in
 /// it, or a Top 100 place at its end ([`rank::gems_for`]), written down and
 /// the gems added to their account, once; and every rating rolled into the
-/// new season, MMR pulled toward its game's middle and placements again.
+/// new season, MMR pulled toward its game's middle and SR back near the top
+/// of Bronze ([`rank::START_SR`]).
 #[allow(clippy::too_many_arguments)]
 fn close(
     mut ranks: ResMut<Ranks>,
@@ -660,7 +672,7 @@ fn close_season(ranks: &mut Ranks, closing: u16, next: u16, social: &Social, now
         let mut placed: Vec<(u64, Rating)> = ranks
             .ratings
             .iter()
-            .filter(|((_, of), rating)| *of == game && rating.season == closing && rating.sr.is_some())
+            .filter(|((_, of), rating)| *of == game && rating.season == closing && rating.sr.is_some() && rating.games > 0)
             .map(|((who, _), rating)| (*who, *rating))
             .collect();
         placed.sort_by_key(|(who, _)| *who);
@@ -751,19 +763,30 @@ mod tests {
     }
 
     #[test]
-    fn a_game_rates_its_people_and_five_of_them_place_someone() {
+    fn a_game_rates_its_people_shown_from_the_first_and_climbing_from_bronze() {
         let mut ranks = Ranks::default();
         let now = 1_796_040_000;
-        for game in 0..rank::PLACEMENTS {
-            let changes = rate(&mut ranks, &four(&[7], [0, 1, 2, 3], Tier::Gold), now + u64::from(game));
+        // Someone new is shown near the top of Bronze, before they play.
+        assert_eq!(ranks.rating(7, Minigame::KnockOff).shown(now), Some(rank::START_SR));
+        // Three firsts against the computer: Silver, Silver, Gold, each
+        // game said as it changes their SR, none a placement.
+        let mut shown = Vec::new();
+        for game in 0..3 {
+            let changes = rate(&mut ranks, &four(&[7], [0, 1, 2, 3], Tier::Gold), now + game);
             assert_eq!(changes.len(), 1);
-            assert_eq!(changes[0].1.placing, game + 1);
+            let change = changes[0].1;
+            // (Its placing says it is climbing, where it said placements.)
+            assert_eq!((change.placing, change.before.is_some()), (1, true));
+            assert!(change.delta > 100, "{change:?}");
+            shown.push(Tier::of(change.after.expect("shown")));
         }
-        let rating = ranks.rating(7, Minigame::KnockOff);
-        let sr = rating.sr.expect("placed after five");
-        assert!(sr > 1000 && sr <= rank::FIRST_MOST, "{rating:?}");
-        // A sixth: SR moves, first of four against the computer.
-        let changes = rate(&mut ranks, &four(&[7], [0, 1, 2, 3], Tier::Gold), now + 10);
+        assert_eq!(shown, [Tier::Silver, Tier::Silver, Tier::Gold]);
+        // Further on, SR moves as it did: first of four against the
+        // computer, up.
+        for game in 3..12 {
+            rate(&mut ranks, &four(&[7], [0, 1, 2, 3], Tier::Gold), now + game);
+        }
+        let changes = rate(&mut ranks, &four(&[7], [0, 1, 2, 3], Tier::Gold), now + 20);
         assert!(changes[0].1.delta >= 1);
         // Not rated: Last Stand, and a game of one side.
         assert!(rate(&mut ranks, &Played { game: Minigame::LastStand, sides: four(&[7], [0, 1, 2, 3], Tier::Gold).sides }, now).is_empty());
@@ -781,7 +804,6 @@ mod tests {
                 (who, Minigame::KnockOff),
                 Rating {
                     sr: Some(sr),
-                    placing: rank::PLACEMENTS,
                     games,
                     played: now,
                     ..Rating::new(ranks.season)
@@ -810,20 +832,20 @@ mod tests {
             Rating {
                 sr: Some(1300),
                 best: Some(1520),
-                placing: rank::PLACEMENTS,
                 games: 12,
                 played: now - 100,
                 mmr: 1400.0,
                 ..Rating::new(1)
             },
         );
-        ranks.ratings.insert((2, Minigame::BridgeWars), Rating { placing: 2, ..Rating::new(1) });
+        // (One with no game of the season played: nothing for it.)
+        ranks.ratings.insert((2, Minigame::BridgeWars), Rating::new(1));
         let given = close_season(&mut ranks, 1, 2, &social, now);
-        assert_eq!(given.len(), 1, "the one placed");
+        assert_eq!(given.len(), 1, "the one who played");
         assert_eq!((given[0].who, given[0].gems, given[0].best), (1, rank::gems_for(Tier::Diamond, None), 1520));
         assert_eq!(ranks.titles[&1], [Title { season: 1, game: Minigame::BridgeWars, tier: Tier::Diamond, top: None }]);
         let rolled = ranks.rating(1, Minigame::BridgeWars);
-        assert_eq!((rolled.season, rolled.sr, rolled.placing, rolled.placed_ever), (2, None, 0, true));
+        assert_eq!((rolled.season, rolled.sr, rolled.placing, rolled.placed_ever), (2, Some(rank::START_SR), 1, true));
         assert!(rolled.mmr < 1400.0 && rolled.mmr > rank::START);
         assert_eq!(ranks.season, 2);
     }

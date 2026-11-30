@@ -362,6 +362,13 @@ struct Game {
     out: Vec<bool>,
     anchors: [f32; ARENA_TEAMS],
     anchor_hurt: [f32; ARENA_TEAMS],
+    /// How each anchor mends and when its laser may next shoot ([`Wards`],
+    /// since 2026-11-30); and, for reading a game back by, how many shots
+    /// the lasers have made and how many of them killed, and how much the
+    /// anchors have mended, all four together.
+    wards: Wards,
+    zaps: [u32; 2],
+    mended: f32,
     /// Every rung laid, and how many by each seat.
     planks: Vec<Entity>,
     rungs: Vec<usize>,
@@ -397,6 +404,10 @@ struct Game {
     shown_sticks: HashMap<u32, Entity>,
     blasts: u32,
     planks_blown: u32,
+    /// How many fireballs took planks, and how many between them (since
+    /// 2026-11-30), for reading a game back by.
+    holes: u32,
+    planks_holed: u32,
     /// How many deaths on land dropped anything ([`Game::drop_spoils`]),
     /// how many sapphires and amethysts they dropped between them, how
     /// many of those were picked up, and how many went with a plank they
@@ -596,10 +607,13 @@ enum Event {
     /// The stick numbered so came down where there was nothing to lie
     /// on, and is gone into the void: the room is sent it no longer.
     Fell(u32),
+    /// A fireball burst over a bridge and took these planks, and no more
+    /// (since 2026-11-30): the room is sent them, for good.
+    Holed(Blasted),
     /// The person in `seat` has been knocked, by whoever has the id `by`
-    /// from `from`, who was `running` if so: their device is told, and
-    /// knocks its own body.
-    Knocked { seat: usize, by: u64, from: Spot, running: bool },
+    /// from `from`, who was `running` if so, or by their fireball's blast,
+    /// `blown`: their device is told, and knocks its own body.
+    Knocked { seat: usize, by: u64, from: Spot, running: bool, blown: bool },
     /// The person in this seat is sent to where they arrive on their
     /// island: as the fight begins, and each time they stand again.
     Land(usize),
@@ -611,6 +625,10 @@ enum Event {
     /// Something for the chat ([`Feed`]): everyone in the game is told, or
     /// the one team it is for.
     Feed(Feed),
+    /// `team`'s anchor's laser has shot whoever is in `seat`: everyone in
+    /// the game is told, for the line from the anchor to be drawn
+    /// ([`Tell::Zapped`]).
+    Zap { team: u8, seat: usize },
 }
 
 /// The turn about the upright a body facing as `turn` has, in radians:
@@ -696,6 +714,9 @@ impl Game {
             out: Vec::new(),
             anchors: [ANCHOR_HEALTH; ARENA_TEAMS],
             anchor_hurt: [0.0; ARENA_TEAMS],
+            wards: Wards::default(),
+            zaps: [0; 2],
+            mended: 0.0,
             planks: Vec::new(),
             rungs: Vec::new(),
             elapsed: 0.0,
@@ -712,6 +733,8 @@ impl Game {
             shown_sticks: HashMap::new(),
             blasts: 0,
             planks_blown: 0,
+            holes: 0,
+            planks_holed: 0,
             spilt: [0; 4],
             at: Vec::new(),
             yaw: Vec::new(),
@@ -948,6 +971,11 @@ impl Game {
         if !self.playing() || !self.alive(seat) || !at_a_shop(at, sold_at(ware)) {
             return false;
         }
+        // Nothing for an anchor that is broken: there is nothing left of it
+        // to fortify or to shoot from.
+        if for_the_anchor(ware) && self.anchors.get(usize::from(arena_team(seat))).is_none_or(|left| *left <= 0.0) {
+            return false;
+        }
         let bought = self.outfits.buy(seat, ware, &mut self.purses[seat]);
         // What is the whole team's, the team is told of ("Bob purchased
         // Heal Pool for your team."): how far it has it now, for what goes
@@ -959,6 +987,8 @@ impl Game {
                 Ware::BetterShields => team.shields,
                 Ware::Trap => team.traps,
                 Ware::BuildSpeed => team.build_speed,
+                Ware::AnchorLaser => team.laser,
+                Ware::FortifyAnchor => team.fortify,
                 _ => 1,
             };
             self.say(Feed::Bought {
@@ -976,9 +1006,11 @@ impl Game {
     /// down (mine: Hajun's "when anyone dies" was said of players).
     fn say(&mut self, feed: Feed) {
         let died = match feed {
-            Feed::Fell { seat } | Feed::Knocked { seat, .. } | Feed::Killed { seat, .. } | Feed::RunOver { seat } => {
-                Some(usize::from(seat))
-            }
+            Feed::Fell { seat }
+            | Feed::Knocked { seat, .. }
+            | Feed::Killed { seat, .. }
+            | Feed::RunOver { seat }
+            | Feed::Zapped { seat, .. } => Some(usize::from(seat)),
             Feed::Bought { .. } | Feed::AnchorBroken { .. } => None,
         };
         if died.is_some_and(|seat| seat >= ARENA_SEATS) {
@@ -1483,8 +1515,11 @@ impl Game {
         if self.flat[victim] > 0.0 {
             return;
         }
+        // A fireball's blast knocks harder than a punch (since 2026-11-30).
+        let blown = with == Weapon::Fireball;
+        let (back, lift) = if blown { (FIREBALL_KNOCK, FIREBALL_LIFT) } else { (1.0, 1.0) };
         if self.brained(victim) {
-            self.squad.knock(victim, from.translation().xz(), running);
+            self.squad.knock_by(victim, from.translation().xz(), running, back, lift);
             return;
         }
         // A zombie takes a share of the knock: it keeps coming.
@@ -1496,8 +1531,8 @@ impl Game {
             let away = (self.at[victim].xz() - from.translation().xz()).normalize_or(Vec2::NEG_Y);
             // A zombie takes a share of the knock: it keeps coming.
             let taken = if self.zombie(victim).is_some() { ZOMBIE_KNOCK } else { 1.0 };
-            let push = (KNOCK_BACK + if running { SPRINT_BONUS } else { 0.0 }) * taken;
-            let up = KNOCK_UP * taken;
+            let push = (KNOCK_BACK + if running { SPRINT_BONUS } else { 0.0 }) * taken * back;
+            let up = KNOCK_UP * taken * lift;
             let mind = &mut self.minds[victim];
             mind.shove = mind.shove * 0.5 + away * push;
             mind.lift = (mind.lift * 0.5 + up).min(up);
@@ -1508,6 +1543,7 @@ impl Game {
             by: self.members[hitter].id,
             from,
             running,
+            blown,
         });
     }
 
@@ -1691,9 +1727,11 @@ impl Game {
             return false;
         }
         self.anchor_hurt[team] = HURT_TIME;
-        // A sword breaks an anchor sooner, as it does a body.
+        // A sword breaks an anchor sooner, as it does a body. And it mends
+        // only once it has been left alone a while again ([`Wards`]).
         let damage = punch_damage(DAMAGE, &self.outfits.kit(hitter), &self.outfits.team(hitter));
         self.anchors[team] = (self.anchors[team] - damage).max(0.0);
+        self.wards.struck(team);
         if self.anchors[team] <= 0.0 {
             info!("Bridge Wars game {}: seat {hitter} broke team {team}'s anchor", self.id);
             self.say(Feed::AnchorBroken {
@@ -1730,6 +1768,7 @@ impl Game {
         self.mint_step();
         self.crumble(dt);
         self.fight(dt);
+        self.ward(dt);
         self.buses(before, now, &stood);
         self.fireballs(dt);
         self.dynamites(dt);
@@ -1946,6 +1985,67 @@ impl Game {
                 (Vec3::new(at.x, height, at.y), (-way.x).atan2(-way.y))
             });
         }
+    }
+
+    /// The anchors, for one frame of the fight (since 2026-11-30, [`Wards`]):
+    /// each that stands and has been left alone a while mends toward the
+    /// most it can have, fortified or not ([`anchor_most`]); and each whose
+    /// team has the laser shoots the nearest of another team it can see
+    /// ([`Game::zap`]): nobody unseen, nobody falling.
+    fn ward(&mut self, dt: f32) {
+        let most: [f32; ARENA_TEAMS] = std::array::from_fn(|team| anchor_most(ANCHOR_HEALTH, &self.outfits.teams[team]));
+        let before: f32 = self.anchors.iter().sum();
+        self.wards.mend(dt, &mut self.anchors, &most);
+        self.mended += self.anchors.iter().sum::<f32>() - before;
+        let standing: Vec<(usize, Vec3)> = (0..self.seats.len().min(ARENA_SEATS))
+            .filter(|&seat| self.alive(seat) && self.present[seat] && self.minds[seat].falling.is_none())
+            .filter(|&seat| !self.outfits.kit(seat).unseen(self.elapsed))
+            .map(|seat| (seat, self.at[seat]))
+            .collect();
+        for zap in self.wards.shoot(dt, &self.anchors, &self.outfits.teams, &standing) {
+            self.zap(zap);
+        }
+    }
+
+    /// An anchor's laser has shot whoever is in `zap.seat`: its damage off
+    /// their health, less what their shield keeps off, as a blow's would be
+    /// but knocking nobody, nor stopping the next punch on them from
+    /// taking; the room shown the shot ([`Event::Zap`]). Dead at none, as
+    /// the chat says ([`Feed::Zapped`]): on land, what they held of
+    /// sapphire and amethyst lies round them, as anyone's does; and with
+    /// no land under them it is whoever of the anchor's team had hit them
+    /// a moment before's, if anyone had ([`CREDIT_SECS`]).
+    fn zap(&mut self, zap: Zap) {
+        let victim = zap.seat;
+        if victim >= self.seats.len() || !self.alive(victim) || self.zombie(victim).is_some() {
+            return;
+        }
+        let damage = self.outfits.through(victim, zap.damage);
+        self.health[victim] = (self.health[victim] - damage).max(0.0);
+        self.since_hit[victim] = 0.0;
+        self.zaps[0] += 1;
+        self.events.push(Event::Zap {
+            team: zap.team,
+            seat: victim,
+        });
+        if self.health[victim] > 0.0 {
+            return;
+        }
+        self.zaps[1] += 1;
+        info!("Bridge Wars game {}: team {}'s anchor shot seat {victim} dead", self.id, zap.team);
+        self.say(Feed::Zapped {
+            seat: victim as u8,
+            team: zap.team,
+        });
+        if !self.drop_spoils(victim) {
+            let by = self.last_hit[victim]
+                .filter(|&(by, when, _)| arena_team(by) == zap.team && self.elapsed - when <= CREDIT_SECS)
+                .map(|(by, ..)| by);
+            if let Some(by) = by {
+                self.hand_spoils(victim, by);
+            }
+        }
+        self.die(victim);
     }
 
     /// One frame of the computer's player in `seat` ([`Squad::step`]): it
@@ -2213,6 +2313,28 @@ impl Game {
             let burst = flight.at();
             let from = Spot::of(burst - Vec3::Y * FIREBALL_HEIGHT, Quat::IDENTITY);
             debug!("Bridge Wars game {}: seat {thrower}'s fireball burst at {burst:.1}, {:.1} m on", self.id, flight.flown);
+            // Its blast takes the planks of any bridge it reaches, and no
+            // more of it (since 2026-11-30; Hajun: "fireball should also
+            // destroy bridge only at the region of explosion (not whole
+            // bridge)"): first, as a stick's does, so that whoever it
+            // knocks there has nothing under them; and what had been
+            // dropped on them goes with them. The room is told which
+            // ([`Event::Holed`]).
+            let planks = self.nav.blast(burst.xz(), FIREBALL_PLANKS);
+            if !planks.is_empty() {
+                self.shed();
+                self.holes += 1;
+                self.planks_holed += planks.len() as u32;
+                self.events.push(Event::Holed(Blasted {
+                    x: burst.x,
+                    y: burst.y - FIREBALL_HEIGHT,
+                    z: burst.z,
+                    planks,
+                    at: self.clock,
+                    later: Vec::new(),
+                    fireball: true,
+                }));
+            }
             let mut hurt = false;
             for (seat, feet) in others {
                 if in_blast(burst, feet) {
@@ -2315,6 +2437,7 @@ impl Game {
                     planks,
                     at: self.clock,
                     later: Blasted::later_of(&later),
+                    fireball: false,
                 },
             });
             false
@@ -3551,11 +3674,17 @@ fn flush(
                     commands.entity(entity).try_despawn();
                 }
             }
-            Event::Knocked { seat, by, from, running } => {
+            // Kept to the end of the game with the rungs, as a stick's
+            // blast is.
+            Event::Holed(shown) => {
+                let entity = commands.spawn((Replicated, InRoom(room), shown)).id();
+                game.planks.push(entity);
+            }
+            Event::Knocked { seat, by, from, running, blown } => {
                 if let Ok((body, ..)) = bodies.get(game.seats[seat])
                     && let Some(client) = body.client
                 {
-                    tell(tells, client, Tell::Knocked { by, from, running });
+                    tell(tells, client, Tell::Knocked { by, from, running, blown });
                 }
             }
             Event::Land(seat) => land(commands, tells, bodies, game, seat, now),
@@ -3574,6 +3703,19 @@ fn flush(
                         && let Some(client) = body.client
                     {
                         tell(tells, client, Tell::Feed(feed));
+                    }
+                }
+            }
+            Event::Zap { team, seat: shot } => {
+                for seat in 0..game.seats.len().min(ARENA_SEATS) {
+                    if game.bot[seat] || game.vacant[seat] || game.gone[seat] {
+                        continue;
+                    }
+                    if let Ok((body, ..)) = bodies.get(game.seats[seat])
+                        && body.room == room
+                        && let Some(client) = body.client
+                    {
+                        tell(tells, client, Tell::Zapped { team, seat: shot as u8 });
                     }
                 }
             }
@@ -5494,6 +5636,78 @@ mod tests {
     }
 
     #[test]
+    fn an_anchor_left_alone_mends_its_laser_shoots_whoever_of_another_team_comes_near_and_a_broken_one_has_neither() {
+        let mut game = full_game();
+        let dt = 1.0 / 30.0;
+        let anchor = ARENA_ANCHORS[1];
+        let toward = (ARENA_ISLANDS[1] - anchor).normalize();
+        // Seat 0, a person of team 0, by team 1's anchor; team 1 with its
+        // laser two steps on.
+        game.present[0] = true;
+        game.at[0] = Vec3::new(anchor.x + toward.x * 3.0, ISLAND_TOP, anchor.y + toward.y * 3.0);
+        game.outfits.teams[1].laser = 2;
+        game.ward(dt);
+        assert_eq!(game.health[0], HEALTH - LASER_DAMAGE[2]);
+        assert!(game.events.iter().any(|event| matches!(event, Event::Zap { team: 1, seat: 0 })));
+        // Not again until its time; and it knocks nobody.
+        game.events.clear();
+        game.ward(dt);
+        assert_eq!(game.health[0], HEALTH - LASER_DAMAGE[2]);
+        assert!(!game.events.iter().any(|event| matches!(event, Event::Knocked { .. })));
+        // Nobody unseen.
+        game.outfits.kits[0].unseen_until = 900;
+        for _ in 0..(LASER_EVERY / dt) as usize + 3 {
+            game.ward(dt);
+        }
+        assert_eq!(game.health[0], HEALTH - LASER_DAMAGE[2]);
+        game.outfits.kits[0].unseen_until = 0;
+        // What it takes at the last is a death, said in the chat; and on
+        // land what they held of sapphire and amethyst lies round them.
+        game.health[0] = 4.0;
+        game.purses[0] = [0, 0, 2, 1];
+        for _ in 0..(LASER_EVERY / dt) as usize + 3 {
+            game.ward(dt);
+        }
+        assert!(!game.alive(0));
+        assert!(game.events.iter().any(|event| matches!(event, Event::Feed(Feed::Zapped { seat: 0, team: 1 }))));
+        assert!(game.mint.pieces().iter().any(|piece| piece.dropped()));
+        assert_eq!(game.zaps[1], 1);
+        // An anchor hit mends once it has been left alone ten seconds, and
+        // is whole five seconds after.
+        game.anchors[1] = 60.0;
+        game.wards.struck(1);
+        let run = |game: &mut Game, secs: f32| {
+            for _ in 0..(secs / dt).round() as usize {
+                game.ward(dt);
+            }
+        };
+        run(&mut game, MEND_AFTER - 0.5);
+        assert_eq!(game.anchors[1], 60.0);
+        run(&mut game, 0.5 + MEND_SECS + 0.2);
+        assert_eq!(game.anchors[1], ANCHOR_HEALTH);
+        // Fortifying is bought at the upgrade shop, raises what it can
+        // have and gives nothing of it back: it mends into it.
+        let shop = roundtown_net::ARENA_UPGRADE_SHOPS[1];
+        game.purses[1] = [0, 0, 20, 0];
+        game.anchors[1] = 100.0;
+        game.wards.struck(1);
+        assert!(game.buy(1, Ware::FortifyAnchor, shop));
+        assert_eq!((game.outfits.teams[1].fortify, game.anchors[1]), (1, 100.0));
+        run(&mut game, MEND_AFTER + MEND_SECS + 0.5);
+        assert_eq!(game.anchors[1], ANCHOR_HEALTH + FORTIFY);
+        // Broken, it is to be had no more, and its laser shoots nobody.
+        game.anchors[1] = 0.0;
+        assert!(!game.buy(1, Ware::FortifyAnchor, shop));
+        assert!(!game.buy(1, Ware::AnchorLaser, shop));
+        game.dead_for[0] = None;
+        game.health[0] = HEALTH;
+        game.events.clear();
+        run(&mut game, LASER_EVERY * 2.0);
+        assert!(!game.events.iter().any(|event| matches!(event, Event::Zap { .. })));
+        assert_eq!(game.anchors[1], 0.0);
+    }
+
+    #[test]
     fn a_fireball_thrown_flies_and_bursts_on_whoever_it_meets_and_the_room_is_shown_both() {
         let mut game = full_game();
         // Seat 0 on its island with one fireball; seat 1, a bot of
@@ -5518,10 +5732,58 @@ mod tests {
         // beside them would have taken nothing.
         assert!(frames < 20, "{frames} frames");
         assert_eq!(game.health[1], HEALTH - FIREBALL_DAMAGE);
+        // Knocked harder than a punch thrown standing (since 2026-11-30).
         let knocked = game.squad.bot(1).expect("the computer's").body;
-        assert!(knocked.shove.y < -1.0 && knocked.lift > 0.0, "{knocked:?}");
+        assert!(knocked.shove.y < -KNOCK_BACK * 1.5 && knocked.lift > KNOCK_UP * 1.2, "{knocked:?}");
         assert!(matches!(game.events.as_slice(), [Event::Burst(0)]));
         assert_eq!(game.health[4], HEALTH);
+    }
+
+    #[test]
+    fn a_fireball_meets_someone_a_metre_off_its_way_and_takes_the_planks_its_blast_reaches_and_no_more() {
+        use roundtown_net::nav::Region;
+        let mut game = full_game();
+        // Team 0's bridge to the middle, laid whole.
+        let span = game.nav.grid().span(Region::Team(0), Region::Middle, 0.0).expect("a span");
+        for index in 0..=span.planks() {
+            game.nav.hear(4, 0, index as u16, span.rung(index));
+        }
+        assert!(game.nav.joined(Region::Team(0), Region::Middle));
+        // Seat 1, of team 1, out on it, 1.1 m to one side of the way seat
+        // 0 throws along it: met (since 2026-11-30, the ball's reach; 0.85
+        // m was as near as it had to be until then).
+        let way = (span.to - span.from).normalize();
+        let side = Vec2::new(-way.y, way.x);
+        let thrower = span.rung(4);
+        game.at[0] = Vec3::new(thrower.x, PLANK_TOP, thrower.y);
+        let them = thrower + way * 7.0 + side * 1.1;
+        game.at[1] = Vec3::new(them.x, PLANK_TOP, them.y);
+        game.outfits.kits[0] = Kit::default().holding(Utility::Fireball, 1);
+        let heading = (-way.x).atan2(-way.y);
+        assert!(game.throw(0, game.at[0], heading));
+        game.events.clear();
+        while !game.balls.is_empty() {
+            game.fireballs(1.0 / 60.0);
+        }
+        assert_eq!(game.health[1], HEALTH - FIREBALL_DAMAGE, "met");
+        // The planks round where it burst are gone, the rest of the bridge
+        // stands, nothing to fall after them; and the room is told which.
+        let holed: Vec<&Blasted> = game
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                Event::Holed(blasted) => Some(blasted),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(holed.len(), 1, "{:?}", game.events);
+        assert!(holed[0].fireball && holed[0].later.is_empty());
+        let taken = holed[0].planks.len();
+        assert!((2..=6).contains(&taken), "{taken} planks");
+        assert!(!game.nav.joined(Region::Team(0), Region::Middle));
+        assert!(!game.nav.crumbling(), "nothing falls after them");
+        assert!(game.nav.ground(span.rung(1)).is_some() && game.nav.ground(span.rung(span.planks() - 1)).is_some());
+        assert_eq!(game.holes, 1);
     }
 
     #[test]
@@ -5692,6 +5954,102 @@ mod tests {
         game.left = PLAY_SECS;
         play(&mut game, PLAY_SECS + 5.0);
         places(&game.out_at)
+    }
+
+    /// Two of the computer's players alone, one at each of two levels, at
+    /// each other with their anchors gone, as armed as each other (`kit`),
+    /// from `a` and `b`: which of them is left, if either is after
+    /// `secs` seconds (0 the first, 1 the second).
+    fn duel(seed: u64, levels: [Tier; 2], kit: Kit, a: Vec2, b: Vec2, secs: f32) -> Option<usize> {
+        let mut game = Game::new(3, Entity::PLACEHOLDER, seed);
+        while let Some(seat) = game.free_seat() {
+            while game.seats.len() <= seat {
+                game.push_vacant();
+            }
+            game.tiers[seat] = Some(levels[usize::from(seat != 0)]);
+            let member = game.bot_member(seat);
+            game.put(seat, Entity::from_bits(100 + seat as u64), member, true);
+        }
+        game.pad();
+        for seat in 0..ARENA_SEATS {
+            game.stand(seat);
+        }
+        game.stage = ArenaStage::Playing;
+        // Late on, everyone after everyone, every anchor gone: a death is
+        // the end of it.
+        game.elapsed = ANCHORS_BREAK + 5.0;
+        game.left = PLAY_SECS - game.elapsed;
+        game.anchors = [0.0; ARENA_TEAMS];
+        // Seats 0 and 1, of teams 0 and 1; nobody else.
+        for seat in 2..ARENA_SEATS {
+            game.health[seat] = 0.0;
+            game.out[seat] = true;
+        }
+        for (seat, at) in [(0, a), (1, b)] {
+            let ground = game.nav.ground(at).expect("ground");
+            let spot = Vec3::new(at.x, ground, at.y);
+            game.at[seat] = spot;
+            game.squad.stand(seat, spot, 0.0, game.elapsed);
+            game.outfits.seat(ARENA_SEATS);
+            game.outfits.kits[seat] = kit;
+        }
+        let dt = 1.0 / 30.0;
+        let until = game.elapsed + secs;
+        while game.elapsed < until && game.alive(0) && game.alive(1) {
+            game.step(dt);
+            game.events.clear();
+        }
+        match (game.alive(0), game.alive(1)) {
+            (true, false) => Some(0),
+            (false, true) => Some(1),
+            _ => None,
+        }
+    }
+
+    /// How the computer's levels fight hand to hand (since 2026-11-30;
+    /// Hajun: "diamond+ ai bots need to be better at pvp"): duels of two of
+    /// them, one at each of two levels, armed alike, in the open middle and
+    /// on a smaller island, where the edge is near; `RT_GAMES` of each (40),
+    /// each level on each side by turns. How often each wins.
+    /// `cargo test -p roundtown_server duels_by_level -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn duels_by_level() {
+        let count: u64 = std::env::var("RT_GAMES").ok().and_then(|count| count.parse().ok()).unwrap_or(40);
+        let sword = Kit { sword: 1, shield: 1, ..Kit::default() };
+        let island = roundtown_net::SAPPHIRE_PADS[0];
+        let inward = (Vec2::ZERO - island).normalize() * 2.0;
+        let places = [
+            ("the middle", Vec2::new(40.0, 8.0), Vec2::new(45.0, 8.0)),
+            ("a smaller island", island + inward + Vec2::new(-2.0, 0.0), island + inward + Vec2::new(2.0, 0.0)),
+        ];
+        for (low, high) in [
+            (Tier::Silver, Tier::Gold),
+            (Tier::Gold, Tier::Platinum),
+            (Tier::Gold, Tier::Diamond),
+            (Tier::Platinum, Tier::Diamond),
+            (Tier::Diamond, Tier::Master),
+            (Tier::Diamond, Tier::Grandmaster),
+            (Tier::Gold, Tier::Grandmaster),
+        ] {
+            for (place, a, b) in places {
+                let (mut won, mut drawn) = (0u32, 0u32);
+                for seed in 0..count {
+                    // The higher level in the second seat one time, the first the next.
+                    let flip = seed % 2 == 1;
+                    let levels = if flip { [high, low] } else { [low, high] };
+                    match duel(900 + seed, levels, sword, a, b, 60.0) {
+                        Some(seat) if (seat == 1) != flip => won += 1,
+                        Some(_) => {}
+                        None => drawn += 1,
+                    }
+                }
+                println!(
+                    "{high:?} against {low:?}, in {place}: won {won} of {count} ({:.0}%), {drawn} neither",
+                    100.0 * won as f32 / (count as u32 - drawn).max(1) as f32
+                );
+            }
+        }
     }
 
     /// The computer's levels against each other at Bridge Wars, for the SR
@@ -5973,6 +6331,50 @@ mod tests {
         pinned: u32,
         /// How they spent the game ([`Habits`]).
         habits: Habits,
+        /// What the round of 2026-11-30 was for ([`Asked`]).
+        asked: Asked,
+    }
+
+    /// What Hajun asked of the computer's players on 2026-11-30, game by
+    /// game, to tell whether they do it: how fast an anchor goes once it is
+    /// set on; whether a raid takes the pad before the anchor; whether what
+    /// the dead drop is picked up, how soon, and by whom; rushes, sneaks,
+    /// hunts, covering a teammate at an anchor; and the anchors' lasers,
+    /// fortifying and mending.
+    #[derive(Clone, Debug, Default)]
+    struct Asked {
+        /// Each anchor broken by punches before they all break: how long
+        /// from the first punch since it was last whole, in seconds, and
+        /// how many punches.
+        sieges: Vec<(f32, u32)>,
+        /// Landings on a raid that stood on the pad and hit the anchor
+        /// after, and that hit the anchor and stood on the pad after.
+        pad_then_anchor: u32,
+        anchor_then_pad: u32,
+        /// Each thing the dead dropped that was taken: how long after it
+        /// was dropped, in seconds, and whether by the dead one's own
+        /// team; and how many were never taken, or went with a plank.
+        picked: Vec<(f32, bool)>,
+        unpicked: u32,
+        /// How many teams opened with a rush; when one of each first stood
+        /// on the island it rushed, in seconds; and how many of those
+        /// islands' anchors went within the rush's minutes.
+        rushes: u32,
+        rush_landed: Vec<f32>,
+        rush_broke: u32,
+        /// Punches on an anchor by one that was unseen as it threw them.
+        sneak_hits: u32,
+        /// Seconds spent after someone before the hunt, and by a teammate
+        /// hitting an anchor.
+        hunting: f32,
+        covering: f32,
+        /// By the end: the steps of laser and of fortifying bought, all four
+        /// teams together; the lasers' shots and the deaths they made; and
+        /// what the anchors mended, all four together.
+        laser: u32,
+        fortify: u32,
+        zaps: [u32; 2],
+        mended: f32,
     }
 
     /// How the computer's players of a game spent it, all eight together
@@ -6077,6 +6479,7 @@ mod tests {
                 stalls: 0,
                 pinned: 0,
                 habits: Habits::default(),
+                asked: Asked::default(),
             }
         }
     }
@@ -6147,6 +6550,7 @@ mod tests {
                 roundtown_net::bots::Opening::Middle => 'M',
                 roundtown_net::bots::Opening::Sapphire => 'S',
                 roundtown_net::bots::Opening::Late => 'L',
+                roundtown_net::bots::Opening::Rush => 'R',
             }),
             ..Chronicle::default()
         };
@@ -6193,8 +6597,111 @@ mod tests {
         let mut flat_was = [false; 32];
         let mut prey_was = [None::<usize>; ARENA_SEATS];
         let mut in_lane = [false; ARENA_SEATS];
+        // For what was asked on 2026-11-30 ([`Asked`]): the deaths on land
+        // a moment ago, with where and whose; what the dead dropped that
+        // lies yet, with when and whose; when each anchor was first hit
+        // since it was last whole, and how many punches since; what each
+        // did on the island it stepped onto (the pad, the anchor); who was
+        // unseen a frame ago; and which teams rush.
+        let mut deaths_at: Vec<(f32, u8, Vec3)> = Vec::new();
+        let mut lying: HashMap<u32, (f32, u8, Vec2)> = HashMap::new();
+        let mut siege: [Option<(f32, u32)>; ARENA_TEAMS] = [None; ARENA_TEAMS];
+        let mut raid_did = [(false, false); ARENA_SEATS];
+        let mut unseen_was = [false; ARENA_SEATS];
+        let rush_teams: Vec<(usize, usize)> = (0..ARENA_TEAMS)
+            .filter(|&team| game.squad.plan(team).opening == roundtown_net::bots::Opening::Rush)
+            .map(|team| (team, usize::from(game.squad.plan(team).target) % ARENA_TEAMS))
+            .collect();
+        told.asked.rushes = rush_teams.len() as u32;
+        let mut rush_seen = vec![false; rush_teams.len()];
         while game.playing() {
             game.step(dt);
+            let now = game.elapsed;
+            // What the dead dropped, as it comes, and as it goes: taken by
+            // whoever stands nearest it then, or gone with a plank.
+            deaths_at.retain(|(when, ..)| now - when < 2.0);
+            let pieces: HashMap<u32, Vec2> = game.mint.pieces().iter().filter(|piece| piece.dropped()).map(|piece| (piece.id, piece.at)).collect();
+            for piece in game.mint.pieces().iter().filter(|piece| piece.dropped()) {
+                if lying.contains_key(&piece.id) {
+                    continue;
+                }
+                let from = piece.from.unwrap_or(Vec3::new(piece.at.x, 0.0, piece.at.y));
+                let whose = deaths_at
+                    .iter()
+                    .filter(|(_, _, at)| at.xz().distance(from.xz()) < 1.5)
+                    .map(|(_, team, _)| *team)
+                    .next()
+                    .unwrap_or(u8::MAX);
+                lying.insert(piece.id, (piece.born, whose, piece.at));
+            }
+            let gone: Vec<u32> = lying.keys().filter(|id| !pieces.contains_key(id)).copied().collect();
+            for id in gone {
+                let (born, whose, at) = lying.remove(&id).expect("lying");
+                let taker = (0..ARENA_SEATS)
+                    .filter(|&seat| game.alive(seat) && game.at[seat].xz().distance(at) < 3.0)
+                    .min_by(|&a, &b| game.at[a].xz().distance(at).total_cmp(&game.at[b].xz().distance(at)));
+                match taker {
+                    Some(seat) => told.asked.picked.push((now - born, arena_team(seat) == whose)),
+                    None => told.asked.unpicked += 1,
+                }
+            }
+            // How long an anchor takes, from its first punch since it was
+            // last whole; and who was unseen as they punched one.
+            for team in 0..ARENA_TEAMS {
+                let most = anchor_most(ANCHOR_HEALTH, &game.outfits.teams[team]);
+                let hit = game.anchors[team] < anchors_were[team] - 1e-3;
+                if hit {
+                    let (since, punches) = siege[team].get_or_insert((now, 0));
+                    *punches += 1;
+                    let _ = since;
+                    let hitter = (0..ARENA_SEATS)
+                        .filter(|&seat| usize::from(arena_team(seat)) != team && game.alive(seat))
+                        .min_by(|&a, &b| {
+                            let far = |seat: usize| game.at[seat].xz().distance(ARENA_ANCHORS[team]);
+                            far(a).total_cmp(&far(b))
+                        });
+                    if hitter.is_some_and(|seat| unseen_was[seat]) {
+                        told.asked.sneak_hits += 1;
+                    }
+                    if game.anchors[team] <= 0.0
+                        && now < ANCHORS_BREAK - 1.0
+                        && let Some((since, punches)) = siege[team].take()
+                    {
+                        told.asked.sieges.push((now - since, punches));
+                    }
+                } else if game.anchors[team] >= most - 1e-3 || game.anchors[team] <= 0.0 {
+                    siege[team] = None;
+                }
+            }
+            for seat in 0..ARENA_SEATS {
+                unseen_was[seat] = game.outfits.kit(seat).unseen(now);
+                let Some(bot) = game.squad.bot(seat) else {
+                    continue;
+                };
+                if game.alive(seat) && now < 780.0 && bot.goal() == roundtown_net::bots::Goal::Hunt {
+                    told.asked.hunting += dt;
+                }
+                if game.alive(seat)
+                    && matches!(bot.goal(), roundtown_net::bots::Goal::Raid(_))
+                    && bot.aim() == roundtown_net::bots::Aim::Cover
+                {
+                    told.asked.covering += dt;
+                }
+            }
+            // A rush: the first time one of the rushing team stands on the
+            // island it rushes.
+            for (which, &(team, target)) in rush_teams.iter().enumerate() {
+                if rush_seen[which] {
+                    continue;
+                }
+                let there = [team, team + ARENA_TEAMS].into_iter().any(|seat| {
+                    game.alive(seat) && game.nav.grid().height(game.at[seat].xz()).is_some() && game.nav.grid().region(game.at[seat].xz()) == Some(Region::Team(target as u8))
+                });
+                if there {
+                    rush_seen[which] = true;
+                    told.asked.rush_landed.push(now);
+                }
+            }
             for seat in 0..ARENA_SEATS {
                 let at = game.at[seat];
                 let lane = Bus::sweeps(at.xz(), BODY_RADIUS).filter(|_| game.alive(seat) && at.y.abs() < 1.5 && crossing_at(at).is_none());
@@ -6382,6 +6889,9 @@ mod tests {
                 if alive[seat] && !standing {
                     told.deaths[seat] += 1;
                     let fallen = game.at[seat].y < -5.0;
+                    if !fallen {
+                        deaths_at.push((now, arena_team(seat), game.at[seat]));
+                    }
                     let count = if fallen { &mut told.fell } else { &mut told.killed };
                     if early {
                         count.0 += 1;
@@ -6525,6 +7035,24 @@ mod tests {
                     landed[seat] = there;
                 }
                 ashore[seat] = there.is_some();
+                // The pad and the anchor in the one landing, in which order.
+                match there {
+                    Some(victim) => {
+                        let hit_anchor = struck.contains(&victim)
+                            && at.distance(ARENA_ANCHORS[victim]) <= REACH + roundtown_net::ANCHOR_RADIUS + 0.3;
+                        let on_pad = at.distance(roundtown_net::ARENA_PADS[victim]) < 1.6;
+                        let (padded, anchored) = &mut raid_did[seat];
+                        if hit_anchor && *padded && !*anchored {
+                            told.asked.pad_then_anchor += 1;
+                        }
+                        if on_pad && *anchored && !*padded {
+                            told.asked.anchor_then_pad += 1;
+                        }
+                        *padded |= on_pad;
+                        *anchored |= hit_anchor;
+                    }
+                    None => raid_did[seat] = (false, false),
+                }
                 if let Some(victim) = landed[seat] {
                     let hit_someone = (0..ARENA_SEATS).any(|other| {
                         usize::from(arena_team(other)) == victim
@@ -6612,6 +7140,15 @@ mod tests {
             told.habits.bridges[kind] += u32::from(times);
         }
         told.habits.build_speed = game.outfits.teams.iter().map(|team| u32::from(team.build_speed)).sum();
+        told.asked.unpicked += lying.len() as u32;
+        told.asked.laser = game.outfits.teams.iter().map(|team| u32::from(team.laser)).sum();
+        told.asked.fortify = game.outfits.teams.iter().map(|team| u32::from(team.fortify)).sum();
+        told.asked.zaps = game.zaps;
+        told.asked.mended = game.mended;
+        told.asked.rush_broke = rush_teams
+            .iter()
+            .filter(|&&(_, target)| told.anchor[target].is_some_and(|at| at < 300.0))
+            .count() as u32;
         told
     }
 
@@ -6682,11 +7219,13 @@ mod tests {
             // land (`RT_STALLS=2` shows where).
             assert_eq!(game.pinned, 0, "seed {seed}: one of them was held fast");
             assert!(game.stalls <= 1, "seed {seed}: they got nowhere {} times", game.stalls);
-            // No anchor goes before anchors are fair game, and nobody is
-            // out before then.
+            // No anchor goes in the first minute, and nobody is out then:
+            // a rush is a bridge to the middle and on to another island
+            // first (since 2026-11-30; no anchor before four minutes until
+            // then, when none rushed).
             for team in 0..ARENA_TEAMS {
-                assert!(game.anchor[team].is_none_or(|at| at >= 240.0), "seed {seed}: team {team}'s anchor at {:?}", game.anchor[team]);
-                assert!(game.out[team].is_none_or(|at| at >= 240.0), "seed {seed}: team {team} out at {:?}", game.out[team]);
+                assert!(game.anchor[team].is_none_or(|at| at >= 60.0), "seed {seed}: team {team}'s anchor at {:?}", game.anchor[team]);
+                assert!(game.out[team].is_none_or(|at| at >= 60.0), "seed {seed}: team {team} out at {:?}", game.out[team]);
             }
             // It ends, somebody having won it, well before its time is up.
             assert!(game.over < 1200.0, "seed {seed}: over at {}", game.over);
@@ -6994,6 +7533,64 @@ mod tests {
             mean(&|habits| habits.build_speed as f32),
             mean(&|habits| habits.leaps.0 as f32),
             mean(&|habits| habits.leaps.1 as f32),
+        );
+        tell_asked(games);
+    }
+
+    /// What was asked on 2026-11-30, over `games` ([`Asked`]).
+    fn tell_asked(games: &[Chronicle]) {
+        let many = games.len().max(1) as f32;
+        let all = |pick: &dyn Fn(&Asked) -> f32| games.iter().map(|game| pick(&game.asked)).sum::<f32>();
+        let sieges: Vec<(f32, u32)> = games.iter().flat_map(|game| game.asked.sieges.iter().copied()).collect();
+        let siege_secs = sieges.iter().map(|(secs, _)| *secs).sum::<f32>() / sieges.len().max(1) as f32;
+        let siege_hits = sieges.iter().map(|(_, hits)| *hits as f32).sum::<f32>() / sieges.len().max(1) as f32;
+        let mut quick: Vec<f32> = sieges.iter().map(|(secs, _)| *secs).collect();
+        quick.sort_by(f32::total_cmp);
+        let middle = quick.get(quick.len() / 2).copied().unwrap_or(0.0);
+        println!(
+            "asked: an anchor broken by punches took {siege_secs:.1} s and {siege_hits:.1} punches from its first since it was whole (half within {middle:.1} s; {} of them)",
+            sieges.len()
+        );
+        println!(
+            "asked: a game, {:.2} landings stood on the pad and hit the anchor after, {:.2} hit the anchor and stood on the pad after",
+            all(&|asked| asked.pad_then_anchor as f32) / many,
+            all(&|asked| asked.anchor_then_pad as f32) / many,
+        );
+        let picked: Vec<(f32, bool)> = games.iter().flat_map(|game| game.asked.picked.iter().copied()).collect();
+        let unpicked = all(&|asked| asked.unpicked as f32);
+        let within = |secs: f32| picked.iter().filter(|(after, _)| *after <= secs).count() as f32;
+        let whole = picked.len() as f32 + unpicked;
+        println!(
+            "asked: of {:.1} things the dead dropped a game, {:.0}% taken within 5 s, {:.0}% within 10 s, {:.0}% at all ({:.0}% of those by another team than the dead one's), {:.1} s on average after dropping",
+            whole / many,
+            100.0 * within(5.0) / whole.max(1.0),
+            100.0 * within(10.0) / whole.max(1.0),
+            100.0 * picked.len() as f32 / whole.max(1.0),
+            100.0 * picked.iter().filter(|(_, own)| !own).count() as f32 / (picked.len() as f32).max(1.0),
+            picked.iter().map(|(after, _)| after).sum::<f32>() / (picked.len() as f32).max(1.0),
+        );
+        let landed: Vec<f32> = games.iter().flat_map(|game| game.asked.rush_landed.iter().copied()).collect();
+        println!(
+            "asked: {:.2} rushes a game, {} of {} on the island they rushed (at {:.0} s on average), that island's anchor gone within five minutes {} times",
+            all(&|asked| asked.rushes as f32) / many,
+            landed.len(),
+            all(&|asked| asked.rushes as f32),
+            landed.iter().sum::<f32>() / (landed.len() as f32).max(1.0),
+            all(&|asked| asked.rush_broke as f32),
+        );
+        println!(
+            "asked: a game, {:.1} punches on anchors by one unseen; {:.0} s after someone before the hunt and {:.0} s covering a teammate at an anchor, all eight together",
+            all(&|asked| asked.sneak_hits as f32) / many,
+            all(&|asked| asked.hunting) / many,
+            all(&|asked| asked.covering) / many,
+        );
+        println!(
+            "asked: a game, {:.2} steps of laser and {:.2} of fortifying bought, all four teams; the lasers shot {:.1} times and killed {:.2}; the anchors mended {:.0} health",
+            all(&|asked| asked.laser as f32) / many,
+            all(&|asked| asked.fortify as f32) / many,
+            all(&|asked| asked.zaps[0] as f32) / many,
+            all(&|asked| asked.zaps[1] as f32) / many,
+            all(&|asked| asked.mended) / many,
         );
     }
 

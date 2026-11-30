@@ -1341,8 +1341,7 @@ fn tap(
 // -------------------------------------------------------------- the results
 
 /// One row of the results, as it is drawn: whose seat, the place it came,
-/// the name it goes by, its score, what it was paid (people only; the
-/// computer is paid nothing, and says nothing of coins), and whether it is
+/// the name it goes by, its score, the coins it got, and whether it is
 /// yours.
 #[derive(Clone, PartialEq, Debug)]
 struct Row {
@@ -1350,13 +1349,19 @@ struct Row {
     place: u8,
     name: String,
     score: u32,
-    prize: Option<u32>,
+    prize: u32,
     mine: bool,
 }
 
-/// The rows of `results`, one to each seat taken (`members`), first place
-/// first and those tied by seat; `me` your seat.
-fn rows(results: &Results, members: &[Member], me: Option<u8>) -> Vec<Row> {
+/// The rows of `results` of a game of `game`, one to each seat taken
+/// (`members`), first place first and those tied by seat; `me` your seat.
+/// **Everyone's coins** (since 2026-11-30; Hajun: "u should see how much
+/// coin every person got, not just urs"): a person's, what they were paid;
+/// the computer's, what its place pays a person by the game's own rules,
+/// as it goes by a name and passes for someone (until then its row said
+/// nothing of coins, the computer being paid nothing).
+fn rows(game: Minigame, results: &Results, members: &[Member], me: Option<u8>) -> Vec<Row> {
+    let as_people = prizes(game, results, &vec![true; results.places.len()]);
     let mut rows: Vec<Row> = members
         .iter()
         .enumerate()
@@ -1366,7 +1371,7 @@ fn rows(results: &Results, members: &[Member], me: Option<u8>) -> Vec<Row> {
             place: results.places.get(seat).copied().unwrap_or(u8::MAX),
             name: member.name.clone(),
             score: results.scores.get(seat).copied().unwrap_or(0),
-            prize: (!member.ai).then(|| results.prizes.get(seat).copied().unwrap_or(0)),
+            prize: if member.ai { &as_people } else { &results.prizes }.get(seat).copied().unwrap_or(0),
             mine: me.is_some_and(|me| usize::from(me) == seat),
         })
         .collect();
@@ -1439,8 +1444,8 @@ fn show_results(
 /// The results, a window as the friends' panel is, in the middle of the
 /// screen over the game, which goes on under it: the game's name over
 /// them; a row to each seat, first place first, with its place, its name,
-/// its score with the game's own word for it, and what each person was
-/// paid, with the coin; your own row picked out; the table's total in the
+/// its score with the game's own word for it, and the coins it got, with
+/// the coin ([`rows`]); your own row picked out; the table's total in the
 /// game's own words, if it counts one; the time to the town; and Leave and
 /// Play again. Its cross shuts it, and you stay till the time is up.
 fn spawn_results(commands: &mut Commands, assets: &AssetServer, sitting: Sitting, results: &Results, members: &[Member]) {
@@ -1535,7 +1540,7 @@ fn spawn_results(commands: &mut Commands, assets: &AssetServer, sitting: Sitting
         },
         Pickable::IGNORE,
     ));
-    for row in rows(results, members, Some(sitting.seat)) {
+    for row in rows(sitting.game, results, members, Some(sitting.seat)) {
         let line = commands
             .spawn((
                 ChildOf(list),
@@ -1599,21 +1604,19 @@ fn spawn_results(commands: &mut Commands, assets: &AssetServer, sitting: Sitting
                 Pickable::IGNORE,
             ))
             .id();
-        if let Some(prize) = row.prize {
-            let paid = if prize > 0 { format!("+{}", hud::money(prize)) } else { "0".into() };
-            commands.spawn((ChildOf(coins), window::words(paid, window::NAME, colours.name)));
-            commands.spawn((
-                ChildOf(coins),
-                ImageNode::new(assets.load(hud::COIN_ICON)),
-                Node {
-                    width: Val::VMin(COIN),
-                    height: Val::VMin(COIN),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ));
-        }
+        let paid = if row.prize > 0 { format!("+{}", hud::money(row.prize)) } else { "0".into() };
+        commands.spawn((ChildOf(coins), window::words(paid, window::NAME, colours.name)));
+        commands.spawn((
+            ChildOf(coins),
+            ImageNode::new(assets.load(hud::COIN_ICON)),
+            Node {
+                width: Val::VMin(COIN),
+                height: Val::VMin(COIN),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
     }
     // What the whole table made, in the game's own words, if it counts it.
     if let Some(total) = results.total.and_then(|total| total_words(sitting.game, total)) {
@@ -1806,26 +1809,30 @@ mod tests {
     }
 
     #[test]
-    fn the_results_are_in_place_order_ties_by_seat_people_paid_and_yours_picked_out() {
+    fn the_results_are_in_place_order_ties_by_seat_everyone_s_coins_and_yours_picked_out() {
         let members = vec![
             member(11, "Mochi", false),
             member(12, "Bot", true),
             member(0, "", true),
             member(14, "Dubu", false),
         ];
-        let results = Results {
+        let mut results = Results {
             places: vec![2, 0, 3, 0],
             scores: vec![5, 9, 0, 9],
-            prizes: vec![10, 0, 0, 95],
+            prizes: Vec::new(),
             total: None,
         };
-        let rows = rows(&results, &members, Some(0));
+        // What the table pays: people alone (`host`, and the server).
+        results.prizes = prizes(Minigame::KnockOff, &results, &[true, false, false, true]);
+        assert_eq!(results.prizes, [150, 0, 0, 300]);
+        let rows = rows(Minigame::KnockOff, &results, &members, Some(0));
         let order: Vec<(usize, u8)> = rows.iter().map(|row| (row.seat, row.place)).collect();
         // The two tied first by seat, then the third; the empty seat not at
         // all.
         assert_eq!(order, [(1, 0), (3, 0), (0, 2)]);
-        // People with what they were paid, the computer with nothing said.
-        assert_eq!(rows.iter().map(|row| row.prize).collect::<Vec<_>>(), [None, Some(95), Some(10)]);
+        // Everyone's coins: people what they were paid, the computer what
+        // its place pays a person, first and second shared by the two tied.
+        assert_eq!(rows.iter().map(|row| row.prize).collect::<Vec<_>>(), [300, 300, 150]);
         assert_eq!(rows.iter().map(|row| row.mine).collect::<Vec<_>>(), [false, false, true]);
         assert_eq!(rows[1].name, "Dubu");
         assert_eq!(rows[1].score, 9);

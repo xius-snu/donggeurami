@@ -24,7 +24,23 @@
 //! ([`land_print`]), and offers the stars again once what stands there, or
 //! its paint, is no longer what was rated. **One rating to a rater and a
 //! house**: a rating given again takes the place of the one before (mine),
-//! so that someone who rates every change counts once.
+//! so that someone who rates every change counts once. **The first in a
+//! season pays its rater** [`RATE_REWARD`] coins (since 2026-11-30).
+//!
+//! **Your rating, shown and changed** (since 2026-11-30; Hajun: "if u visit
+//! a house u already rated, it should show like "You rated this house:" and
+//! the star rating u gave in the same bottom middle part. and a pencil icon
+//! on the right and if u press it or the star it brings the rating panel so
+//! u can modify ur rating. also this should be the same way u rate a house
+//! that has been changed, so instead of a blank rating panel for a house u
+//! rated before but changed, it should show like u already rated this
+//! house, and u can edit ur rating"): an app that asks ([`Ask::Mine`]) is
+//! offered the stars on every house it stands on long enough, with the
+//! rating it gave it, if it gave one ([`Tell::Offer`], [`Offer::yours`]),
+//! the land as it stands or not; and may change that rating whenever it is
+//! offered it. Its owner is told again of a rating changed no sooner than
+//! [`RATED_AGAIN`] after they were last told of that rater's (mine). An app
+//! from before goes on as it always did.
 //!
 //! **The board** ranks every house that has been rated by its stars,
 //! weighted toward [`PRIOR_STARS`] as though it had [`PRIOR`] ratings more
@@ -61,10 +77,30 @@ pub const VISIT_AGAIN: f64 = 300.0;
 /// Each visit counts all the same.
 pub const VISIT_PUSH_GAP: f64 = 0.0;
 
+/// How long after the owner of a house was told of someone's rating of it
+/// (across their screen, or pushed) they are told of that someone's again,
+/// changed, in seconds: five minutes, as a visit tells again
+/// ([`VISIT_AGAIN`]), so that nobody can buzz someone's phone by changing
+/// their stars back and forth (since 2026-11-30, when a rating could first
+/// be changed whenever its rater is offered it; mine). Each change is kept
+/// all the same.
+pub const RATED_AGAIN: f64 = 300.0;
+
 /// How long an offer to rate stands once its visitor has walked off the
 /// plot, in seconds: a rating sent just as they went, or as the plot was
 /// given to someone else, still counts.
 pub const OFFER_STANDS: f64 = 120.0;
+
+/// What the first rating someone gives a house in a season pays them, in
+/// coins: once a season for each house, however often the rating is changed
+/// after and whatever is done to the house meanwhile (Hajun, 2026-11-30: "i
+/// also want +50 coin for the first time you rate a person's house ... only
+/// one time for each person's house per season, so no additional coin
+/// reward for rating modification even after person changed their house").
+/// The season is ranks' ([`crate::rank::season_at`]). Paid by the server,
+/// with a line of the coins' history; nothing new is said for it: the
+/// device sees its balance go up by this much just after a Submit.
+pub const RATE_REWARD: u32 = 50;
 
 /// A rating's stars, in halves of a star: half a star at the least, five at
 /// the most (Hajun: "u can tap again to modify ur star betwen 0.5~5star
@@ -298,6 +334,13 @@ pub enum Ask {
     Stats(Option<u64>),
     /// The board ([`Tell::Board`] answers).
     Board,
+    /// Show me the rating I gave a house as I stand on it again, and let me
+    /// change it ([`Tell::Offer`], in place of [`Tell::MayRate`]): said
+    /// once on coming online, after [`Ask::Watch`], by an app that knows
+    /// how (since 2026-11-30). At the end, so that nothing sent before
+    /// reads as anything else; a server from before drops it unread, and
+    /// goes on telling such an app [`Tell::MayRate`].
+    Mine,
 }
 
 /// What the server tells a device about houses, only one that has asked
@@ -319,6 +362,15 @@ pub enum Tell {
     Stats(Stats),
     /// The board ([`Ask::Board`]).
     Board(Board),
+    /// In place of [`Tell::MayRate`], to a device that asked ([`Ask::Mine`];
+    /// since 2026-11-30): you may rate this house now, having stood on its
+    /// plot a while, or change the rating you gave it, which comes with it
+    /// ([`Offer::yours`]), whether or not the land is as it was when you
+    /// gave it; said again with your rating as it is kept once you have
+    /// rated it. Or, with none, no longer: you have walked off, or it is
+    /// someone else's plot now. At the end, and only to a device that
+    /// asked: an app from before cannot read it.
+    Offer(Option<Offer>),
 }
 
 /// A house you may rate: whose, and the name on its sign.
@@ -326,6 +378,25 @@ pub enum Tell {
 pub struct Rateable {
     pub owner: u64,
     pub name: String,
+}
+
+/// A house you may rate, as [`Tell::Offer`] says it: whose, the name on its
+/// sign, and the rating you gave it, if you have, of the land as it stood
+/// then.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Offer {
+    pub owner: u64,
+    pub name: String,
+    pub yours: Option<Yours>,
+}
+
+/// The rating someone gave a house, as they are shown it: its halves of a
+/// star ([`halves_ok`]) and its words by their numbers, in order
+/// ([`chosen`]).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Yours {
+    pub halves: u8,
+    pub words: Vec<u8>,
 }
 
 /// A house as its stats show it: whose, by their account, name and tag;
@@ -464,6 +535,40 @@ mod tests {
         assert_ne!(land_print(&[chair(1.0)], &[paint]), land_print(&[chair(1.0)], &[repainted]));
         // The same on every run: a number fixed here.
         assert_eq!(land_print(&[], &[]), land_print(&[], &[]));
+    }
+
+    #[test]
+    fn your_rating_goes_over_the_wire_after_everything_an_app_from_before_knows() {
+        // Appended to the ends of both (since 2026-11-30): a variant's
+        // number is all postcard writes of which it is, so nothing an app
+        // from before sends or is sent reads as anything else.
+        let board = postcard::to_allocvec(&Ask::Board).unwrap();
+        assert_eq!(postcard::to_allocvec(&Ask::Mine).unwrap(), [board[0] + 1]);
+        let told = postcard::to_allocvec(&Tell::Board(Board::default())).unwrap()[0];
+        let offer = Offer {
+            owner: 7,
+            name: "Mochi".into(),
+            yours: Some(Yours {
+                halves: 7,
+                words: vec![0, 8],
+            }),
+        };
+        for offered in [Some(offer), None] {
+            let bytes = postcard::to_allocvec(&crate::Tell::House(Tell::Offer(offered.clone()))).unwrap();
+            let inside = postcard::to_allocvec(&Tell::Offer(offered.clone())).unwrap();
+            assert_eq!(inside[0], told + 1, "after the board, the last an app from before is told");
+            assert!(bytes.ends_with(&inside), "inside the game's own, as the others are");
+            let crate::Tell::House(Tell::Offer(back)) = postcard::from_bytes(&bytes).unwrap() else {
+                panic!("an offer came back as something else");
+            };
+            assert_eq!(back, offered);
+        }
+        // What an app from before is told reads as it did.
+        let may = Tell::MayRate(Some(Rateable {
+            owner: 7,
+            name: "Mochi".into(),
+        }));
+        assert_eq!(postcard::to_allocvec(&may).unwrap()[0], 0);
     }
 
     #[test]

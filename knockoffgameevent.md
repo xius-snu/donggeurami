@@ -6,15 +6,13 @@ Start   Everyone starts where they stand as the countdown ends (in the sea: on t
 
 Turn 1   The whole island. 12 s to aim
 
-Turn 2-10   The island shrinks toward its middle by 1/12 of its first size after every turn (11/12, 10/12 ... 3/12). 10 s to aim
+Turn 2-12   The island shrinks toward its middle after every turn, keeping 85% of its size each time: a lot at first, less and less after (85%, 72%, 61%, 52%, 44%, 38%, 32%, 27%, 23%, 20%, 17% of its first size). 10 s to aim
 
-Turn 11   2.25/12 of the island
+Turn 13   14% of the island. Last turn: after it the ice is gone
 
-Turn 12   1.5/12 of the island
+End   The last player on the ice wins. (Most games end around turn 4)
 
-Turn 13   0.75/12 of the island. Last turn: after it the ice is gone
-
-End   The last player on the ice wins. (Most games end around turn 6)
+Bots   Play boldly: they go for knocking others off more than for staying safe deep in the ice, and seldom stand still
 
 
 

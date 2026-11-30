@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+1. Since later on 2026-11-30 the computer's players hit an anchor as fast as it takes a punch, go for it before the loot, take what the dead drop, rush, come unseen and hunt, and play better by their level; an anchor mends, and can be given a laser and fortified; and a fireball hits harder and wider and holes a bridge
 1. Since 2026-11-30 you search for a game from the town, and the computer's players are there as everyone goes in together
 2. Since 2026-11-29 a game costs 100 coins and pays everyone 400, 200, 150 or nothing by how their team came
 2. Since 2026-11-29 the minimap shows no bridges
@@ -74,6 +75,193 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **Since later on 2026-11-30 the computer's players hit an anchor as fast
+  as it takes a punch, go for it before the loot, take what the dead drop,
+  rush, come unseen and hunt, and play better by their level; an anchor
+  mends, and can be given a laser and fortified; and a fireball hits
+  harder and wider and holes a bridge** (Hajun: "in bridge wars, the ai
+  bots need to attack the anchor faster. like they hit the anchor too
+  slowly - real ppl spam the attack button at the anchor to destroy as fast
+  as possible. also when they invade, some ai take the loot first and then
+  attack the anchor, but the order should be to attack the anchor first then
+  take loot, or if u gona take loot then it needs to be take loot and run or
+  sth. also after killing and there is sapphire/amethyst drops, some ai dont
+  bother picking them up, but picking them up should be a pretty big
+  priority. also diamond+ ai bots need to be better at pvp - right now they
+  not that good when i fight them. also i think most ai bots right now
+  generally are a bit passive, and there arent a lot of rushers or active
+  engagers as much, and no invisible sneak attack strat or creative bridge
+  raid. need to think of a way to make the plat,diamond+ ai bots better
+  without just increasing mechanics, even tho diamond+ should definitelly
+  get mechanic pvp boost as well. also make the anchor regenerate slowly
+  until full for like 5 second after 10 second of not being attacked. also
+  add in the upgrade shop an upgrade for making the anchor shoot laser and
+  upgading the laser strength after lvl 2, and also add a fortify anchor
+  upgrade that just makes the max anchor hp larger (not full heal) - i think
+  these 2 are something similar from the last survivor zmobie mode long time
+  ago that i disabled"; and then, "also make fireball do more knockback and
+  dmg, and make its hitbox slightly wider so its easier to hit", "fireball
+  should also destroy bridge only at the region of explosion (not whole
+  bridge)"). **`PROTOCOL_VERSION` 28; not deployed and in no APK as this is
+  written** (with ranks from Bronze, `docs/ranks.md`). **Deployed at 07:49
+  UTC on 2026-11-30 and in APK 67**, by roundtown-3d at Hajun's "build apk
+  and push" (`docs/building.md`).
+  - **An anchor mends** (`bridge_wars::Wards`, `MEND_AFTER` 10, `MEND_SECS`
+    5, Hajun's numbers; the server's `Game::ward`, a device's offline
+    `arena::ward_offline`): left alone 10 s, it comes back to whole over 5
+    s from whatever it had; a punch that takes stops it, and the 10 s
+    begin again; a broken one never mends.
+  - **Fortify Anchor** (`Ware::FortifyAnchor`, `Upgrades::fortify`): three
+    steps, 2, 4 and 6 sapphire, each 60 more the anchor can have (180, 240,
+    300, `anchor_most`), and nothing of it given back ("not full heal"): it
+    mends into it, at once over 5 s if it has been left alone 10 s. The bar
+    over it fills against the most it can have.
+  - **Anchor Laser** (`Ware::AnchorLaser`, `Upgrades::laser`,
+    `Wards::shoot`, `laser_target`): three steps, 3, 5 and 8 sapphire;
+    every 1.5 s the anchor shoots the nearest of another team within 10 m
+    of it (and 4 m up or down), for 6, 10 or 15 less their shield ("the
+    laser strength after lvl 2"); never someone unseen, no knock, and no
+    hurt time, so a punch on them still takes. A death by it: "{name} was
+    shot by {team}'s anchor." (`chat::Feed::Zapped`), what they held of
+    sapphire and amethyst dropped round them on land. Drawn as a thin line
+    in the anchor's team's colour from near its top to their chest, with a
+    spark, half a second (`src/arena/laser.rs`, after Last Stand's beam;
+    online the server says each shot, `Tell::Zapped`).
+  - Neither is to be had for an anchor that is broken: the server and the
+    device refuse it (`bridge_wars::for_the_anchor`); its card still shows
+    its price then, which I left (a broken anchor's team seldom stands at
+    the blue stand).
+  - **The upgrade shop is two rows of four** (one of six until then):
+    generator, stronger swords, better shields, builder; heal pool, trap,
+    Anchor Laser, Fortify Anchor, with Last Stand's pictures
+    (`Picture::Beam`, `Picture::Crystal`) in `colours.arena.anchor_mine`.
+    Words in `words.market` (`anchor_laser`, `fortify`, their lines).
+  - **The fireball**: 30 off whoever its blast reaches (20); knocked 1.8
+    times as far and 1.4 times as high as a punch thrown standing knocks
+    (`FIREBALL_KNOCK`, `FIREBALL_LIFT`; as a punch until then), about a
+    punch thrown on the run, people (`Tell::Knocked::blown`), the computer's
+    players and offline alike; it meets anyone within 1.2 m of its way
+    (`FIREBALL_REACH` 0.75 and a body's 0.45; the ball's own 0.4 until
+    then), the band its aim draws 1.5 m wide to match (1.0); and its blast
+    takes the planks of any bridge it reaches, 3 m round where it bursts
+    (`FIREBALL_PLANKS`, as far as it reaches anyone), and no more of it:
+    nothing falls after them as after a stick of dynamite (the server's
+    `Event::Holed`, a `Blasted` with `fireball`; offline
+    `dynamite::blow_within`). Planks first, then the blow, so whoever it
+    knocks there has nothing under them. Hajun's sheet has the new line.
+  - **The computer's players** (`shared/src/bots.rs`):
+    - **An anchor punched as fast as it takes it** (`Skill::anchor_every`:
+      0.52 to 0.78 s at the old level, 0.5 to 0.56 at Grandmaster, 0.62
+      to 1.0 at Bronze; 1.6 to 2.4 s until then), never sooner than it
+      can take one (`HURT_TIME` and a hair).
+    - **The anchor first, then the loot, or the loot and away**
+      (`Squad::take_aim`, the raid in `Squad::intend`): once anchors are
+      fair game to it, the anchor is by far the likeliest of what it is
+      there for; what lies on their pad, taken, ends the raid, and it is
+      off home with it (`Squad::raid_over`), never the anchor after; their
+      anchor broken, their pad if it wants what lies there, whoever is
+      home, or home. And `Aim::Cover`: by their anchor while its teammate
+      hits it, at whoever comes.
+    - **What the dead drop, taken** (`Squad::mind_spoils`, the spoils'
+      `Goal::Fetch`): within 8 to 14 m (5 to 10), 98% of the time (93%),
+      with only someone within 1.6 to 3.2 m stopping it (3.5 to 7), and in
+      a fight what lies a step away with whoever it fights out of its
+      reach; further off, scored over a raid and over seeing someone off
+      its island (0.82 to 1.14, was 0.6 to 0.89), within 16 to 40 m (8 to
+      30), fighting only whoever is on top of it on the way; and it thinks
+      again the moment all of it is taken.
+    - **Less passive**: every level out sooner and keener (`raid_from`,
+      `anchors_from`, `aggro`, the rests, `anchors_spared`, `anchor_keen`),
+      and three new leanings for each of the sixteen (`Persona::rushes`,
+      `sneaks`, `hunts`): **a rush** (`Opening::Rush`: a bridge to the
+      middle and on to the island of a team thrown for it, its anchor fair
+      game from 75 s, `RUSH_ANCHORS_FROM`, a sword or none), **an unseen
+      attack** (an invisibility potion carried the oftener, drunk on the
+      way, and their anchor the likelier for it), **a hunt** (before the
+      anchors go, after whoever it sees off their own island within 30 to
+      50 m, 14 to 32 s at a time, `HUNT_LASTS`). **Creative bridges**: one
+      that reads a game thinks of a way in of its own the oftener
+      (`Squad::scheme`), and come in by one, their anchor is three times
+      the likelier.
+    - **Platinum and up read the game** (`Temper::wits`: 0.27 Platinum,
+      0.58 Diamond, 0.88 Master, 1 Grandmaster, nothing below): the
+      weakest near it and the one its teammate is on first; stays in a
+      fight it is winning, gets out sooner with two on it, and finishes an
+      anchor with a blow or three left in it; raids a team with nobody home
+      or an anchor low; throws a fireball at someone out on a bridge, whose
+      planks it takes.
+    - **Diamond and up fight better hand to hand** (`Temper::craft`: 0.11
+      Platinum, 0.48 Diamond, 0.85 Master, 1 Grandmaster): punches on the
+      beat a body takes them; thrown running at you, as a person's are with
+      the stick held at whoever they hit, so knocking as far as yours (a
+      bot punching where it stood knocked half as far); hardly a wasted
+      stance or jump; footing that throws you off the edge and keeps itself
+      off it; on its feet sooner after a knock, steering surer.
+    - They buy the laser and fortifying as their island's defences, while
+      their anchor stands.
+  - **Measured** (`cargo test -p roundtown_server many -- --ignored
+    --nocapture` and `duels_by_level`, new, both ignored; the committed
+    bots against these, 60 and 100 whole games at the old level, and 30
+    or 40 duels of each pair of levels):
+
+    - Games over at 697 s on average (750 before), none drawn, every
+      island winning (23, 33, 27 and 17 of 100); anchors broken by punches
+      before ten minutes 2.4 a game (1.7), the first at 312 s (394); games
+      with none of them 4 in 100 (14 in 60).
+    - **An anchor set upon** went in 4.1 s and 6.6 punches from the first
+      since it was whole (from a punch every 1.6 to 2.4 s before: about 15
+      to 20 s for ten).
+    - **The order**: a landing that stood on the pad and hit the anchor
+      after, 0.06 a game; the anchor first and then the pad, 2.3. First
+      thing done on landing: the anchor 5.2 a game (4.2 before), the pad 1.4
+      (3.3).
+    - **What the dead drop**: 91% taken within 5 s, 92% in all, 1.2 s after
+      dropping on average, 99% of it by another team than the dead one's
+      (90% taken in all before, no timing kept).
+    - **Rushes** 0.92 a game: 79 of 92 reached the island they rushed, at
+      158 s on average, and broke its anchor within five minutes 16 times.
+      **Unseen**: 0.4 punches a game on an anchor by one who came
+      invisible (one such attack in two or three games, bot against bot).
+      **Hunts**: 103 s a game, all eight together. Covering a teammate at
+      an anchor: 3 s a game (two of a team seldom raid the one island
+      together).
+    - The laser and fortifying, bought by the computer's players: 1.65 and
+      0.89 steps a game, all four teams; the lasers shot 22.6 times a game
+      and killed 0.23; the anchors mended 203 health a game.
+    - **Duels** (two of the computer's, sword and shield each, no anchors,
+      40 of each pair, in the middle / on a smaller island), before and
+      after: Diamond over Gold 76%/80% before, 88%/90% after; Master over
+      Diamond 53%/52%, now 78%/68%; Grandmaster over Diamond 67%/60%, now
+      82%/75%; Grandmaster over Gold 87%/87%, now 100%/100%; Platinum over
+      Gold 69%/69%, now 75%/72%. What did it was punches thrown on the run
+      (`Duel::charge`): game sense alone left duels as they were.
+    - **Levels in whole games** (`levels_of_bridge_wars`, 40 games each,
+      average place from 0): Bronze 2.48, Silver 1.90, Gold 1.30, Platinum
+      0.33; Gold 2.10, Diamond 1.68, Master 1.65, Grandmaster 0.58 (Diamond
+      ahead of Gold 58% of the time; Master about as Diamond in whole games,
+      as before, though it wins most duels against it; Grandmaster ahead of
+      Master 80%).
+
+  - **Checked**: `cargo test -p roundtown_net` (335: the mending, the
+    laser, the prices and steps), `cargo test -p roundtown_server` (154: a
+    laser's shot, kill, drop and the room told; mending; fortifying bought
+    and mended into; nothing for a broken anchor; a fireball meeting
+    someone 1.1 m off its way, knocking harder, and taking the planks it
+    reaches and no more; the whole games), `cargo test --lib` (649: the
+    shop's two rows and cards), and the desktop build hidden (`RT_BACKGROUND=1`),
+    offline, by day and by night, with a throwaway look taken out again:
+    stood by an anchor with Laser III and fortified twice, the green line
+    to you every 1.5 s with "15" over you, its bar at 120 of 240, "{you}
+    was shot by Team Green's anchor." in the chat; and at the blue stand,
+    its window's two rows. **Not**: online (not deployed), a phone, a
+    fireball holing a bridge on the screen (tests only), a fortified
+    anchor's bar filling on the screen (the look was under ten seconds
+    in), the bots against a person.
+  - **My calls**: every number but Hajun's 10 s and 5 s: the laser's reach,
+    pace, damage and prices; fortifying's 60 and prices; three steps of
+    each; the fireball's 30, 1.8, 1.4, 0.75 and 3 m, and that it holes
+    anyone's bridge; the bots' numbers and leanings above, and the rush's
+    75 s.
 - **Since 2026-11-30 you search for a game from the town, and the
   computer's players are there as everyone goes in together** (Hajun: "when
   u click a game, u stay in the lobby, but it shows "Searching (1/4)" and a

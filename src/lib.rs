@@ -34,6 +34,7 @@ mod builder;
 mod minimap;
 mod car;
 mod chat;
+mod coins;
 mod games;
 mod search;
 mod profile;
@@ -749,6 +750,13 @@ impl Shove {
     /// landed, while it is still reeling (Minecraft's ten ticks of hurt
     /// resistance): whether this one took.
     pub(crate) fn knock(&mut self, jump: &mut PlayerJump, from: Vec2, at: Vec2, running: bool) -> bool {
+        self.knock_by(jump, from, at, running, 1.0, 1.0)
+    }
+
+    /// Knocks it as [`Shove::knock`] does, `back` times as hard away and
+    /// `up` times as hard upward as a punch: a fireball's blast
+    /// (`bridge_wars::FIREBALL_KNOCK`, `FIREBALL_LIFT`; since 2026-11-30).
+    pub(crate) fn knock_by(&mut self, jump: &mut PlayerJump, from: Vec2, at: Vec2, running: bool, back: f32, up: f32) -> bool {
         if self.hurt > 0.0 {
             return false;
         }
@@ -759,9 +767,10 @@ impl Shove {
             return true;
         }
         let away = (at - from).normalize_or(Vec2::NEG_Y);
-        let push = melee.knock_back + if running { melee.sprint_bonus } else { 0.0 };
+        let push = (melee.knock_back + if running { melee.sprint_bonus } else { 0.0 }) * back;
+        let lift = melee.knock_up * up;
         self.across = self.across * 0.5 + away * push;
-        jump.velocity_y = (jump.velocity_y * 0.5 + melee.knock_up).min(melee.knock_up);
+        jump.velocity_y = (jump.velocity_y * 0.5 + lift).min(lift);
         self.hurt = melee.hurt_time;
         true
     }
@@ -1699,6 +1708,9 @@ pub fn main() {
     speech::plugin(&mut app);
     rating::plugin(&mut app);
     push::plugin(&mut app);
+    // The coins a game pays you, and a house's first rating in a season,
+    // flown into your balance top left (since 2026-11-30).
+    coins::plugin(&mut app);
     safe::plugin(&mut app);
     // The sparks someone running fast, or leaping, leaves behind them.
     trail::plugin(&mut app);

@@ -82,7 +82,7 @@ Utilities (these are items that go on your utility ui buttons: the 2nd ui button
 
 
 
-Fireball: 40 silver (20 dmg - this, when purchased, goes on your next empty utility ui button, and rather than a push button, its a hold \& drag / letgo to shoot or cancel, and shows a long narrow rectangular hit range indicator similar to Brock in brawlstars. make it similar to brock's rocket, it goes in a straight line toward that direction and at the range limit, then it explodes, but dont implement the lingering fire, just explosive blast dmg. keep design minimal like do a red glowing sphere for the fireball, and a minimal explosion effect, and damage/knockback if hit.) (can buy multiple - cap at 3 stack, and it will show as a small number in the corner of the button, and when it becomes 0, this button becomes empty button again)
+Fireball: 40 silver (30 dmg - this, when purchased, goes on your next empty utility ui button, and rather than a push button, its a hold \& drag / letgo to shoot or cancel, and shows a long narrow rectangular hit range indicator similar to Brock in brawlstars. make it similar to brock's rocket, it goes in a straight line toward that direction and at the range limit, then it explodes, but dont implement the lingering fire, just explosive blast dmg. keep design minimal like do a red glowing sphere for the fireball, and a minimal explosion effect, and damage/knockback if hit.) (can buy multiple - cap at 3 stack, and it will show as a small number in the corner of the button, and when it becomes 0, this button becomes empty button again) (since 2026-11-30: 30 dmg instead of 20, knocks back about 1.8x as far as a punch and higher, hits anyone within 1.2m of its path where it was 0.85m, and its explosion destroys the bridge planks within 3m of it - only that region, not the whole bridge like dynamite)
 
 
 
@@ -149,4 +149,20 @@ Blindness Trap (1st 2nd, 3rd queued): 1sapphire, 2sapphire, 4sapphire (when enem
 
 
 Bridge building speed upgrade: Default = 50% bridge speed \& 50% bridge speed for your bridge bot. One upgrade - Advanced Builder (cost = 4 diamond) = 75% bridge speed \& 75% bridge speed for your bridge bot. Master Builder (cost = 8 diamond) = 100% bridge speed \& 100% bridge speed for your bridge bot. Grand Builder (cost = 16 diamond) = 125% bridge speed \& 125% bridge speed.
+
+(one shop slot -> progressive upgrade, one upgrade changes that slot to the next progression)
+Anchor Laser: 3 sapphire (your anchor shoots a laser at the nearest enemy within 10m of it every 1.5 sec for 6 dmg - not at invisible players, no knockback) -> Laser II: 5 sapphire (10 dmg) -> Laser III: 8 sapphire (15 dmg)
+
+(one shop slot -> progressive upgrade, one upgrade changes that slot to the next progression)
+Fortify Anchor: 2 sapphire (+60 max anchor hp - not a heal, the anchor regenerates into it) -> Fortify II: 4 sapphire (+60 more) -> Fortify III: 6 sapphire (+60 more, max anchor hp 300)
+
+(anchor laser and fortify anchor can't be bought once your anchor is broken)
+
+
+
+###### Spawn anchor:
+
+Anchor hp: 120 (10 bare-hand punches; a sword breaks it faster), + 60 per Fortify Anchor
+
+Regeneration: after 10 sec of not being hit, the anchor regenerates to its max hp over 5 sec. Being hit again stops it, and the 10 sec start again
 

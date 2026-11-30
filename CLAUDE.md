@@ -18,14 +18,21 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-11-30: `PROTOCOL_VERSION` 27 (since the 27th: what is
-said is a number, `chat::Said`, so **APK 61 and older are told to
-update**; APK 62 and later play on), **APK 66** (`versionCode`, built
+As of 2026-11-30: `PROTOCOL_VERSION` 28 (since then: Bridge Wars'
+anchors mending, their laser and fortifying, the fireball, the computer's
+players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
+placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
+and older are told to update**), **APK 67** (`versionCode`, built
 2026-11-30, not put on a phone from here, `docs/building.md`), the server
-deployed at 18:58:41 UTC on 2026-11-29 (03:58 on the 30th in Korea) with
-everything in `server/` and `shared/` (an app built from this tree needs
-it: `docs/online.md`), the binary before kept as `.prev-2026-11-30`.
-**All of it committed and pushed, up to APK 66**: **ranks** (Hajun's
+deployed at 07:49:24 UTC on 2026-11-30 (16:49 in Korea) with everything in
+`server/` and `shared/` (`docs/online.md`), the binary before kept as
+`.prev-2026-11-30b`. **All of it committed and pushed, up to APK 67**:
+what a game pays you flying into your coins back in the town, and +50 for
+the first rating of each house in a season (`src/coins.rs`;
+`docs/town-hud.md`, `docs/house.md`); everyone's coins in a table's
+results, the search's Cancel redder (`docs/minigames.md`); Knock Off's ice
+breaking most at first, its computer bolder (`docs/knock-off.md`); your
+rating of a house shown and changed (`docs/house.md`); **ranks** (Hajun's
 `assets/ranks/ranksystem.txt`; `docs/ranks.md`): SR in Bridge Wars, Knock
 Off, Home Builder and Blend In, the computer seated at every level about
 its people's and named by it ("Gold Ddong"), seasons, the selector and its
@@ -490,7 +497,12 @@ to try again.
   and the tick under it (`hud::LeftEdge`, `src/customize.rs`, below). Under
   your balance, your gems, the two numbers one size and the gem as wide
   as the coin (Hajun's, APK 47). On Windows the stick and the jump button
-  take the mouse.
+  take the mouse. **What a game pays you flies in** (since 2026-11-30,
+  Hajun's, like Brawl Stars' trophies; `src/coins.rs`, `docs/town-hud.md`):
+  held off the number top left until you are back in the town, then coins
+  burst out of the middle of the screen, "+400" over them in white with a
+  black stroke, and fly one by one into the coin top left as the number
+  counts up; a house's first rating of a season bursts out of Submit.
 - **The bag** (`src/bag.rs`, `src/bag/panel.rs`, since 2026-11-22, APK
   45; not seen on a phone; drawn from Hajun's `bagandinventorypanel1.png`
   and `2`): a window of two tabs, what you own and the shop, categories
@@ -534,8 +546,9 @@ to try again.
 - The gamepad opens the selector (`src/games.rs`), **as Hajun drew it
   since 2026-11-30** (`minigameselectordesign.png`; `docs/ranks.md`): "Play
   (Season 1)", three black cards, Bridge Wars, Knock Off and Home Builder,
-  each your rank in it (tier over its badge and SR, or "Unranked" and
-  "0/5 Placements", your group's average under it) over a band of the
+  each your rank in it (tier over its badge and SR, Bronze's 600 before
+  any game since later that day, no placements; your group's average
+  under it) over a band of the
   game's colours, "TAP TO PLAY"; the costs along its bottom (100 to join,
   400 to first, Hajun's of 2026-11-29); its Leaderboard button opens the
   board (`src/leaderboard.rs`). Blend In's card is off since then
@@ -671,9 +684,16 @@ to try again.
   deployed; not seen on a phone; `docs/house.md`): ten seconds on the plot of
   someone else's land is a visit, told to its owner across their screen
   or pushed to their phone ("{name} is visiting your house. Go say hi!");
-  fifteen offers five stars at the bottom middle (`src/rating.rs`), unless
-  that land as it stands was rated by you; a press opens the window (stars
-  by halves, up to 3 of 16 words, Cancel red left, Submit green right).
+  fifteen offers five stars at the bottom middle (`src/rating.rs`); a
+  press opens the window (stars by halves, up to 3 of 16 words, Cancel red
+  left, Submit green right). **On a house you have rated, changed since
+  or not** (Hajun's, 2026-11-30; APK 67, deployed): "You rated this
+  house:" over your stars and a pencil, which open the window with your
+  rating in it to change (`house::Ask::Mine`, `Tell::Offer`, at the ends;
+  an app from before still sees nothing on land it rated as it stands).
+  **The first rating of each house in a season pays its rater 50 coins**
+  (`house::RATE_REWARD`, Hajun's, since 2026-11-30), never again that
+  season however it is changed (`house_ratings.rewarded`).
   The friends' panel's third tab, the house (`src/friends/house.rs`): your
   house's six stats and its ratings, and the board of the best hundred,
   your own place under it for you alone. All of it the server's
@@ -747,7 +767,8 @@ and the game is as that file has it. The rules both sides play by are
   diagonals, and the void: fall 30 m and you are dead. Bridges are not in
   the map, they are built.
 - **Winning**: each island has its team's anchor. With it standing, the dead
-  come back in 4 s; with it broken, they are out. The last team with anyone
+  come back in 4 s; with it broken, they are out. Left alone 10 s it mends
+  to whole over 5 s (`bridge_wars::Wards`, since later on 2026-11-30). The last team with anyone
   in play wins. At 14:00 every anchor breaks; from 15:00 zombies come, two
   and then twice as many every 36 s, to fifty, all over the map
   (`zombies_at`, `zombie_spot`); at 19:30 everyone is told the end is
@@ -776,7 +797,9 @@ and the game is as that file has it. The rules both sides play by are
   three shields, a tracker, and what goes on a button (fireball, dynamite,
   speed, leap, invisibility and healing potions); the blue stand sells the
   team's upgrades (generator, swords, shields, heal pool, blindness trap,
-  builder's speed). What everyone has is `Outfits` (`Kit`, `Upgrades`).
+  builder's speed, and since later on 2026-11-30 the anchor's laser and
+  its fortifying, two rows). What everyone has is `Outfits` (`Kit`,
+  `Upgrades`). A fireball's blast takes the planks it reaches, no more.
 - **Buttons** (`hud::Layout::Arena`): the sword where the jump button was,
   jump beside it, the plank (building on and off), a small speech bubble
   where the chat's keyboard was (since 2026-11-27, `hud::chat_spot`), and
@@ -806,7 +829,10 @@ and the game is as that file has it. The rules both sides play by are
   that comes near, hitting whoever of the players it passes
   (`Squad::mind_zombies`). **Hajun's rule for them: nothing
   is a definite if-then; every threshold is a spread, thrown again.** How
-  hard they play is `Skill::MODERATE`. Tune by whole games: `cargo test -p
+  hard they play is `Skill::MODERATE`, and by level `Skill::at`; since
+  later on 2026-11-30 game sense from Platinum (`Temper::wits`) and
+  hand-to-hand craft from Diamond (`Temper::craft`), measured by
+  `duels_by_level` (ignored), and rushes, sneaks and hunts by persona. Tune by whole games: `cargo test -p
   roundtown_server many -- --ignored --nocapture` (`RT_GAMES`, `RT_SEED`,
   `RT_STALLS=1|2` for where one got nowhere). Online, tuning them is a
   server deploy alone; `RT_ARENA_BOTS=old` in the VM's env goes back to
@@ -854,7 +880,8 @@ Each is played at a **table** (`server/src/tables.rs`, a `Rules` per game;
 the fee as you join, searching from the town until it is found, the
 computer in every seat left at once and everyone to it together (since
 2026-11-30, `search`), a board top centre with Leave, a 5 s countdown, the
-game, then the results in a window (places, scores, coins paid; Leave, Play
+game, then the results in a window (places, scores, everyone's coins, the
+computer's as its place pays a person since 2026-11-30; Leave, Play
 again) and back to the town. Leaving before play gives the fee back; a
 device that goes keeps its seat, as in Bridge Wars. Fees and prizes are in
 `docs/minigames.md`: by Hajun's rule since 2026-11-29, 100 to join, 400 to
@@ -883,8 +910,11 @@ server online and by the device offline.
   for the way, taken anywhere on the screen but round the buttons
   (`stick_anywhere`), up and down for power 1 to 10, from 1 each turn),
   then all slide at once, the same to the bit on every device and the
-  server; the ice shrinks toward its middle a twelfth of the island a
-  turn, gone after turn 13. The last on it wins; the rest watch or
+  server; the ice shrinks toward its middle, keeping 85% of its size a
+  turn (`knock_off::KEEPS`, since 2026-11-30, Hajun's "smaller much
+  quicker initially, and then slows"; a twelfth of the island a turn
+  until then), gone after turn 13, and the computer plays boldly since
+  then. The last on it wins; the rest watch or
   leave. A jump button under Ready, the town's size (since 2026-11-27,
   APK 62 and deployed, never seen running): the town's jump while
   the table waits, a hop on the spot once it is played, never from the

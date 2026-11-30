@@ -10,7 +10,85 @@ the plate after a game), `src/games.rs` (the selector) and
 
 ## Contents
 
-1. 2026-11-30: ranks, built: SR in every game, the selector and board as Hajun drew them, the computer at every level
+1. Later on 2026-11-30: everyone begins at Bronze, and there are no placements
+2. 2026-11-30: ranks, built: SR in every game, the selector and board as Hajun drew them, the computer at every level
+
+## Later on 2026-11-30: everyone begins at Bronze, and there are no placements
+
+Hajun: "also i dont like that at first your rank starts at unranked. it
+should atleast visually start at bronze, and after like 5 gamesish u would be
+gold if u just played avg, so that like lets say a new account, u play
+bridgewars and u win 1st place in ur first match, then u promote to silver,
+then play again, and u win but stay in silver, and then play again, and maybe
+u stay in silver again, and then u win and go to gold, sth like that? so that
+u would be gold on ur 5th game if u just play normal and maybe even 3rd game
+if u won 1st alot. reset every player's rank right like new account after u
+make this change. so there is no more "placement match" concept just everyone
+start at bronze".
+
+**Not deployed and in no APK as this is written** (protocol 28 in the tree,
+with Bridge Wars' anchors, fireball and bots: `docs/bridge-wars.md`); **the
+reset of everyone's ranks is to be done with the deploy**: the server
+stopped, the `ranks` table dumped and then emptied (`DELETE FROM ranks`), and
+the new server started on it (it reads the table once, as it starts). Nothing
+of `rank_seasons` or `rank_closed` to reset: no season has closed.
+**Done so** by roundtown-3d with APK 67, at 07:49 UTC on 2026-11-30: three
+rows dumped to `/var/backups/roundtown/ranks-before-reset-2026-11-30.dump`
+and emptied; the server started on it with "0 ratings and 0 season titles
+kept" (`docs/building.md`, APK 67).
+
+### The rules (`roundtown_net::rank`)
+
+- **SR is shown from the first game, at 600** (`START_SR`), near the top of
+  Bronze; MMR begins at 1000, very unsure, as before. A card shows Bronze and
+  600 SR before any game, and while the server has yet to say.
+- **While SR is under where the rating has you, it climbs, by your place
+  alone** (`climb`): 160 for first of a table to 30 for last, the places
+  between in a straight line (`CLIMB_FIRST`, `CLIMB_LAST`), never down, until
+  SR is 40 past your MMR (`CLIMB_PAST`). From 600 at four to a table: a first
+  is Silver (760); two are Silver still (920); three are Gold (1080); win,
+  win, third, win is Silver, Silver, Silver, Gold; seconds and thirds by
+  turns are Gold on the fifth game, either way round, with the computer
+  drawn at both levels about you; steadily last climbs 30 a game and stops
+  in Bronze. All of it held by `rank::tests::everyone_begins_at_bronze_...`;
+  `climbs_as_they_go` (ignored) prints the paths.
+- **The climb is once a season** (`Rating::placing` says it, 1 while it
+  climbs and 0 once it has caught up: the database's `placements` column, so
+  the table is as it was): from then on SR moves as it did (`step`), even
+  after it falls under MMR. With the climb able to come back, SR would jump
+  by a hundred every time it dipped under.
+- **While you climb, the computer's level goes by your MMR**, and by your SR
+  once you have caught up (`Rating::standing`, the larger of the two):
+  against Bronze's computer an ordinary player's seconds and thirds counted
+  as losses to the weakest, their MMR fell under 1000, and their climb ended
+  in Silver. The group's line on the selector is everyone's shown SR
+  (`Ranks::shown_average`).
+- **A new season** puts SR back at 600 to climb again (`Rating::roll_into`;
+  five placements again until now); a season's close gives its title and
+  gems to everyone who played a game of it (who placed in it, until now).
+- The plate after a game says "Promoted to Silver! 760 SR" or "877 SR
+  (+117)"; "Placement 3/5", "Placed in Gold!" and "0/5 Placements" are gone
+  (their words out of `ui.ron`), and the board's empty line says "Nobody has
+  played yet this season".
+- My section of `assets/ranks/ranksystem.txt` says the same. Hajun's own line
+  at its top ("not visible until you play atleast 5 games, and you are
+  unranked") is as he wrote it.
+
+### Checked, and not
+
+- `cargo test -p roundtown_net` (the climb's marks, a season's roll, a climb
+  once over staying over), `cargo test -p roundtown_server` (a newcomer shown
+  at 600; three firsts against the computer Silver, Silver, Gold; a season's
+  close giving only to whoever played and rolling everyone back to 600),
+  `cargo test --lib` (the card at Bronze 600 before any game and after a new
+  season, the plate's words).
+- **Not**: on the server (not deployed), the reset (not done), a phone.
+
+### My calls
+
+600 to begin at; 160 and 30, and 40 past MMR; the climb once a season; MMR
+choosing the computer while you climb; a new season back at 600; a title for
+anyone who played a game of the season.
 
 ## 2026-11-30: ranks, built
 

@@ -23,7 +23,7 @@ use std::collections::{HashMap, VecDeque};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bevy::prelude::*;
-use roundtown_net::rank::{self, Board, Change, PLACEMENTS, Season, Standing, Standings, Tier};
+use roundtown_net::rank::{self, Board, Change, START_SR, Season, Standing, Standings, Tier};
 use roundtown_net::{Ask, Minigame, Tell};
 
 use crate::Player;
@@ -160,10 +160,12 @@ pub(crate) struct Shown {
 }
 
 /// What `game`'s card shows, `online` or not: offline, Bronze's badge
-/// greyed and that nothing is rated; placing, "Unranked" over Bronze's
-/// badge as Hajun drew it (last season's greyed, if you placed in it then)
-/// and the placements played; placed, your tier and SR, or "Top 100" and
-/// your place on its badge.
+/// greyed and that nothing is rated; online, your tier and SR, or "Top 100"
+/// and your place on its badge. **Bronze and its SR before any game**
+/// (since later on 2026-11-30; Hajun: "i dont like that at first your rank
+/// starts at unranked. it should atleast visually start at bronze"), and
+/// until the server has said, where until then it was "Unranked" over
+/// Bronze's badge, last season's greyed, and the placements played.
 pub(crate) fn shown(ranked: &Ranked, game: Minigame, online: bool) -> Shown {
     let ui = ui();
     let words = &ui.words.rank;
@@ -179,27 +181,15 @@ pub(crate) fn shown(ranked: &Ranked, game: Minigame, online: bool) -> Shown {
     }
     let standing = ranked.standing(game);
     let group = standing.and_then(|standing| standing.group).map(|sr| fill(&words.group, &[("sr", sr.to_string().as_str())]));
-    match standing.and_then(|standing| standing.sr.map(|sr| (sr, standing.top))) {
-        Some((sr, top)) => Shown {
-            heading: if top.is_some() { words.top.clone() } else { tier_name(Tier::of(sr)) },
-            badge: if top.is_some() { TOP_BADGE } else { badge(Tier::of(sr)) },
-            place: top,
-            greyed: false,
-            under: fill(&words.sr, &[("sr", sr.to_string().as_str())]),
-            group,
-        },
-        None => {
-            let done = standing.map_or(0, |standing| standing.placing);
-            let last = ranked.last_tier(game);
-            Shown {
-                heading: words.unranked.clone(),
-                badge: badge(last.unwrap_or(Tier::Bronze)),
-                place: None,
-                greyed: last.is_some(),
-                under: fill(&words.placements, &[("done", done.to_string().as_str()), ("of", PLACEMENTS.to_string().as_str())]),
-                group,
-            }
-        }
+    let sr = standing.and_then(|standing| standing.sr).unwrap_or(START_SR);
+    let top = standing.and_then(|standing| standing.top);
+    Shown {
+        heading: if top.is_some() { words.top.clone() } else { tier_name(Tier::of(sr)) },
+        badge: if top.is_some() { TOP_BADGE } else { badge(Tier::of(sr)) },
+        place: top,
+        greyed: false,
+        under: fill(&words.sr, &[("sr", sr.to_string().as_str())]),
+        group,
     }
 }
 
@@ -222,22 +212,17 @@ pub(crate) fn season_ends(season: &Season, now: u64) -> String {
     }
 }
 
-/// What a game did, said on the plate after it: placing, placed, up or
-/// down a tier, or the SR moved and by how much; and whether it went the
-/// better way, the worse, or neither.
+/// What a game did, said on the plate after it: up or down a tier, or the
+/// SR moved and by how much; and whether it went the better way, the worse,
+/// or neither. (A placement played, and placed in a tier, until later on
+/// 2026-11-30, when the placements went.)
 pub(crate) fn said_of(change: &Change) -> (String, Option<bool>) {
     let ui = ui();
     let words = &ui.words.rank;
-    let Some(sr) = change.after else {
-        let said = fill(&words.placement, &[("done", change.placing.to_string().as_str()), ("of", PLACEMENTS.to_string().as_str())]);
-        return (said, None);
-    };
+    let sr = change.after.or(change.before).unwrap_or(START_SR);
     let tier = tier_name(Tier::of(sr));
     let sr_words = sr.to_string();
     let pairs = [("tier", tier.as_str()), ("sr", sr_words.as_str())];
-    if change.before.is_none() {
-        return (fill(&words.placed, &pairs), Some(true));
-    }
     if change.promoted {
         return (fill(&words.promoted, &pairs), Some(true));
     }
@@ -419,14 +404,16 @@ mod tests {
     }
 
     #[test]
-    fn a_card_shows_your_tier_your_placements_or_your_top_100_place_as_hajun_drew_them() {
+    fn a_card_shows_your_tier_and_sr_from_bronze_or_your_top_100_place_as_hajun_drew_them() {
         let now = 1_796_040_000;
         let mut ranked = Ranked::default();
         // Offline: nothing rated.
         let offline = shown(&ranked, Minigame::BridgeWars, false);
         assert!(offline.greyed && offline.place.is_none());
-        // Online before the server has said: no placements played.
-        assert_eq!(shown(&ranked, Minigame::BridgeWars, true).under, "0/5 Placements");
+        // Online before the server has said, or before any game: Bronze,
+        // where everyone begins (no placements since later on 2026-11-30).
+        let new = shown(&ranked, Minigame::BridgeWars, true);
+        assert_eq!((new.heading.as_str(), new.badge, new.under.as_str(), new.greyed), ("Bronze", "badges/bronze.png", "600 SR", false));
         ranked.standings = Some(Standings {
             season: rank::season_at(now),
             games: vec![
@@ -442,11 +429,11 @@ mod tests {
         assert_eq!(gold.group.as_deref(), Some("(Group: 1020 SR)"));
         let diamond = shown(&ranked, Minigame::KnockOff, true);
         assert_eq!((diamond.heading.as_str(), diamond.under.as_str(), diamond.group), ("Diamond", "1641 SR", None));
-        let placing = shown(&ranked, Minigame::HouseBuilder, true);
-        assert_eq!((placing.heading.as_str(), placing.badge, placing.under.as_str(), placing.greyed), ("Unranked", "badges/bronze.png", "0/5 Placements", false));
+        let fresh = shown(&ranked, Minigame::HouseBuilder, true);
+        assert_eq!((fresh.heading.as_str(), fresh.badge, fresh.under.as_str(), fresh.greyed), ("Bronze", "badges/bronze.png", "600 SR", false));
         let top = shown(&ranked, Minigame::BlendIn, true);
         assert_eq!((top.heading.as_str(), top.badge, top.place), ("Top 100", TOP_BADGE, Some(12)));
-        // Placing again in a new season: last season's badge, greyed.
+        // A new season: Bronze again, whatever last season's was.
         ranked.standings.as_mut().unwrap().titles.push(Title {
             season: 1,
             game: Minigame::HouseBuilder,
@@ -454,7 +441,7 @@ mod tests {
             top: None,
         });
         let again = shown(&ranked, Minigame::HouseBuilder, true);
-        assert_eq!((again.badge, again.greyed), ("badges/platinum.png", true));
+        assert_eq!((again.badge, again.greyed), ("badges/bronze.png", false));
     }
 
     #[test]
@@ -468,8 +455,8 @@ mod tests {
             promoted,
             demoted,
         };
-        assert_eq!(said_of(&change(None, None, 3, 0, false, false)), ("Placement 3/5".to_string(), None));
-        assert_eq!(said_of(&change(None, Some(1180), 5, 0, false, false)), ("Placed in Gold! 1180 SR".to_string(), Some(true)));
+        assert_eq!(said_of(&change(Some(600), Some(760), 0, 160, true, false)), ("Promoted to Silver! 760 SR".to_string(), Some(true)));
+        assert_eq!(said_of(&change(Some(760), Some(877), 0, 117, false, false)), ("877 SR (+117)".to_string(), Some(true)));
         assert_eq!(said_of(&change(Some(1245), Some(1253), 5, 8, true, false)), ("Promoted to Platinum! 1253 SR".to_string(), Some(true)));
         assert_eq!(said_of(&change(Some(1003), Some(995), 5, -8, false, true)), ("Down to Silver. 995 SR".to_string(), Some(false)));
         assert_eq!(said_of(&change(Some(1120), Some(1135), 5, 15, false, false)), ("1135 SR (+15)".to_string(), Some(true)));
