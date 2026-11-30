@@ -1814,33 +1814,21 @@ impl Game {
             }
             self.events.extend(taken.into_iter().map(|piece| Event::Taken(piece.id)));
         }
-        // And then the computer's players, each no more than its next
-        // purchases need ([`Squad::wants`]): whoever of them it matters
-        // most to first, so that a team's bridge comes before its
-        // keeper's shield. People are served before any of them, whatever
-        // their seats.
+        // And then the computer's players: everything within their reach,
+        // as people (since later on 2026-11-30, Hajun's; until then no
+        // more than its next purchases needed, the rest left lying), but
+        // their own pad's while a person of their team is at it
+        // ([`Squad::takes`]); of two within reach of the same thing,
+        // whoever of them it matters most to first. People are served
+        // before any of them, whatever their seats.
         let mut takers: Vec<(u8, usize)> = (0..self.seats.len().min(ARENA_SEATS))
             .filter(|&seat| self.brained(seat) && self.alive(seat))
-            .map(|seat| (self.squad.wants(seat).1, seat))
+            .map(|seat| (self.squad.urgency(seat), seat))
             .collect();
         takers.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-        // (What someone who died dropped is anyone's who walks into it,
-        // whatever they were saving for: nobody leaves that lying.)
-        let dropped = self.mint.pieces().iter().any(Piece::dropped);
         for (_, seat) in takers {
-            let (mut wants, _) = self.squad.wants(seat);
-            if wants == [0; 4] && !dropped {
-                continue;
-            }
-            let taken = self.mint.pick_up_where(self.at[seat], self.elapsed, &mut |piece| {
-                if piece.dropped() {
-                    return true;
-                }
-                let wanted = &mut wants[piece.item.index()];
-                let take = *wanted > 0;
-                *wanted = wanted.saturating_sub(1);
-                take
-            });
+            let squad = &self.squad;
+            let taken = self.mint.pick_up_where(self.at[seat], self.elapsed, &mut |piece| squad.takes(seat, piece));
             for piece in &taken {
                 let held = &mut self.purses[seat][piece.item.index()];
                 *held = held.saturating_add(piece.worth);
@@ -7745,7 +7733,11 @@ mod tests {
                 }
                 alive_for += dt;
                 let at = game.at[4].xz();
-                if at.distance(pad) < 2.0 {
+                // (Backing off to its pad hurt, to mend there, is no visit
+                // for what it makes: since later on 2026-11-30, the bots
+                // staying over whoever lies flat, it is sometimes hurt
+                // enough to, after a bus has run it over.)
+                if at.distance(pad) < 2.0 && bot.goal() != Goal::Retreat {
                     if stay == 0.0 {
                         visits += 1;
                     }

@@ -22,11 +22,16 @@ As of 2026-11-30: `PROTOCOL_VERSION` 28 (since then: Bridge Wars'
 anchors mending, their laser and fortifying, the fireball, the computer's
 players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
 placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
-and older are told to update**), **APK 68** (`versionCode`, built
+and older are told to update**), **APK 69** (`versionCode`, built
 2026-11-30, not put on a phone from here, `docs/building.md`), the server
-deployed at 07:49:24 UTC on 2026-11-30 (16:49 in Korea) with everything in
+deployed at 12:03:08 UTC on 2026-11-30 (21:03 in Korea) with everything in
 `server/` and `shared/` (`docs/online.md`), the binary before kept as
-`.prev-2026-11-30b`. **All of it committed and pushed, up to APK 68**:
+`.prev-2026-11-30c`. **All of it committed and pushed, up to APK 69**:
+the computer's players taking all a pad holds, facing the way they run,
+finishing or leaving whoever a bus has flattened, and a team out said
+(`docs/bridge-wars.md`); the board's places stroked and the selector open
+while you search (`docs/ranks.md`, `docs/minigames.md`); a game left
+before its end flying its prize in (`docs/town-hud.md`);
 every row of a game's board the Top 100's badge with its place, your tier
 on the selector still (`docs/ranks.md`, APK 68, no deploy);
 what a game pays you flying into your coins back in the town, and +50 for
@@ -504,7 +509,9 @@ to try again.
   held off the number top left until you are back in the town, then coins
   burst out of the middle of the screen, "+400" over them in white with a
   black stroke, and fly one by one into the coin top left as the number
-  counts up; a house's first rating of a season bursts out of Submit.
+  counts up; a house's first rating of a season bursts out of Submit; and
+  a game left before its end, as the server rates it (since later that
+  day, `Coins::game_rated`).
 - **The bag** (`src/bag.rs`, `src/bag/panel.rs`, since 2026-11-22, APK
   45; not seen on a phone; drawn from Hajun's `bagandinventorypanel1.png`
   and `2`): a window of two tabs, what you own and the shop, categories
@@ -555,8 +562,11 @@ to try again.
   400 to first, Hajun's of 2026-11-29); its Leaderboard button opens the
   board (`src/leaderboard.rs`), every row of it the Top 100's badge with
   its place, whatever the tier (Hajun's, since later on 2026-11-30;
-  `leaderboard::TIER_BADGES`, off). Blend In's card is off since then
-  (`games::OFF`; his picture has three).
+  `leaderboard::TIER_BADGES`, off), its place white in a black stroke.
+  Blend In's card is off since then (`games::OFF`; his picture has
+  three). It opens while you search too, every card blocked out
+  ("Searching...", "Already searching"), and goes as the game found is
+  gone into (since later on 2026-11-30, `games::make_way`).
   **A card pressed online leaves you in the town, searching** (since
   2026-11-30, Hajun's `matchmakingdesign.png`, `src/search.rs`): a bar top
   centre, the game's name, "Searching (1/8)" over "Time Elapsed", a red
@@ -773,7 +783,8 @@ and the game is as that file has it. The rules both sides play by are
 - **Winning**: each island has its team's anchor. With it standing, the dead
   come back in 4 s; with it broken, they are out. Left alone 10 s it mends
   to whole over 5 s (`bridge_wars::Wards`, since later on 2026-11-30). The last team with anyone
-  in play wins. At 14:00 every anchor breaks; from 15:00 zombies come, two
+  in play wins; a team out is said across the screen and in the chat
+  ("Team Green eliminated!", `arena::eliminate`, since later that day). At 14:00 every anchor breaks; from 15:00 zombies come, two
   and then twice as many every 36 s, to fifty, all over the map
   (`zombies_at`, `zombie_spot`); at 19:30 everyone is told the end is
   coming, and at 20:00 it is a draw; the generators quicken on the way
@@ -825,7 +836,10 @@ and the game is as that file has it. The rules both sides play by are
   server and for offline, over a map baked from the model,
   `shared/src/nav.rs`, `arena.nav`): each is one of sixteen kinds
   (`PERSONAS`) and plays the whole game: visits its pad and does not stand
-  on it, stands at its shops or goes out to look about with nothing to do
+  on it, taking all within its reach as people do (`Squad::takes`, since
+  later on 2026-11-30; but its own pad's while a person of its team is at
+  it), facing the way it runs (`TURNED_UNDER`), staying over whoever a bus
+  has flattened to finish them or leaving them be (`Squad::mind_downed`), stands at its shops or goes out to look about with nothing to do
   (`Goal::Scout`), throws what a raid is for as it lands (`Aim`: the
   anchor, the people, the pad), may build a way its team could do without
   (`Squad::scheme`), runs off a bridge that is coming down

@@ -9,6 +9,7 @@ share. Dated entries, newest first.
 
 ## Contents
 
+000. 2026-11-30, latest: the selector opens while you search, its cards blocked out
 00. 2026-11-30, later still: every row of the results says its coins, the computer's too; the search's Cancel redder; what a game pays flies in back in the town
 0. 2026-11-30, later: ranks, the selector redrawn, Blend In's card off (`docs/ranks.md`)
 1. 2026-11-30: you search for a game from the town, and everyone goes in together
@@ -18,6 +19,35 @@ share. Dated entries, newest first.
 5. Later on the evening of 2026-11-18: Knock Off's stick anywhere, Bridge Race's grants and dynamite, Last Stand's chests struck open
 6. The evening of 2026-11-18: Bridge Wars costs 50 too, prices drawn with the coin, and twelve asks after a play
 7. Since 2026-11-18 four new games are on the selector, each played at a table
+
+## 2026-11-30, latest: the selector opens while you search, its cards blocked out
+
+Hajun: "also the minigame selector need to open even during queue, but u
+just wont be able to select any minigame - u could still look at the
+leaderboard tho."
+
+- **The gamepad opens the selector while you search** (`games::choose`;
+  until now it did nothing until the search was over): every card blocked
+  out as one you cannot pay for is, its band grey and nothing to press, the
+  game you search for saying "Searching..." under its name and the others
+  "Already searching" (`words.rank.searching`, `searching_other`;
+  `games::second_line`); your rank on each as ever, and the Leaderboard
+  button and its board as ever. Not once the game is found ("Game
+  Found!"), the black screen a moment off.
+- **As the black screen comes down over the game found, the selector goes,
+  and the board over it** (`games::make_way`, `leaderboard::Hide`): you go
+  into the game under it as before, held still until it lifts.
+- Drawn again as a search begins or ends, not as its clock ticks
+  (`Selector::searching`).
+- **My calls**: the two lines' words; that it does not open once found.
+- **Checked**: a hidden run of the desktop build against a server on this
+  PC (`RT_BACKGROUND=1`, a throwaway driver taken out again): a search for
+  Bridge Wars begun, the selector opened over the town with the bar above
+  it (Silver 880 on its card, "Searching...", "Already searching", the
+  bands grey), the board opened from it; and as the computer filled the
+  game ten seconds on, the black screen down and then the waiting room with
+  nothing of either left. `cargo test --lib`. In APK 69. **Not** on a
+  phone.
 
 ## 2026-11-30, later still: every row of the results says its coins, the computer's too; the search's Cancel redder; what a game pays flies in back in the town
 

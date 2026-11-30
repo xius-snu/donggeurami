@@ -2220,8 +2220,10 @@ pub mod bridge_wars {
 
         /// As [`Mint::pick_up`], but only what `wanted` says yes to, asked
         /// of each thing within reach in turn: the rest is left lying.
-        /// How one of the computer's players takes from a pad no more
-        /// than its next purchase needs (`bots`).
+        /// How one of the computer's players takes everything within its
+        /// reach but what its own pad makes while a person of its team is
+        /// at it (`bots::Squad::takes`; until later on 2026-11-30 no more
+        /// than its next purchases needed).
         pub fn pick_up_where(&mut self, at: Vec3, elapsed: f32, wanted: &mut dyn FnMut(&Piece) -> bool) -> Vec<Piece> {
             self.pile.pick_up_where(at, elapsed, wanted)
         }

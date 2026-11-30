@@ -693,7 +693,9 @@
         // the season's line and what a game costs along the window's
         // bottom; the Leaderboard button, at rest and lit. The board
         // (minigameselectordesign_leaderboard.png): its window, darker than
-        // the selector it stands over, as Hajun drew it; your own row on it.
+        // the selector it stands over, as Hajun drew it; your own row on it;
+        // the stroke round each row's place on its badge, black as round the
+        // number of Hajun's top100.png.
         // After a game, the plate top centre that says what it did to your
         // SR, the change for the better and the worse. And the plate of a
         // season's title on your profile, by its tier, and a Top 100's (the
@@ -720,6 +722,7 @@
             off_from: "#3a3a3a",
             off_to: "#555555",
             mine: "#ffffff1f",
+            stroke: "#000000",
             up: "#7ee08a",
             down: "#ff8a8a",
             plate: "#000000cc",
@@ -921,6 +924,10 @@
             anchor_gone: "Your respawn anchor is gone.",
             anchor_destroyed: "{team}'s anchor destroyed!",
             your_anchor_destroyed: "Your anchor was destroyed!",
+            // The headline as a team is out of the game, every one of it
+            // dead with its anchor gone (since later on 2026-11-30). Your
+            // own going is the panel's to say ("You're out!").
+            team_eliminated: "{team} eliminated!",
             // The headline at the end: how it went for you, over who won
             // (or that the time ran out); and the panel's buttons.
             victory: "Victory!",
@@ -1178,6 +1185,9 @@
             // {team}'s anchor's laser shot {name}, and that was the last
             // of their health.
             zapped: "{name} was shot by {team}'s anchor.",
+            // Every one of {team} dead with its anchor gone: out of the
+            // game (since later on 2026-11-30).
+            eliminated: "{team} was eliminated.",
         ),
 
         // The tables the four games of 2026-11-18 are played at. Under the
@@ -1808,6 +1818,12 @@
             title: "Play (Season {season})",
             leaderboard: "Leaderboard",
             tap_to_play: "TAP TO PLAY",
+            // A card's second line while you search for a game, every card
+            // blocked out (since later on 2026-11-30: the selector opens
+            // while you search, to look at the board): the game you search
+            // for, and the others.
+            searching: "Searching...",
+            searching_other: "Already searching",
             unranked: "Unranked",
             top: "Top 100",
             sr: "{sr} SR",

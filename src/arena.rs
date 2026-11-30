@@ -667,6 +667,10 @@ struct Game {
     wards: rules::Wards,
     /// The seats out for good: dead with their anchor broken.
     out: [bool; ARENA_SEATS],
+    /// The teams said to be out of the game, every one of them out
+    /// ([`eliminate`]); none until the fight is first looked at, when
+    /// whoever is out already (a game come back to) is so without a word.
+    eliminated: Option<[bool; ARENA_TEAMS]>,
     /// How far into the fight it is, in seconds: what the timetable goes
     /// by (`rules::TIMETABLE`). Offline counted here; online what the
     /// server's time left makes it, to the second.
@@ -1369,6 +1373,8 @@ pub(crate) fn plugin(app: &mut App) {
         .add_message::<Want>()
         .add_message::<Used>()
         .add_message::<Fed>()
+        .add_message::<Notice>()
+        .init_resource::<Notices>()
         .init_resource::<BotBuilders>()
         .init_resource::<Resources>()
         .init_resource::<Outfit>()
@@ -1404,7 +1410,7 @@ pub(crate) fn plugin(app: &mut App) {
                     .after(ai::steer)
                     .after(crate::start_punch)
                     .before(crate::move_bodies),
-                (reap, deal_damage, fireballs_offline, dynamites_offline, hit_anchors, ward_offline, regen, outfit_offline, respawn, break_anchors)
+                (reap, deal_damage, fireballs_offline, dynamites_offline, hit_anchors, ward_offline, regen, outfit_offline, respawn, break_anchors, eliminate, say_notices)
                     .chain()
                     .after(crate::move_bodies)
                     .after(fire::fly)
@@ -2427,6 +2433,7 @@ fn open(
         anchor_hurt: [0.0; ARENA_TEAMS],
         wards: rules::Wards::default(),
         out: [false; ARENA_SEATS],
+        eliminated: None,
         elapsed: 0.0,
         said: 0.0,
         mint: Mint::new(0.0, &mut || fastrand::f32()),
@@ -4245,31 +4252,18 @@ fn drive_bots(
     if builders.0 != out {
         builders.0 = out;
     }
-    // What lies within their reach: only what each one's next purchases
-    // need, whoever it matters most to first.
+    // What lies within their reach: everything, as you take it (since
+    // later on 2026-11-30, Hajun's; until then only what each one's next
+    // purchases needed), but their own pad's while a person of their team
+    // is at it (`Squad::takes`); whoever it matters most to first.
     let mut takers: Vec<(u8, usize)> = (0..seats.min(ARENA_SEATS))
         .filter(computers)
         .filter(|&seat| seen[seat].alive)
-        .map(|seat| (squad.wants(seat).1, seat))
+        .map(|seat| (squad.urgency(seat), seat))
         .collect();
     takers.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    // (What someone who died dropped is anyone's who walks into it,
-    // whatever they were saving for.)
-    let dropped = game.mint.pieces().iter().any(rules::Piece::dropped);
     for (_, seat) in takers {
-        let (mut wants, _) = squad.wants(seat);
-        if wants == [0; 4] && !dropped {
-            continue;
-        }
-        let taken = game.mint.pick_up_where(seen[seat].at, elapsed, &mut |piece| {
-            if piece.dropped() {
-                return true;
-            }
-            let wanted = &mut wants[piece.item.index()];
-            let take = *wanted > 0;
-            *wanted = wanted.saturating_sub(1);
-            take
-        });
+        let taken = game.mint.pick_up_where(seen[seat].at, elapsed, &mut |piece| squad.takes(seat, piece));
         for piece in taken {
             let held = &mut purses[seat][piece.item.index()];
             *held = held.saturating_add(piece.worth);
@@ -4753,14 +4747,104 @@ fn respawn(
     }
 }
 
+/// A headline across the screen of what has happened to a team (its anchor
+/// broken, [`break_anchors`]; every one of it out, [`eliminate`]), up for
+/// [`ANCHOR_SECS`], one at a time: since later on 2026-11-30, when a team
+/// could go out the moment its anchor broke, both said at once, and two
+/// headlines would stand over each other ([`say_notices`]).
+#[derive(Message, Clone, Debug)]
+struct Notice(String);
+
+/// The headlines waiting their turn, and when the one up now is done, in
+/// seconds of the game's clock.
+#[derive(Resource, Default)]
+struct Notices {
+    waiting: std::collections::VecDeque<String>,
+    next: f32,
+}
+
+/// Puts each [`Notice`] across the screen in its turn, while the fight is
+/// on: none once the game is over, its result being across the screen.
+fn say_notices(time: Res<Time>, game: Option<Res<Game>>, mut said: MessageReader<Notice>, mut notices: ResMut<Notices>, mut commands: Commands) {
+    notices.waiting.extend(said.read().map(|Notice(line)| line.clone()));
+    if !game.is_some_and(|game| game.playing()) {
+        notices.waiting.clear();
+        return;
+    }
+    let now = time.elapsed_secs();
+    if now < notices.next {
+        return;
+    }
+    if let Some(line) = notices.waiting.pop_front() {
+        hud::announce(&mut commands, None, &line, hud::CAPTION, ANCHOR_SECS).insert(InArena);
+        notices.next = now + ANCHOR_SECS;
+    }
+}
+
+/// Says that a team is out of the game, every one of it dead with its
+/// anchor gone (since later on 2026-11-30, Hajun: "there should be a
+/// notification when a team is "eliminated" meaning they all died after
+/// anchor broken similar to how there is notification when a teams nachor
+/// is down"): across the screen as its anchor's breaking is ("Team Red
+/// eliminated!"), and in the chat ("Team Red was eliminated."). Online by
+/// who the server says is out, offline by this device's own count. Not of
+/// the team whose going ends the game, its result saying so; nor across the
+/// screen while you are out yourself (your own team's going too, which you
+/// are always out by), the panel saying so standing where the headline
+/// would (mine).
+fn eliminate(game: Option<ResMut<Game>>, mut notices: MessageWriter<Notice>, mut log: ResMut<chat::Log>) {
+    let Some(mut game) = game else {
+        return;
+    };
+    if !game.playing() {
+        return;
+    }
+    let seats = game.seats.len().min(ARENA_SEATS);
+    let out = |team: usize| {
+        let mut theirs = (0..seats).filter(|&seat| usize::from(arena_team(seat)) == team).peekable();
+        theirs.peek().is_some() && theirs.all(|seat| game.out[seat])
+    };
+    let Some(said) = game.eliminated else {
+        let already = std::array::from_fn(out);
+        game.eliminated = Some(already);
+        return;
+    };
+    let gone: Vec<usize> = (0..ARENA_TEAMS).filter(|&team| !said[team] && out(team)).collect();
+    if gone.is_empty() {
+        return;
+    }
+    let ending = game.teams_in_play().len() <= 1;
+    let me_out = game.out.get(game.me).copied().unwrap_or(false) && !game.watched;
+    let file = ui();
+    for team in gone {
+        if let Some(said) = game.eliminated.as_mut() {
+            said[team] = true;
+        }
+        if ending {
+            continue;
+        }
+        let whose = team_name(team as u8);
+        info!("Bridge Wars: {whose} eliminated");
+        log.push(chat::spans(
+            &file.words.chat.eliminated,
+            file.colours.chat.event,
+            &[("team", &whose, file.colours.arena.team(team as u8))],
+        ));
+        if me_out {
+            continue;
+        }
+        notices.write(Notice(fill(&file.words.arena.team_eliminated, &[("team", &whose)])));
+    }
+}
+
 /// Takes a broken anchor out of the map: its pillar hidden and taken out of
-/// what is stood on, and a headline saying whose it was.
+/// what is stood on, and a headline saying whose it was ([`Notice`]).
 fn break_anchors(
     game: Option<Res<Game>>,
     anchors: Option<ResMut<Anchors>>,
     mut islands: ResMut<Islands>,
     mut visibilities: Query<&mut Visibility>,
-    mut commands: Commands,
+    mut notices: MessageWriter<Notice>,
 ) {
     let (Some(game), Some(mut anchors)) = (game, anchors) else {
         return;
@@ -4792,7 +4876,7 @@ fn break_anchors(
         } else {
             fill(&words.anchor_destroyed, &[("team", &team_name(team as u8))])
         };
-        hud::announce(&mut commands, None, &line, hud::CAPTION, ANCHOR_SECS).insert(InArena);
+        notices.write(Notice(line));
     }
     if !broke {
         return;
@@ -5704,6 +5788,69 @@ mod tests {
         assert_eq!(bar_width(health.share()), Val::Percent(33.5));
     }
 
+    #[test]
+    fn a_team_all_out_is_said_to_be_eliminated_once_and_not_one_out_before_nor_the_one_that_ends_it() {
+        use bevy::ecs::system::RunSystemOnce;
+
+        let mut world = World::new();
+        world.init_resource::<Messages<Notice>>();
+        world.init_resource::<chat::Log>();
+        // Blue (seats 1 and 5) out already as the fight is first looked at,
+        // a game come back to: nothing said of it.
+        let mut game = a_game();
+        game.out[1] = true;
+        game.out[5] = true;
+        world.insert_resource(game);
+        let look = |world: &mut World| {
+            world.run_system_once(eliminate).expect("it runs");
+            let said: Vec<String> = world.resource_mut::<Messages<Notice>>().drain().map(|Notice(line)| line).collect();
+            said
+        };
+        assert!(look(&mut world).is_empty());
+        // Green (2 and 6): one of it out, then the other.
+        world.resource_mut::<Game>().out[2] = true;
+        assert!(look(&mut world).is_empty());
+        world.resource_mut::<Game>().out[6] = true;
+        let words = &ui().words;
+        let green = team_name(2);
+        assert_eq!(look(&mut world), vec![fill(&words.arena.team_eliminated, &[("team", &green)])]);
+        let chat = world.resource::<chat::Log>().said();
+        assert_eq!(chat, vec![fill(&words.chat.eliminated, &[("team", &green)])]);
+        // Once.
+        assert!(look(&mut world).is_empty());
+        // Yellow (3 and 7) out leaves Red alone: the game's result says it.
+        world.resource_mut::<Game>().out[3] = true;
+        world.resource_mut::<Game>().out[7] = true;
+        assert!(look(&mut world).is_empty());
+        assert_eq!(world.resource::<chat::Log>().said().len(), 1);
+    }
+
+    #[test]
+    fn nothing_is_said_across_the_screen_while_you_are_out_only_in_the_chat() {
+        use bevy::ecs::system::RunSystemOnce;
+
+        let mut world = World::new();
+        world.init_resource::<Messages<Notice>>();
+        world.init_resource::<chat::Log>();
+        world.insert_resource(a_game());
+        world.run_system_once(eliminate).expect("it runs");
+        // Your teammate (seat 4) out first, then you (seat 0): you are out,
+        // and the panel says so where the headline would stand.
+        world.resource_mut::<Game>().out[4] = true;
+        world.resource_mut::<Game>().out[0] = true;
+        world.run_system_once(eliminate).expect("it runs");
+        assert_eq!(world.resource::<Messages<Notice>>().len(), 0);
+        let red = team_name(0);
+        assert_eq!(world.resource::<chat::Log>().said(), vec![fill(&ui().words.chat.eliminated, &[("team", &red)])]);
+        // Another team's going is said in the chat alone too, while you are
+        // out.
+        world.resource_mut::<Game>().out[1] = true;
+        world.resource_mut::<Game>().out[5] = true;
+        world.run_system_once(eliminate).expect("it runs");
+        assert_eq!(world.resource::<Messages<Notice>>().len(), 0);
+        assert_eq!(world.resource::<chat::Log>().said().len(), 2);
+    }
+
     /// A game played offline, under way: you in seat 0 and the computer in
     /// the seven others, every anchor standing.
     fn a_game() -> Game {
@@ -5730,6 +5877,7 @@ mod tests {
         anchor_hurt: [0.0; ARENA_TEAMS],
         wards: rules::Wards::default(),
         out: [false; ARENA_SEATS],
+        eliminated: None,
         elapsed: 0.0,
         said: 0.0,
         mint: Mint::new(0.0, &mut || 0.5),

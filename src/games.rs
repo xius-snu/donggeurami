@@ -158,11 +158,13 @@ enum Choice {
     Close,
 }
 
-/// Whether the dialog is up, and whether it is to be drawn again.
+/// Whether the dialog is up, whether it is to be drawn again, and the game
+/// you were searching for as it was last drawn (`search`).
 #[derive(Resource, Default)]
 struct Selector {
     open: bool,
     dirty: bool,
+    searching: Option<Minigame>,
 }
 
 /// The black screen over everything.
@@ -187,7 +189,7 @@ struct Loading {
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Selector>().add_observer(choose).add_systems(
         Update,
-        (keys, draw, load)
+        (make_way, keys, draw, load)
             .chain()
             .before(builder::GameSystems)
             .before(arena::ArenaSystems)
@@ -370,9 +372,14 @@ fn choose(
         let Ok(&here) = me.single() else {
             return;
         };
-        // Only in the town, with nothing else up, and searching for no
-        // game (`search`).
-        if selector.open || up.0 || close_up.busy() || loading.is_some() || searching.on() || here != Venue::Town {
+        // Only in the town, with nothing else up; and while you search for
+        // a game (`search`), not once it is found, the black screen about
+        // to come down (since later on 2026-11-30, Hajun: "the minigame
+        // selector need to open even during queue, but u just wont be able
+        // to select any minigame - u could still look at the leaderboard
+        // tho"; it did not open during a search until then).
+        let found = searching.0.is_some_and(|hunt| hunt.found.is_some());
+        if selector.open || up.0 || close_up.busy() || loading.is_some() || found || here != Venue::Town {
             return;
         }
         selector.open = true;
@@ -394,6 +401,8 @@ fn choose(
             return;
         }
         Choice::Close => up.0 = false,
+        // (No card can be pressed while you search: [`spawn_card`].)
+        Choice::Game(_) if searching.on() => return,
         // Online, searched for from the town (`search`, since 2026-11-30).
         Choice::Game(game) if online.is() => {
             up.0 = false;
@@ -422,12 +431,13 @@ fn keys(
 
 /// Draws the dialog as it is opened, and again while it is up as anything
 /// on it changes: where you stand (`rank`), your balance, the group you are
-/// in, the connection, and on desktop the file's colours and words.
+/// in, the connection, a search begun or over (`search`; not its every
+/// tick), and on desktop the file's colours and words.
 #[allow(clippy::too_many_arguments)]
 fn draw(
     changed: Res<UiChanged>,
     me: Query<Ref<Balance>, With<Player>>,
-    (online, friends, ranked, assets): (Res<Online>, Res<Friends>, Res<Ranked>, Res<AssetServer>),
+    (online, friends, ranked, assets, searching): (Res<Online>, Res<Friends>, Res<Ranked>, Res<AssetServer>, Res<Searching>),
     dialogs: Query<Entity, With<GamesDialog>>,
     mut selector: ResMut<Selector>,
     mut commands: Commands,
@@ -438,15 +448,18 @@ fn draw(
     let Ok(balance) = me.single() else {
         return;
     };
+    let hunting = searching.0.map(|hunt| hunt.game);
     let stale = (changed.is_changed() && !changed.is_added())
         || balance.is_changed()
         || ranked.is_changed()
         || friends.is_changed()
-        || online.is_changed();
+        || online.is_changed()
+        || selector.searching != hunting;
     if !selector.dirty && !stale {
         return;
     }
     selector.dirty = false;
+    selector.searching = hunting;
     for dialog in &dialogs {
         commands.entity(dialog).despawn();
     }
@@ -457,17 +470,20 @@ fn draw(
         balance: balance.0,
         online: online.is(),
         follows,
+        searching: hunting,
         ranked: &ranked,
         now: rank::unix_now(),
     };
     open(&mut commands, &assets, &view);
 }
 
-/// Everything the dialog is drawn from.
+/// Everything the dialog is drawn from: and the game you are searching
+/// for, if you are (`search`), every card blocked out meanwhile.
 struct View<'a> {
     balance: u32,
     online: bool,
     follows: bool,
+    searching: Option<Minigame>,
     ranked: &'a Ranked,
     now: u64,
 }
@@ -628,12 +644,14 @@ fn band(game: Minigame, able: bool) -> (Color, Color) {
     }
 }
 
-/// One game's card ([`open`]), pressed to play it if it can be had.
+/// One game's card ([`open`]), pressed to play it if it can be had: not
+/// without the coins, nor in a group someone else leads, nor while you
+/// search for a game (since later on 2026-11-30), when the one searched
+/// for says "Searching..." and the others "Already searching" (mine).
 fn spawn_card(commands: &mut Commands, assets: &AssetServer, row: Entity, game: Minigame, view: &View) {
-    let ui = ui();
-    let (colours, words) = (ui.colours.rank, &ui.words.rank);
+    let colours = ui().colours.rank;
     let (_, _, affordable) = price(game, view.balance, view.online);
-    let able = affordable && !view.follows;
+    let able = affordable && !view.follows && view.searching.is_none();
     let shown = rank::shown(view.ranked, game, view.online);
     let mut card = commands.spawn((
         ChildOf(row),
@@ -717,11 +735,7 @@ fn spawn_card(commands: &mut Commands, assets: &AssetServer, row: Entity, game: 
         ));
     }
     let (from, to) = band(game, able);
-    let second = if !affordable && !view.follows {
-        ui.words.games.refused_coins.clone()
-    } else {
-        words.tap_to_play.clone()
-    };
+    let second = second_line(game, view, affordable);
     commands.spawn((
         ChildOf(card),
         Node {
@@ -740,6 +754,39 @@ fn spawn_card(commands: &mut Commands, assets: &AssetServer, row: Entity, game: 
             window::words(second, BAND_TEXT, colours.soft),
         ],
     ));
+}
+
+/// The second line of `game`'s band, under its name: while you search,
+/// "Searching..." on the game searched for and "Already searching" on the
+/// rest; and otherwise "TAP TO PLAY", or "Not enough coins" without them
+/// (a group's follower's cards say "TAP TO PLAY", greyed, the foot saying
+/// why).
+fn second_line(game: Minigame, view: &View, affordable: bool) -> String {
+    let ui = ui();
+    let words = &ui.words.rank;
+    match view.searching {
+        Some(hunted) if hunted == game => words.searching.clone(),
+        Some(_) => words.searching_other.clone(),
+        None if !affordable && !view.follows => ui.words.games.refused_coins.clone(),
+        None => words.tap_to_play.clone(),
+    }
+}
+
+/// The dialog, and the board over it (`leaderboard`), taken down as the
+/// black screen comes down over a search that has found its game (since
+/// later on 2026-11-30, the dialog opening while you search): you go into
+/// the game under it, held still (`hud::DialogUp`) until it lifts.
+fn make_way(
+    loading: Option<Res<Loading>>,
+    dialogs: Query<Entity, With<GamesDialog>>,
+    mut selector: ResMut<Selector>,
+    mut hides: MessageWriter<leaderboard::Hide>,
+    mut commands: Commands,
+) {
+    if selector.open && loading.is_some() {
+        close(&mut commands, &dialogs, &mut selector);
+        hides.write(leaderboard::Hide);
+    }
 }
 
 /// Takes the dialog down.

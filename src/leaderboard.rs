@@ -27,6 +27,8 @@
 //! there is none. Its cross, a tap anywhere off it, or on desktop `Escape`,
 //! takes it down, back to the selector.
 
+use std::f32::consts::TAU;
+
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use roundtown_net::rank::{self, Row, Tier};
@@ -63,6 +65,9 @@ const HEADING_GAP: f32 = 2.0;
 const ROW: f32 = 7.0;
 const BADGE: f32 = 5.6;
 const PLACE_TEXT: f32 = 2.2;
+/// How far the black stroke round a place on its badge reaches out, as a
+/// share of the place's size ([`stroked_place`]). Mine.
+const PLACE_STROKE: f32 = 0.08;
 const BADGE_IN: f32 = 0.7;
 const BADGE_GAP: f32 = 2.2;
 const NAME_WIDTH: f32 = 25.8;
@@ -83,13 +88,19 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<BoardUp>()
         .init_resource::<Shown>()
         .add_message::<Show>()
+        .add_message::<Hide>()
         .add_observer(press)
-        .add_systems(Update, (show, keys, wheel, draw).chain().after(flick::coast));
+        .add_systems(Update, (show, hide, keys, wheel, draw).chain().after(flick::coast));
 }
 
 /// The board shown over the selector, on `game`'s tab (`games`).
 #[derive(Message, Clone, Copy, Debug)]
 pub(crate) struct Show(pub(crate) Minigame);
+
+/// The board taken down with the selector under it (`games`), as the black
+/// screen comes down over a search that has found its game.
+#[derive(Message, Clone, Copy, Debug)]
+pub(crate) struct Hide;
 
 /// Whether the board is up.
 #[derive(Resource, Default)]
@@ -164,6 +175,13 @@ fn press(
             }
         }
         Choice::Close => take_down(&mut commands, &mut up, &mut shown, &roots),
+    }
+}
+
+/// The board taken down with the selector ([`Hide`]).
+fn hide(mut hides: MessageReader<Hide>, mut up: ResMut<BoardUp>, mut shown: ResMut<Shown>, roots: Query<Entity, With<BoardRoot>>, mut commands: Commands) {
+    if hides.read().count() > 0 && up.0 {
+        take_down(&mut commands, &mut up, &mut shown, &roots);
     }
 }
 
@@ -409,32 +427,23 @@ fn spawn_row(commands: &mut Commands, assets: &AssetServer, list: Entity, row: &
             Pickable::IGNORE,
         ))
         .id();
-    let picture = badge_of(row);
-    commands.spawn((
-        ChildOf(line),
-        Node {
-            width: Val::VMin(BADGE),
-            height: Val::VMin(BADGE),
-            margin: UiRect::right(Val::VMin(BADGE_GAP)),
-            flex_shrink: 0.0,
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        },
-        ImageNode::new(assets.load(picture)),
-        Pickable::IGNORE,
-        children![(
+    let badge = commands
+        .spawn((
+            ChildOf(line),
             Node {
-                margin: UiRect::bottom(Val::VMin(BADGE * 0.1)),
+                width: Val::VMin(BADGE),
+                height: Val::VMin(BADGE),
+                margin: UiRect::right(Val::VMin(BADGE_GAP)),
+                flex_shrink: 0.0,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
                 ..default()
             },
-            window::words(row.place.to_string(), PLACE_TEXT, colours.words),
-            TextShadow {
-                offset: Vec2::splat(1.0),
-                color: Color::BLACK.with_alpha(0.85),
-            },
-        )],
-    ));
+            ImageNode::new(assets.load(badge_of(row))),
+            Pickable::IGNORE,
+        ))
+        .id();
+    stroked_place(commands, badge, row.place);
     let column = |width: Option<f32>| Node {
         width: width.map_or(Val::Auto, Val::VMin),
         flex_shrink: 0.0,
@@ -466,6 +475,45 @@ fn spawn_row(commands: &mut Commands, assets: &AssetServer, list: Entity, row: &
 /// in the Top 100.
 fn badge_of(row: &Row) -> &'static str {
     if TIER_BADGES && !row.top { small_badge(Tier::of(row.sr)) } else { SMALL_TOP_BADGE }
+}
+
+/// A row's place written over its badge, a little over its middle, on its
+/// gem: white in a black stroke, as the number on Hajun's `top100.png` is
+/// (since later on 2026-11-30, Hajun: "the number on top of the top100
+/// icon need a black stroke so that it looks similar to top100.png"; a
+/// soft shadow under it until then). Bevy draws no stroke round words, so
+/// it is eight copies of them round them in the stroke's colour
+/// (`colours.rank.stroke`), [`PLACE_STROKE`] of their size off, as round
+/// the coins' "+400" (`coins`), and the white over them.
+fn stroked_place(commands: &mut Commands, badge: Entity, place: u16) {
+    let colours = ui().colours.rank;
+    let said = place.to_string();
+    let words = commands
+        .spawn((
+            ChildOf(badge),
+            Node {
+                margin: UiRect::bottom(Val::VMin(BADGE * 0.1)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let off = PLACE_TEXT * PLACE_STROKE;
+    for step in 0..8 {
+        let way = Vec2::from_angle(step as f32 * TAU / 8.0) * off;
+        commands.spawn((
+            ChildOf(words),
+            window::words(said.clone(), PLACE_TEXT, colours.stroke),
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::ZERO,
+                top: Val::ZERO,
+                ..default()
+            },
+            UiTransform::from_translation(Val2::new(Val::VMin(way.x), Val::VMin(way.y))),
+        ));
+    }
+    commands.spawn((ChildOf(words), window::words(said, PLACE_TEXT, colours.words)));
 }
 
 /// A press goes down on the list: it stops if it was going on by itself.

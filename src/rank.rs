@@ -57,6 +57,10 @@ pub(crate) struct Ranked {
     pub(crate) standings: Option<Standings>,
     pub(crate) boards: HashMap<Minigame, Board>,
     news: VecDeque<Change>,
+    /// How many games of yours the server has said it rated since the app
+    /// opened ([`rank::Tell::Changed`]): each one over, a game you left
+    /// before its end too, whose prize comes just after (`coins`).
+    pub(crate) rated: u32,
 }
 
 impl Ranked {
@@ -265,6 +269,7 @@ fn hear(mut tells: MessageReader<Tell>, mut ranked: ResMut<Ranked>) {
             rank::Tell::Changed(change) => {
                 info!("{:?} rated: {:?} -> {:?} ({:+})", change.game, change.before, change.after, change.delta);
                 ranked.news.push_back(*change);
+                ranked.rated = ranked.rated.wrapping_add(1);
             }
             rank::Tell::Board(board) => {
                 ranked.boards.insert(board.game, board.clone());

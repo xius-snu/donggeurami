@@ -41,6 +41,13 @@ use crate::{
     ARENA_UPGRADE_SHOPS, Item, Kit, Purse, SAPPHIRE_PADS, Upgrades, Utility, Ware, arena_team,
 };
 
+/// How fast a bot may be going, in metres a second, and still be turned
+/// to something other than the way it goes (its foe, an anchor it hits):
+/// a step or two to where it means to stand. Faster is running, which it
+/// does facing the way it runs (since later on 2026-11-30). Mine: a
+/// third of a walk.
+const TURNED_UNDER: f32 = 2.5;
+
 /// Gravity on a body knocked up, on the way up and on the way down, in
 /// metres a second a second: the game's `GRAVITY` and `FALL_GRAVITY`.
 const RISE_GRAVITY: f32 = 22.0;
@@ -311,6 +318,12 @@ const ROAD_CLEAR: f32 = 0.35;
 /// be, as a share of its health, to leave them be whoever it is.
 const PREY_SEEN: (f32, f32) = (9.0, 19.0);
 const PREY_HALE: f32 = 0.3;
+/// Its foe lying flat ([`Squad::mind_downed`]): how long before they are
+/// up a bot staying over them thinks again whether to stay after them, in
+/// seconds; and how long it leaves them be, having made up its mind to,
+/// in seconds once they are up. Mine.
+const DOWNED_RETHINK: (f32, f32) = (0.8, 2.2);
+const DOWNED_LEFT: (f32, f32) = (3.0, 8.0);
 /// The zombies of sudden death, which nothing hurts ([`Squad::mind_zombies`];
 /// since the night of 2026-11-16, Hajun: "the ai should not try to attack
 /// the zombie, but rather run from them or try to find other alive
@@ -1953,8 +1966,9 @@ pub struct Bot {
     /// while of anything else, standing its ground or fighting where it
     /// stood, it is not one that has been getting nowhere.
     walked_at: f32,
-    /// How many of each thing it would take from a pad now, and how much
-    /// it matters.
+    /// How many of each thing it is after at a pad now, and how much it
+    /// matters: what brings it there (what it takes there is everything
+    /// within its reach, [`Squad::takes`]).
     wants: Purse,
     urgency: u8,
     /// How fast it went, the frame before.
@@ -2036,10 +2050,11 @@ pub struct Bot {
     windup: f32,
     hop_at: f32,
     weave: f32,
-    /// Which way it is to face this frame, if not the way it walks.
+    /// Which way it is to face this frame, if not the way it walks: only
+    /// while it stands, or as good as ([`TURNED_UNDER`]).
     face: Option<f32>,
     /// A person of its team is at their pad: what the pad makes is theirs
-    /// ([`Squad::wants`]).
+    /// ([`Squad::takes`]).
     yields: bool,
     /// With nothing to do, where on its island it is wandering to, and
     /// until when.
@@ -2114,6 +2129,10 @@ pub struct Bot {
     prey: Option<usize>,
     weighed: u32,
     prey_sight: Option<f32>,
+    /// Its foe lying flat, which it has made up its mind to stay over
+    /// ([`Squad::mind_downed`]): who, and when it thinks again, a moment
+    /// before they are up (none once it has).
+    downed: Option<(usize, Option<f32>)>,
     /// What it makes of the zombies just now ([`Squad::mind_zombies`]).
     dread: Option<Dread>,
     /// It is on its team's rush ([`Opening::Rush`]), as it last thought:
@@ -2263,6 +2282,7 @@ impl Bot {
             prey: None,
             weighed: 0,
             prey_sight: None,
+            downed: None,
             dread: None,
             rushing: false,
             rushed: false,
@@ -2616,6 +2636,10 @@ pub struct Squad {
     /// was last looked at ([`Squad::watch`]).
     tracks: Vec<Track>,
     watched_at: f32,
+    /// Since when whoever is in each seat has lain flat, a bus having run
+    /// them over, as it was first seen ([`Squad::watch`]): when they will
+    /// be up ([`Squad::mind_downed`]).
+    flat_since: Vec<Option<f32>>,
     /// Where every zombie that is up is, this frame ([`Squad::step`]):
     /// nobody the computer's players fight, only what they run from.
     undead: Vec<Vec3>,
@@ -2644,6 +2668,7 @@ impl Squad {
             plans: [Plan::PLAIN; ARENA_TEAMS],
             tracks: Vec::new(),
             watched_at: f32::NEG_INFINITY,
+            flat_since: Vec::new(),
             undead: Vec::new(),
             dice,
         }
@@ -2924,18 +2949,34 @@ impl Squad {
         bot.think_at = now;
     }
 
-    /// How many of each thing the bot in `seat` would take from a pad it
-    /// stands on, and how much it matters to its team that it has them:
-    /// whoever of a team wants them most is given them first. Nothing
-    /// while a person of its team is at their pad, though it stands on it
-    /// with them: what the pad makes is theirs (Hajun, 2026-11-12: "just
-    /// let it stay on the generator even while ur collecting but the item
-    /// collection goes to the player"; until then it stepped off as they
-    /// came and back on as they left).
-    pub fn wants(&self, seat: usize) -> (Purse, u8) {
-        self.bot(seat)
-            .filter(|bot| !bot.yields)
-            .map_or(([0; 4], 0), |bot| (bot.wants, bot.urgency))
+    /// How much it matters to its team that the bot in `seat` has what it
+    /// is saving for: of the computer's players within reach of the same
+    /// thing at once, the one it matters most to has it. Nothing while it
+    /// leaves its pad to a person of its team ([`Squad::takes`]).
+    pub fn urgency(&self, seat: usize) -> u8 {
+        self.bot(seat).filter(|bot| !bot.yields).map_or(0, |bot| bot.urgency)
+    }
+
+    /// Whether the bot in `seat` picks `piece` up, within its reach.
+    /// **Everything, as a person does** (since later on 2026-11-30, Hajun:
+    /// "ai bots should pick up everything in the generator. they shouldnt
+    /// be allowed to just take some. they pick up everything when they go
+    /// on it"; until then no more than its next purchases needed, the rest
+    /// left lying). But not what its own team's pad makes while a person of
+    /// its team is at that pad, though it stands on it with them: that is
+    /// theirs (Hajun, 2026-11-12: "just let it stay on the generator even
+    /// while ur collecting but the item collection goes to the player";
+    /// until then it stepped off as they came and back on as they left).
+    /// What someone who died dropped is anyone's.
+    pub fn takes(&self, seat: usize, piece: &crate::bridge_wars::Piece) -> bool {
+        if piece.dropped() {
+            return true;
+        }
+        let Some(bot) = self.bot(seat) else {
+            return false;
+        };
+        let home = ARENA_PADS[usize::from(arena_team(seat)) % ARENA_TEAMS];
+        !(bot.yields && crate::bridge_wars::generator(usize::from(piece.generator)).1 == home)
     }
 
     /// Where each team's bots stand on their island, worked out once.
@@ -3078,7 +3119,18 @@ impl Squad {
                 }
             }
         }
-        if let Some(face) = bot.face.take() {
+        // **It faces the way it runs** (since later on 2026-11-30, Hajun:
+        // "the ai are able to move sideways meaning their character is not
+        // facing the direction they are running towards, so make it so
+        // visually their character always facing the direction they are
+        // running towards"): turned to anything else (its foe, an anchor it
+        // hits, a stand) only while it stands, or as good as
+        // ([`TURNED_UNDER`]). Until then it faced its foe whichever way it
+        // walked, sideways and backwards too. Only how it looks: a punch
+        // lands by how near, whichever way it faces.
+        if let Some(face) = bot.face.take()
+            && walk.length() < TURNED_UNDER
+        {
             bot.body.yaw = face;
         }
         bot.speed = bot.body.at.xz().distance(before) / dt.max(1e-4);
@@ -3099,6 +3151,12 @@ impl Squad {
         self.watched_at = now;
         if self.tracks.len() < view.seats.len() {
             self.tracks.resize(view.seats.len(), Track::default());
+        }
+        if self.flat_since.len() < view.seats.len() {
+            self.flat_since.resize(view.seats.len(), None);
+        }
+        for (since, seen) in self.flat_since.iter_mut().zip(view.seats) {
+            *since = (seen.alive && seen.flat).then(|| since.unwrap_or(now));
         }
         for (track, seen) in self.tracks.iter_mut().zip(view.seats) {
             let at = seen.at.xz();
@@ -4108,6 +4166,74 @@ impl Squad {
         }
     }
 
+    /// What the bot makes of its foe in `foe` lying flat, a bus having run
+    /// them over ([`Squad::fight`]; since later on 2026-11-30, Hajun: "lets
+    /// say im fighting someone, and then i got hit by a bus. the enemy ai
+    /// kind of runs away then comes back at me, hit me once, then runn
+    /// away again ... humans would try to stay and kill me while i am
+    /// squashed and defenseless or run away completely, and only run maybe
+    /// if they failed to kill me by the time is up or chase if they think
+    /// they can finish me off even after i wake up"). As they go down,
+    /// once: **stay over them and finish them, or leave them be**: most
+    /// stay, the bolder, the better in a fight and the more given to
+    /// shoving people about the likelier, the more hurt the less. Staying,
+    /// a moment before they are up ([`DOWNED_RETHINK`]): **after them
+    /// still, or away**, the likelier after them the worse off they are
+    /// than it is. Each thrown, as everything of theirs is: nothing a
+    /// definite if-then. Whether it leaves them be, now.
+    fn mind_downed(&mut self, bot: &mut Bot, view: &View, foe: usize) -> bool {
+        let now = view.elapsed;
+        let temper = bot.temper;
+        let (me, them) = (view.seats[bot.seat].health, view.seats[foe].health);
+        // When they will be up, by when it saw them go down.
+        let up_at = self.flat_since.get(foe).copied().flatten().unwrap_or(now) + crate::bridge_wars::SQUASH_SECS;
+        match bot.downed.filter(|&(downed, _)| downed == foe) {
+            None => {
+                let stays = (0.72 + 0.25 * (temper.bold - 1.0) + 0.2 * temper.pvp + 0.1 * (temper.shoves - 0.8)) * if me < 0.5 { 0.6 } else { 1.0 };
+                if self.dice.roll() >= stays.clamp(0.3, 0.97) {
+                    let until = up_at + self.dice.around(DOWNED_LEFT.0, DOWNED_LEFT.1);
+                    Self::leave_be(bot, foe, until, now);
+                    return true;
+                }
+                let rethink = up_at - self.dice.around(DOWNED_RETHINK.0, DOWNED_RETHINK.1);
+                bot.downed = Some((foe, Some(rethink)));
+                bot.prey = Some(foe);
+                if foe < 32 {
+                    bot.weighed |= 1 << foe;
+                }
+                false
+            }
+            Some((_, Some(rethink))) if now >= rethink => {
+                bot.downed = Some((foe, None));
+                let chases = 0.35 + 0.9 * (me - them) + 0.2 * (temper.bold - 1.0) + 0.15 * temper.pvp;
+                if self.dice.roll() >= chases.clamp(0.1, 0.9) {
+                    let until = up_at + self.dice.around(DOWNED_LEFT.0, DOWNED_LEFT.1);
+                    Self::leave_be(bot, foe, until, now);
+                    return true;
+                }
+                false
+            }
+            Some(_) => false,
+        }
+    }
+
+    /// The bot leaves whoever is in `foe` be until `until`: no fight with
+    /// them unless they hit it first ([`Squad::foe`]), nor going to finish
+    /// them; and it thinks again now what to be doing.
+    fn leave_be(bot: &mut Bot, foe: usize, until: f32, now: f32) {
+        bot.shun = Some((foe, until));
+        if bot.prey == Some(foe) {
+            bot.prey = None;
+        }
+        if foe < 32 {
+            bot.weighed |= 1 << foe;
+        }
+        bot.downed = None;
+        bot.duel = None;
+        bot.in_reach_since = None;
+        bot.think_at = now;
+    }
+
     /// The slow layer: what the bot might be doing, each with a score,
     /// the best of them taken, the one it is on getting a bonus.
     fn think(&mut self, bot: &mut Bot, view: &View) {
@@ -4800,9 +4926,10 @@ impl Squad {
         if !matches!(best, Goal::Scout(_)) {
             bot.cutting = None;
         }
-        // What it takes from a pad: what it is saving for at its own,
+        // What it is after at a pad: what it is saving for at its own,
         // whatever lies on one it has gone out to, and on a raid what
-        // its next purchases need of what the raided have.
+        // its next purchases need of what the raided have. (What it
+        // takes there is everything within its reach: [`Squad::takes`].)
         bot.wants = match best {
             // (At another island's pad, cut off from its own: what it is
             // saving for, and silver for planks at the least.)
@@ -6088,8 +6215,9 @@ impl Squad {
     /// when they are in its reach and it is due, now and then with a jump;
     /// and where it goes, by how it is fighting them for now ([`Stance`]),
     /// which it thinks of again every few seconds and whenever either of
-    /// them steps onto a bridge or off one. It faces them whichever way
-    /// it walks.
+    /// them steps onto a bridge or off one. It is turned to them while it
+    /// stands, and faces the way it runs (since later on 2026-11-30;
+    /// [`TURNED_UNDER`]).
     #[allow(clippy::too_many_arguments)]
     fn fight(&mut self, bot: &mut Bot, view: &View, foe: usize, pace: f32, dt: f32, order: &mut Order) -> Vec2 {
         let skill = bot.skill;
@@ -6099,6 +6227,17 @@ impl Squad {
         let off = there - here;
         let away = off.length();
         bot.face = Some((-off.x).atan2(-off.y));
+        // Its foe lying flat on the road, a bus having run them over: it
+        // stays over them and finishes them, or leaves them be
+        // ([`Squad::mind_downed`]).
+        let lying = view.seats[foe].flat;
+        if lying {
+            if self.mind_downed(bot, view, foe) {
+                return Vec2::ZERO;
+            }
+        } else if bot.downed.is_some_and(|(downed, _)| downed == foe) {
+            bot.downed = None;
+        }
 
         // How good it is in a fight ([`Temper::pvp`]): the better, the
         // sooner its first punch comes once it has someone in reach, and
@@ -6120,9 +6259,15 @@ impl Squad {
             let since = *bot.in_reach_since.get_or_insert(now);
             if (lunging || now - since >= bot.windup) && now >= bot.punch_at {
                 // Not to the beat: a little sooner, a little later; the
-                // best of them nearly to it.
-                let (soonest, latest) = (every * (0.75 + 0.2 * pvp + 0.05 * craft), every * (1.3 - 0.24 * pvp - 0.06 * craft));
-                bot.punch_at = now + self.dice.around(soonest, latest.max(soonest)).max(HURT_TIME * craft);
+                // best of them nearly to it. Someone lying flat it hits
+                // as fast as a blow takes, as it does an anchor.
+                let (soonest, latest) = if lying {
+                    skill.anchor_every
+                } else {
+                    (every * (0.75 + 0.2 * pvp + 0.05 * craft), every * (1.3 - 0.24 * pvp - 0.06 * craft))
+                };
+                let floor = if lying { HURT_TIME + 0.02 } else { HURT_TIME * craft };
+                bot.punch_at = now + self.dice.around(soonest, latest.max(soonest)).max(floor);
                 bot.windup = self.dice.around(windup * 0.5, windup * 1.6);
                 order.punch = Some(foe);
                 // On the run only if it really was running in.
@@ -6169,13 +6314,24 @@ impl Squad {
         let Some(mut duel) = bot.duel else {
             return Vec2::ZERO;
         };
-        // Someone lying flat is neither stood off nor lain in wait for:
-        // it goes up to them.
-        if view.seats[foe].flat && matches!(duel.stance, Stance::Wait | Stance::Ambush) {
+        // Someone lying flat is neither stood off, lain in wait for, gone
+        // round nor poked at: it goes up to them and stays there (since
+        // later on 2026-11-30 not poked at nor gone round either).
+        if lying && duel.stance != Stance::Press {
             duel.stance = Stance::Press;
             duel.spot = None;
         }
-        if struck {
+        if struck && lying {
+            // Over them, blow after blow: no stepping back between, a blow
+            // knocking nobody lying flat (since later on 2026-11-30; until
+            // then it stepped back out of their reach after each blow and
+            // ran in for the next, which looked like running off and
+            // coming back for each).
+            duel.back_until = now;
+            duel.lunge = false;
+            duel.charge = false;
+            duel.spot_until = now;
+        } else if struck {
             // In and out: back out of their reach until its next punch is
             // nearly due, to come in again on the run, where a punch
             // knocks further. Poking is that; and the better a bot is in a
@@ -6314,6 +6470,13 @@ impl Squad {
                 Some(lair) => toward(self, bot, lair, pace),
                 None => Vec2::ZERO,
             },
+            // Someone lying flat: within reach of them, and there; no spot
+            // round them to knock them off anything from, a blow knocking
+            // nobody lying flat (since later on 2026-11-30).
+            Stance::Press if lying => {
+                duel.spot = None;
+                if away <= REACH * PRESS_IN { Vec2::ZERO } else { toward(self, bot, aim, pace) }
+            }
             Stance::Press | Stance::Circle | Stance::Poke | Stance::Rush => {
                 let backing = duel.stance != Stance::Rush && now < duel.back_until;
                 if duel.spot.is_none() || now >= duel.spot_until {
@@ -6353,7 +6516,7 @@ impl Squad {
         // off its land after them, nor while it backs off a step.
         let due = now >= bot.punch_at - 0.15 && away <= REACH + BODY + 1.2;
         let backing = now < duel.back_until && !duel.lunge;
-        if duel.charge && due && !backing && !(me_out && foe_out) && duel.stance != Stance::Wait {
+        if duel.charge && due && !backing && !lying && !(me_out && foe_out) && duel.stance != Stance::Wait {
             walk = off.normalize_or_zero() * pace;
         }
         // Off the bridge and past them: on the land, it fights on as it
@@ -10335,6 +10498,83 @@ mod tests {
         rig.flat.clear();
         rig.step(Some(Vec2::new(4.5, 0.0)));
         assert_eq!(rig.bot().prey(), None, "up again, they are nobody's to finish");
+    }
+
+    #[test]
+    fn over_its_foe_flattened_mid_fight_it_stays_hitting_them_or_leaves_them_be_and_never_runs_off_and_back() {
+        // Hajun: "lets say im fighting someone, and then i got hit by a
+        // bus. the enemy ai kind of runs away then comes back at me, hit
+        // me once, then runn away again ... humans would try to stay and
+        // kill me while i am squashed and defenseless or run away
+        // completely".
+        let person = Vec2::new(1.2, 0.0);
+        let (mut stayed, mut left) = (0u32, 0u32);
+        for who in ["ESTP", "ISTP", "ENTJ", "INFP"] {
+            for seed in 0..12 {
+                let mut rig = Rig::new(round_island(30.0), seed, who, Vec2::new(-1.2, 0.0), 200.0);
+                // At them a moment, standing.
+                let fighting = (0..(3.0 / Rig::FRAME) as usize).any(|_| rig.step(Some(person)).punch == Some(0));
+                assert!(fighting, "{who} seed {seed}: never at them");
+                // A bus runs them over: six seconds of them lying there.
+                rig.flat.push(0);
+                let (mut blows, mut furthest, mut widest) = (0u32, 0.0f32, 0.0f32);
+                let mut last = None;
+                for frame in 0..(6.0 / Rig::FRAME) as usize {
+                    let at = frame as f32 * Rig::FRAME;
+                    if rig.step(Some(person)).punch == Some(0) {
+                        blows += 1;
+                        if let Some(was) = last {
+                            widest = widest.max(at - was);
+                        }
+                        last = Some(at);
+                    }
+                    if at > 0.5 {
+                        furthest = furthest.max(rig.at().distance(person));
+                    }
+                }
+                if blows == 0 {
+                    left += 1;
+                    continue;
+                }
+                stayed += 1;
+                // Over them the whole while, and blow after blow, as fast
+                // as one takes: never off out of their reach and back.
+                assert!(furthest < REACH + BODY + 0.6, "{who} seed {seed}: {furthest} m off them");
+                assert!(blows >= 6, "{who} seed {seed}: {blows} blows in six seconds");
+                assert!(widest < Skill::MODERATE.anchor_every.1 + 0.3, "{who} seed {seed}: {widest} s between two blows");
+            }
+        }
+        println!("over someone flattened mid-fight: {stayed} stayed and {left} left them be");
+        assert!(stayed > 3 * left && left > 0, "{stayed} stayed, {left} left");
+    }
+
+    #[test]
+    fn a_bot_fighting_faces_the_way_it_runs_and_is_turned_to_its_foe_only_standing() {
+        // Hajun: "the ai are able to move sideways meaning their character
+        // is not facing the direction they are running towards".
+        let person = Vec2::new(1.5, 0.0);
+        let (mut running, mut standing) = (0u32, 0u32);
+        for who in ["ESTP", "ISTJ", "ENFP", "INTJ"] {
+            for seed in 0..6 {
+                let mut rig = Rig::new(round_island(30.0), seed, who, Vec2::new(-1.5, 0.0), 200.0);
+                for _ in 0..(10.0 / Rig::FRAME) as usize {
+                    let was = rig.at();
+                    rig.step(Some(person));
+                    let body = &rig.bot().body;
+                    let facing = Vec2::new(-body.yaw.sin(), -body.yaw.cos());
+                    let went = (rig.at() - was) / Rig::FRAME;
+                    if went.length() > TURNED_UNDER + 1.5 {
+                        running += 1;
+                        assert!(facing.dot(went.normalize()) > 0.8, "{who} seed {seed}: running {went} facing {facing}");
+                    } else if went.length() < 0.1 && rig.bot().foe == Some(0) {
+                        standing += 1;
+                        let toward = (person - rig.at()).normalize_or_zero();
+                        assert!(facing.dot(toward) > 0.95, "{who} seed {seed}: standing, facing {facing} and not them");
+                    }
+                }
+            }
+        }
+        assert!(running > 200 && standing > 200, "running {running} frames, standing {standing}");
     }
 
     #[test]

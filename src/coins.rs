@@ -42,6 +42,7 @@ use crate::builder::DIALOG_LAYER;
 use crate::hud::{self, BalanceCoin, BalanceText};
 use crate::island::Venue;
 use crate::lobby::Balance;
+use crate::rank::Ranked;
 use crate::table::TableView;
 use crate::ui::{fill, ui};
 
@@ -102,6 +103,10 @@ const SWELL_SECS: f32 = 0.16;
 const ARRIVE_WAIT: f32 = 0.6;
 const GRACE: f32 = 4.0;
 const UNSURE: f32 = 1.0;
+/// How long after you come back to the town from a game that was not over
+/// (Leave pressed, out of it) its end may still pay you, in seconds: a game
+/// of Bridge Wars is twenty minutes, and its results some more.
+const LEFT_MOST: f32 = 25.0 * 60.0;
 pub(crate) const EXPECT_SECS: f32 = 8.0;
 const WAIT_MOST: f32 = 5.0;
 /// Over everything on the screen but the opening's cover: the coins, and
@@ -143,6 +148,16 @@ pub(crate) struct Coins {
     /// longer a rise there is the game's you came back from.
     back: f32,
     grace: f32,
+    /// Back in the town from a game that was not over, how much longer its
+    /// end may pay you ([`LEFT_MOST`]); and the rises there meanwhile, each
+    /// how much and how much longer it may be its prize ([`UNSURE`]).
+    left: f32,
+    recent: Vec<(u32, f32)>,
+    /// How many games of yours the server had said it rated (`rank`), as
+    /// last looked; and whether it has looked at all (the town as the app
+    /// opens is come back to from no game).
+    rated: u32,
+    looked: bool,
     /// Your balance as last seen.
     seen: Option<u32>,
 }
@@ -184,21 +199,46 @@ impl Coins {
     /// back to the town from a game that was over, or seeing that it is.
     fn moved(&mut self, town: bool, over: bool) -> u32 {
         let mut held = 0;
+        let first = !std::mem::replace(&mut self.looked, true);
         if town && !self.in_town {
             self.back = 0.0;
             if self.was_over {
                 self.grace = GRACE;
                 held += self.settle();
+            } else if !first {
+                // Out of a game before its end: it may pay you yet.
+                self.left = LEFT_MOST;
             }
         }
         if !town && over {
             held += self.settle();
+        }
+        if !town {
+            self.left = 0.0;
+            self.recent.clear();
         }
         self.in_town = town;
         if !town {
             self.was_over = over;
         }
         held
+    }
+
+    /// The server has said it rated a game of yours (`rank`): in the town,
+    /// out of a game before its end, that game is over now, and what it
+    /// pays you is its prize, held for the burst ([`GRACE`]), the rise just
+    /// before this word too (since later on 2026-11-30, Hajun: "coin
+    /// animation need to show even when u press "leave" after u lost if u
+    /// got some coin"; it was not flown in until then). What comes to be
+    /// held by it.
+    fn game_rated(&mut self, town: bool) -> u32 {
+        if !town || self.left <= 0.0 {
+            return 0;
+        }
+        self.grace = GRACE;
+        let sum: u32 = self.recent.drain(..).map(|(coins, _)| coins).sum();
+        self.won += sum;
+        sum
     }
 
     /// Every rise not yet known to be a game's is: held for the town.
@@ -225,17 +265,26 @@ impl Coins {
         }
         match self.expected.iter().position(|expected| expected.coins == rise) {
             Some(at) => Came::Burst(rise, self.expected.remove(at).from),
-            None => Came::Nothing,
+            None => {
+                // Out of a game before its end, a rise may be its prize,
+                // the word that it is over coming a moment after ([`Coins::game_rated`]).
+                if self.left > 0.0 {
+                    self.recent.push((rise, UNSURE));
+                }
+                Came::Nothing
+            }
         }
     }
 
     /// `dt` seconds on.
     fn tick(&mut self, dt: f32) {
         self.grace = (self.grace - dt).max(0.0);
-        for (_, left) in &mut self.unsure {
+        self.left = (self.left - dt).max(0.0);
+        for (_, left) in self.unsure.iter_mut().chain(&mut self.recent) {
             *left -= dt;
         }
         self.unsure.retain(|&(_, left)| left > 0.0);
+        self.recent.retain(|&(_, left)| left > 0.0);
         for expected in &mut self.expected {
             expected.left -= dt;
         }
@@ -330,6 +379,7 @@ fn watch(
     time: Res<Time>,
     me: Query<(&Balance, &Venue), With<Player>>,
     over: Over,
+    ranked: Res<Ranked>,
     targets: Query<(&UiGlobalTransform, &ComputedNode, &ComputedUiRenderTargetInfo, &InheritedVisibility), With<BalanceCoin>>,
     assets: Res<AssetServer>,
     mut coins: ResMut<Coins>,
@@ -341,6 +391,11 @@ fn watch(
     };
     let (town, over) = (here == Venue::Town, over.now());
     let mut holding = held.0 + coins.moved(town, over);
+    // A game of yours rated: one you left before its end may pay you now.
+    if coins.rated != ranked.rated {
+        coins.rated = ranked.rated;
+        holding += coins.game_rated(town);
+    }
     let mut now = None;
     if let Some(seen) = coins.seen
         && balance.0 > seen
@@ -848,6 +903,45 @@ mod tests {
         coins.tick(GRACE);
         assert_eq!(coins.rose(50, true, false), Came::Nothing, "the grace is over");
         assert_eq!(coins.due(), Some(350));
+    }
+
+    #[test]
+    fn a_game_left_before_its_end_still_flies_its_prize_in_when_it_ends() {
+        // Hajun: "coin animation need to show even when u press "leave"
+        // after u lost if u got some coin".
+        let mut coins = Coins::default();
+        coins.moved(true, false);
+        coins.moved(false, false);
+        // Out of it and Leave pressed: back in the town, the game going on.
+        assert_eq!(coins.moved(true, false), 0);
+        coins.tick(60.0);
+        // Something sold meanwhile: no prize, and nothing comes of it.
+        assert_eq!(coins.rose(30, true, false), Came::Nothing);
+        coins.tick(UNSURE + 0.1);
+        // Minutes on, the game ends: the server says it rated it, and its
+        // prize comes a moment after: held, and out at once.
+        coins.tick(300.0);
+        assert_eq!(coins.game_rated(true), 0);
+        assert_eq!(coins.rose(150, true, false), Came::Won(150));
+        assert_eq!(coins.due(), Some(150));
+        // Or the prize a moment before the word: held as the word comes.
+        coins.tick(GRACE);
+        assert_eq!(coins.rose(200, true, false), Came::Nothing);
+        coins.tick(UNSURE * 0.5);
+        assert_eq!(coins.game_rated(true), 200);
+        assert_eq!(coins.due(), Some(200));
+        // A game rated with none left before its end: nothing of it.
+        let mut stayed = Coins::default();
+        stayed.moved(true, false);
+        assert_eq!(stayed.game_rated(true), 0);
+        assert_eq!(stayed.rose(50, true, false), Came::Nothing);
+        // Nor once the longest game is long over.
+        coins.tick(LEFT_MOST);
+        assert_eq!(coins.game_rated(true), 0);
+        assert_eq!(coins.rose(150, true, false), Came::Nothing);
+        // Nor away from the town: a game there pays as any does.
+        coins.moved(false, false);
+        assert_eq!(coins.game_rated(false), 0);
     }
 
     #[test]

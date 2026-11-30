@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+0. Latest on 2026-11-30 the computer's players take all a pad holds, face the way they run, and stay over whoever a bus has flattened or leave them be; and a team out of the game is said
 1. Since later on 2026-11-30 the computer's players hit an anchor as fast as it takes a punch, go for it before the loot, take what the dead drop, rush, come unseen and hunt, and play better by their level; an anchor mends, and can be given a laser and fortified; and a fireball hits harder and wider and holes a bridge
 1. Since 2026-11-30 you search for a game from the town, and the computer's players are there as everyone goes in together
 2. Since 2026-11-29 a game costs 100 coins and pays everyone 400, 200, 150 or nothing by how their team came
@@ -74,6 +75,100 @@ deployed with it, the binary before kept on the VM as
 was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
+
+- **Latest on 2026-11-30 the computer's players take all a pad holds, face
+  the way they run, and stay over whoever a bus has flattened or leave
+  them be; and a team out of the game is said**, four of Hajun's asks of
+  that evening, one after another while the last were being done.
+  **Deployed at 12:03:08 UTC on 2026-11-30, and in APK 69**
+  (`docs/building.md`): the first three are the server's online
+  (`shared/src/bots.rs`, `server/src/arena.rs`), the fourth the app's.
+  Nothing sent changed: protocol 28 still.
+  - **All a pad holds** (Hajun: "ai bots should pick up everything in the
+    generator. they shouldnt be allowed to just take some. they pick up
+    everything when they go on it"): one of the computer's players takes
+    everything within its reach, as a person does (`Squad::takes`), where
+    since 2026-11-12 it took only what its next purchases needed and left
+    the rest lying (`Squad::wants`, gone; `Squad::urgency` orders two
+    within reach of one thing). But not what its own team's pad makes while
+    a person of its team is at that pad, Hajun's of 2026-11-12 ("the item
+    collection goes to the player"); what the dead drop is anyone's, as
+    ever. When it goes to a pad is as it was (`Bot::wants`, what brings it
+    there). The server's (`Game::mint_step`) and a device's offline
+    (`arena::drive_bots`) alike.
+  - **Facing the way it runs** (Hajun: "the ai are able to move sideways
+    meaning their character is not facing the direction they are running
+    towards, so make it so visually their character always facing the
+    direction they are running towards"): in a fight a bot faced its foe
+    whichever way it walked, circling and backing off too. Now whatever it
+    would be turned to (its foe, an anchor it hits, a stand) it is only
+    while it stands or as good as, under 2.5 m a second (`TURNED_UNDER`,
+    mine, a third of a walk), and running it faces the way it runs
+    (`Squad::step`). Only how it looks: a bot's punch lands by how near,
+    and knocks from where it stands, whichever way it faces.
+  - **Over whoever a bus has flattened** (Hajun: "lets say im fighting
+    someone, and then i got hit by a bus. the enemy ai kind of runs away
+    then comes back at me, hit me once, then runn away again, then come
+    back and hit me once. like that. thats not natural - humans would try
+    to stay and kill me while i am squashed and defenseless or run away
+    completely, and only run maybe if they failed to kill me by the time is
+    up or chase if they think they can finish me off even after i wake
+    up"). That was its footwork: after each punch, stepping back out of
+    reach to come in again on the run (`Stance::Poke`, and the better ones
+    from any stance), or running at them for a punch thrown running
+    (`Duel::charge`), through them; for knocks, and a body lying flat is
+    knocked nowhere. Now (`Squad::mind_downed`), **as its foe goes down it
+    makes up its mind once: stay over them and finish them, or leave them
+    be** (most stay; the bolder, the better in a fight and the more given
+    to shoving the likelier; hurt under half, the less); **staying**, it
+    stands within reach of them and hits them as fast as a blow takes, as
+    it hits an anchor (`Skill::anchor_every`): no stepping back, no
+    charging, no spot round them; **a moment before they are up** (0.8 to
+    2.2 s, `DOWNED_RETHINK`, by when it saw them go down, `Squad::flat_since`,
+    `SQUASH_SECS` 10): after them still, the likelier the worse off they
+    are than it is, or away; **leaving**, it gives them up until 3 to 8 s
+    after they are up (`DOWNED_LEFT`, `Squad::leave_be`), unless they hit
+    it. Every one of these thrown (Hajun's rule for them). All mine but
+    the shape of it, which is Hajun's words.
+  - **A team out of the game is said** (Hajun: "there should be a
+    notification when a team is "eliminated" meaning they all died after
+    anchor broken similar to how there is notification when a teams nachor
+    is down"): across the screen as an anchor's breaking is, "Team Green
+    eliminated!" (`words.arena.team_eliminated`), and in the chat, "Team
+    Green was eliminated." in the team's colour (`words.chat.eliminated`;
+    `arena::eliminate`), by who is out, the server's online and the
+    device's offline. Not of the team whose going ends the game (its result
+    says that), nor across the screen while you are out yourself, your
+    panel standing where the headline would, and which says your own
+    team's going (the chat says it). A game come back to says nothing of a
+    team out before you were back. **The anchors' headlines and these come
+    one at a time** (`arena::Notice`, `say_notices`): an anchor broken
+    with its team all dead says both, which stood one over the other.
+  - **Measured** (60 games of the computer's alone, `many_games_of_bots`,
+    the same seeds before and after all three): over at 685 s on average,
+    693 after; the first bridges to the middle at 28 s, the same; the first
+    sword at 39 s, 42; the first upgrade 77 s, the same; anchors broken by
+    punches before ten minutes 2.42 a game, 2.50; going for someone lying
+    flat 0.53 a game, 1.08. And by tests:
+    `bots::tests::over_its_foe_flattened_mid_fight_it_stays_hitting_them_or_leaves_them_be_and_never_runs_off_and_back`
+    (48 fights: 45 stayed, never further from them than a reach and 0.6
+    m, never longer between two blows than the slowest of its anchor pace
+    and 0.3 s, at least six blows in six seconds; 3 left them be) and
+    `a_bot_fighting_faces_the_way_it_runs_and_is_turned_to_its_foe_only_standing`
+    (which fails with the old facing: a bot running at 8.8 m/s facing
+    sideways); `arena::tests::a_team_all_out_is_said_...` and
+    `nothing_is_said_across_the_screen_while_you_are_out_only_in_the_chat`.
+    The server's test of a person's bot teammate at the pad
+    (`a_person_s_bot_teammate_comes_to_the_pad_...`) counts its visits no
+    longer while it backs off there hurt (`Goal::Retreat`): with the dice
+    gone another way, one stood there 7.7 s mending after a bot had stayed
+    over it flattened, which was no visit for what the pad makes.
+  - **Seen**: a hidden game of the computer's alone (`RT_ARENA_WATCH=1`,
+    `RT_ARENA_FROM=830`, a picture a second): "Team Green eliminated!" and
+    its chat line, and "Team Yellow eliminated!" after it in its turn, and
+    the game's end with nothing more said. **Not**: the facing or the
+    flattened on the screen, a phone, a game of them on the server since
+    the deploy.
 
 - **Since later on 2026-11-30 the computer's players hit an anchor as fast
   as it takes a punch, go for it before the loot, take what the dead drop,

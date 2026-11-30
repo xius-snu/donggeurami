@@ -706,9 +706,10 @@ pub(crate) struct ProfileColours {
 /// selector's cards as Hajun drew them, black and lit, their words and the
 /// fainter second line of the band; each game's band from its left end to
 /// its right, another game's, and one blocked out; the season's line; the
-/// Leaderboard button, at rest and lit; the board's window and your own row
-/// on it; a change
-/// for the better and the worse; the plate that says it after a game; and
+/// Leaderboard button, at rest and lit; the board's window, your own row
+/// on it, and the stroke round each row's place on its badge (since later
+/// on 2026-11-30: black, as round the number of Hajun's `top100.png`); a
+/// change for the better and the worse; the plate that says it after a game; and
 /// each tier's title plate on the profile, and a Top 100's.
 #[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
@@ -755,6 +756,8 @@ pub(crate) struct RankColours {
     pub off_to: Color,
     #[serde(deserialize_with = "colour")]
     pub mine: Color,
+    #[serde(deserialize_with = "colour")]
+    pub stroke: Color,
     #[serde(deserialize_with = "colour")]
     pub up: Color,
     #[serde(deserialize_with = "colour")]
@@ -1724,6 +1727,10 @@ pub(crate) struct RankWords {
     pub title: String,
     pub leaderboard: String,
     pub tap_to_play: String,
+    /// A card's second line while you search for a game (since later on
+    /// 2026-11-30): the game searched for, and the others.
+    pub searching: String,
+    pub searching_other: String,
     pub unranked: String,
     pub top: String,
     pub sr: String,
@@ -2207,6 +2214,9 @@ pub(crate) struct ChatWords {
     /// An anchor's laser shot someone dead (`{name}`), `{team}`'s (since
     /// 2026-11-30).
     pub zapped: String,
+    /// `{team}` out of the game, every one of it dead with its anchor gone
+    /// (since later on 2026-11-30, `arena::eliminate`).
+    pub eliminated: String,
 }
 
 /// The friends' panel (`friends`): its headings, with `{online}` and `{all}`
@@ -2366,6 +2376,9 @@ pub(crate) struct ArenaWords {
     pub anchor_gone: String,
     pub anchor_destroyed: String,
     pub your_anchor_destroyed: String,
+    /// A team out of the game (`{team}`; since later on 2026-11-30,
+    /// `arena::eliminate`).
+    pub team_eliminated: String,
     pub victory: String,
     pub defeat: String,
     pub times_up: String,

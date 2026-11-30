@@ -246,6 +246,12 @@ impl Log {
         self.lines.clear();
     }
 
+    /// Every line's words, oldest first, for the tests of what is said.
+    #[cfg(test)]
+    pub(crate) fn said(&self) -> Vec<String> {
+        self.lines.iter().map(|(_, line)| line.0.iter().map(|(words, _)| words.as_str()).collect()).collect()
+    }
+
     /// The number of the oldest line there is, or the next one's with
     /// none.
     fn first(&self) -> u64 {

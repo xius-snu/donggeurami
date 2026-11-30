@@ -7,6 +7,38 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Later on 2026-11-30: a game left before its end flies its prize in too
+
+Hajun: "also coin animation need to show even when u press "leave" after
+u lost if u got some coin".
+
+- **Out of a game and Leave pressed before it is over** (your team out in
+  Bridge Wars, off the ice in Knock Off): the game goes on without you, and
+  pays everyone at its end, you too, while you stand in the town; that rise
+  was not a game's prize to `coins`, and the number just went up. Now
+  `coins::Coins` keeps, for 25 minutes after you come back from a game that
+  was not over (`LEFT_MOST`), an ear for its end: the server rates a game
+  and tells each of its people the moment it is over, whoever has left it
+  (`rank::Tell::Changed`, counted on the device as `Ranked::rated`), and
+  pays them through the database a moment after. So a rating in the town,
+  out of a game early, makes the next four seconds' rise the game's prize
+  (`GRACE`), and a rise in the second before it too (`UNSURE`, the
+  database being quick): the coins burst out of the middle of the screen
+  and fly in as after any game (`Coins::game_rated`).
+- Every rated game: Bridge Wars, Knock Off, Home Builder, Blend In (Bridge
+  Race and Last Stand are rated by nobody, their cards off). Nothing new
+  sent: protocol 28 still, and no deploy needed for it.
+- **My calls**: 25 minutes; the app's first look at the town counts as
+  coming back from no game (`Coins::looked`), so a game left by closing
+  the app is not watched for; something sold in the four seconds after a
+  game left early is rated flies in as its prize (rare, harmless).
+- **Checked**: `cargo test --lib`
+  (`coins::tests::a_game_left_before_its_end_still_flies_its_prize_in_when_it_ends`:
+  a sale meanwhile no prize, the prize after the word and the prize a
+  moment before it both flown in, nothing once the longest game is long
+  over, nothing away from the town). In APK 69. **Not**: a real game left
+  early and ended with the app in the town (only the unit test), a phone.
+
 ## What a game pays you flies into your coins, back in the town (2026-11-30)
 
 Hajun: "i want to add a visual effect for after minigame finish, u getting

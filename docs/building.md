@@ -7,6 +7,34 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 69: the computer's players take all a pad holds, face the way they run, and finish or leave whoever lies flat; a team out said; the board's places stroked; the selector open while you search; a game left early flies its prize in
+
+2026-11-30, 21:03 here (12:03 UTC). Asked for: "yep", to "Should I deploy
+the server, build APK 69 and push to git?", after seven asks of the
+evening (`docs/bridge-wars.md`, `docs/ranks.md`, `docs/minigames.md` and
+`docs/town-hud.md`, at the top of each). No other session was running.
+
+- **The server**: deployed at 12:03:08 UTC with all of it, the binary
+  before kept as `.prev-2026-11-30c` (sha1 6df25a40). Nobody had been
+  connected since 11:14 UTC (Hajun's game of Bridge Wars, over at 11:14:25).
+  It started with "2 ratings and 0 season titles kept"; no table changed.
+  Checked after with this PC's own account (똥#3690, a scratch `APPDATA`
+  with a copy of `device.id`, the same by sha1), hidden: connected,
+  "똥#3690 joined, in Town(0)", the town's clock within 11 ms, the journal
+  clean. Protocol 28 still: APK 67 and 68 play on.
+- `versionCode` 69, read back with `aapt dump badging`. cargo ndk 2 m 57 s
+  (`release-android`), stripped from 211.2 MB to 116.7 MB,
+  `GameActivity_onCreate` and the ten `MainActivity` methods in it, the new
+  words in it ("Already searching", "eliminated!", the stroke's colour;
+  the models, pictures and `ui.ron` hashed the same before and after);
+  Gradle 8 s. 142,451,800 bytes: 308 of the game's files under `assets/`,
+  each equal byte for byte to the one on disk (`assets/ranks` left out, the
+  18 badges in), the library equal to the stripped one.
+- Committed and pushed in one commit with this entry, everything but
+  Hajun's own `todotasks.txt`; no code changed after the library's build
+  began.
+- **Not put on a phone.**
+
 ## APK 68: every row of a game's board has the Top 100's badge with its place
 
 2026-11-30, 19:13 here (10:13 UTC). Asked for: "then rebuild apk and push
