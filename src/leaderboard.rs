@@ -27,8 +27,6 @@
 //! there is none. Its cross, a tap anywhere off it, or on desktop `Escape`,
 //! takes it down, back to the selector.
 
-use std::f32::consts::TAU;
-
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use roundtown_net::rank::{self, Row, Tier};
@@ -39,7 +37,7 @@ use crate::flick::{self, Coasting, Throw, Track};
 use crate::games;
 use crate::hud::TakesPress;
 use crate::net::Online;
-use crate::rank::{Ranked, SMALL_TOP_BADGE, small_badge};
+use crate::rank::{Ranked, SMALL_TOP_BADGE, small_badge, stroked_place};
 use crate::ui::{UiChanged, fill, ui};
 use crate::window;
 
@@ -65,9 +63,6 @@ const HEADING_GAP: f32 = 2.0;
 const ROW: f32 = 7.0;
 const BADGE: f32 = 5.6;
 const PLACE_TEXT: f32 = 2.2;
-/// How far the black stroke round a place on its badge reaches out, as a
-/// share of the place's size ([`stroked_place`]). Mine.
-const PLACE_STROKE: f32 = 0.08;
 const BADGE_IN: f32 = 0.7;
 const BADGE_GAP: f32 = 2.2;
 const NAME_WIDTH: f32 = 25.8;
@@ -443,7 +438,9 @@ fn spawn_row(commands: &mut Commands, assets: &AssetServer, list: Entity, row: &
             Pickable::IGNORE,
         ))
         .id();
-    stroked_place(commands, badge, row.place);
+    // Its place, a little over the badge's middle, on its gem, in a black
+    // stroke (`rank::stroked_place`).
+    stroked_place(commands, badge, row.place, PLACE_TEXT, BADGE * 0.1);
     let column = |width: Option<f32>| Node {
         width: width.map_or(Val::Auto, Val::VMin),
         flex_shrink: 0.0,
@@ -475,45 +472,6 @@ fn spawn_row(commands: &mut Commands, assets: &AssetServer, list: Entity, row: &
 /// in the Top 100.
 fn badge_of(row: &Row) -> &'static str {
     if TIER_BADGES && !row.top { small_badge(Tier::of(row.sr)) } else { SMALL_TOP_BADGE }
-}
-
-/// A row's place written over its badge, a little over its middle, on its
-/// gem: white in a black stroke, as the number on Hajun's `top100.png` is
-/// (since later on 2026-11-30, Hajun: "the number on top of the top100
-/// icon need a black stroke so that it looks similar to top100.png"; a
-/// soft shadow under it until then). Bevy draws no stroke round words, so
-/// it is eight copies of them round them in the stroke's colour
-/// (`colours.rank.stroke`), [`PLACE_STROKE`] of their size off, as round
-/// the coins' "+400" (`coins`), and the white over them.
-fn stroked_place(commands: &mut Commands, badge: Entity, place: u16) {
-    let colours = ui().colours.rank;
-    let said = place.to_string();
-    let words = commands
-        .spawn((
-            ChildOf(badge),
-            Node {
-                margin: UiRect::bottom(Val::VMin(BADGE * 0.1)),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let off = PLACE_TEXT * PLACE_STROKE;
-    for step in 0..8 {
-        let way = Vec2::from_angle(step as f32 * TAU / 8.0) * off;
-        commands.spawn((
-            ChildOf(words),
-            window::words(said.clone(), PLACE_TEXT, colours.stroke),
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::ZERO,
-                top: Val::ZERO,
-                ..default()
-            },
-            UiTransform::from_translation(Val2::new(Val::VMin(way.x), Val::VMin(way.y))),
-        ));
-    }
-    commands.spawn((ChildOf(words), window::words(said, PLACE_TEXT, colours.words)));
 }
 
 /// A press goes down on the list: it stops if it was going on by itself.

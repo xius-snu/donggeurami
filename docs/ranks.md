@@ -10,12 +10,12 @@ the plate after a game), `src/games.rs` (the selector) and
 
 ## Contents
 
-0. Latest on 2026-11-30: the board's places in a black stroke
+0. Latest on 2026-11-30: the board's places in a black stroke, and the selector's Top 100 place
 1. Later still on 2026-11-30: every row of the board has the Top 100's badge
 2. Later on 2026-11-30: everyone begins at Bronze, and there are no placements
 3. 2026-11-30: ranks, built: SR in every game, the selector and board as Hajun drew them, the computer at every level
 
-## Latest on 2026-11-30: the board's places in a black stroke
+## Latest on 2026-11-30: the board's places in a black stroke, and the selector's Top 100 place
 
 Hajun: "also in the minigame leaderboard. the number on top of the top100
 icon need a black stroke so that it looks similar to top100.png".
@@ -25,15 +25,22 @@ icon need a black stroke so that it looks similar to top100.png".
   stroke's colour, 0.08 of its size off (`PLACE_STROKE`, mine), as the
   coins' "+400" is drawn, Bevy drawing no stroke round words; its colour
   `colours.rank.stroke`, `#000000`, in `ui.ron`. Its size and place on the
-  badge as they were. The selector's own Top 100 place (a card of someone
-  in the Top 100) still has the shadow: not asked.
+  badge as they were.
+- **And the selector's card's Top 100 place** (a little later, after APK
+  69, Hajun: "put the black stroke on the selector's top 100 number too"):
+  the same stroke over its badge's gem, its size and place as they were,
+  where it had the shadow. One helper for both, `rank::stroked_place` (the
+  board's own until then), given each its size and how far over the
+  badge's middle.
 - The selector opens while you search since the same evening
   (`docs/minigames.md`, at the top).
 - **Checked**: the hidden run of the selector during a search
   (`docs/minigames.md`), the board on it with you first and 152nd, each
   place enlarged beside a small copy of Hajun's `top100.png`: white with a
   black rim, as his is (his digits are heavier: Inter's are as the game
-  has them). In APK 69. **Not** on a phone.
+  has them). In APK 69. The selector's card: a hidden run against a server
+  on this PC with a made-up standing, a card 7th and one 100th, enlarged:
+  the same white in a black rim. `cargo test --lib`. **Not** on a phone.
 
 ## Later still on 2026-11-30: every row of the board has the Top 100's badge
 

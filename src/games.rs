@@ -708,20 +708,10 @@ fn spawn_card(commands: &mut Commands, assets: &AssetServer, row: Entity, game: 
             Pickable::IGNORE,
         ))
         .id();
-    // A Top 100 place, written over its badge's gem.
+    // A Top 100 place, written over its badge's gem in a black stroke, as
+    // the board's places are (`rank::stroked_place`).
     if let Some(place) = shown.place {
-        commands.spawn((
-            ChildOf(badge),
-            Node {
-                margin: UiRect::bottom(Val::VMin(BADGE * 0.12)),
-                ..default()
-            },
-            window::words(place.to_string(), PLACE_TEXT, colours.words),
-            TextShadow {
-                offset: Vec2::splat(1.5),
-                color: Color::BLACK.with_alpha(0.8),
-            },
-        ));
+        rank::stroked_place(commands, badge, place, PLACE_TEXT, BADGE * 0.12);
     }
     commands.spawn((ChildOf(top), window::words(shown.under.clone(), UNDER_TEXT, colours.words)));
     if let Some(group) = shown.group.clone() {

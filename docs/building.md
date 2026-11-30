@@ -7,6 +7,26 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 70: the selector's Top 100 place in a black stroke
+
+2026-11-30, after APK 69. Asked for: "put the black stroke on the
+selector's top 100 number too" (`docs/ranks.md`, at the top), and then,
+built and asked whether to push: "push". No other session was running.
+
+- **No deploy**: nothing in `shared/` or `server/` changed. Protocol 28
+  still: APK 67 to 69 play on.
+- `versionCode` 70, read back with `aapt dump badging`. cargo ndk 4 m 13 s
+  (`release-android`), stripped from 211.1 MB to 116.7 MB,
+  `GameActivity_onCreate` and the ten `MainActivity` methods in it (the
+  models, pictures and `ui.ron` hashed the same before and after); Gradle
+  4 s. 142,442,584 bytes: 308 of the game's files under `assets/`, each
+  equal byte for byte to the one on disk, the library equal to the
+  stripped one.
+- Committed and pushed in one commit with this entry, everything but
+  Hajun's own `todotasks.txt`; no code changed after the library's build
+  began.
+- **Not put on a phone.**
+
 ## APK 69: the computer's players take all a pad holds, face the way they run, and finish or leave whoever lies flat; a team out said; the board's places stroked; the selector open while you search; a game left early flies its prize in
 
 2026-11-30, 21:03 here (12:03 UTC). Asked for: "yep", to "Should I deploy

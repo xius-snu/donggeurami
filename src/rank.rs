@@ -20,6 +20,7 @@
 //! with the badge you have now. Five seconds, one game at a time.
 
 use std::collections::{HashMap, VecDeque};
+use std::f32::consts::TAU;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bevy::prelude::*;
@@ -33,6 +34,11 @@ use crate::island::Venue;
 use crate::net::Online;
 use crate::search::Searching;
 use crate::ui::{UiChanged, fill, ui};
+use crate::window;
+
+/// How far the black stroke round a place written on a Top 100 badge
+/// reaches out, as a share of the place's size ([`stroked_place`]). Mine.
+const PLACE_STROKE: f32 = 0.08;
 
 /// The plate after a game: how long it is up, in seconds; how far down from
 /// the top of the screen it stands, and while you search for a game (the
@@ -111,6 +117,48 @@ pub(crate) fn small_badge(tier: Tier) -> &'static str {
         Tier::Master => "badges/small/master.png",
         Tier::Grandmaster => "badges/small/grandmaster.png",
     }
+}
+
+/// `place` written over a Top 100 badge (`badge`, its node), `size` big
+/// and `lift` over its middle (shares of the short side), on its gem: white
+/// in a black stroke, as the number on Hajun's `top100.png` is (since later
+/// on 2026-11-30: the board's rows first, `leaderboard`, Hajun: "the number
+/// on top of the top100 icon need a black stroke so that it looks similar
+/// to top100.png"; and then the selector's card, `games`, Hajun: "put the
+/// black stroke on the selector's top 100 number too"; a soft shadow under
+/// it until then). Bevy draws no stroke round words, so it is eight copies
+/// of them round them in the stroke's colour (`colours.rank.stroke`),
+/// [`PLACE_STROKE`] of their size off, as round the coins' "+400"
+/// (`coins`), and the white over them.
+pub(crate) fn stroked_place(commands: &mut Commands, badge: Entity, place: u16, size: f32, lift: f32) {
+    let colours = ui().colours.rank;
+    let said = place.to_string();
+    let words = commands
+        .spawn((
+            ChildOf(badge),
+            Node {
+                margin: UiRect::bottom(Val::VMin(lift)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let off = size * PLACE_STROKE;
+    for step in 0..8 {
+        let way = Vec2::from_angle(step as f32 * TAU / 8.0) * off;
+        commands.spawn((
+            ChildOf(words),
+            window::words(said.clone(), size, colours.stroke),
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::ZERO,
+                top: Val::ZERO,
+                ..default()
+            },
+            UiTransform::from_translation(Val2::new(Val::VMin(way.x), Val::VMin(way.y))),
+        ));
+    }
+    commands.spawn((ChildOf(words), window::words(said, size, colours.words)));
 }
 
 /// The Top 100's badge with nothing written on it, for a place to be

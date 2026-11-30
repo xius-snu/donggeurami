@@ -22,11 +22,13 @@ As of 2026-11-30: `PROTOCOL_VERSION` 28 (since then: Bridge Wars'
 anchors mending, their laser and fortifying, the fireball, the computer's
 players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
 placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
-and older are told to update**), **APK 69** (`versionCode`, built
+and older are told to update**), **APK 70** (`versionCode`, built
 2026-11-30, not put on a phone from here, `docs/building.md`), the server
 deployed at 12:03:08 UTC on 2026-11-30 (21:03 in Korea) with everything in
 `server/` and `shared/` (`docs/online.md`), the binary before kept as
-`.prev-2026-11-30c`. **All of it committed and pushed, up to APK 69**:
+`.prev-2026-11-30c`. **All of it committed and pushed, up to APK 70**:
+the selector's Top 100 place in a black stroke too (`docs/ranks.md`, APK
+70, no deploy);
 the computer's players taking all a pad holds, facing the way they run,
 finishing or leaving whoever a bus has flattened, and a team out said
 (`docs/bridge-wars.md`); the board's places stroked and the selector open
@@ -562,7 +564,8 @@ to try again.
   400 to first, Hajun's of 2026-11-29); its Leaderboard button opens the
   board (`src/leaderboard.rs`), every row of it the Top 100's badge with
   its place, whatever the tier (Hajun's, since later on 2026-11-30;
-  `leaderboard::TIER_BADGES`, off), its place white in a black stroke.
+  `leaderboard::TIER_BADGES`, off), its place white in a black stroke, as
+  a card's Top 100 place is (`rank::stroked_place`).
   Blend In's card is off since then (`games::OFF`; his picture has
   three). It opens while you search too, every card blocked out
   ("Searching...", "Already searching"), and goes as the game found is
