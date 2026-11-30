@@ -30,6 +30,10 @@
   after); then its `ranks` emptied and the new server started on it: "4
   ratings ... kept", "0 ratings and 0 season titles kept", listening. Dropped
   after.
+- **The website's privacy policy** (`../donggeurami-town/privacy.html`,
+  dated 30 November already): the season in which rating a house last gave
+  you coins, and coins for rating a house among the coins' history. Pushed
+  as `d51064b` there, with the game's `b7faf5e`.
 
 ## Your rating shown: `house::Ask::Mine` and `house::Tell::Offer` at the ends (2026-11-30)
 

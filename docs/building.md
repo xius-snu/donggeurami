@@ -39,6 +39,8 @@ and changed (roundtown-40: `docs/house.md`).
   after); Gradle 20 s. 142,174,904 bytes: 308 of the game's files under
   `assets/`, each equal byte for byte to the one on disk (`assets/ranks`
   left out, the 18 badges in), the library equal to the stripped one.
+- Committed and pushed as `b7faf5e`, everything but Hajun's own
+  `todotasks.txt`; no code changed after the library's build began.
 - **Not put on a phone.**
 
 ## APK 66: ranks, the selector and its Leaderboard as Hajun drew them, searching from the town, your profile
