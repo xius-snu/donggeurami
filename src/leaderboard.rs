@@ -8,12 +8,19 @@
 //! Blend In, the one shown white with its line under it, and the bare white
 //! cross in its corner; "Leaderboard" under them from the left; and a row
 //! for everyone placed in that game this season, the highest SR first: a
-//! badge with the place written on it (the Top 100's, as he drew them, for
-//! whoever is in the Top 100, `rank::top_worthy`; their tier's for
-//! anyone else, which is mine), the name, the SR, and how many games of it
-//! they have played. A hundred at the most, scrolled as the bag's lists are
-//! (`flick`); your own row lit, and if you are placed further down than the
-//! hundred, your row under them, past a line (mine).
+//! badge with the place written on it, the name, the SR, and how many
+//! games of it they have played. A hundred at the most, scrolled as the
+//! bag's lists are (`flick`); your own row lit, and if you are placed
+//! further down than the hundred, your row under them, past a line (mine).
+//!
+//! **Every row's badge is the Top 100's** (Hajun's `top100_notext.png`,
+//! blank, with the place written over it) since later on 2026-11-30, Hajun:
+//! "the leaderboard should only have that top100_notext icon with the numer
+//! on top ... even tho on my minigame selector, it says the true rank (ex:
+//! silver)". The selector's cards and the plate after a game still show
+//! your tier. Until then only whoever was in the Top 100
+//! (`rank::top_worthy`) had it, and anyone else their tier's badge, which
+//! was mine ([`TIER_BADGES`], off).
 //!
 //! Each tab asks the server for its board as it is shown
 //! (`rank::Ask::Board`), and the board is drawn again as it comes. Offline
@@ -66,6 +73,11 @@ const BOTTOM: f32 = 2.4;
 const WHEEL_ROWS: f32 = 1.5;
 /// The games the board has a tab for, in Hajun's order.
 const TABS: [Minigame; 4] = [Minigame::BridgeWars, Minigame::KnockOff, Minigame::HouseBuilder, Minigame::BlendIn];
+/// Whether a row of someone not in the Top 100 has their tier's badge with
+/// the place on it, as it did until later on 2026-11-30 (mine). Off, every
+/// row has the Top 100's (Hajun's: "the leaderboard should only have that
+/// top100_notext icon with the numer on top").
+const TIER_BADGES: bool = false;
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<BoardUp>()
@@ -397,7 +409,7 @@ fn spawn_row(commands: &mut Commands, assets: &AssetServer, list: Entity, row: &
             Pickable::IGNORE,
         ))
         .id();
-    let picture = if row.top { SMALL_TOP_BADGE } else { small_badge(Tier::of(row.sr)) };
+    let picture = badge_of(row);
     commands.spawn((
         ChildOf(line),
         Node {
@@ -447,6 +459,13 @@ fn spawn_row(commands: &mut Commands, assets: &AssetServer, list: Entity, row: &
         Pickable::IGNORE,
         children![window::words(fill(&words.games_played, &[("count", row.games.to_string().as_str())]), ROW_TEXT, colours.words)],
     ));
+}
+
+/// The picture a row's place is written over: the Top 100's badge, blank,
+/// for everyone; with [`TIER_BADGES`] on, their tier's for whoever is not
+/// in the Top 100.
+fn badge_of(row: &Row) -> &'static str {
+    if TIER_BADGES && !row.top { small_badge(Tier::of(row.sr)) } else { SMALL_TOP_BADGE }
 }
 
 /// A press goes down on the list: it stops if it was going on by itself.
@@ -511,6 +530,26 @@ mod tests {
         for game in TABS {
             assert!(rank::GAMES.contains(&game), "{game:?}");
         }
+    }
+
+    #[test]
+    fn every_row_has_the_top_100_badge_whatever_its_tier() {
+        // Hajun at the top of the board in Silver: the Top 100's badge with
+        // their place on it, not Silver's; so too someone in the Top 100,
+        // and your own row past the hundred.
+        let row = |place, sr, top| Row {
+            place,
+            who: 1,
+            name: "Hajun".to_string(),
+            tag: 1000,
+            sr,
+            games: 3,
+            top,
+        };
+        for row in [row(1, 880, false), row(2, 1800, true), row(152, 600, false)] {
+            assert_eq!(badge_of(&row), SMALL_TOP_BADGE, "{row:?}");
+        }
+        assert!(std::path::Path::new("assets").join(SMALL_TOP_BADGE).exists());
     }
 
     #[test]

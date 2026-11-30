@@ -22,11 +22,13 @@ As of 2026-11-30: `PROTOCOL_VERSION` 28 (since then: Bridge Wars'
 anchors mending, their laser and fortifying, the fireball, the computer's
 players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
 placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
-and older are told to update**), **APK 67** (`versionCode`, built
+and older are told to update**), **APK 68** (`versionCode`, built
 2026-11-30, not put on a phone from here, `docs/building.md`), the server
 deployed at 07:49:24 UTC on 2026-11-30 (16:49 in Korea) with everything in
 `server/` and `shared/` (`docs/online.md`), the binary before kept as
-`.prev-2026-11-30b`. **All of it committed and pushed, up to APK 67**:
+`.prev-2026-11-30b`. **All of it committed and pushed, up to APK 68**:
+every row of a game's board the Top 100's badge with its place, your tier
+on the selector still (`docs/ranks.md`, APK 68, no deploy);
 what a game pays you flying into your coins back in the town, and +50 for
 the first rating of each house in a season (`src/coins.rs`;
 `docs/town-hud.md`, `docs/house.md`); everyone's coins in a table's
@@ -551,7 +553,9 @@ to try again.
   under it) over a band of the
   game's colours, "TAP TO PLAY"; the costs along its bottom (100 to join,
   400 to first, Hajun's of 2026-11-29); its Leaderboard button opens the
-  board (`src/leaderboard.rs`). Blend In's card is off since then
+  board (`src/leaderboard.rs`), every row of it the Top 100's badge with
+  its place, whatever the tier (Hajun's, since later on 2026-11-30;
+  `leaderboard::TIER_BADGES`, off). Blend In's card is off since then
   (`games::OFF`; his picture has three).
   **A card pressed online leaves you in the town, searching** (since
   2026-11-30, Hajun's `matchmakingdesign.png`, `src/search.rs`): a bar top

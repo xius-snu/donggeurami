@@ -10,8 +10,45 @@ the plate after a game), `src/games.rs` (the selector) and
 
 ## Contents
 
-1. Later on 2026-11-30: everyone begins at Bronze, and there are no placements
-2. 2026-11-30: ranks, built: SR in every game, the selector and board as Hajun drew them, the computer at every level
+1. Later still on 2026-11-30: every row of the board has the Top 100's badge
+2. Later on 2026-11-30: everyone begins at Bronze, and there are no placements
+3. 2026-11-30: ranks, built: SR in every game, the selector and board as Hajun drew them, the computer at every level
+
+## Later still on 2026-11-30: every row of the board has the Top 100's badge
+
+Hajun: "in the minigame's season leaderboard. u need to use the
+top100_notext icon and put the number on that. the leaderboard should only
+have that top100_notext icon with the numer on top. right now, i saw myself
+on the leaderboard with silver icon + #1 on it, but it should be
+top100_notext icon + 1, even tho on my minigame selector, it says the true
+rank (ex: silver). then rebuild apk and push to git."
+
+- **Every row of a game's board has the Top 100's badge** (Hajun's
+  `top100_notext.png`, the board's small copy of it
+  `assets/badges/small/top100_blank.png`) with its place written over it, as
+  the Top 100's rows had: whatever the tier, in the Top 100 or not, and your
+  own row past the hundred too (`leaderboard::badge_of`). Until now only
+  whoever was in the Top 100 had it and everyone else their tier's badge,
+  which was mine (below, "My calls"); that is kept behind
+  `leaderboard::TIER_BADGES`, off.
+- **As it was**: the selector's cards (your tier over its badge and your SR,
+  the Top 100's badge only for a place in it), the plate after a game, the
+  profile's titles. Nothing the server sends changed (`Row::top` is still
+  sent, and read only with the switch on): no deploy, protocol 28 still.
+
+### Checked, and not
+
+- `cargo test --lib`, all of it (`leaderboard::tests::every_row_has_the_top_100_badge_whatever_its_tier`:
+  a Silver first, a Top 100 second, your own row 152nd).
+- A hidden run of the desktop build against a server on this PC
+  (`RT_BACKGROUND=1`, a throwaway driver, taken out again, that put a
+  made-up board into the app and opened it): Bridge Wars' board with you
+  first at 880 SR, Silver, and ten under you, each row the Top 100's badge
+  with its place; Knock Off's hundred scrolled to its end and your row 152nd
+  under the line, "100" and "152" across the badge's width and readable.
+  Each looked at enlarged. The selector was not opened in that run (the
+  driver's tap missed it); its code is as it was.
+- Built into APK 68 (`docs/building.md`). **Not on a phone.**
 
 ## Later on 2026-11-30: everyone begins at Bronze, and there are no placements
 
@@ -255,7 +292,8 @@ at 0.3 one a little under the middle, where it was any).
 - Offline, the cards say "Not rated offline" under a greyed badge, and the
   board "Online only".
 - On the board, whoever is not in the Top 100 has their tier's badge with the
-  place on it; yours further down than the hundred is under them past a line.
+  place on it (until later that day: every row the Top 100's since, Hajun's,
+  above); yours further down than the hundred is under them past a line.
 - The plate after a game waits until you are back in the town.
 - The board's own colour (`colours.rank.board`) and the plate's darker than the
   search bar's, for the green and red to read over the sky.

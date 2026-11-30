@@ -7,6 +7,27 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 68: every row of a game's board has the Top 100's badge with its place
+
+2026-11-30, 19:13 here (10:13 UTC). Asked for: "then rebuild apk and push
+to git", after every row of a game's board was given the Top 100's badge
+with its place, the selector keeping your tier (`docs/ranks.md`, at the
+top). No other session was running.
+
+- **No deploy**: nothing in `shared/` or `server/` changed. Protocol 28
+  still: APK 67 plays on beside it.
+- `versionCode` 68, read back with `aapt dump badging`. cargo ndk 2 m 34 s
+  (`release-android`), stripped from 210.9 MB to 116.4 MB,
+  `GameActivity_onCreate` and the ten `MainActivity` methods in it (the
+  models, pictures and `ui.ron` hashed the same before and after); Gradle
+  18 s. 142,174,872 bytes: 308 of the game's files under `assets/`, each
+  equal byte for byte to the one on disk (`assets/ranks` left out, the 18
+  badges in), the library equal to the stripped one.
+- Committed and pushed in one commit with this entry, everything but
+  Hajun's own `todotasks.txt`; no code changed after the library's build
+  began.
+- **Not put on a phone.**
+
 ## APK 67: coins flying into your balance, +50 for a house's first rating of a season, everyone's coins in the results, Knock Off quicker and bolder; protocol 28's Bridge Wars and ranks from Bronze; your rating shown and changed
 
 2026-11-30, 16:49 here (07:49 UTC). Asked for: "and then build apk and push",
