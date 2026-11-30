@@ -825,6 +825,33 @@ impl Game {
         self.stage == ArenaStage::Playing
     }
 
+    /// Whether a person sits on `team`: someone's seat, theirs whether or
+    /// not they have gone.
+    fn has_people(&self, team: usize) -> bool {
+        [team, team + ARENA_TEAMS]
+            .into_iter()
+            .any(|seat| seat < self.seats.len() && !self.bot[seat] && !self.vacant[seat] && self.members[seat].id != 0)
+    }
+
+    /// Where each team came in a game given up while it was fought (every
+    /// person in it gone, or nobody watching it a minute): as it stood
+    /// ([`places`]), every team with a person on it that was still in
+    /// counted out at that moment, behind every team still in and ahead of
+    /// every team out before it (since later on 2026-11-30, mine). Until
+    /// then every team with a person on it came after all the computer's,
+    /// even those out before it, and was told the game as `1`, which the
+    /// ranks read as second of four: SR up for a game lost; and nothing was
+    /// paid, even to a team that had come third before its person left.
+    fn given_up_places(&self) -> [u8; ARENA_TEAMS] {
+        let mut out_at = self.out_at;
+        for (team, out) in out_at.iter_mut().enumerate() {
+            if out.is_none() && self.has_people(team) {
+                *out = Some(self.elapsed);
+            }
+        }
+        places(&out_at)
+    }
+
     /// Whether `seat` is standing: alive, and not gone or out.
     fn alive(&self, seat: usize) -> bool {
         self.health[seat] > 0.0 && !self.gone[seat] && !self.out[seat]
@@ -3321,19 +3348,23 @@ pub(crate) fn run(
         // asked every frame).
         let told = game.sent_since_anyone_went(tick.get());
         if ((game.over() && game.left <= 0.0) || everyone_gone || game.unwatched > ABANDONED) && told {
-            // Given up in the fight (since 2026-11-30): every team with a
-            // person in it last, for their ranks, as anyone who quits is.
+            // Given up in the fight (since 2026-11-30): placed as it stood,
+            // a team with a person still in it out at this moment
+            // ([`Game::given_up_places`]), so that quitting is never better
+            // than losing, and rated and paid as an end is (paid since
+            // later on 2026-11-30: a team out and Leave pressed, its people
+            // the only ones in it, closed the game with nothing paid).
             if game.playing() && !game.paid_out {
                 game.paid_out = true;
-                let places: Vec<u8> = (0..ARENA_TEAMS)
-                    .map(|team| {
-                        let people = [team, team + ARENA_TEAMS]
-                            .into_iter()
-                            .any(|seat| seat < game.seats.len() && !game.bot[seat] && !game.vacant[seat] && game.members[seat].id != 0);
-                        u8::from(people)
-                    })
-                    .collect();
+                let places = game.given_up_places();
+                let seats = game.seats.len().min(ARENA_SEATS);
+                let people: Vec<bool> = (0..seats).map(|seat| !game.bot[seat] && !game.vacant[seat] && game.members[seat].id != 0).collect();
+                let paid = prizes(&places, &people);
+                info!("Bridge Wars game {}: given up, the teams came {places:?}, and are paid {paid:?}", game.id);
                 rated.write(played_as(game, &places));
+                for (seat, coins) in paid.into_iter().enumerate() {
+                    pay(&bank, &everyone, &mut bodies, &mut tells, game.members[seat].id, coins, "Bridge Wars prize", Some(game.id));
+                }
             }
             close(&mut commands, game);
             continue;
@@ -4482,6 +4513,50 @@ mod tests {
         assert_eq!((game.out_at[0], game.out_at[2]), (None, None));
         // Over now at its time, the two still in share first.
         assert_eq!(places(&game.out_at), [0, 3, 0, 2]);
+    }
+
+    #[test]
+    fn a_game_given_up_places_each_team_as_it_stood_its_people_s_team_out_then() {
+        // Its one person (seat 0, team 0) gone with every team still in:
+        // last, behind all three of the computer's.
+        let mut game = full_game();
+        game.elapsed = 100.0;
+        let quit = game.given_up_places();
+        assert_eq!(quit, [3, 0, 0, 0]);
+        // Two of the computer's teams out before: second, behind the one
+        // still in, ahead of those two.
+        for seat in [1, 5] {
+            game.out[seat] = true;
+        }
+        game.elapsed = 300.0;
+        game.step(0.05);
+        for seat in [3, 7] {
+            game.out[seat] = true;
+        }
+        game.elapsed = 600.0;
+        game.step(0.05);
+        game.elapsed = 700.0;
+        let stood = game.given_up_places();
+        assert_eq!(stood, [1, 3, 0, 2]);
+        // Its own team out first and then left: last, as it went out.
+        let mut game = full_game();
+        for seat in [0, 4] {
+            game.out[seat] = true;
+        }
+        game.elapsed = 300.0;
+        game.step(0.05);
+        game.elapsed = 700.0;
+        assert_eq!(game.given_up_places(), [3, 0, 0, 0]);
+        // Rated as they read: last climbs as a last does, second as a
+        // second (it was `1` with the computer's all `0`, a climb of 117,
+        // and +1 once climbed, for a game given up).
+        let now = 1_796_040_000;
+        let mut ranks = crate::rank::Ranks::default();
+        let quitter = crate::rank::rate(&mut ranks, &played_as(&game, &quit), now);
+        assert_eq!(quitter.iter().map(|(who, change)| (*who, change.delta)).collect::<Vec<_>>(), [(1, 30)]);
+        let mut ranks = crate::rank::Ranks::default();
+        let second = crate::rank::rate(&mut ranks, &played_as(&game, &stood), now);
+        assert_eq!(second.iter().map(|(who, change)| (*who, change.delta)).collect::<Vec<_>>(), [(1, 117)]);
     }
 
     #[test]

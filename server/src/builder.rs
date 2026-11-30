@@ -1321,11 +1321,14 @@ fn standings_played(game: &Game, order: &[u8; GAME_SEATS]) -> Played {
 }
 
 /// A game given up while it was played, for its ranks: every person in it
-/// last, the computer's ahead of them.
+/// last, the computer's ahead of them. Last is the game's last place
+/// (since later on 2026-11-30): until then it was `1`, which the ranks read
+/// as second of eight, SR up for a game given up.
 fn given_up(game: &Game) -> Played {
+    let last = u8::try_from(game.seats.len().saturating_sub(1)).unwrap_or(u8::MAX);
     let sides = (0..game.seats.len())
         .map(|seat| PlayedSide {
-            place: if game.bot[seat] { 0 } else { 1 },
+            place: if game.bot[seat] { 0 } else { last },
             seats: vec![seat_of(game, seat)],
         })
         .collect();

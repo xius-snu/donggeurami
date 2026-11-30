@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+00. At night on 2026-11-30 a game given up is placed as it stood, and paid
 0. Latest on 2026-11-30 the computer's players take all a pad holds, face the way they run, and stay over whoever a bus has flattened or leave them be; and a team out of the game is said
 1. Since later on 2026-11-30 the computer's players hit an anchor as fast as it takes a punch, go for it before the loot, take what the dead drop, rush, come unseen and hunt, and play better by their level; an anchor mends, and can be given a laser and fortified; and a fireball hits harder and wider and holes a bridge
 1. Since 2026-11-30 you search for a game from the town, and the computer's players are there as everyone goes in together
@@ -75,6 +76,21 @@ deployed with it, the binary before kept on the VM as
 was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
+
+- **At night on 2026-11-30 a game given up is placed as it stood, and
+  paid** (mine, found while doubling the SR a game for Hajun's "boost the
+  amount of SR u gain/lose overall per match"; deployed at 13:42:40 UTC,
+  no APK). A game is given up when all its people have gone before its
+  end: its only person pressed Leave once their team was out, or nobody
+  was watching it for a minute. It is now placed as it stood
+  (`Game::given_up_places`): a team already out keeps its place, and a
+  team with a person on it that is still in counts as out at that moment,
+  behind every team still in. It is rated so, and **paid so** (`prizes`),
+  as an end is. Until then every team with a person on it went to the
+  ranks as `1` and the computer's as `0`, which they read as second of
+  four (+117 while climbing, +1 after, for a game lost), and nothing was
+  paid. Why, what else changed, and what was checked: `docs/ranks.md`, at
+  the top.
 
 - **Latest on 2026-11-30 the computer's players take all a pad holds, face
   the way they run, and stay over whoever a bus has flattened or leave

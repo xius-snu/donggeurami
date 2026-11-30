@@ -129,9 +129,11 @@ pub const TAU: f32 = 4.0;
 /// what it was.
 const KAPPA: f32 = 1e-4;
 /// SR against equals at a table: about this for first of four, as much off
-/// for last; and how far apart SR and MMR are for a win to count half again
-/// (and a loss half), at the most.
-pub const K: f32 = 15.0;
+/// for last (15 until later on 2026-11-30; Hajun: "i think you can boost
+/// the amount of SR u gain/lose overall per match", and twice is mine);
+/// and how far apart SR and MMR are for a win to count half again (and a
+/// loss half), at the most.
+pub const K: f32 = 30.0;
 pub const PULL: f32 = 400.0;
 /// The most SR shown, and the least.
 pub const SR_MOST: u16 = 5000;
@@ -802,10 +804,11 @@ mod tests {
     }
 
     #[test]
-    fn first_of_four_equals_is_about_fifteen_and_last_as_much_off() {
+    fn first_of_four_equals_is_about_thirty_and_last_as_much_off() {
         let rated = rate(&equals(4, 1200.0), 125.0);
         let deltas: Vec<i32> = (0..4).map(|place| i32::from(step(1200, 1200.0, place as u8, 4, rated.score[place])) - 1200).collect();
-        assert_eq!(deltas, [15, 5, -5, -15]);
+        // (Fifteen, five, until later on 2026-11-30.)
+        assert_eq!(deltas, [30, 10, -10, -30]);
         // Everyone's MMR moved the same way.
         assert!(rated.players[0][0].mu > 1200.0 && rated.players[3][0].mu < 1200.0);
     }
@@ -899,7 +902,7 @@ mod tests {
         // to where the rating has them, and no further: steadily last, the
         // climb is over under Gold.
         let (lasts, mmr) = climbed(&[3; 12]);
-        assert!(lasts.windows(2).all(|two| two[1] + 25 >= two[0]), "{lasts:?}");
+        assert!(lasts.windows(2).all(|two| f32::from(two[1]) + 1.5 * K >= f32::from(two[0])), "{lasts:?}");
         assert!(lasts[0] > START_SR && *lasts.last().unwrap() < 1000, "{lasts:?} at MMR {mmr}");
         // A climb is by place alone: first to last of four.
         assert_eq!((climb(600, 0, 4), climb(600, 3, 4)), (760, 630));
@@ -913,7 +916,7 @@ mod tests {
         assert!(change.delta < 0 && rating.placing == 0, "{change:?}");
         rating.sr = Some(1050);
         let change = apply(Minigame::BridgeWars, &mut rating, even, 0, 4, 0.5, 6);
-        assert!(change.delta > 0 && change.delta < 30 && rating.placing == 0, "{change:?}");
+        assert!(change.delta > 0 && f32::from(change.delta) < 1.5 * K && rating.placing == 0, "{change:?}");
         // A new season: back near the top of Bronze, to climb again.
         let mut rating = Rating { sr: Some(1640), best: Some(1700), mmr: 1650.0, games: 40, placing: 0, ..Rating::new(1) };
         rating.roll_into(2, 1100.0);

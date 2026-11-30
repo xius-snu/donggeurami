@@ -10,10 +10,87 @@ the plate after a game), `src/games.rs` (the selector) and
 
 ## Contents
 
+00. At night on 2026-11-30: twice the SR a game, and a game given up placed as it stood
 0. Latest on 2026-11-30: the board's places in a black stroke, and the selector's Top 100 place
 1. Later still on 2026-11-30: every row of the board has the Top 100's badge
 2. Later on 2026-11-30: everyone begins at Bronze, and there are no placements
 3. 2026-11-30: ranks, built: SR in every game, the selector and board as Hajun drew them, the computer at every level
+
+## At night on 2026-11-30: twice the SR a game, and a game given up placed as it stood
+
+Hajun: "i think you can boost the amount of SR u gain/lose overall per
+match."
+
+- **SR moves twice as far a game** (`rank::K`, 15 to 30): first of four
+  equals +30, second +10, third -10, last -30, then half again more or less
+  by how far SR is under or over MMR, as before; the top half of a table
+  still never loses and the bottom half never gains. Roughly eight firsts
+  go up a tier, where it took fifteen to twenty. The climb from Bronze is
+  as it was (160 for a first to 30 for a last: Hajun's marks), and so is
+  MMR.
+- **Measured** (a throwaway test, taken out again): 200 people of each of
+  four skills (900, 1125, 1400, 1700) playing 80 games each against the
+  computer at their level. Once climbed, SR moves 18 a game on average (9
+  before), a first +26 and a last -24 (+13 and -12 before). From the 30th
+  game SR is within about 60 of where they belong (50 before), at every
+  skill alike. `twelve_people_mostly_against_the_computer_are_ranked_in_order`
+  still holds.
+- **A game given up was rated as if won.** I found this reading the VM's
+  journal for Hajun's games since the reset. Every game's `given_up`
+  (Bridge Wars', the tables', House Builder's) gave its people the place
+  `1` and the computer `0`, meant as "last, behind the computer". But the
+  climb and the step read a place as how many came before it, and `1` of
+  four is second: +117 while climbing, and +1 once climbed (the top half
+  never losing). Bridge Wars is given up whenever its only person leaves
+  before its end, which is what Leave does once your team is out: 4 of
+  Hajun's 9 Bridge Wars games, +117, +117, +1, +1. Meanwhile his MMR took
+  each as a loss to every team, even those out before his: 1071 against
+  his SR of 1184, which shrinks every win he has after it (the pull).
+  Knock Off was not hit: its table plays itself out when you leave ("Your
+  place is kept and paid either way").
+- **Bridge Wars now places a game given up as it stood**
+  (`Game::given_up_places`, mine). A team already out keeps its place. A
+  team with a person on it that is still in counts as out at that moment,
+  behind every team still in and ahead of every team out before it.
+  Quitting is never better than losing (with three teams still in, you are
+  last), and pressing Leave once your team is out costs nothing.
+- **And it pays** that place's prize, as an end does (`prizes`), which it
+  never did. `docs/town-hud.md` says "the game goes on without you, and
+  pays everyone at its end, you too"; that was not so with nobody else in
+  the game, and it is now, at the moment it is given up. The journal says
+  "given up, the teams came [..], and are paid [..]".
+- **The tables and House Builder** (`given_up` in each): its people last
+  as a real last, the game's last place (fourth of four, eighth of eight),
+  the computer first, as before; people alone (Blend In) all last together.
+- Nothing sent changed: protocol 28 still, no APK. The ratings kept were
+  left as they were: Hajun's Bridge Wars MMR comes back as he plays (it is
+  still unsure by 161, so each game moves it a lot).
+
+### Checked, and not
+
+- `cargo test -p roundtown_net` (first of four +30, +10, -10, -30; the
+  climb's marks; twelve people in order), `cargo test -p roundtown_server`,
+  `cargo test --lib`. Two new tests on the server:
+  `a_game_given_up_places_each_team_as_it_stood_its_people_s_team_out_then`
+  (alone with every team still in: last; two teams out before: second; its
+  own team out first: last; rated through the server's `rate`, +30 and
+  +117 while climbing) and
+  `a_table_given_up_puts_its_people_last_and_the_ranks_read_it_as_last`.
+- Deployed at 13:42:40 UTC (22:42 in Korea); nobody had been on since
+  Hajun left at 13:08. The binary before is kept as `.prev-2026-11-30d`,
+  sha1 `9ee5ebf1` equal on the VM, "2 ratings and 0 season titles kept".
+  This PC's account (`똥#3690`) was online hidden for a minute after, its
+  clock within 16 ms.
+- **Not checked**: a game given up played on a server (the places and the
+  rating only by unit tests; the paying is the end's own code, never run
+  in this path); House Builder's (no test builds one of its games); a
+  phone.
+
+### My calls
+
+Twice (30). Bridge Wars' game given up placed as it stood, and paid. The
+tables' and House Builder's last as the game's last place. The ratings left
+as they were.
 
 ## Latest on 2026-11-30: the board's places in a black stroke, and the selector's Top 100 place
 

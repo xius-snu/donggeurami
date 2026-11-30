@@ -24,9 +24,11 @@ players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
 placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
 and older are told to update**), **APK 70** (`versionCode`, built
 2026-11-30, not put on a phone from here, `docs/building.md`), the server
-deployed at 12:03:08 UTC on 2026-11-30 (21:03 in Korea) with everything in
+deployed at 13:42:40 UTC on 2026-11-30 (22:42 in Korea) with everything in
 `server/` and `shared/` (`docs/online.md`), the binary before kept as
-`.prev-2026-11-30c`. **All of it committed and pushed, up to APK 70**:
+`.prev-2026-11-30d`. **All of it committed and pushed, up to APK 70 and
+since**: twice the SR a game (`rank::K` 30) and a game given up placed as
+it stood, Bridge Wars' paid so (`docs/ranks.md`, deployed, no APK);
 the selector's Top 100 place in a black stroke too (`docs/ranks.md`, APK
 70, no deploy);
 the computer's players taking all a pad holds, facing the way they run,
@@ -763,7 +765,9 @@ and the game is as that file has it. The rules both sides play by are
 
 - **A game**: 100 coins (`bridge_wars::FEE`, back to whoever leaves before
   the fight), each person paid by their team's place, 400, 200, 150, 0
-  (`PRIZES`, `places`; since 2026-11-29); the selector, searching from the
+  (`PRIZES`, `places`; since 2026-11-29), and so too in a game all its
+  people have left before its end, placed as it stood
+  (`Game::given_up_places`, since 2026-11-30); the selector, searching from the
   town (since 2026-11-30); ten seconds after the last person joins the
   computer takes every seat left at once ("Game Found!"), and a moment
   later everyone goes into a glass waiting room 150 m over the map

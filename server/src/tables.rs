@@ -1475,8 +1475,11 @@ fn played(table: &Table) -> Option<Played> {
 }
 
 /// `table` given up while it was played, for its ranks: every person at it
-/// last, the computer's ahead of them.
+/// last, the computer's ahead of them. Last is the last place of the
+/// table's (since later on 2026-11-30): until then it was `1`, which the
+/// ranks read as second of four, SR up for a game given up.
 fn given_up(table: &Table) -> Played {
+    let last = u8::try_from(table.seats.iter().filter(|it| !it.vacant).count().saturating_sub(1)).unwrap_or(u8::MAX);
     Played {
         game: table.game,
         sides: table
@@ -1484,7 +1487,7 @@ fn given_up(table: &Table) -> Played {
             .iter()
             .filter(|it| !it.vacant)
             .map(|it| PlayedSide {
-                place: if it.computer { 0 } else { 1 },
+                place: if it.computer { 0 } else { last },
                 seats: vec![sat(it)],
             })
             .collect(),
@@ -3195,6 +3198,43 @@ mod tests {
         assert_eq!((server.body(body).coins, server.balance(a)), (900 + 200, Some(900 + 200)));
         assert!(matches!(server.body(body).room, Room::Town(_)));
         server.until(1.0, |server| !server.world.resource::<Tables>().tables.contains_key(&(KNOCK_OFF, 0)));
+    }
+
+    #[test]
+    fn a_table_given_up_puts_its_people_last_and_the_ranks_read_it_as_last() {
+        // Knock Off, one person and the computer: the person last of four,
+        // and rated as a last climbs (117 until later on 2026-11-30, as if
+        // second).
+        let mut table = Table::new(KNOCK_OFF, 3, Entity::PLACEHOLDER, 1).expect("a table");
+        for (seat, it) in table.seats.iter_mut().enumerate() {
+            it.vacant = false;
+            it.computer = seat > 0;
+            it.tier = (seat > 0).then_some(Tier::Gold);
+            it.member = Member {
+                id: seat as u64 + 1,
+                name: format!("Seat {seat}"),
+                look: "boy".into(),
+                ai: seat > 0,
+            };
+        }
+        let played = given_up(&table);
+        assert_eq!(played.sides.iter().map(|side| side.place).collect::<Vec<_>>(), [3, 0, 0, 0]);
+        let mut ranks = crate::rank::Ranks::default();
+        let changes = crate::rank::rate(&mut ranks, &played, 1_796_040_000);
+        assert_eq!(changes.iter().map(|(who, change)| (*who, change.delta)).collect::<Vec<_>>(), [(1, 30)]);
+        // People alone (Blend In), three of four seats taken: all last
+        // together.
+        let mut table = Table::new(BLEND_IN, 4, Entity::PLACEHOLDER, 1).expect("a table");
+        for (seat, it) in table.seats.iter_mut().enumerate().take(3) {
+            it.vacant = false;
+            it.member = Member {
+                id: seat as u64 + 1,
+                name: format!("Seat {seat}"),
+                look: "boy".into(),
+                ai: false,
+            };
+        }
+        assert_eq!(given_up(&table).sides.iter().map(|side| side.place).collect::<Vec<_>>(), [2, 2, 2]);
     }
 
     #[test]

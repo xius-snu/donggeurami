@@ -35,7 +35,7 @@ Claude fill here:
 
 (all numbers below are mine, yours to change.)
 
-each game has its own rank: bridge wars, knock off, blend in and home builders each keep their own SR, MMR, top100 and season badges. you see it on each game's card in the selector, after every game (+15, "promoted to gold!"), on profiles, and on the top100 board.
+each game has its own rank: bridge wars, knock off, blend in and home builders each keep their own SR, MMR, top100 and season badges. you see it on each game's card in the selector, after every game (+30, "promoted to gold!"), on profiles, and on the top100 board.
 
 two numbers per player per game:
 - MMR (hidden): the honest guess at how good you are, plus how sure it is. moves a lot while unsure (new account, new season), little once sure. picking the AI's level and (later) matchmaking go by MMR.
@@ -45,15 +45,15 @@ how one game changes it:
 - every finish counts as a set of head-to-heads: you beat everyone you placed above, lost to everyone above you, and a tie is half. MMR says what each pair was expected to do, so beating much weaker players gives almost nothing and losing to much stronger costs almost nothing. lopsided games stay fair, which is why this works with 3 people online and with 3 million.
 - bridge wars: a team is its two players together (an AI teammate at its level), and both share the team's place.
 - AI seats count exactly like players, at the SR of the level they were picked at: bronze AI 625, silver 875, gold 1125, platinum 1375, diamond 1625, master 1875, grandmaster 2125 (250 apart, mid-band). an AI's SR never changes from results, so even when nearly every seat is AI the scale can't drift or inflate.
-- against equals at a table of 4: about +15 for 1st, +5 for 2nd, -5 for 3rd, -15 for 4th (1st is about +15 at any table size), then x1.5 down to x0.5 by how far SR is from MMR. roughly 15-20 good games to go up a tier, like old overwatch.
+- against equals at a table of 4: about +30 for 1st, +10 for 2nd, -10 for 3rd, -30 for 4th (1st is about +30 at any table size), then x1.5 down to x0.5 by how far SR is from MMR. roughly 8 firsts to go up a tier, fewer while SR is under MMR. (since later on 2026-11-30, your "boost the amount of SR u gain/lose overall per match"; +15, +5, -5, -15 and 15-20 good games, like old overwatch, until then.)
 - the top half of a table never loses SR and the bottom half never gains (overwatch's "a win never costs SR").
 - only your place counts: no streak bonus, no kills/score bonus (overwatch dropped both).
-- quitting or closing the app mid-game still counts: you're placed where the game puts you, and a game that closes because all its people left (or nobody was connected for a minute) places them all last. today such a game ends with no result, which would let you dodge a loss.
+- quitting or closing the app mid-game still counts: you're placed where the game puts you, and a game that closes because all its people left (or nobody was connected for a minute) places them all last. today such a game ends with no result, which would let you dodge a loss. (since later on 2026-11-30, bridge wars places a game left like that as it stood: a team already out keeps its place, and a team with a person still in it counts as out at that moment, behind every team still standing, and is paid that place's prize. so pressing leave once your team is out costs nothing, and quitting is never better than losing. until then "last" reached the ranks as 2nd place and gave +1, or +117 while climbing.)
 
 new account (since later on 2026-11-30, your "no more placement match concept just everyone start at bronze"; until then 5 hidden placement games):
 - MMR starts at 1000, very unsure, as before; SR is shown from the first game, at 600, near the top of bronze.
 - while SR is under MMR (and up to 40 past it) it climbs by your place alone, never down: +160 for 1st of 4, +117 for 2nd, +73 for 3rd, +30 for 4th. so a first is silver (760), two firsts still silver (920), three firsts gold (1080); win, win, 3rd, win is silver, silver, silver, gold; 2nd and 3rd by turns is gold on the 5th game. MMR still moves semi-fast meanwhile (a strong newcomer can be ~1500 after 5), and the climb follows it up.
-- the climb is once a season: once SR has caught up with MMR it moves as below (+15/-15 and so on), even if it later falls under MMR.
+- the climb is once a season: once SR has caught up with MMR it moves as below (+30/-30 and so on), even if it later falls under MMR.
 - while you're still climbing, the AI's level goes by your MMR, not your shown SR: so a newcomer's games are fair, and the climb ends where they belong (always last: it stops in bronze).
 
 tiers:
