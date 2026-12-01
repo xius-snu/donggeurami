@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+000. On 2026-12-01 the computer's players lean into an anchor they hit, and turn on whoever comes at them there, or keep at it, by who they are
 00. At night on 2026-11-30 a game given up is placed as it stood, and paid
 0. Latest on 2026-11-30 the computer's players take all a pad holds, face the way they run, and stay over whoever a bus has flattened or leave them be; and a team out of the game is said
 1. Since later on 2026-11-30 the computer's players hit an anchor as fast as it takes a punch, go for it before the loot, take what the dead drop, rush, come unseen and hunt, and play better by their level; an anchor mends, and can be given a laser and fortified; and a fireball hits harder and wider and holes a bridge
@@ -76,6 +77,136 @@ deployed with it, the binary before kept on the VM as
 was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
+
+- **On 2026-12-01 the computer's players lean into an anchor they hit, and
+  turn on whoever comes at them there, or keep at it, by who they are**
+  (Hajun, having played: "i noticed sth while playing against an ai who
+  tried to come to my island and destroy my anchor. when they are
+  attacking my anchor, they stay still so when i run up to them at a angle
+  and hit them, they get knocked off the map in 1 hit, so its so easy for
+  me - just need to run up to them at the angle to hit them off the map
+  while they are attacking my anchor - i think u need to make the ai either
+  keep running toward the anchor while attacking the anchor so they dont
+  get knocked off so easily or react and run toward me when i try to
+  approach them to attack me back"). Both, in `shared/src/bots.rs`: the
+  server's bots online, a device's offline. Nothing sent changed: protocol
+  28 still. **Deployed at 08:51:42 UTC on 2026-12-01** (17:51 in Korea;
+  nobody on since Hajun's phone left at 08:10; the binary before kept as
+  `.prev-2026-12-01`, sha1 `9ee5ebf1`, the new one `8d693377`, the same on
+  the VM, and the same again built from the tree as it is now; this PC's
+  account in at 08:52:03 and out at 08:53:15 after, its clock within 12
+  ms, the journal clean). **In APK 71** (`docs/building.md`), which
+  brings it to games played offline; committed and pushed with it.
+  - **Why it was so**: where a bot stands to hit an anchor
+    (`Spots::strike`) is 1.9 m out from it on the side its bridges come
+    from, two and a half metres from the edge of the island. It stood
+    there still, walking nowhere, and a knock carried it a moment before it
+    answered at all (`Skill::reel`, 0.12 to 0.5 s at Bronze), and then it
+    steered back by only some of its pace (`Skill::grip`). A punch thrown
+    on the run (20 m/s) from beside the anchor sends it out over that edge
+    at a slant. On Hajun's map (one punch on the run from 48 places round
+    it, at 1.6, 2 and 2.4 m, four seeds, five kinds), Bronze bots went off
+    19 to 27% of the times, and from beside the anchor, 22 to 52 degrees
+    either side of it, nearly every time; Silver 8 to 21%; the old level
+    (0.3) 0 to 4%, INFP 15%; Platinum INFP alone (7%); Grandmaster never.
+  - **Leaning in** (`LEANS_IN`, `Bot::leans`, `Squad::reeling`): at an
+    anchor, or a step or two from it, a bot holds its stick toward it as
+    people hold theirs (a person's walk goes on whatever knocks them), so
+    a knock that lands is answered as it lands (0 to 0.08 s, `LEAN_REEL`),
+    and hard (0.8 of its pace to all of it, `LEAN_GRIP`): never worse than
+    it would have answered it anyway. How likely it is to have its stick
+    held so as each knock lands: 85% at Bronze to 98% at Grandmaster, a
+    little less for one that minds being thrown off less (`LEAN_ODDS`;
+    "nothing a definite if-then"). It hits the anchor from where it did,
+    turned to it, standing.
+  - **Turning on whoever comes** (`TURNS_ON_COMERS`, `Squad::mind_comers`,
+    `Comer`): at the anchor, anyone of another team running at it from
+    within 6 to 13 m (thrown as someone first comes that near,
+    `COMER_SEEN`), or anyone within 3.5 m whatever they are doing, it takes
+    in after 0.2 to 0.7 s (`COMER_TAKES`, sooner for the better in a fight
+    and at reading a game), and makes up its mind once: run at them and
+    fight, or keep at the anchor, leaning in. By who it is: never one as
+    set on the anchor as they come (`Temper::zeal` 1, as Hajun's "only
+    attack their anchor" kind is), the likelier the less set on it, the
+    bolder and the better in a fight; less often hurt (under 45%), and
+    seldom with the anchor a few blows from broken, which it finishes, the
+    oftener for a wit. Having turned on them it is after them before anyone
+    else (`Squad::foe`) until they are gone, for 6 to 14 s at the longest
+    (`COMER_CHASE`), within 20 m of the anchor, and back at the anchor
+    after; someone it kept at the anchor for it leaves be unless they hit
+    it, and then as before (the less set on the anchor, the readier,
+    `(1 - zeal) * 7` m). Until then nobody was anything to it until they
+    were within `(1 - zeal) * 3.2` m, on top of it.
+  - **And into a fight by the anchor**: fighting there, within 10 m of the
+    anchor it came for, whoever it turned on or who hit it, its stick is
+    held at them as it was at the anchor, but while it steps back off them.
+    Without that, a Bronze bot that turned on someone running at it went
+    off at their first punch a third of the times (INTJ 9 of 17, ENFJ 9 of
+    22, INFP 15 of 50): it met them with its back to the edge. A fight
+    anywhere else is as it was (mine: Hajun's spread of how good each is in
+    a fight is tuned there; leaning into every fight is offered, not done).
+  - **Measured, after** (`bots::tests::at_an_anchor_by_level`, ignored,
+    for tuning by: seven kinds at every level). One punch on the run, 2 m
+    off, from wherever round it a body can stand: Bronze 2 to 6% off,
+    Silver 1 to 3%, Gold 2% at most, Platinum and up once in 3,108 (Bronze
+    19 to 27% before), nearly all of it from beside the anchor, the times it
+    had a thumb off the stick (Bronze, three kinds, the test's places beside
+    it: 11 of 96 off, where 90 of 96 went before). Someone of theirs running at it from the
+    middle of their island or its sides, punching it on the run whenever
+    they can, and knocked three metres back by each of its punches (a rough
+    stand-in for a person; 50 times each kind and level): it turned on them
+    before their first punch ENTJ 10 to 18%, INTJ 26 to 38%, ESTJ 38 to
+    44%, ENFJ 52 to 72%, INFP 44 to 86%, ISTP 70 to 84%, ESFP 78 to 96%
+    (more, the better the level), the rest leaning in; went off at their
+    first punch Bronze 10% at most (ENFJ), Silver and Gold 4% at most,
+    Platinum and up never; went off in six seconds of them Bronze 36 to
+    56%, Silver 16 to 48%, Gold 2 to 18%, Platinum 14% at most, Diamond 10%,
+    Master 2%, Grandmaster never (a fight, which a Bronze bot loses more
+    often than not); and put them off the island by its own punches Bronze
+    up to a fifth of the time, Master and Grandmaster up to three in four
+    (ESFP). A helper of the probe's that left them never knocked back had
+    the best of them off in six seconds a third of the time: whoever is
+    never knocked back always wins at the edge.
+  - **Whole games** (`many_games_of_bots`, a hundred of the computer's
+    alone, the same seeds, with both switches off and on): over at 675 s
+    on average, 690 after; anchors broken by punches before ten minutes
+    2.49 a game, 2.23 (one set upon goes in 4.0 s from its first punch, 3.5
+    before: there is turning on whoever comes now, where it stood and took
+    it); killed before the anchors break 22.3 a game, 23.7, and fallen 13.5,
+    14.2; rushes onto the island they rushed 79 of 92, 82; no draws, nobody
+    held fast, nobody walked off an edge, either way. A few anchors fewer
+    to the computer against the computer, which is what turning on whoever
+    comes costs it; `Skill::anchor_keen` is the knob, and was not turned.
+  - **Tests**: `at_an_anchor_a_bot_leans_into_it_and_a_punch_on_the_run_from_beside_it_seldom_puts_it_off`
+    (Bronze, three kinds, one punch from beside the anchor: at most a
+    quarter off; with both switches off, 90 of 96) and
+    `someone_running_at_a_bot_at_an_anchor_is_met_by_one_not_set_on_it_and_one_that_is_keeps_at_it_leaning_in`
+    (a bold one not set on it turns on them three times in four at least,
+    half of those while they are still coming: with the switches off it
+    turned only once they were on it, 0 of 30 before; one as set on it as
+    they come keeps at the anchor, never punches them, and is not off at
+    their first punch; Bronze, four kinds, at most one in twelve off at
+    the first punch).
+  - **Checked**: `cargo test -p roundtown_net` (339, the two new among
+    them, and both fail with the switches off: 90 of 96 off at one punch,
+    and turned on them 0 of 30 times before they were on it),
+    `cargo test -p roundtown_server` (159: its eight whole games, within
+    their bounds), `cargo test --lib` (659); the probes and whole games
+    above; and the levels against each other (`levels_of_bridge_wars`, 40
+    games each, the same seeds, the switches off and on), average place
+    from 0: Bronze 2.25 and 2.20, Silver 1.70 and 2.02, Gold 1.55 and 1.38,
+    Platinum 0.50 and 0.40; Gold 2.40 and 2.02, Diamond 1.45 and 1.88,
+    Master 1.52 and 1.47, Grandmaster 0.60 and 0.62. Every level ahead of
+    the one under it after; Master ahead of Diamond now, which it was not;
+    Silver and Diamond nearer the level under them (forty games: a few
+    tenths of a place either way is the dice). **Not**: a person against
+    them by hand, on the desktop or a phone; a game on the server since the
+    deploy.
+  - **My calls**: all of it but the two things Hajun asked for: every
+    number, the odds and spreads, that both halves are done and not one,
+    that leaning goes on into a fight by the anchor (and nowhere else),
+    that the most set on an anchor never turn, that a decision is once
+    for each comer, the 20 m and the 10 m, the switches.
 
 - **At night on 2026-11-30 a game given up is placed as it stood, and
   paid** (mine, found while doubling the SR a game for Hajun's "boost the

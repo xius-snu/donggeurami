@@ -7,6 +7,36 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The town's music on again: Cafe Bossa, in the town alone (2026-12-01)
+
+Hajun, having put `assets/sounds/Cafe Bossa.mp3` in and taken Pelican
+Breeze and the buses' engine loop out, while APK 71 was being built: "ok
+first add cafe bossa music as the background music for the lobby" (an
+Audio tab in the settings, with a choice of music and two volumes, music
+and sound effects, asked for just before, comes after this, with more
+music).
+
+- **`sound::PLAYING` on, `sound::MUSIC` Cafe Bossa** (187.5 s, two
+  channels at 48 kHz): played once and started over as it ends
+  (`play_again`, as Pelican Breeze was), Bevy's audio back with it
+  (`plugins`, in `lib.rs`).
+- **In the town alone** (mine, of "for the lobby"): heard in the town and
+  at home (`sound::heard_in`: `Venue::Town`, `Venue::Home`), and paused
+  anywhere else, in a game or in House Builder's own lobby
+  (`Venue::Lobby`), to go on from where it was once you are back; paused
+  in the background, as before.
+- **As loud as Hajun had Pelican Breeze**, -30 dBFS on average: Cafe
+  Bossa's own is -15.7 (Pelican Breeze's -17.9), so it plays at 0.19 of
+  itself (`MUSIC_VOLUME`; 0.25 for Pelican Breeze).
+- **Silent in a hidden run** (`RT_BACKGROUND`, mine): a copy being tried
+  out where nobody sees it plays nothing on the speakers of whoever is at
+  work on the PC.
+- `bus_engine_loop.wav` off `assets-left-out.txt`, the file being gone.
+- **Checked**: unit tests (660: the music decodes, 187 s; heard in the town
+  and at home and nowhere else; Bevy's audio in exactly while the music
+  is); in APK 71 (`docs/building.md`). **Not heard**: no desktop run (a
+  hidden one is silent, above), not on a phone.
+
 ## The how-many bar dragged, and "Current Amount:" in the piggy bank (2026-11-28)
 
 Hajun, after APK 63: "also the slider in the piggy bank should be
@@ -736,14 +766,12 @@ for 4 on 2026-10-10).
 Since 2026-10-30 (Hajun: "add the background music loop Pelican Breeze in
 the sounds folder"), in `src/sound.rs`, from `assets/sounds/`. Bevy's `mp3`
 feature decodes it (`Cargo.toml`); it decodes only Ogg Vorbis by default.
-**Off for now** (since 2026-11-02, Hajun: "just disable the music from
-playing temporarily"): `sound::PLAYING` is false, so `play_music` starts
-nothing; everything else, the module, Bevy's audio plugin and `mp3`
-feature, the file in the APK and the test that decodes it, stays as it is,
-to be turned on again by flipping it.
+Off from 2026-11-02 (Hajun: "just disable the music from playing
+temporarily", `sound::PLAYING`) until 2026-12-01, when it came back as Cafe
+Bossa, in the town alone (the entry at the top).
 
-- **The music plays everywhere, and again from the start whenever it
-  ends.** It is played once and started over (`play_again`), not looped:
+- **The music played everywhere** (in the town alone since 2026-12-01),
+  **and again from the start whenever it ends.** It is played once and started over (`play_again`), not looped:
   Bevy loops a sound by keeping every sample of it as it plays, 56 MB for
   this one's 158 s.
 - **It is paused while the app is in the background** (`AppLifecycle`), as

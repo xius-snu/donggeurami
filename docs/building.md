@@ -7,6 +7,40 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 71: the computer's players lean into an anchor they hit and turn on whoever comes at them there; the town's music on again, Cafe Bossa, in the town alone
+
+2026-12-01, 18:43 here (09:43 UTC). Asked for: "yep build apk and push",
+after the bots' change for Hajun's "they get knocked off the map in 1 hit"
+(`docs/bridge-wars.md`, at the top); and, while it was being built, "ok
+first add cafe bossa music as the background music for the lobby"
+(`docs/town.md`, at the top), Hajun having put `Cafe Bossa.mp3` into
+`assets/sounds/`, and taken Pelican Breeze and the buses' engine loop out,
+as the first library was building. No other session was running.
+
+- **The server**: deployed with the bots at 08:51:42 UTC, before this
+  (`docs/bridge-wars.md`); the music is the app's alone. Protocol 28
+  still: APK 67 to 70 play on, and online their bots are the server's, which
+  have it already.
+- **Built twice**: a library of the bots alone (cargo ndk 3 m 37 s), and,
+  the sounds having changed under it, again with the music (3 m 41 s),
+  which is the one in the APK. `versionCode` 71, read back with `aapt dump
+  badging`. Stripped from 210.6 MB to 116.4 MB, `GameActivity_onCreate`
+  and the ten `MainActivity` methods in it, `sounds/Cafe Bossa.mp3` in it;
+  Gradle 17 s. 142,974,348 bytes: 308 of the game's files under `assets/`,
+  each equal byte for byte to the one on disk (Cafe Bossa where Pelican
+  Breeze was), the library equal to the stripped one; `assets/` hashed the
+  same right before and after Gradle.
+- **Cafe Bossa is out of git** (`.gitignore`; Hajun, asked whether it may
+  go into the public repository, its file saying nothing of whose it is:
+  "Keep it out of git"): in this APK, built here, and in no build made
+  from the repository (an iPhone's, on Codemagic).
+- Committed and pushed in two commits: the given-up test of the night
+  before and its note in `docs/ranks.md`, which that session had left
+  uncommitted; and then this, with this entry: everything but Hajun's own
+  `todotasks.txt` and the music's file. No code changed after the
+  library's build began.
+- **Not put on a phone.**
+
 ## APK 70: the selector's Top 100 place in a black stroke
 
 2026-11-30, after APK 69. Asked for: "put the black stroke on the

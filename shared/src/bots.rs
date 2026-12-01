@@ -324,6 +324,45 @@ const PREY_HALE: f32 = 0.3;
 /// in seconds once they are up. Mine.
 const DOWNED_RETHINK: (f32, f32) = (0.8, 2.2);
 const DOWNED_LEFT: (f32, f32) = (3.0, 8.0);
+/// A bot at an anchor, hitting it, holds its stick toward it as people
+/// hold theirs (since 2026-12-01; Hajun: "when they are attacking my
+/// anchor, they stay still so when i run up to them at a angle and hit
+/// them, they get knocked off the map in 1 hit ... i think u need to make
+/// the ai either keep running toward the anchor while attacking the anchor
+/// so they dont get knocked off so easily or react and run toward me when
+/// i try to approach them to attack me back"): a knock that lands on it is
+/// answered as it lands, its legs going already, where one standing is
+/// carried a moment before it answers ([`Skill::reel`]). Where a bot hits
+/// an anchor from is two and a half metres from the edge of the island,
+/// and until then a punch thrown on the run from beside the anchor put a
+/// Bronze bot off it nearly every time. How likely it is to have its stick
+/// held so as each knock lands, at the worst of the computer's levels and
+/// at the best (some take a thumb off it now and then, the worse the
+/// oftener, and one that minds being thrown off the more, the less often);
+/// how long its legs take to tell, in seconds; and how much of its pace
+/// they steer it by, the least (the most is all of it). Mine.
+const LEAN_ODDS: (f32, f32) = (0.85, 0.98);
+const LEAN_REEL: (f32, f32) = (0.0, 0.08);
+const LEAN_GRIP: f32 = 0.8;
+/// The two halves of it, each a switch: leaning into the anchor, and into
+/// a fight by it ([`LEAN_ODDS`]); and turning on whoever comes at it there
+/// ([`Squad::mind_comers`]). Both off, a bot at an anchor is as it was.
+pub const LEANS_IN: bool = true;
+pub const TURNS_ON_COMERS: bool = true;
+/// And someone of another team coming at a bot at an anchor
+/// ([`Squad::mind_comers`]; the other half of Hajun's words): from how far
+/// off it takes in anyone coming at it, in metres, thrown each time it is
+/// at an anchor and someone comes near, its eyes being on the anchor; how
+/// long it takes to, in seconds, thrown for each, the best in a fight and
+/// the best at reading a game the sooner; how fast they have to be coming
+/// at it to be coming at it, in metres a second (anyone nearer than
+/// [`ON_TOP_OF_IT`] is, whatever they are doing); and how long it is after
+/// whoever it turns on at the longest, in seconds, thrown for each, before
+/// it is back at the anchor with them still about. Mine.
+const COMER_SEEN: (f32, f32) = (6.0, 13.0);
+const COMER_TAKES: (f32, f32) = (0.2, 0.7);
+const COMING: f32 = 2.5;
+const COMER_CHASE: (f32, f32) = (6.0, 14.0);
 /// The zombies of sudden death, which nothing hurts ([`Squad::mind_zombies`];
 /// since the night of 2026-11-16, Hajun: "the ai should not try to attack
 /// the zombie, but rather run from them or try to find other alive
@@ -1776,6 +1815,17 @@ struct Dread {
     way: Vec2,
 }
 
+/// Someone coming at a bot that is at an anchor, hitting it
+/// ([`Squad::mind_comers`]): who, by seat; when it will have taken them in
+/// and made up its mind about them; and, having turned on them, until when
+/// it is after them at the longest.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Comer {
+    who: usize,
+    due: f32,
+    meets: Option<f32>,
+}
+
 /// What a bot makes of the bus in one lane that is on it next
 /// ([`Squad::mind_buses`]):
 /// when that bus is due where the bot is, by the clock, which is how it
@@ -2146,6 +2196,16 @@ pub struct Bot {
     /// It drank its invisibility potion to come at the anchor of the
     /// island it is raiding unseen ([`Persona::sneaks`]).
     sneaking: bool,
+    /// At an anchor, hitting it, or a step from it: its stick held toward
+    /// it, as its last thought had it ([`LEAN_ODDS`]). And someone coming
+    /// at it there, and what it makes of them ([`Comer`]); whom it has made
+    /// up its mind about already, a bit to a seat, for as long as they are
+    /// about; and from how far off it takes in anyone coming this time
+    /// ([`COMER_SEEN`]).
+    leans: bool,
+    comer: Option<Comer>,
+    heeded: u32,
+    comer_sight: Option<f32>,
 }
 
 impl Bot {
@@ -2288,6 +2348,10 @@ impl Bot {
             rushed: false,
             hunt_until: 0.0,
             sneaking: false,
+            leans: false,
+            comer: None,
+            heeded: 0,
+            comer_sight: None,
         }
     }
 
@@ -2816,6 +2880,10 @@ impl Squad {
         bot.looking = None;
         bot.stops = 0;
         bot.pad_since = None;
+        bot.leans = false;
+        bot.comer = None;
+        bot.heeded = 0;
+        bot.comer_sight = None;
         if let Some(vigil) = &mut bot.vigil {
             vigil.stand = None;
         }
@@ -2909,7 +2977,19 @@ impl Squad {
         let craft = self.bot(seat).map_or(0.0, |bot| bot.temper.craft);
         let slowest = skill.reel.0 + (skill.reel.1 - skill.reel.0) * (1.0 - 0.7 * pvp) * (1.0 - 0.5 * craft);
         let weakest = skill.grip.0 + (skill.grip.1 - skill.grip.0) * (0.7 * pvp + 0.3 * craft).min(1.0);
-        (self.dice.around(skill.reel.0, slowest), self.dice.around(weakest, skill.grip.1))
+        let (reel, grip) = (self.dice.around(skill.reel.0, slowest), self.dice.around(weakest, skill.grip.1));
+        // Leaning into an anchor it is hitting, its stick held toward it as
+        // people hold theirs, its legs are going already ([`LEAN_ODDS`]):
+        // the knock is answered as it lands, and hard, if not as it would
+        // have answered it anyway; now and then, the worse the oftener, it
+        // had a thumb off the stick.
+        if let Some((competence, minds)) = self.bot(seat).filter(|bot| LEANS_IN && bot.leans).map(|bot| (bot.competence, bot.temper.minds)) {
+            let odds = (LEAN_ODDS.0 + (LEAN_ODDS.1 - LEAN_ODDS.0) * competence) * (0.94 + 0.06 * minds);
+            if self.dice.roll() < odds.min(0.99) {
+                return (reel.min(self.dice.around(LEAN_REEL.0, LEAN_REEL.1)), grip.max(self.dice.around(LEAN_GRIP, 1.0)));
+            }
+        }
+        (reel, grip)
     }
 
     /// The bot in `seat` has been knocked by this much, across the ground
@@ -4215,6 +4295,136 @@ impl Squad {
             }
             Some(_) => false,
         }
+    }
+
+    /// Takes in whoever of another team comes at the bot while it is at an
+    /// anchor, hitting it, and makes up its mind about each, once (since
+    /// 2026-12-01; Hajun: "react and run toward me when i try to approach
+    /// them to attack me back"): **whether to turn on them, or keep at the
+    /// anchor, leaning into it** ([`LEAN_ODDS`]). Someone it sees coming at
+    /// it, from within how far it takes in anyone this time ([`COMER_SEEN`]),
+    /// or anyone all but on it; a moment after ([`COMER_TAKES`]) it has made
+    /// up its mind, by who it is: never one as set on the anchor as they
+    /// come ([`Temper::zeal`]), the likelier the less set on it it is, the
+    /// bolder and the better in a fight; less likely hurt, and seldom with
+    /// the anchor all but broken, which it finishes, the oftener for a wit.
+    /// Having turned on them it is after them before anyone else
+    /// ([`Squad::foe`]) until they are gone or down, or a while has gone by
+    /// ([`COMER_CHASE`]), and back at the anchor after. Until then it went
+    /// on hitting the anchor where it stood until someone was all but on
+    /// it, and a punch thrown on the run from beside the anchor put the
+    /// weaker of them off the island.
+    fn mind_comers(&mut self, bot: &mut Bot, view: &View) {
+        let (seat, nav, now) = (bot.seat, view.nav, view.elapsed);
+        let here = bot.body.at.xz();
+        // On a raid for an anchor that still stands; or nobody is anything
+        // to it as someone coming at it there.
+        let victim = match bot.goal {
+            Goal::Raid(victim) if TURNS_ON_COMERS && bot.aim == Aim::Anchor && view.anchors[usize::from(victim) % ARENA_TEAMS] > 0.0 => {
+                usize::from(victim) % ARENA_TEAMS
+            }
+            _ => {
+                bot.comer = None;
+                bot.heeded = 0;
+                bot.comer_sight = None;
+                return;
+            }
+        };
+        let anchor = ARENA_ANCHORS[victim];
+        let sight = if view.outfits.kit(seat).blind { BLIND_SIGHT } else { HUNT_RADIUS };
+        // After whoever it turned on, until it has had them, they are
+        // gone, or it has been after them long enough, or far from the
+        // anchor.
+        if let Some(Comer { who, meets: Some(until), .. }) = bot.comer {
+            let after = view.seats.get(who).filter(|seen| seen.alive && !seen.unseen).is_some_and(|seen| {
+                let there = seen.at.xz();
+                now < until && there.distance(anchor) < 20.0 && there.distance(here) < sight && nav.connected(here, there)
+            });
+            if !after {
+                bot.comer = None;
+            }
+            return;
+        }
+        // At the anchor, on their island: nobody comes at it anywhere else.
+        let at_it = nav.grid().region(here) == Some(Region::Team(victim as u8)) && here.distance(anchor) < 8.0;
+        if !at_it {
+            bot.comer = None;
+            bot.comer_sight = None;
+            return;
+        }
+        // Whoever it made up its mind about, gone, is forgotten: coming
+        // again, they are someone coming again.
+        for (other, seen) in view.seats.iter().enumerate().take(32) {
+            if bot.heeded & (1 << other) != 0 && (!seen.alive || seen.unseen || seen.at.xz().distance(here) > COMER_SEEN.1 + 5.0) {
+                bot.heeded &= !(1 << other);
+            }
+        }
+        // Someone it has taken note of: once it has taken them in, its mind
+        // is made up.
+        if let Some(comer) = bot.comer {
+            let still = view
+                .seats
+                .get(comer.who)
+                .is_some_and(|seen| seen.alive && !seen.unseen && seen.at.xz().distance(here) < COMER_SEEN.1 + 2.0);
+            if !still {
+                bot.comer = None;
+                return;
+            }
+            if now < comer.due {
+                return;
+            }
+            if comer.who < 32 {
+                bot.heeded |= 1 << comer.who;
+            }
+            let temper = bot.temper;
+            let health = view.seats.get(seat).map_or(1.0, |me| me.health);
+            let blow = crate::bridge_wars::punch_damage(crate::bridge_wars::DAMAGE, &view.outfits.kit(seat), &view.outfits.team(seat));
+            let blows = view.anchors[victim] / blow.max(1.0);
+            let finishing = blows <= self.dice.around(1.5, 3.5) * (1.0 + temper.wits);
+            let keen = (1.0 - temper.zeal) * (0.8 + 0.6 * (temper.bold - 1.0) + 0.3 * temper.pvp)
+                * if health < 0.45 { 0.55 } else { 1.0 }
+                * if finishing { 0.3 } else { 1.0 };
+            bot.comer = (self.dice.roll() < keen.clamp(0.0, 0.95)).then(|| Comer {
+                meets: Some(now + self.dice.around(COMER_CHASE.0, COMER_CHASE.1)),
+                ..comer
+            });
+            return;
+        }
+        // Anyone coming at it: the nearest of another team it has not made
+        // up its mind about, that it sees and can get at.
+        let nearest = view
+            .seats
+            .iter()
+            .enumerate()
+            .take(32)
+            .filter(|&(other, seen)| other != seat && seen.alive && !seen.unseen && !seen.flat && arena_team(other) != arena_team(seat))
+            .filter(|&(other, seen)| bot.heeded & (1 << other) == 0 && (seen.at.y - bot.body.at.y).abs() < 3.0)
+            .map(|(other, seen)| (other, seen.at.xz()))
+            .filter(|&(_, there)| there.distance(here) <= COMER_SEEN.1.min(sight))
+            .min_by(|a, b| a.1.distance_squared(here).total_cmp(&b.1.distance_squared(here)));
+        let Some((who, there)) = nearest else {
+            return;
+        };
+        // How far off it takes them in this time: thrown as someone first
+        // comes that near, and not again while it is at the anchor.
+        let dice = &mut self.dice;
+        let seen_from = *bot.comer_sight.get_or_insert_with(|| dice.around(COMER_SEEN.0, COMER_SEEN.1));
+        let away = there.distance(here);
+        let closing = self
+            .tracks
+            .get(who)
+            .filter(|track| track.known)
+            .map_or(0.0, |track| track.velocity.dot((here - there).normalize_or_zero()));
+        let coming = away <= ON_TOP_OF_IT || (away <= seen_from && closing > COMING);
+        if !coming || !nav.connected(here, there) {
+            return;
+        }
+        let takes = self.dice.around(COMER_TAKES.0, COMER_TAKES.1) * (1.0 - 0.4 * bot.temper.pvp) * (1.0 - 0.3 * bot.temper.wits);
+        bot.comer = Some(Comer {
+            who,
+            due: now + takes,
+            meets: None,
+        });
     }
 
     /// The bot leaves whoever is in `foe` be until `until`: no fight with
@@ -5581,6 +5791,10 @@ impl Squad {
         let spots = self.spots(nav)[team];
         let here = bot.body.at.xz();
         let kit = view.outfits.kit(seat);
+        // Leaning into an anchor only while it is at one, as this frame
+        // finds it (the anchor's own, below); kept as it was through the
+        // frames a knock carries it, which do not come here.
+        bot.leans = false;
 
         // In the pond, where a knock put it: to its rim, and over it.
         if nav.grid().region(here) == Some(Region::Pocket) && !nav.walkable_at(here) {
@@ -5816,9 +6030,25 @@ impl Squad {
             bot.shun = None;
         }
         self.spot_prey(bot, view);
+        self.mind_comers(bot, view);
         bot.foe = self.foe(bot, view);
         if let Some(foe) = bot.foe.filter(|_| bot.drinking.is_none()) {
-            return self.fight(bot, view, foe, pace, dt, order);
+            let walk = self.fight(bot, view, foe, pace, dt, order);
+            // Fighting by an anchor it came for, whoever it turned on or
+            // who hit it there: its stick held at them, as it was held at
+            // the anchor, but while it steps back off them
+            // ([`Squad::mind_comers`]). A knock of theirs is answered as it
+            // lands, as anyone's is who runs at whoever knocks them; where
+            // it stood to hit the anchor is two and a half metres from the
+            // edge. (Nowhere else: a fight is as it was.)
+            if let Goal::Raid(victim) = bot.goal
+                && bot.aim == Aim::Anchor
+                && here.distance(ARENA_ANCHORS[usize::from(victim) % ARENA_TEAMS]) < 10.0
+            {
+                let toward = view.seats[foe].at.xz() - here;
+                bot.leans = walk.dot(toward) >= 0.0;
+            }
+            return walk;
         }
         bot.in_reach_since = None;
         bot.duel = None;
@@ -6105,6 +6335,9 @@ impl Squad {
                 if bot.aim == Aim::Anchor && !broken && !taken {
                     self.strikers[victim] = Some(seat);
                     let anchor = ARENA_ANCHORS[victim];
+                    // At it, or a step or two from it, coming back to it:
+                    // its stick held toward it ([`LEAN_ODDS`]).
+                    bot.leans = here.distance(anchor) <= REACH + ANCHOR_RADIUS + 2.0;
                     if here.distance(anchor) <= REACH + ANCHOR_RADIUS - 0.2 {
                         let off = anchor - here;
                         bot.face = Some((-off.x).atan2(-off.y));
@@ -6720,11 +6953,28 @@ impl Squad {
         if let Some(prey) = bot.prey.filter(|&prey| view.seats.get(prey).is_some_and(|seen| seen.alive && seen.flat && !seen.unseen)) {
             return Some(prey);
         }
+        // Whoever came at it at an anchor that it turned on, for as long as
+        // it is after them ([`Squad::mind_comers`]).
+        if let Some(Comer { who, meets: Some(until), .. }) = bot.comer
+            && now < until
+            && view.seats.get(who).is_some_and(|seen| seen.alive && !seen.unseen)
+        {
+            return Some(who);
+        }
+        // And at an anchor, whoever came at it that it has made up its mind
+        // to keep at the anchor for, or is taking in, it leaves be unless
+        // it has just been hit: its mind is made up, or about to be.
+        let minded = |other: usize| {
+            matches!(bot.goal, Goal::Raid(_))
+                && bot.aim == Aim::Anchor
+                && ((other < 32 && bot.heeded & (1 << other) != 0) || bot.comer.is_some_and(|comer| comer.who == other && comer.meets.is_none()))
+        };
         view.seats
             .iter()
             .enumerate()
             .filter(|&(other, seen)| other != seat && seen.alive && !seen.unseen && arena_team(other) != arena_team(seat))
             .filter(|&(other, _)| stung || !bot.shun.is_some_and(|(shunned, _)| shunned == other))
+            .filter(|&(other, _)| stung || !minded(other))
             .filter_map(|(other, seen)| {
                 let there = seen.at.xz();
                 let away = there.distance(here);
@@ -10595,5 +10845,243 @@ mod tests {
         rig.flat.clear();
         let punched = (0..(4.0 / Rig::FRAME) as usize).any(|_| rig.step(Some(person)).punch == Some(0));
         assert!(punched && rig.at().distance(lay) > 0.5);
+    }
+
+    /// One of team 1's of `name` at `competence`, at team 0's anchor on
+    /// Hajun's map, there for the anchor and hitting it from where a bot
+    /// hits it from, a second in.
+    fn at_their_anchor(name: &str, seed: u64, competence: f32) -> Rig {
+        let mut rig = Rig::new(Nav::arena(), seed, name, Vec2::new(0.16, 121.0), 400.0);
+        rig.squad.seat_at(rig.seat, Vec3::new(0.16, 0.25, 121.0), 0.0, competence);
+        assert!(rig.squad.cast(rig.seat, name));
+        let strike = rig.squad.spots(&rig.nav)[0].strike;
+        {
+            let bot = rig.squad.bots[rig.seat].as_mut().expect("seated");
+            bot.body = Body::standing(Vec3::new(strike.x, 0.25, strike.y), 0.0);
+            bot.goal = Goal::Raid(0);
+            bot.think_at = f32::MAX;
+            bot.anchors_from = 0.0;
+            bot.raiding_since = Some(rig.now);
+            bot.raid_lasts = 1000.0;
+            bot.aim = Aim::Anchor;
+        }
+        let mut struck = 0;
+        for _ in 0..60 {
+            struck += u32::from(rig.step(None).strike == Some(0));
+        }
+        assert!(struck > 0 && rig.at().distance(strike) < 0.5, "{name} seed {seed}: at the anchor, hitting it");
+        rig
+    }
+
+    #[test]
+    fn at_an_anchor_a_bot_leans_into_it_and_a_punch_on_the_run_from_beside_it_seldom_puts_it_off() {
+        // Hajun, 2026-12-01: "when they are attacking my anchor, they stay
+        // still so when i run up to them at a angle and hit them, they get
+        // knocked off the map in 1 hit". Bronze, the worst of them; one
+        // punch thrown on the run from beside the anchor, the places either
+        // side of it from which the knock goes out over the near edge
+        // (until then they went off from there nearly every time).
+        let anchor = ARENA_ANCHORS[0];
+        let (mut fell, mut all) = (0, 0);
+        for name in ["ENTJ", "INTJ", "INFP"] {
+            for seed in 0..4 {
+                for degrees in [22.5f32, 30.0, 37.5, 45.0, 52.5, 127.5, 135.0, 142.5, 150.0, 157.5] {
+                    let mut rig = at_their_anchor(name, seed * 13 + degrees as u64, 0.0);
+                    let from = rig.at() + Vec2::from_angle(degrees.to_radians()) * 2.0;
+                    // (Nobody stands in the anchor.)
+                    if !rig.nav.walkable_at(from) || from.distance(anchor) < ANCHOR_RADIUS + BODY {
+                        continue;
+                    }
+                    rig.squad.knock(rig.seat, from, true);
+                    let gone = (0..(2.5 / Rig::FRAME) as usize).any(|_| {
+                        rig.step(Some(from));
+                        rig.fallen()
+                    });
+                    fell += u32::from(gone);
+                    all += 1;
+                }
+            }
+        }
+        assert!(all >= 80 && fell * 4 <= all, "{fell} of {all} went off at one punch");
+    }
+
+    /// Where someone of team 0's runs at a bot at their anchor from, in
+    /// [`run_at_it`]: the middle of their island, and either side of it.
+    const RUNS_FROM: [Vec2; 5] = [Vec2::new(0.0, 133.0), Vec2::new(-5.0, 131.0), Vec2::new(5.0, 131.0), Vec2::new(-6.5, 126.0), Vec2::new(6.5, 126.0)];
+
+    /// What came of someone running at a bot at an anchor ([`run_at_it`]):
+    /// how far off they were as it turned on them, if it did before their
+    /// first punch; whether it went off the island at their first punch,
+    /// and in six seconds; how many times it hit the anchor and them; and
+    /// whether it put them off the island.
+    struct Ran {
+        turned: Option<f32>,
+        off_at_first: bool,
+        off: bool,
+        strikes: u32,
+        punched: u32,
+        put_off: bool,
+    }
+
+    /// One of team 1's of `name` at team 0's anchor, at `competence`, as
+    /// someone of team 0's runs at it from `start` and punches it on the
+    /// run whenever it is in their reach and can take a knock, for six
+    /// seconds; each punch of its knocking them three metres back and
+    /// holding them a moment, off the island if that is over the void.
+    fn run_at_it(name: &str, seed: u64, competence: f32, start: Vec2, zeal: Option<f32>) -> Ran {
+        let anchor = ARENA_ANCHORS[0];
+        let mut rig = at_their_anchor(name, seed, competence);
+        if let Some(zeal) = zeal {
+            rig.squad.bots[rig.seat].as_mut().expect("seated").temper.zeal = zeal;
+        }
+        let mut person = rig.nav.nearest_walkable(start).expect("their island");
+        let (mut cooldown, mut punches) = (0.0f32, 0u32);
+        let mut ran = Ran {
+            turned: None,
+            off_at_first: false,
+            off: false,
+            strikes: 0,
+            punched: 0,
+            put_off: false,
+        };
+        let mut held = 0.0f32;
+        for _ in 0..(6.0 / Rig::FRAME) as usize {
+            cooldown -= Rig::FRAME;
+            held -= Rig::FRAME;
+            let off = rig.at() - person;
+            let mut running = false;
+            if held <= 0.0 && off.length() > 1.8 {
+                let ahead = person + off.normalize() * (RUN_SPEED * Rig::FRAME).min(off.length() - 1.8);
+                let round = person + Vec2::new(-off.y, off.x).normalize() * RUN_SPEED * Rig::FRAME;
+                if let Some(to) = [ahead, round].into_iter().find(|to| rig.nav.walkable_at(*to) && to.distance(anchor) > ANCHOR_RADIUS + BODY) {
+                    person = to;
+                    running = true;
+                }
+            }
+            if held <= 0.0 && cooldown <= 0.0 && person.distance(rig.at()) < REACH + BODY - 0.1 {
+                rig.squad.knock(rig.seat, person, running);
+                cooldown = HURT_TIME + 0.05;
+                punches += 1;
+            }
+            let order = rig.step(Some(person));
+            if punches == 0 && ran.turned.is_none() && rig.bot().foe == Some(0) {
+                ran.turned = Some(person.distance(rig.at()));
+            }
+            ran.strikes += u32::from(order.strike == Some(0));
+            if order.punch == Some(0) {
+                ran.punched += 1;
+                let back = person + (person - rig.at()).normalize_or(Vec2::Y) * 3.0;
+                if rig.nav.ground(back).is_none() {
+                    ran.put_off = true;
+                    break;
+                }
+                person = rig.nav.nearest_walkable(back).unwrap_or(back);
+                held = 0.35;
+            }
+            if rig.fallen() {
+                ran.off = true;
+                ran.off_at_first = punches == 1;
+                break;
+            }
+        }
+        ran
+    }
+
+    #[test]
+    fn someone_running_at_a_bot_at_an_anchor_is_met_by_one_not_set_on_it_and_one_that_is_keeps_at_it_leaning_in() {
+        // Hajun, 2026-12-01: "react and run toward me when i try to
+        // approach them to attack me back". From the middle of their
+        // island, and from either side of it, at a run.
+        let starts = RUNS_FROM;
+        // Not set on the anchor at all, and bold: it turns on them, most
+        // times while they are still coming, before they are on it.
+        let (mut turned, mut early, mut all) = (0, 0, 0);
+        for seed in 0..6 {
+            for (which, &start) in starts.iter().enumerate() {
+                let met = run_at_it("ISTP", seed * 5 + which as u64, 0.3, start, Some(0.0)).turned;
+                turned += u32::from(met.is_some());
+                early += u32::from(met.is_some_and(|off| off > ON_TOP_OF_IT));
+                all += 1;
+            }
+        }
+        assert!(turned * 4 >= all * 3 && early * 2 >= turned, "turned on them {turned} of {all}, {early} before they were on it");
+        // As set on it as they come: it keeps at the anchor, hitting it
+        // whoever comes and however often they hit it, and is not put off
+        // it by their first punch.
+        for seed in 0..6 {
+            for (which, &start) in starts.iter().enumerate() {
+                let ran = run_at_it("ENTJ", seed * 5 + which as u64, 0.3, start, Some(1.0));
+                assert!(
+                    ran.turned.is_none() && ran.punched == 0 && !ran.off_at_first && ran.strikes >= 2,
+                    "seed {seed} from {start}: turned {:?}, punched them {}, off at their first punch {}, {} at the anchor",
+                    ran.turned,
+                    ran.punched,
+                    ran.off_at_first,
+                    ran.strikes
+                );
+            }
+        }
+        // And whoever it is, Bronze, the worst of them, seldom goes off at
+        // the first punch of someone running at it (a third of the times a
+        // Bronze one turned on them until then: it met them with its back
+        // to the edge, carried by their knock a moment before it answered).
+        let (mut off, mut all) = (0, 0);
+        for name in ["INTJ", "ENFJ", "INFP", "ESFP"] {
+            for seed in 0..5 {
+                for (which, &start) in starts.iter().enumerate() {
+                    off += u32::from(run_at_it(name, seed * 5 + which as u64, 0.0, start, None).off_at_first);
+                    all += 1;
+                }
+            }
+        }
+        assert!(off * 12 <= all, "{off} of {all} went off at the first punch");
+    }
+
+    /// The two above by level, for tuning by: `cargo test -p roundtown_net
+    /// at_an_anchor_by_level -- --ignored --nocapture`. Of each level and
+    /// seven kinds: how often one punch thrown on the run from anywhere round
+    /// a bot at an anchor puts it off the island; and, of someone running
+    /// at it from the middle of their island or its sides and punching it
+    /// whenever they can, how often it turned on them before their first
+    /// punch, went off at that punch, and went off in six seconds of them.
+    #[test]
+    #[ignore]
+    fn at_an_anchor_by_level() {
+        let anchor = ARENA_ANCHORS[0];
+        for competence in [0.0, 1.0 / 6.0, 1.0 / 3.0, 0.5, 2.0 / 3.0, 5.0 / 6.0, 1.0] {
+            for name in ["ENTJ", "ESTJ", "INTJ", "ENFJ", "ISTP", "INFP", "ESFP"] {
+                let (mut fell, mut all) = (0, 0);
+                for seed in 0..3u64 {
+                    for step in 0..48u64 {
+                        let mut rig = at_their_anchor(name, seed * 101 + step, competence);
+                        let from = rig.at() + Vec2::from_angle((step as f32 * 7.5).to_radians()) * 2.0;
+                        if !rig.nav.walkable_at(from) || from.distance(anchor) < ANCHOR_RADIUS + BODY {
+                            continue;
+                        }
+                        rig.squad.knock(rig.seat, from, true);
+                        let gone = (0..(2.5 / Rig::FRAME) as usize).any(|_| {
+                            rig.step(Some(from));
+                            rig.fallen()
+                        });
+                        fell += u32::from(gone);
+                        all += 1;
+                    }
+                }
+                let (mut turned, mut at_first, mut gone, mut put_off, mut runs) = (0, 0, 0, 0, 0);
+                for seed in 0..10 {
+                    for (which, start) in RUNS_FROM.into_iter().enumerate() {
+                        let ran = run_at_it(name, seed * 5 + which as u64, competence, start, None);
+                        turned += u32::from(ran.turned.is_some());
+                        at_first += u32::from(ran.off_at_first);
+                        gone += u32::from(ran.off);
+                        put_off += u32::from(ran.put_off);
+                        runs += 1;
+                    }
+                }
+                println!(
+                    "level {competence:.2} {name}: one punch, off {fell} of {all}; run at, of {runs}: turned on them {turned}, off at the first punch {at_first}, off in six seconds {gone}, put them off {put_off}"
+                );
+            }
+        }
     }
 }

@@ -18,16 +18,20 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-11-30: `PROTOCOL_VERSION` 28 (since then: Bridge Wars'
+As of 2026-12-01: `PROTOCOL_VERSION` 28 (since 2026-11-30: Bridge Wars'
 anchors mending, their laser and fortifying, the fireball, the computer's
 players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
 placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
-and older are told to update**), **APK 70** (`versionCode`, built
-2026-11-30, not put on a phone from here, `docs/building.md`), the server
-deployed at 13:42:40 UTC on 2026-11-30 (22:42 in Korea) with everything in
+and older are told to update**), **APK 71** (`versionCode`, built
+2026-12-01, not put on a phone from here, `docs/building.md`), the server
+deployed at 08:51:42 UTC on 2026-12-01 (17:51 in Korea) with everything in
 `server/` and `shared/` (`docs/online.md`), the binary before kept as
-`.prev-2026-11-30d`. **All of it committed and pushed, up to APK 70 and
-since**: twice the SR a game (`rank::K` 30) and a game given up placed as
+`.prev-2026-12-01`. **All of it committed and pushed, up to APK 71 and
+since**, but the music's file (`assets/sounds/Cafe Bossa.mp3`, kept out of
+git at Hajun's word, `.gitignore`): the computer's players leaning into an
+anchor they hit and turning on whoever comes at them there
+(`docs/bridge-wars.md`, deployed, APK 71); the town's music on again,
+Cafe Bossa, in the town alone (`docs/town.md`, APK 71); twice the SR a game (`rank::K` 30) and a game given up placed as
 it stood, Bridge Wars' paid so (`docs/ranks.md`, deployed, no APK);
 the selector's Top 100 place in a black stroke too (`docs/ranks.md`, APK
 70, no deploy);
@@ -239,8 +243,8 @@ to try again.
 - Every schedule runs on one thread (`one_thread_per_world`), except the
   render world's `Render` schedule on iPhone and Mac; and Bevy's own
   systems have one worker to split their loops over (`worker_threads`).
-  The gamepad plugin is off, and Bevy's audio while the music is
-  (`sound::PLAYING`): a new sound needs that turned on.
+  The gamepad plugin is off; Bevy's audio is in only while the music is
+  (`sound::PLAYING`, on since 2026-12-01): turned off, a new sound needs it.
 - The phone draws at three quarters size: `RENDER_SCALE` 0.75 is in both
   `MainActivity` and `src/lib.rs`; keep the two the same.
 
@@ -750,8 +754,9 @@ to try again.
   on the object, each just clear of it as it is drawn (`editor::Reach`):
   never clamp them to the screen.
 - The balance is the server's online (Postgres); the games' fees and
-  prizes change it, and the bag's shop. The music is turned off
-  (`sound::PLAYING`), and Bevy's audio with it.
+  prizes change it, and the bag's shop. The music is Cafe Bossa, in the
+  town and at home, paused anywhere else (`src/sound.rs`, since
+  2026-12-01; `docs/town.md`); none in a hidden run (`RT_BACKGROUND`).
 - Settings (`src/settings.rs`): Graphics and Controls are empty; Accounts
   has your name on a row with a pencil (Edit name, a box over the window),
   sign-in buttons that do nothing yet, and Delete account, which asks once
@@ -848,7 +853,10 @@ and the game is as that file has it. The rules both sides play by are
   it), facing the way it runs (`TURNED_UNDER`), staying over whoever a bus
   has flattened to finish them or leaving them be (`Squad::mind_downed`), stands at its shops or goes out to look about with nothing to do
   (`Goal::Scout`), throws what a raid is for as it lands (`Aim`: the
-  anchor, the people, the pad), may build a way its team could do without
+  anchor, the people, the pad), at an anchor leans into it as people hold
+  the stick, and turns on whoever comes at it there or keeps at it, by who
+  it is (since 2026-12-01; `LEANS_IN`, `TURNS_ON_COMERS`,
+  `Squad::mind_comers`), may build a way its team could do without
   (`Squad::scheme`), runs off a bridge that is coming down
   (`Squad::mind_falling`), and never fights a zombie but runs from one
   that comes near, hitting whoever of the players it passes
