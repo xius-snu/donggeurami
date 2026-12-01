@@ -25,16 +25,17 @@
 //! changes. The sound effects' bar is kept with it ([`effects`]).
 //!
 //! **Sound effects**, each play a sound of its own over the music, are
-//! [`effects`]'s.
+//! [`effects`]'s, and go out by a way of their own, opened for as little
+//! delay as the device gives (`mixer`, `out`, since 2026-12-02): the music
+//! alone is Bevy's audio's.
 //!
 //! The town's buses had an engine for an evening, heard from where each bus
 //! was, until Hajun had it taken out ("remove engine sound just keep music");
 //! its loop went from `assets/` on 2026-12-01, with Pelican Breeze.
 
 pub(crate) mod effects;
-
-#[allow(unused_imports)]
-pub(crate) use effects::{Effect, PlaySfx};
+mod mixer;
+mod out;
 
 use bevy::audio::Volume;
 use bevy::prelude::*;
@@ -229,7 +230,10 @@ pub(crate) fn plugin(app: &mut App) {
     let hidden = crate::in_the_background();
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let hidden = false;
-    effects::plugin(app, any() && !hidden);
+    // (But to time the sound effects in such a run, `RT_SOUND_PROBE=1`:
+    // their output is opened and every one of them played at nothing.)
+    let probed = hidden && std::env::var("RT_SOUND_PROBE").is_ok_and(|said| !matches!(said.trim(), "" | "0" | "off"));
+    effects::plugin(app, any() && !hidden, any() && probed);
     if hidden || !PLAYING {
         return;
     }
@@ -430,7 +434,8 @@ mod tests {
                 let samples: Vec<f32> = decoder.collect();
                 let peak = samples.iter().fold(0.0f32, |most, sample| most.max(sample.abs()));
                 // Where its sound begins: the first sample a hundredth of
-                // its loudest (what `Effect::skip` plays from short of).
+                // its loudest (a sound effect is played from just short of
+                // that, `mixer::Sound::decoded`).
                 let begins = samples.iter().position(|sample| sample.abs() >= peak * 0.01).unwrap_or(0) / usize::from(channels);
                 println!(
                     "{}: {seconds:.2} s, average: {average:.2}, loudest {:.2} dBFS, begins {:.1} ms in",

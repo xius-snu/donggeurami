@@ -94,6 +94,18 @@ objc2-foundation = { version = "0.2.2", features = ["NSData", "NSError", "NSStri
 objc2-ui-kit = { version = "0.2.2", features = ["UIApplication", "UIResponder"] }
 objc2-user-notifications = { version = "0.2.2", features = ["UNUserNotificationCenter", "block2"] }
 
+# The sound effects' own way out to the device (`sound::out`, since
+# 2026-12-02), opened for as little delay as the device gives, which Bevy's
+# audio does not ask for. Both are what Bevy's audio is built on already,
+# the very versions, with nothing more of them turned on: cpal everywhere
+# but Android, where it is AAudio itself (`ndk`'s `audio`), cpal's AAudio
+# never asking for the phone's low latency mode.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+cpal = "0.17"
+
+[target.'cfg(target_os = "android")'.dependencies]
+ndk = { version = "0.9", default-features = false, features = ["audio", "api-level-26"] }
+
 # Faster debug iteration without tanking frame rate.
 [profile.dev]
 opt-level = 1

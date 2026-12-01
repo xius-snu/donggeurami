@@ -184,7 +184,7 @@ fn run_over(
     >,
     // Where each stood a frame ago, and whether it was riding a bus then.
     mut stood: Local<HashMap<Entity, (Vec3, bool)>>,
-    (mut requests, mut fed, mut sounds): (MessageWriter<NetAsk>, MessageWriter<Fed>, MessageWriter<crate::sound::PlaySfx>),
+    (mut requests, mut fed): (MessageWriter<NetAsk>, MessageWriter<Fed>),
     mut bridging: ResMut<bridge::Bridging>,
     mut commands: Commands,
 ) {
@@ -241,7 +241,7 @@ fn run_over(
         // by bus"), whether the bus has killed you or laid you flat.
         if mine {
             bridging.set_if_neq(bridge::Bridging(false));
-            sounds.write(crate::sound::PlaySfx(&crate::sound::effects::SPLAT));
+            crate::sound::effects::play(&crate::sound::effects::SPLAT);
         }
         if game.online {
             // The server's to take the damage off, and to tell everyone.

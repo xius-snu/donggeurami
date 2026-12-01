@@ -28,7 +28,9 @@ deployed at 08:51:42 UTC on 2026-12-01 (17:51 in Korea) with everything in
 `server/` and `shared/` (`docs/online.md`), the binary before kept as
 `.prev-2026-12-01`. **All of it committed and pushed, up to APK 75 and
 since**, but the music's and the sound effects' files (`assets/sounds/`,
-kept out of git, `.gitignore`): the legs going 1.75 times as fast walking
+kept out of git, `.gitignore`): the sound effects out by a way of their
+own, heard as they are asked for, your steps your legs' and every landing
+heard (`docs/town.md`, 2026-12-02, no deploy); the legs going 1.75 times as fast walking
 and running (`docs/models.md`, APK 75); the sound effects started the frame they
 are asked for and from where each begins, your steps on a beat of their
 own (`walking_2.mp3`), a sword's swing, what you pick up, and Old Bike the
@@ -315,7 +317,8 @@ to try again.
   wave, with coins to spend; offline, and the server's own),
   `RT_LAND_SIGNS=all` (a sign on every plot of the town, to look at),
   `RT_LAND_ORDER=numbered` (offline: you on Hajun's plot 1, not thrown),
-  `RT_BACKGROUND=1` (below). Two copies need
+  `RT_BACKGROUND=1` (below), `RT_SOUND_PROBE=1` (in such a hidden run:
+  the sound effects played at nothing and timed in the log). Two copies need
   their own `APPDATA`. A server on this PC: `RT_PORT=5443
   RT_ALLOW_SKIP=1 target/debug/roundtown-server.exe`, and the copies with
   `RT_SERVER=127.0.0.1:5443 RT_UNSECURE=1`.
@@ -768,11 +771,16 @@ to try again.
   every game, each looping, -33 dBFS on average, the other paused where it
   is (`src/sound.rs`, since 2026-12-01; `docs/town.md`); its files out of
   git (`.gitignore`); none in a hidden run (`RT_BACKGROUND`). **Sound
-  effects** are `sound::PlaySfx(&effect)`, each play its own player over
-  the music, eight of one at most (`src/sound/effects.rs`, `docs/town.md`):
-  yours alone, a punch (bare fist) or a sword's swing, a step on a steady
-  beat, what you pick up, a fireball thrown, a bus running you over; each started the frame
-  it is asked for, from where its sound begins; their files out of git too.
+  effects** are `sound::effects::play(&EFFECT)`, called where the thing
+  happens, each play a sound of its own over the music, eight of one at
+  most, and **go out by a way of their own, not Bevy's audio** (since
+  2026-12-02, Hajun wanting them "instant"; `src/sound/effects.rs`,
+  `mixer.rs`, `out.rs`: AAudio in its low latency mode on Android, cpal
+  everywhere else, through Bevy's only should that not open;
+  `docs/town.md`; never run on a phone): yours alone, a punch (bare fist)
+  or a sword's swing, a step as each leg comes to its furthest
+  (`WalkCycle::phase`) and as you come down out of the air, what you pick
+  up, a fireball thrown, a bus running you over; their files out of git too.
 - Settings (`src/settings.rs`): Graphics and Controls are empty; Audio
   (since 2026-12-01) chooses the music by arrows either side of its name
   (the file's, `sound::TRACKS`) and has a bar each, dragged 0 to 100%, for

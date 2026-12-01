@@ -570,6 +570,8 @@ fn throw(
     match utility {
         Utility::Fireball => {
             used.write(Used::Fireball { heading });
+            // Heard as it leaves your hand, in the frame you let go.
+            crate::sound::effects::play(&crate::sound::effects::FIREBALL);
         }
         Utility::Dynamite => {
             used.write(Used::Dynamite { heading, far });
@@ -1182,6 +1184,28 @@ mod tests {
     /// Which way across the ground a heading goes, as a plank heads.
     fn way(heading: f32) -> Vec3 {
         Vec3::new(-heading.sin(), 0.0, -heading.cos())
+    }
+
+    #[test]
+    fn a_fireball_is_heard_as_it_leaves_your_hand_and_a_stick_of_dynamite_is_not() {
+        use bevy::ecs::message::Messages;
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = World::new();
+        world.init_resource::<Islands>();
+        world.init_resource::<Messages<Used>>();
+        crate::sound::effects::played();
+        let thrown = |utility: Utility| {
+            move |islands: Res<Islands>, mut used: MessageWriter<Used>| {
+                let mut body = Transform::default();
+                throw(utility, 1.0, 6.0, &mut body, Venue::Arena, &islands, &mut used)
+            }
+        };
+        // Thrown, and heard in the very call that throws it.
+        assert!(world.run_system_once(thrown(Utility::Fireball)).expect("run"));
+        assert_eq!(crate::sound::effects::played(), [crate::sound::effects::FIREBALL.file]);
+        assert!(world.run_system_once(thrown(Utility::Dynamite)).expect("run"));
+        assert!(crate::sound::effects::played().is_empty());
+        assert_eq!(world.resource::<Messages<Used>>().len(), 2);
     }
 
     #[test]

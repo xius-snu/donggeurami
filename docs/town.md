@@ -7,6 +7,151 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The sound effects out by a way of their own, heard as they are asked for; your steps your legs', and every landing (2026-12-02)
+
+Hajun, having played APK 75: "make the sound system more robust - all the
+sounds seem very slightly delayed compared to when i want them started -
+it need to be exact timing and instant. also i want the footstep sound
+effect to match exactly with the footstep animation. so that each foot
+cycle peak(?) swing is the time when the footstep is played, so that the
+sfx matches the animation no matter what speed u walking. also when ur jump
+running, it should play the sfx each time u touch the floor - right now
+jump walknig barely produces any sfx. also the sfx that related to ur
+punchinig/fireball they all have delay compared to the input. like it plays
+after a certain delay after input. make that instant." Not in an APK as
+this is written; no change to `shared/` or `server/`.
+
+- **Where the delay was** (read out of the libraries' source, not measured
+  on a phone). The game's part was small: a play was a `PlaySfx` message
+  read at the end of the frame, made an entity of, taken up by Bevy's audio
+  after that, and its file decoded again. The device's part was not:
+  Bevy's audio is rodio, which opens the device asking for "50ms of audio"
+  at a time (`DeviceSinkBuilder::from_device`: 2,048 frames, 43 to 46 ms),
+  and on Android cpal 0.17.3 opens its AAudio stream with that as the
+  frames of a callback and twice it kept in hand (`build_output_stream`:
+  `buffer_capacity_in_frames(size * 2)`, 93 ms), and **asks for no
+  performance mode at all** (nothing in `cpal/src/host/aaudio` sets one),
+  so the stream is the phone's ordinary mixer's and not its fast one. A
+  sound handed to it is heard a tenth of a second and more on, whatever the
+  game does first: his "plays after a certain delay after input". Nothing
+  of Bevy's opens it otherwise (`open_default_sink`).
+- **So the effects have an output of their own**, and the music alone is
+  Bevy's audio's, as it was.
+  - `src/sound/mixer.rs` (new): a `Sound` is an effect decoded once, as the
+    app opens, every frame of it left and right at the rate it was made at;
+    playing it is `Mixer::start`, a `Voice` of it pushed for the output,
+    which takes it up the next time the device asks for sound
+    (`Sounding::fill`) and plays it from its first sample. The voices are
+    summed, each resampled to the device's rate and its own pitch by the
+    way; more than eight of one effect fade the oldest out over 4 ms
+    (`MOST_AT_ONCE`, where it was stopped dead), more than 48 at all drop
+    it. Nothing there waits or allocates on the device's thread: the lock
+    on what was asked for is only tried, and a sound's samples are shared.
+  - `src/sound/out.rs` (new): the output. **On Android, AAudio itself**
+    (`ndk::audio`, the crate cpal is built on): `LowLatency`, shared,
+    floats, stereo, no rate asked for (the device's own, nothing resampled
+    on the way, which the fast mixer wants), two bursts in hand (what
+    Google's Oboe keeps), one more each time it runs dry (`tend`, as Oboe
+    does). **Everywhere else, cpal**, the device's own format, 256 frames
+    at a time (5 ms), or as the device likes should it refuse that. Gone
+    from under it (headphones, another device), it is opened again, tried
+    every second and then every five; asleep while the app is put away or
+    the sound effects' bar is at nothing.
+  - `src/sound/effects.rs`, written again: **`sound::effects::play(&EFFECT)`
+    is a plain function**, called where the thing happens, by the system
+    that makes it happen; `PlaySfx` is gone. A new effect is a `static` of
+    its own there, a line in `EFFECTS`, and that call. With no output of
+    their own (it would not open; or `STRAIGHT_OUT`, off) the effects go
+    through Bevy's audio as they did (`play_late`), late, and are heard.
+- **Never late** (mine): a sound the device has not taken up within a
+  quarter of a second of being asked for is not played at all
+  (`mixer::STALE_SECS`), and what was sounding when the device stopped
+  asking is over, not gone on with when it asks again.
+- **The quiet at the head of a file is left out by itself**
+  (`Sound::decoded`): a sound is played from a thousandth of a second
+  before its first sample that is a twentieth of its loudest, coming up
+  over that. `Effect::skip`, set by hand for each file until now, is gone.
+  Of Hajun's files that is 165 ms of the splat and 20 ms of a step
+  (`walking_2.mp3`: 16.5 ms of nothing, then 4.5 ms of hiss under a
+  hundredth of the step); the punch, the sword and the pick-up begin at
+  once. **The fireball's swells**: a tenth of its loudest 8 ms in, half 47
+  ms in, its loudest 0.4 s in. Played as it is; a file with a sharper
+  start would feel prompter. `cargo test --lib
+  where_each_effect_s_sound_comes -- --ignored --nocapture` says it of
+  every file in `sfx/`.
+- **Stacked sounds are bent under what a device can play** (mine,
+  `mixer::tame`): up to 0.7 of it a sample is as it was, past that it goes
+  on rising more and more slowly and never reaches all of it. Until now
+  what was over was cut off flat, which crackles.
+- **Where each is played from**, your own alone as before: a punch or a
+  sword's swing in `start_punch`, the frame the fist goes down
+  (`effects::swing`, by `arena::Wears`); a fireball in `utility::throw`,
+  the frame you let go; the splat in `arena::squash::run_over`; what you
+  pick up at the end of the frame it is taken in (`hear_what_you_pick_up`,
+  as it was, one a frame).
+- **Your steps are your legs'** (`effects::Steps`, `footfalls`,
+  `hear_your_steps`, after `animate_walk`): one as your stride comes to
+  each of its furthest, which is where the forward foot is set down, off
+  the very number the legs are posed by (`WalkCycle::phase`, each thigh
+  the sine of it: a step at every half turn from a quarter). So 4.2 a
+  second at a walk with the stick all the way, 6.1 at Bridge Wars' run,
+  1.5 with the stick barely pushed, and whatever a potion makes it. The
+  beat of their own that they went by for a day (`STEP_EVERY`, 0.26 s,
+  `step_due`) is gone. None in the air (mine: the legs go on swinging
+  there, and no foot is set down), nor in your car.
+- **Every coming down is heard** (`PlayerJump::aloft`, `landings`,
+  `up_for`, `touch_down`; a step's sound, there being no other). **Why
+  hopping along was all but silent**: a body is on the ground, to
+  `Motion::step`, within 0.22 m of it (`WATER_JUMP_SLOP`), and a jump
+  pressed up to 0.12 s before that (`JUMP_BUFFER`) goes off from there, so
+  the feet of someone hopping along never settle on the ground at all; the
+  old sound waited for the jump's grace to be whole (`coyote`), which is a
+  frame on the ground with no jump in it. A landing now is the feet
+  settling, or a jump going off from within that hair of the ground,
+  after at least 0.09 s up (`LANDED_AFTER`, mine: a jump is 0.7 s up, a
+  step off a half metre 0.17; the frames after a jump, still within the
+  hair, are not one). A foot set down within 0.085 s of a step heard is
+  that step (`STEP_GAP`, mine).
+- **Checked.** Unit tests, the game's 680 with these: the mixer's six (a
+  sound in the very next buffer from its first sample; summed, none cut
+  short; the oldest of nine faded, another effect's let be; another rate
+  and pitch; the head's quiet left out; never late), the steps' (every foot at its
+  furthest at four paces and two frame rates; every landing, feet settled
+  or not; none in the air), `Motion::step`'s landings (hopping along with
+  the jump pressed on the way down: every hop counted, the feet never
+  settled; a walk off a block), and that a punch, a sword and a fireball
+  are heard in the very run of the system that throws them. **The desktop
+  build, hidden and at nothing** (`RT_BACKGROUND=1 RT_SOUND_PROBE=1`, a
+  throwaway module walking, hopping and punching by itself, taken out
+  again), twice: the output opened ("cpal, 48000 Hz, 2 channels, F32,
+  Fixed(256) frames at a time"); 17 feet at their furthest and 8 landings,
+  25 steps asked for, each within a tenth of a millisecond of its foot;
+  15 presses of F, 15 punches, each asked for 0.4 ms after its press; all
+  40 taken up by the device 4 to 5.5 ms after they were asked for, 9.9 at
+  the worst (WASAPI asks every 10 ms). **Android: compiled and linked**
+  (`cargo ndk`, the APK's own command), the library importing
+  `AAudioStreamBuilder_setPerformanceMode` and the rest. **Not on a
+  phone**: whether Hajun's grants the fast mixer, how late a sound is
+  there, whether it ever runs dry. The log says as it opens: "the sound
+  effects play straight out: AAudio, LowLatency, ..." (`None` there in
+  place of `LowLatency` is the phone refusing; "have no output of their
+  own" is the old way). **Not heard by me at all**: a hidden run plays at
+  nothing. iPhone: type-checked only (`check_on_windows.sh`, which passed
+  once its folder in `%TEMP%` was emptied, Windows having cleared half of
+  it), where cpal sets the session's buffer to those 256 frames, the
+  music's with it.
+- **`RT_SOUND_PROBE=1`** (new, desktop): in a hidden run, which plays
+  nothing, the effects' output is opened all the same and every effect
+  played at nothing, each said in the log as it is asked for, and every
+  five seconds how long the device took to take them up.
+- **Mine, besides**: shared and not exclusive (a few thousandths more,
+  and nothing of another phone's quirks to find blind); the music left on
+  Bevy's audio, and whether that comes back after headphones are put in
+  is not looked at; `cpal` and `ndk` named in `Cargo.toml`, the versions
+  Bevy's audio builds already, nothing new built.
+- **Not done**: a sound of its own for a landing or a jump (no file); the
+  steps of anyone else.
+
 ## Sound effects, each play a sound of its own over the music (2026-12-01)
 
 Hajun, that evening: "ok now im gonna add sound effects like for sword

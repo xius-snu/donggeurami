@@ -671,6 +671,26 @@ struct PlayerJump {
     velocity_y: f32,
     coyote: f32,
     buffer: f32,
+    /// How long the body has been off the ground, in seconds: nothing,
+    /// standing on anything.
+    aloft: f32,
+    /// How many times it has come down out of the air, and how long it had
+    /// been up the last time, in seconds ([`PlayerJump::touch_down`]): your
+    /// own are heard (`sound::effects::Steps`).
+    landings: u32,
+    up_for: f32,
+}
+
+impl PlayerJump {
+    /// The body is down, on the ground or within a hair of it: if it was in
+    /// the air, that was a landing.
+    fn touch_down(&mut self) {
+        if self.aloft > 0.0 {
+            self.up_for = self.aloft;
+            self.landings = self.landings.wrapping_add(1);
+            self.aloft = 0.0;
+        }
+    }
 }
 
 /// The car a body is riding (`car`), if any: standing on it, or in the air
@@ -3755,6 +3775,13 @@ impl Motion<'_> {
         }
         jump.buffer = (jump.buffer - dt).max(0.0);
         if jump.buffer > 0.0 && jump.coyote > 0.0 {
+            // Off again from within a hair of the ground, before the feet
+            // have settled on it (a jump pressed on the way down, which is
+            // every jump of someone hopping along): down all the same, and
+            // a landing.
+            if grounded {
+                jump.touch_down();
+            }
             jump.velocity_y = JUMP_SPEED * intent.leap;
             jump.buffer = 0.0;
             jump.coyote = 0.0;
@@ -3796,6 +3823,11 @@ impl Motion<'_> {
         // Only once the feet have settled, so that the ground they are about to
         // land on does not first read as a wall at the height of their shins.
         resolve_player_solids(&mut transform.translation, solids, &ground);
+        // On the ground, or how long off it.
+        match footing {
+            Some(_) => jump.touch_down(),
+            None => jump.aloft += dt,
+        }
         footing
     }
 }
@@ -3825,7 +3857,16 @@ fn start_punch(
     driving: Res<drive::Driving>,
     bridging: Res<bridge::Bridging>,
     me: Query<
-        (Entity, &Transform, &Venue, &Intent, Has<Dead>, Option<&Team>, Has<Drinking>, (Has<Squashed>, Has<Frozen>, Has<rest::Resting>)),
+        (
+            Entity,
+            &Transform,
+            &Venue,
+            &Intent,
+            Has<Dead>,
+            Option<&Team>,
+            Has<Drinking>,
+            (Has<Squashed>, Has<Frozen>, Has<rest::Resting>, Option<&arena::Wears>),
+        ),
         With<Player>,
     >,
     others: Query<
@@ -3844,7 +3885,7 @@ fn start_punch(
     if !asked || dialog.0 || driving.on() || bridging.0 {
         return;
     }
-    let Ok((you, body, &venue, intent, dead, team, drinking, (squashed, frozen, resting))) = me.single() else {
+    let Ok((you, body, &venue, intent, dead, team, drinking, (squashed, frozen, resting, wears))) = me.single() else {
         return;
     };
     // Nor with a potion at your mouth (`utility`), nor flat on the road
@@ -3854,6 +3895,9 @@ fn start_punch(
         return;
     }
     commands.entity(you).insert(Punching::next());
+    // Heard as it is thrown, in the frame of the press: a sword's swing
+    // with one in your hand (`arena::Wears`), a punch with a bare fist.
+    sound::effects::play(sound::effects::swing(wears.is_some_and(|wears| wears.sword > 0)));
     let melee = ui::ui().melee;
     let at = body.translation.xz();
     let facing = body.forward().xz().normalize_or(Vec2::NEG_Y);
@@ -3932,14 +3976,6 @@ pub(crate) fn animate_walk(
         Option<&rest::Resting>,
     )>,
     mut bones: Query<(&WalkBone, &mut Transform)>,
-    // (Your own steps are heard: [`sound::effects::STEP`], on a beat of
-    // their own, the time to the next kept here.)
-    (me, driving, mut sounds, mut until_step): (
-        Query<(Entity, &PlayerJump), With<Player>>,
-        Res<drive::Driving>,
-        MessageWriter<sound::PlaySfx>,
-        Local<f32>,
-    ),
     mut commands: Commands,
 ) {
     let dt = time.delta_secs();
@@ -3961,20 +3997,8 @@ pub(crate) fn animate_walk(
             }
         }
     }
-    // Your steps heard as you walk or run (Hajun, 2026-12-01: "use walking
-    // everytime ur walking", and then "walking sfx should be consistent
-    // rhythm and faster rhythm"): on a beat of their own
-    // (`sound::effects::step_due`), not by your legs, whose stride goes by
-    // how far the stick is pushed; at once as you set off; none in the air
-    // (the jump's grace, `coyote`, is whole only on the ground) or in your
-    // car.
-    if let Ok((you, jump)) = me.single() {
-        let moving = walks.get(you).is_ok_and(|(_, walk, ..)| walk.speed > 0.04) && !driving.on();
-        let afoot = jump.coyote >= JUMP_COYOTE - 1e-4;
-        if sound::effects::step_due(&mut until_step, dt, moving, afoot) {
-            sounds.write(sound::PlaySfx(&sound::effects::STEP));
-        }
-    }
+    // (Your own steps are heard as your legs come to their furthest, by the
+    // stride as it is now: `sound::effects::hear_your_steps`, after this.)
     for (bone, mut transform) in &mut bones {
         let Ok((_, walk, punch, carrying, drinking, wears, landing, squashed, resting)) = walks.get(bone.owner) else {
             continue;
@@ -5685,6 +5709,104 @@ mod body_tests {
         let speed = JUMP_SPEED * roundtown_net::bridge_wars::leap_speed();
         let most_ahead = (speed - 8.5 * 1.3).powi(2) / (2.0 * GRAVITY);
         assert!(most_ahead < 3.0, "{most_ahead} m ahead of what the server lets a body rise");
+    }
+
+    #[test]
+    fn a_swing_is_heard_in_the_frame_the_fist_is_pressed() {
+        use bevy::ecs::message::Messages;
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = World::new();
+        world.init_resource::<ButtonInput<KeyCode>>();
+        world.init_resource::<hud::DialogUp>();
+        world.init_resource::<drive::Driving>();
+        world.init_resource::<bridge::Bridging>();
+        world.init_resource::<Messages<PunchPressed>>();
+        world.init_resource::<Messages<Hit>>();
+        world.init_resource::<Messages<Landed>>();
+        world.init_resource::<Messages<Swung>>();
+        let you = world.spawn((Player, Transform::default(), Venue::Town, Intent::default())).id();
+        let effects = || sound::effects::played();
+        effects();
+        // Nothing pressed: nothing.
+        world.run_system_once(start_punch).expect("run");
+        assert!(effects().is_empty());
+        // The fist pressed: a punch, heard in the very run of the system
+        // that throws it, once for the press.
+        world.write_message(PunchPressed);
+        world.run_system_once(start_punch).expect("run");
+        assert_eq!(effects(), [sound::effects::PUNCH.file]);
+        assert!(world.entity(you).contains::<Punching>());
+        // With a sword in your hand, its swing.
+        world.entity_mut(you).insert(arena::Wears { sword: 2, ..default() });
+        world.write_message(PunchPressed);
+        world.run_system_once(start_punch).expect("run");
+        assert_eq!(effects(), [sound::effects::SWORD.file]);
+        // With a dialog up there is no punch, and no sound of one.
+        world.resource_mut::<hud::DialogUp>().0 = true;
+        world.write_message(PunchPressed);
+        world.run_system_once(start_punch).expect("run");
+        assert!(effects().is_empty());
+    }
+
+    #[test]
+    fn every_coming_down_out_of_the_air_is_counted_hopping_along_too() {
+        // Open ground, its top at no height, and a block a metre high on it.
+        let ground = (Vec3::new(-40.0, -2.0, -40.0), Vec3::new(80.0, LAND_TOP, 40.0));
+        let island = island(&[ground, (Vec3::new(10.0, LAND_TOP - 0.1, -3.0), Vec3::new(14.0, LAND_TOP + 1.0, 3.0))]);
+        // A body walking `walk` from `at` for five seconds, the jump pressed
+        // as `presses` says of the frame, how high its feet are and whether
+        // it is going down: how many times it left the ground, how long it
+        // was up each time it came down, how many frames its feet were
+        // settled on the ground after it first left it, and where it ended.
+        let run = |at: Vec3, walk: Vec3, presses: &dyn Fn(usize, f32, bool) -> bool| {
+            let mut transform = Transform::from_translation(at);
+            let mut jump = PlayerJump::default();
+            let (mut left, mut ups, mut settled, mut rising) = (0, Vec::new(), 0, false);
+            for frame in 0..(5.0 / DT) as usize {
+                let motion = Motion {
+                    ground: Ground::bare(&island),
+                    solids: &[],
+                    stays_ashore: false,
+                    dt: DT,
+                    elapsed: frame as f32 * DT,
+                    melee: ui::ui().melee,
+                };
+                let intent = Intent {
+                    walk,
+                    jump: presses(frame, transform.translation.y - LAND_TOP, jump.velocity_y < 0.0),
+                    ..default()
+                };
+                let before = jump.landings;
+                motion.step(&mut transform, &mut jump, &mut Shove::default(), &intent);
+                if jump.landings != before {
+                    assert_eq!(jump.landings, before + 1, "one landing a frame at the most");
+                    ups.push(jump.up_for);
+                }
+                left += usize::from(jump.velocity_y > 0.0 && !rising);
+                rising = jump.velocity_y > 0.0;
+                settled += usize::from(left > 0 && jump.aloft == 0.0);
+            }
+            (left, ups, settled, jump.aloft, transform.translation)
+        };
+        // Walking over open ground: never off it, nothing counted.
+        let (left, ups, _, aloft, _) = run(Vec3::new(0.0, LAND_TOP, 0.0), Vec3::X, &|_, _, _| false);
+        assert_eq!((left, ups.len(), aloft), (0, 0, 0.0));
+        // One jump on the spot: up seven tenths of a second, and down once.
+        let (left, ups, settled, aloft, _) = run(Vec3::new(0.0, LAND_TOP, 0.0), Vec3::ZERO, &|frame, _, _| frame == 5);
+        assert_eq!((left, ups.len(), aloft), (1, 1, 0.0));
+        assert!((ups[0] - 0.70).abs() < 0.03 && settled > 100, "up {} s", ups[0]);
+        // Hopping along, the jump pressed again on the way down a little
+        // over the ground, as it is by whoever hops along: off again from
+        // within a hair of the ground, the feet never settled on it, and
+        // every one of those a landing all the same, after a jump's time up.
+        let (left, ups, settled, _, _) = run(Vec3::new(-30.0, LAND_TOP, 0.0), Vec3::X, &|frame, up, falling| frame == 5 || (falling && up < 0.4));
+        assert!(left >= 7, "{left} hops in five seconds");
+        assert_eq!((ups.len(), settled), (left - 1, 0), "every hop but the one still in the air came down, on feet that never settled");
+        assert!(ups.iter().all(|up| (0.6..0.72).contains(up)), "{ups:?}");
+        // Walked off a block a metre high: down once, after the fall's time.
+        let (left, ups, _, aloft, end) = run(Vec3::new(13.0, LAND_TOP + 1.0, 0.0), Vec3::X, &|_, _, _| false);
+        assert_eq!((left, ups.len(), aloft), (0, 1, 0.0), "{ups:?} to {end}");
+        assert!(ups[0] > 0.2 && ups[0] < 0.3 && (end.y - LAND_TOP).abs() < 1e-3, "fell {} s to {end}", ups[0]);
     }
 
     /// A body on `island` for `frames` frames, from `at`, walking `walk` and
