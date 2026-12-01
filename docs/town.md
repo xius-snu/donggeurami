@@ -32,6 +32,26 @@ music).
   out where nobody sees it plays nothing on the speakers of whoever is at
   work on the PC.
 - `bus_engine_loop.wav` off `assets-left-out.txt`, the file being gone.
+- **Later that day, which music and how loud are yours** (the settings'
+  Audio tab, `docs/town-hud.md`, at the top): `sound::TRACKS` lists the
+  music there is to choose, each with how loud it plays for -30 dBFS on
+  average; the one chosen and the bar's loudness follow `sound::Audio`
+  (`sound::follow`), and at 0% it is paused.
+- **And Milk Tea first, with Old Bike** (Hajun, as APK 72 was about to be
+  built: "also add the music Milk Tea, make it the default music", then
+  "ok add Old Bike music as well. when u switch music, the old one should
+  stop btw, and it should loop"; both files his, put into `assets/sounds/`
+  that afternoon): three pieces, the arrows going through them by name,
+  Cafe Bossa, Milk Tea, Old Bike, and **Milk Tea played until another is
+  chosen** (`sound::FIRST`). Each as loud as the rest, -30 dBFS on average:
+  Milk Tea's own is -21.4 (0.37 of it), Old Bike's -17.3 (0.23), measured
+  by `tests::how_loud_each_piece_of_music_is` (ignored; it says the
+  `volume` for any file put in). **The one switched from stops at once**:
+  the music is taken away and the other started from its beginning, and a
+  sound taken away is stopped (Bevy never lets one play on unowned; read in
+  `bevy_audio` and `rodio`'s `Player`, not heard). **Each loops**, started
+  over as it ends (`play_again`, as before). All three files are out of git
+  (`assets/sounds/*.mp3`, `.gitignore`), as Cafe Bossa was at Hajun's word.
 - **Checked**: unit tests (660: the music decodes, 187 s; heard in the town
   and at home and nowhere else; Bevy's audio in exactly while the music
   is); in APK 71 (`docs/building.md`). **Not heard**: no desktop run (a

@@ -1290,6 +1290,10 @@ pub(crate) struct WindowColours {
     pub link_off: Color,
     #[serde(deserialize_with = "colour")]
     pub row_mine: Color,
+    #[serde(deserialize_with = "colour")]
+    pub bar: Color,
+    #[serde(deserialize_with = "colour")]
+    pub bar_fill: Color,
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
@@ -2451,6 +2455,7 @@ pub(crate) struct SignupWords {
 pub(crate) struct SettingsWords {
     pub graphics: String,
     pub controls: String,
+    pub audio: String,
     pub accounts: String,
     pub not_signed_up: String,
     pub guest: String,
@@ -2467,6 +2472,10 @@ pub(crate) struct SettingsWords {
     pub deleting: String,
     pub not_online_try: String,
     pub could_not_delete: String,
+    pub music: String,
+    pub music_volume: String,
+    pub effects_volume: String,
+    pub percent: String,
 }
 
 #[derive(Deserialize, PartialEq, Debug)]

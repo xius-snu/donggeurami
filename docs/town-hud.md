@@ -7,6 +7,70 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## 2026-12-01: an Audio tab in the settings, the music chosen and two bars
+
+Hajun: "im gona add some background music. put an audio panel maybe right
+side of controls. and put a music selector, and put a music volume and a
+sound effects bar that u can drag from 0~100%. im gonna put the music in a
+bit just wait"; and then, Cafe Bossa put in, "ok first add cafe bossa
+music as the background music for the lobby" (done first, in APK 71:
+`docs/town.md`, at the top). `src/settings.rs`, `src/sound.rs`,
+`assets/ui.ron`. The app's own; **in APK 72** (`docs/building.md`), and
+committed and pushed with it.
+
+- **Audio is the third tab**, right of Controls: Graphics, Controls,
+  Audio, Accounts (`settings::Tab::Audio`; "Audio", `words.settings.audio`).
+  The window is as it was, the four tabs and the cross along its top.
+- **Three rows, the words down the left** ("Music", "Music Volume", "Sound
+  Effects", `words.settings`): the music's name in a box the grey of the
+  boxes typed into, with a round arrow either side of it, the window's
+  round buttons, the chevron back and the same turned round
+  (`settings::arrow`): each steps to the next piece, round from the last
+  to the first, and the one chosen plays from its start in the town. **Its
+  name is its file's** (`sound::Track::title`, "Cafe Bossa"), so music put
+  into `assets/sounds/` names itself once it is on the list
+  (`sound::TRACKS`, with how loud each plays, -30 dBFS on average, as
+  Cafe Bossa's 0.19); with one piece both arrows are greyed. By APK 72
+  there are three, Cafe Bossa, Milk Tea and Old Bike, Milk Tea first
+  (`docs/town.md`, the top entry).
+- **The two bars are the piggy bank's** (`storage`; its arithmetic,
+  `storage::along_the_bar`, shared): a faint white length, green as far
+  along as it is, a white knob there, and the number at its end, "100%"
+  (`words.settings.percent`; `colours.window.bar`, `bar_fill`, the piggy
+  bank's two). **Dragged, or pressed anywhere along it**, in steps of 1%;
+  the fill, the knob and the number follow in place, nothing drawn again
+  (`follow_the_bars`), so a drag goes on (drawn again, the bar would go
+  from under the finger, as the piggy bank's did until 2026-11-28).
+- **What it does** (`sound::Audio`): the music plays as loud as the
+  square of its bar's share of how loud it is made to (`sound::loudness`:
+  half way is a quarter, -12 dB, about half as loud to the ear, where half
+  would be barely quieter; 100% is the -30 dBFS Hajun had Pelican Breeze
+  at), follows the bar as it is dragged (`sound::follow`, the sink and the
+  playback both, so a piece started over is as loud), and at 0% is paused,
+  costing nothing to play. **The sound effects' bar changes nothing yet:
+  the music is the only sound the game makes**; it is kept, and
+  `Audio::effects_volume` is there for the sounds to come.
+- **Kept on this device**, beside the profile (`audio.json`, written 0.6 s
+  after the last change, as a drag changes it every frame;
+  `crate::map::data_file`); a file short of anything reads the rest as they
+  begin, a piece no longer on the list is the first. Everything begins at
+  100%, Cafe Bossa playing.
+- **My calls**: the arrows and the name's box for the selector (not a list
+  of cards); the names from the files; the square curve; 100% as the most,
+  the bars only turning it down; pausing at 0%; the layout and sizes
+  (`LABEL_WIDTH` 30, `PERCENT_WIDTH` 11, the piggy bank's bar and knob).
+- **Checked**: unit tests (664; the tab and its rows fit the window, the
+  four tabs and the cross its top; a track's name, the arrows going round;
+  the curve; the file read back and a short one); **in the desktop build,
+  hidden** (`RT_BACKGROUND`, offline, its own `APPDATA`), a throwaway
+  module, taken out again, pressing by touches: the gear, the Audio tab, a
+  drag of the music's bar from its end to 40% (it went there, "40%"), a
+  press on the sound effects' at three quarters ("75%"), the next arrow
+  (still Cafe Bossa, the one piece), Graphics and back (drawn as chosen);
+  `audio.json` written with 0.4 and 0.75; a picture of the tab before and
+  after, the arrows enlarged (greyed). **Not**: heard (a hidden run plays
+  no music, and none was run in front), a second piece of music, a phone.
+
 ## Later on 2026-11-30: a game left before its end flies its prize in too
 
 Hajun: "also coin animation need to show even when u press "leave" after

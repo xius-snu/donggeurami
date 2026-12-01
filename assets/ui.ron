@@ -391,6 +391,12 @@
             // Stand), behind it, to pick it out from the rest: a
             // see-through white, as see-through as its alpha says.
             row_mine: "#ffffff1f",
+            // The bars in the settings' Audio tab, dragged from 0 to 100%
+            // (how loud the music plays, and the sound effects): the whole
+            // bar, and how far along it is, as the piggy bank's bar has
+            // them (`storage`).
+            bar: "#ffffff33",
+            bar_fill: "#1db81d",
         ),
         // The chat on the left of the screen, in the town and in Bridge
         // Wars: what shows behind the lines said while you type, as
@@ -764,6 +770,7 @@
         settings: (
             graphics: "Graphics",
             controls: "Controls",
+            audio: "Audio",
             accounts: "Accounts",
             not_signed_up: "Not signed up",
             guest: "(Signed in as guest)",
@@ -780,6 +787,13 @@
             deleting: "Deleting your account...",
             not_online_try: "Not online: try again",
             could_not_delete: "Could not delete it: try again",
+            // The Audio tab (since 2026-12-01): the music, chosen with the
+            // arrows either side of its name (its file's name, in
+            // assets/sounds/), and the two bars, with how far along each is.
+            music: "Music",
+            music_volume: "Music Volume",
+            effects_volume: "Sound Effects",
+            percent: "{percent}%",
         ),
         house_builder: (
             name: "Build Your Own House",

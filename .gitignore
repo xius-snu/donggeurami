@@ -31,12 +31,12 @@ mobile/ios/DerivedData/
 assets/cars/lowpoly_cars_premium/
 assets/cars/previews/
 
-# The town's music since 2026-12-01, Cafe Bossa: Hajun's to say whether it may
-# be handed on ("Keep it out of git"), so kept on this PC, the repository being
-# public. The APK is built here and has it; a build from the repository (the
-# iPhone's, on Codemagic) does not, and `sound::tests::the_music_decodes`
-# fails without it.
-assets/sounds/Cafe Bossa.mp3
+# The town's music since 2026-12-01 (Cafe Bossa, Milk Tea, Old Bike): Hajun's
+# to say whether it may be handed on ("Keep it out of git", of the first), so
+# kept on this PC, the repository being public. The APK is built here and has
+# it; a build from the repository (the iPhone's, on Codemagic) does not, and
+# `sound::tests::every_piece_of_music_decodes` fails without it.
+assets/sounds/*.mp3
 
 # Blender's copy of a .blend as it was before its last save: never kept
 # (2026-11-25, Hajun: "ye remove them and ignore blend1").

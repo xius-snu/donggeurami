@@ -419,8 +419,8 @@ fn let_go_of_list(end: On<Pointer<DragEnd>>, time: Res<Time<Real>>, lists: Query
 }
 
 /// How far along the bar a pointer at `pointer` is, from 0 at its left to
-/// 1 at its right.
-fn along_the_bar(node: &ComputedNode, place: &UiGlobalTransform, pointer: Vec2) -> f32 {
+/// 1 at its right. (The settings' Audio tab's bars go by it too.)
+pub(crate) fn along_the_bar(node: &ComputedNode, place: &UiGlobalTransform, pointer: Vec2) -> f32 {
     let half = (node.size().x * 0.5).max(1.0);
     let x = pointer.x / node.inverse_scale_factor().max(f32::EPSILON) - place.translation.x;
     (0.5 + x / half * 0.5).clamp(0.0, 1.0)

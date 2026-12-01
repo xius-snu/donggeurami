@@ -2,7 +2,11 @@
 //! each kind (Hajun, 2026-10-31: "a setting icon in top right corner ... a
 //! semi transparent greyish rectangular popup which will have all sorts of
 //! different useful settings"): Graphics and Controls, with nothing in them
-//! yet, and Accounts, with your name and a pencil at the end of its row to
+//! yet; Audio (since 2026-12-01; Hajun: "put an audio panel maybe right side
+//! of controls. and put a music selector, and put a music volume and a sound
+//! effects bar that u can drag from 0~100%"), with the music chosen by the
+//! arrows either side of its name, and a bar for how loud it plays and one
+//! for the sound effects (`sound::Audio`); and Accounts, with your name and a pencil at the end of its row to
 //! change it, Sign in with Google and Sign in with Apple, blocked out until
 //! there is a sign-in to be had, and Delete account. From 2026-10-08 until
 //! then your account was a round button beside your balance, shown online
@@ -50,6 +54,7 @@ use crate::hud::{self, BarLeft, DialogUp, TakesPress};
 use crate::lobby::Lobby;
 use crate::net::{Link, Online};
 use crate::signup::{self, NameBox, Profile, Save, Signup};
+use crate::sound::{self, Audio};
 use crate::ui::{UiChanged, ui};
 use crate::window::{self, Look};
 use crate::Player;
@@ -64,11 +69,21 @@ const CHOICE_WIDTH: f32 = 38.0;
 const RENAME_WIDTH: f32 = 62.0;
 const SURE_WIDTH: f32 = 62.0;
 
+/// The Audio tab's, as shares of the short side of the screen: the words
+/// down its left, wide enough for "Sound Effects"; the number at the end of
+/// each bar, for "100%"; the bars and their knobs, as the piggy bank's
+/// (`storage`); and the box with the music's name in it. Mine.
+const LABEL_WIDTH: f32 = 30.0;
+const PERCENT_WIDTH: f32 = 11.0;
+const BAR: f32 = 1.6;
+const KNOB: f32 = 4.4;
+const TRACK_HEIGHT: f32 = 6.4;
+
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Settings>()
         .init_resource::<Deleting>()
         .add_observer(choose)
-        .add_systems(Update, (spawn_button, redraw, keys, edit_name, light_save, deleted).chain());
+        .add_systems(Update, (spawn_button, redraw, keys, edit_name, light_save, deleted, follow_the_bars).chain());
 }
 
 /// The window, while it is up, the tab it shows, and what is up over it.
@@ -108,11 +123,12 @@ enum Tab {
     #[default]
     Graphics,
     Controls,
+    Audio,
     Accounts,
 }
 
 impl Tab {
-    const ALL: [Tab; 3] = [Tab::Graphics, Tab::Controls, Tab::Accounts];
+    const ALL: [Tab; 4] = [Tab::Graphics, Tab::Controls, Tab::Audio, Tab::Accounts];
 
     /// What the tab is called, as the file has it.
     fn title(self) -> String {
@@ -121,6 +137,7 @@ impl Tab {
         match self {
             Tab::Graphics => words.graphics.clone(),
             Tab::Controls => words.controls.clone(),
+            Tab::Audio => words.audio.clone(),
             Tab::Accounts => words.accounts.clone(),
         }
     }
@@ -147,6 +164,9 @@ enum Choice {
     Back,
     /// Delete it, really.
     Confirm,
+    /// The music `by` on from the one chosen: the arrows either side of its
+    /// name.
+    Track(i32),
 }
 
 /// The login's answer, while it is being asked to delete your account.
@@ -164,6 +184,8 @@ struct View<'a> {
     typed: &'a str,
     /// Whether what is typed is a name that can be saved.
     saves: bool,
+    /// What you have chosen to hear.
+    audio: &'a Audio,
 }
 
 /// The gear, on the bar top left as it comes up: as the app opens, and again
@@ -201,6 +223,7 @@ fn redraw(
     online: Res<Online>,
     profile: Res<Profile>,
     name_box: Res<NameBox>,
+    audio: Res<Audio>,
     assets: Res<AssetServer>,
     mut settings: ResMut<Settings>,
     dialogs: Query<Entity, With<SettingsDialog>>,
@@ -209,7 +232,7 @@ fn redraw(
     if !changed.is_changed() || changed.is_added() || settings.window.is_none() {
         return;
     }
-    show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box);
+    show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio);
 }
 
 /// Opens the window, and goes on from there as its buttons are pressed.
@@ -226,6 +249,7 @@ fn choose(
     mut up: ResMut<DialogUp>,
     dialogs: Query<Entity, With<SettingsDialog>>,
     mut deleting: ResMut<Deleting>,
+    mut audio: ResMut<Audio>,
     mut commands: Commands,
 ) {
     if click.button != PointerButton::Primary || click.original_event_target() != click.entity {
@@ -234,13 +258,15 @@ fn choose(
     let Ok(&choice) = choices.get(click.entity) else {
         return;
     };
+    // (What the window is drawn with, as things stand.)
+    let audio_now = audio.clone();
     match choice {
         Choice::Open if !up.0 => {
             settings.over = None;
             // Always on its first tab (Hajun, 2026-11-27, of the friends'
             // panel: "this goes for the settings page too").
             settings.tab = Tab::default();
-            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box);
+            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio_now);
             up.0 = true;
         }
         Choice::Open => {}
@@ -250,7 +276,7 @@ fn choose(
         Choice::Show(tab) => {
             if settings.tab != tab {
                 settings.tab = tab;
-                show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box);
+                show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio_now);
             }
         }
         Choice::Rename | Choice::SaveName | Choice::CancelRename => {
@@ -258,12 +284,16 @@ fn choose(
         }
         Choice::Delete => {
             settings.over = Some(Over::Delete);
-            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box);
+            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio_now);
         }
         Choice::Back => {
             settings.over = None;
-            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box);
+            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio_now);
         }
+        // Another piece of music, which plays from its start
+        // (`sound::follow`); its name changes in place
+        // ([`follow_the_bars`]).
+        Choice::Track(by) => audio.step(by),
         Choice::Confirm => {
             close(&mut commands, &mut settings, &mut name_box, &mut up, &dialogs);
             let ui = ui();
@@ -283,6 +313,7 @@ fn choose(
 
 /// Puts the window up as things stand, on its tab and with whatever is up
 /// over it, in place of the one that was up.
+#[allow(clippy::too_many_arguments)]
 fn show(
     commands: &mut Commands,
     assets: &AssetServer,
@@ -291,6 +322,7 @@ fn show(
     online: &Online,
     profile: &Profile,
     name_box: &NameBox,
+    audio: &Audio,
 ) {
     take_down(commands, dialogs);
     let renaming = settings.over == Some(Over::Rename);
@@ -302,6 +334,7 @@ fn show(
         pencil: settings.pencil.clone(),
         typed: if renaming && name_box.up() { name_box.text() } else { "" },
         saves: renaming && name_box.name().is_some(),
+        audio,
     };
     settings.window = Some(window(commands, assets, &view));
 }
@@ -391,8 +424,10 @@ fn window(commands: &mut Commands, assets: &AssetServer, view: &View) -> Entity 
             Pickable::IGNORE,
         ))
         .id();
-    if view.tab == Tab::Accounts {
-        accounts(commands, assets, body, view);
+    match view.tab {
+        Tab::Audio => audio_tab(commands, assets, body, view),
+        Tab::Accounts => accounts(commands, assets, body, view),
+        Tab::Graphics | Tab::Controls => {}
     }
     match view.over {
         Some(Over::Rename) => renaming(commands, panel, view),
@@ -482,6 +517,281 @@ fn accounts(commands: &mut Commands, assets: &AssetServer, body: Entity, view: &
     ));
 }
 
+/// Which of the Audio tab's bars: how loud the music plays, or the sound
+/// effects.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Loudness {
+    Music,
+    Effects,
+}
+
+impl Loudness {
+    /// How far along its bar is, from 0 to 1.
+    fn of(self, audio: &Audio) -> f32 {
+        match self {
+            Loudness::Music => audio.music,
+            Loudness::Effects => audio.effects,
+        }
+    }
+
+    /// Its bar `share` along, to the nearest of its hundred steps; and
+    /// nothing changed if it is there already (a finger held still on a
+    /// bar is pressing it every frame).
+    fn set(self, audio: &mut ResMut<Audio>, share: f32) {
+        let share = (share.clamp(0.0, 1.0) * 100.0).round() / 100.0;
+        if self.of(audio) == share {
+            return;
+        }
+        match self {
+            Loudness::Music => audio.music = share,
+            Loudness::Effects => audio.effects = share,
+        }
+    }
+}
+
+/// A bar of the Audio tab, its fill and its knob, and the number at its
+/// end, which follow it as it is dragged with nothing drawn again
+/// ([`follow_the_bars`]); and the name of the music chosen.
+#[derive(Component)]
+struct AudioBar(Loudness);
+#[derive(Component)]
+struct AudioFill(Loudness);
+#[derive(Component)]
+struct AudioKnob(Loudness);
+#[derive(Component)]
+struct AudioPercent(Loudness);
+#[derive(Component)]
+struct TrackTitle;
+
+/// A bar `share` of the way along, as its number says it ("75%").
+fn percent(share: f32) -> String {
+    let number = format!("{}", (share.clamp(0.0, 1.0) * 100.0).round() as u32);
+    crate::ui::fill(&ui().words.settings.percent, &[("percent", &number)])
+}
+
+/// The Audio tab: the music, with an arrow either side of its name to
+/// choose another (each greyed while there is no other), and a bar for how
+/// loud it plays and one for the sound effects, each dragged, or pressed
+/// anywhere along it, from 0 to 100%, the number at its end. Each a row,
+/// as a friend is, the words down the left.
+fn audio_tab(commands: &mut Commands, assets: &AssetServer, body: Entity, view: &View) {
+    let ui = ui();
+    let (colours, words) = (ui.colours.window, &ui.words.settings);
+    let row = || {
+        (
+            Node {
+                height: Val::VMin(window::ROW),
+                align_items: AlignItems::Center,
+                column_gap: Val::VMin(2.2),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        )
+    };
+    let label = |text: String| {
+        (
+            Node {
+                width: Val::VMin(LABEL_WIDTH),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+            children![window::words(text, window::NAME, colours.name)],
+        )
+    };
+    let music = commands.spawn((ChildOf(body), row())).id();
+    commands.spawn((ChildOf(music), label(words.music.clone())));
+    let others = sound::TRACKS.len() > 1;
+    let back: Handle<Image> = assets.load("icons/back.png");
+    commands.spawn((ChildOf(music), Choice::Track(-1), arrow(back.clone(), false, others)));
+    commands.spawn((
+        ChildOf(music),
+        Node {
+            flex_grow: 1.0,
+            min_width: Val::ZERO,
+            height: Val::VMin(TRACK_HEIGHT),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            border_radius: BorderRadius::all(Val::VMin(0.8)),
+            overflow: Overflow::clip_x(),
+            ..default()
+        },
+        BackgroundColor(colours.field),
+        Pickable::IGNORE,
+        children![(TrackTitle, window::words(view.audio.track().title(), window::NAME, colours.name))],
+    ));
+    commands.spawn((ChildOf(music), Choice::Track(1), arrow(back, true, others)));
+    for (which, title) in [(Loudness::Music, words.music_volume.clone()), (Loudness::Effects, words.effects_volume.clone())] {
+        let share = which.of(view.audio);
+        let line = commands.spawn((ChildOf(body), row())).id();
+        commands.spawn((ChildOf(line), label(title)));
+        bar(commands, line, which, share);
+        commands.spawn((
+            ChildOf(line),
+            Node {
+                width: Val::VMin(PERCENT_WIDTH),
+                justify_content: JustifyContent::FlexEnd,
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+            children![(AudioPercent(which), window::words(percent(share), window::NAME, colours.name))],
+        ));
+    }
+}
+
+/// An arrow on a round button, as the window's other round buttons are
+/// (`window::round`): the chevron back, or, turned the other way, on; or,
+/// if there is nowhere to go, one that shows so.
+fn arrow(image: Handle<Image>, on: bool, able: bool) -> impl Bundle {
+    let colours = ui().colours.window;
+    (
+        TakesPress,
+        Button,
+        Node {
+            width: Val::VMin(window::SMALL_BUTTON),
+            height: Val::VMin(window::SMALL_BUTTON),
+            justify_content: JustifyContent::Center,
+            align_items: AlignItems::Center,
+            border_radius: BorderRadius::all(Val::Percent(50.0)),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        BackgroundColor(colours.button),
+        Fill {
+            idle: colours.button,
+            lit: if able { colours.button_lit } else { colours.button },
+        },
+        children![(
+            ImageNode {
+                flip_x: on,
+                ..ImageNode::new(image).with_color(if able { colours.button_mark } else { colours.button_off })
+            },
+            Node {
+                width: Val::Percent(58.0),
+                height: Val::Percent(58.0),
+                ..default()
+            },
+            Pickable::IGNORE,
+        )],
+    )
+}
+
+/// A bar of the Audio tab, as the piggy bank's is (`storage`): its whole
+/// length, how far along it is, and a knob there. A press anywhere on it,
+/// or a drag along it, puts it there.
+fn bar(commands: &mut Commands, row: Entity, which: Loudness, share: f32) {
+    let colours = ui().colours.window;
+    commands
+        .spawn((
+            ChildOf(row),
+            AudioBar(which),
+            TakesPress,
+            Node {
+                flex_grow: 1.0,
+                min_width: Val::ZERO,
+                height: Val::VMin(KNOB),
+                margin: UiRect::horizontal(Val::VMin(KNOB * 0.5)),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            children![
+                (
+                    Node {
+                        width: Val::Percent(100.0),
+                        height: Val::VMin(BAR),
+                        border_radius: BorderRadius::all(Val::VMin(BAR)),
+                        ..default()
+                    },
+                    BackgroundColor(colours.bar),
+                    Pickable::IGNORE,
+                    children![(
+                        AudioFill(which),
+                        Node {
+                            width: Val::Percent(share * 100.0),
+                            height: Val::Percent(100.0),
+                            border_radius: BorderRadius::all(Val::VMin(BAR)),
+                            ..default()
+                        },
+                        BackgroundColor(colours.bar_fill),
+                        Pickable::IGNORE,
+                    )],
+                ),
+                (
+                    AudioKnob(which),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(share * 100.0),
+                        width: Val::VMin(KNOB),
+                        height: Val::VMin(KNOB),
+                        margin: UiRect::left(Val::VMin(-KNOB * 0.5)),
+                        border_radius: BorderRadius::all(Val::Percent(50.0)),
+                        ..default()
+                    },
+                    BackgroundColor(colours.line),
+                    Pickable::IGNORE,
+                ),
+            ],
+        ))
+        .observe(press_bar)
+        .observe(drag_bar);
+}
+
+/// A finger put on a bar, or dragged along it: that far along.
+fn press_bar(press: On<Pointer<Press>>, bars: Query<(&AudioBar, &ComputedNode, &UiGlobalTransform)>, mut audio: ResMut<Audio>) {
+    if let Ok((bar, node, place)) = bars.get(press.entity) {
+        bar.0.set(&mut audio, crate::storage::along_the_bar(node, place, press.pointer_location.position));
+    }
+}
+
+fn drag_bar(drag: On<Pointer<Drag>>, bars: Query<(&AudioBar, &ComputedNode, &UiGlobalTransform)>, mut audio: ResMut<Audio>) {
+    if let Ok((bar, node, place)) = bars.get(drag.entity) {
+        bar.0.set(&mut audio, crate::storage::along_the_bar(node, place, drag.pointer_location.position));
+    }
+}
+
+/// The Audio tab as what is chosen changes, in place, with nothing drawn
+/// again (drawn again, a bar a finger is dragging would go with the drag):
+/// each bar's fill and knob, the number at its end, and the music's name.
+/// Only what differs is written.
+fn follow_the_bars(
+    audio: Res<Audio>,
+    mut fills: Query<(&AudioFill, &mut Node), Without<AudioKnob>>,
+    mut knobs: Query<(&AudioKnob, &mut Node), Without<AudioFill>>,
+    mut numbers: Query<(&AudioPercent, &mut Text), Without<TrackTitle>>,
+    mut titles: Query<&mut Text, (With<TrackTitle>, Without<AudioPercent>)>,
+) {
+    if !audio.is_changed() {
+        return;
+    }
+    for (fill, mut node) in &mut fills {
+        let width = Val::Percent(fill.0.of(&audio) * 100.0);
+        if node.width != width {
+            node.width = width;
+        }
+    }
+    for (knob, mut node) in &mut knobs {
+        let left = Val::Percent(knob.0.of(&audio) * 100.0);
+        if node.left != left {
+            node.left = left;
+        }
+    }
+    for (number, mut text) in &mut numbers {
+        let said = percent(number.0.of(&audio));
+        if text.0 != said {
+            text.0 = said;
+        }
+    }
+    let title = audio.track().title();
+    for mut text in &mut titles {
+        if text.0 != title {
+            title.clone_into(&mut text.0);
+        }
+    }
+}
+
 /// The box that changes your name, up over the window: the name in a box
 /// to type into, a line that says so when the name typed cannot be had,
 /// Cancel, and Save. On a phone it slides up out from under the keyboard
@@ -566,6 +876,7 @@ fn edit_name(
     dialogs: Query<Entity, With<SettingsDialog>>,
     mut me: Query<(&mut Name, &mut WorldAssetRoot), With<Player>>,
     assets: Res<AssetServer>,
+    audio: Res<Audio>,
     mut commands: Commands,
 ) {
     let renaming = settings.over == Some(Over::Rename);
@@ -600,7 +911,7 @@ fn edit_name(
         }
         _ => return,
     }
-    show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box);
+    show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio);
 }
 
 /// Greys Save while what is typed is no name.
@@ -629,10 +940,12 @@ fn light_save(
 
 /// On desktop, `Escape` shuts the window, or takes away what is up over
 /// it.
+#[allow(clippy::too_many_arguments)]
 fn keys(
     keyboard: Res<ButtonInput<KeyCode>>,
     online: Res<Online>,
     profile: Res<Profile>,
+    audio: Res<Audio>,
     assets: Res<AssetServer>,
     mut settings: ResMut<Settings>,
     mut name_box: ResMut<NameBox>,
@@ -647,7 +960,7 @@ fn keys(
         Some(Over::Rename) => settings.pressed = Some(Choice::CancelRename),
         Some(Over::Delete) => {
             settings.over = None;
-            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box);
+            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio);
         }
         None => close(&mut commands, &mut settings, &mut name_box, &mut up, &dialogs),
     }
@@ -717,5 +1030,23 @@ mod tests {
         assert!(used < window::HEIGHT - 2.0 * window::PAD);
         // Save is green only while there is a name to save.
         assert_eq!((save_look(true), save_look(false)), (Look::Yes, Look::Greyed));
+    }
+
+    #[test]
+    fn the_audio_tab_fits_the_window_and_its_tabs_the_row_along_its_top() {
+        let within = window::WIDTH - 2.0 * window::PAD;
+        // The four tabs, and the cross, along the top.
+        assert!(Tab::ALL.len() as f32 * window::TAB_WIDTH + window::CLOSE < within);
+        assert_eq!(Tab::ALL[2], Tab::Audio, "right of Controls");
+        // Its three rows under the tabs.
+        assert!(window::TAB_HEIGHT + 1.2 + 3.0 * window::ROW < window::HEIGHT - 2.0 * window::PAD);
+        // The words, a bar at least half the window wide, and its number,
+        // on a row; the arrows and the name's box on the music's.
+        assert!(LABEL_WIDTH + 2.2 + within / 2.0 + KNOB + 2.2 + PERCENT_WIDTH < within);
+        assert!(LABEL_WIDTH + 3.0 * 2.2 + 2.0 * window::SMALL_BUTTON + 30.0 < within);
+        // A hundred steps, and what they say.
+        assert_eq!(percent(1.0), "100%");
+        assert_eq!(percent(0.375), "38%");
+        assert_eq!(percent(0.0), "0%");
     }
 }

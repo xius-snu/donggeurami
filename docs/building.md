@@ -7,6 +7,35 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 72: an Audio tab in the settings (the music chosen, a bar each for it and the sound effects); Milk Tea the music played first, with Cafe Bossa and Old Bike
+
+2026-12-01, 19:20 here (10:20 UTC). Asked for: "build apk", then "and
+push", after the Audio tab (`docs/town-hud.md`, at the top); and, as the
+library was building, "wait actually also add the music Milk Tea, make it
+the default music, and then rebuild apk and push", then "ok add Old Bike
+music as well. when u switch music, the old one should stop btw, and it
+should loop. then build apk and push" (`docs/town.md`, at the top). The
+first library, of the tab alone, was stopped part way and built again with
+the music. No other session was running.
+
+- **No deploy**: nothing in `shared/` or `server/` changed. Protocol 28
+  still: APK 67 to 71 play on.
+- `versionCode` 72, read back with `aapt dump badging`. cargo ndk 2 m 38 s
+  (`release-android`), stripped from 211.0 MB to 116.5 MB,
+  `GameActivity_onCreate` and the ten `MainActivity` methods in it, the
+  tab's words and the three pieces' files in it; Gradle 5 s. 149,828,708
+  bytes: 310 of the game's files under `assets/` (Milk Tea and Old Bike the
+  two more), each equal byte for byte to the one on disk, the library
+  equal to the stripped one; `assets/` (with `ui.ron`) hashed the same
+  before the build and after Gradle.
+- **The music is out of git** (`assets/sounds/*.mp3`, `.gitignore`), as
+  Cafe Bossa was at Hajun's word: in this APK, built here, and in no build
+  made from the repository.
+- Committed and pushed in one commit with this entry, everything but
+  Hajun's own `todotasks.txt` and the music; no code changed after the
+  library's build began.
+- **Not put on a phone.**
+
 ## APK 71: the computer's players lean into an anchor they hit and turn on whoever comes at them there; the town's music on again, Cafe Bossa, in the town alone
 
 2026-12-01, 18:43 here (09:43 UTC). Asked for: "yep build apk and push",

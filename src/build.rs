@@ -5525,8 +5525,8 @@ mod tests {
                 }
             }
         }
-        // Nor the music.
-        for sound in [crate::sound::MUSIC] {
+        // Nor any of the music.
+        for sound in crate::sound::TRACKS.iter().map(|track| track.file) {
             for name in sound.split('/') {
                 if let Some(pattern) = patterns.iter().find(|pattern| matches(pattern, name)) {
                     panic!(
