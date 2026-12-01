@@ -76,15 +76,22 @@ match."
   own team out first: last; rated through the server's `rate`, +30 and
   +117 while climbing) and
   `a_table_given_up_puts_its_people_last_and_the_ranks_read_it_as_last`.
+- A little later, Hajun asking "is that bug fixed?":
+  `a_game_its_only_person_leaves_is_given_up_by_the_system_rated_as_it_stood_and_paid_so`
+  runs Bridge Wars' own system (`arena::run`) in a world of its own, as the
+  tables' tests run theirs. Its one person's team out third, two teams
+  still in, and Leave pressed: given up, rated `[2, 3, 0, 0]` (third, a
+  third's climb of +73), and 150 coins paid, 1,000 to 1,150. Left with every
+  team in: `[3, 0, 0, 0]`, a last's +30, nothing paid. With the old placing
+  put back for a moment, it fails: `[1, 0, 0, 0]`.
 - Deployed at 13:42:40 UTC (22:42 in Korea); nobody had been on since
   Hajun left at 13:08. The binary before is kept as `.prev-2026-11-30d`,
   sha1 `9ee5ebf1` equal on the VM, "2 ratings and 0 season titles kept".
   This PC's account (`똥#3690`) was online hidden for a minute after, its
   clock within 16 ms.
-- **Not checked**: a game given up played on a server (the places and the
-  rating only by unit tests; the paying is the end's own code, never run
-  in this path); House Builder's (no test builds one of its games); a
-  phone.
+- **Not checked**: a real game given up on the VM (none played there since
+  the deploy, as Hajun asked); House Builder's (no test builds one of its
+  games); a phone.
 
 ### My calls
 

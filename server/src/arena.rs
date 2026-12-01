@@ -4559,6 +4559,102 @@ mod tests {
         assert_eq!(second.iter().map(|(who, change)| (*who, change.delta)).collect::<Vec<_>>(), [(1, 117)]);
     }
 
+    /// The game's own system, as the server runs it, on a game whose only
+    /// person (account 1, seat 0, team 0) leaves it before its end, after
+    /// `before` has put teams out: what it was rated as (by how it reached
+    /// the ranks), and their coins after, from 1,000.
+    fn given_up_by_the_system(before: impl FnOnce(&mut Game)) -> (Played, u32) {
+        use std::time::Duration;
+
+        use bevy::ecs::message::Messages;
+
+        let mut world = World::new();
+        world.insert_resource(Time::<()>::default());
+        world.init_resource::<ServerTick>();
+        world.insert_resource(Config {
+            port: 0,
+            key: None,
+            public: Vec::new(),
+            db: None,
+            allow_skip: true,
+            arena_from: 0.0,
+            arena_purse: 0,
+            arena_old_bots: false,
+        });
+        world.insert_resource(Bank::Memory);
+        world.insert_resource(Social::new(crate::accounts::Snapshot::default()));
+        world.init_resource::<Everyone>();
+        world.init_resource::<Towns>();
+        world.init_resource::<Arenas>();
+        world.init_resource::<Ranks>();
+        world.init_resource::<Messages<ToClients<Tell>>>();
+        world.init_resource::<Messages<Played>>();
+        let run = world.register_system(run);
+        // They are back in the town, with 1,000 coins.
+        let client = world.spawn_empty().id();
+        let body = world.spawn_empty().id();
+        let (channel, seat) = world.resource_mut::<Towns>().sit(body, 1, None);
+        let (at, turn) = arrival(Venue::Town, usize::from(seat));
+        world.entity_mut(body).insert((
+            person(1),
+            Spot::of(at, turn),
+            Venue::Town,
+            Body::person(client, Who(1), Room::Town(channel), seat, Some(channel), 1_000, 0.0),
+        ));
+        world.resource_mut::<Everyone>().0.insert(Who(1), body);
+        // Their game, under way, its room and seats things of this world.
+        let mut game = full_game();
+        game.id = 5;
+        game.shown = world.spawn_empty().id();
+        for seat in 0..game.seats.len() {
+            game.seats[seat] = world.spawn_empty().id();
+        }
+        before(&mut game);
+        assert!(game.playing(), "not over: {:?}", game.out_at);
+        game.leave(0);
+        world.resource_mut::<Arenas>().games.insert(5, game);
+        for _ in 0..10 {
+            world.resource_mut::<Time>().advance_by(Duration::from_secs_f32(0.1));
+            world.resource_mut::<ServerTick>().increment();
+            world.run_system(run).expect("the game's system");
+            let played: Vec<Played> = world.resource_mut::<Messages<Played>>().drain().collect();
+            if let [played] = played.as_slice() {
+                return (played.clone(), world.get::<Body>(body).expect("their body").coins);
+            }
+        }
+        panic!("never given up");
+    }
+
+    #[test]
+    fn a_game_its_only_person_leaves_is_given_up_by_the_system_rated_as_it_stood_and_paid_so() {
+        let places = |played: &Played| played.sides.iter().map(|side| side.place).collect::<Vec<_>>();
+        let rated = |played: &Played| {
+            let changes = crate::rank::rate(&mut crate::rank::Ranks::default(), played, 1_796_040_000);
+            changes.iter().map(|(who, change)| (*who, change.delta)).collect::<Vec<_>>()
+        };
+        // Team 1 out first, then theirs, two teams still in, and Leave
+        // pressed: third, 150 coins, a third's climb (it was `1`, second's
+        // 117, and nothing paid).
+        let (played, coins) = given_up_by_the_system(|game| {
+            for seat in [1, 5] {
+                game.out[seat] = true;
+            }
+            game.elapsed = 300.0;
+            game.step(0.05);
+            for seat in [0, 4] {
+                game.out[seat] = true;
+            }
+            game.elapsed = 600.0;
+            game.step(0.05);
+        });
+        assert_eq!((places(&played), coins), (vec![2, 3, 0, 0], 1_150));
+        assert_eq!(rated(&played), [(1, 73)]);
+        // Left with every team in: last, nothing paid, a last's climb.
+        let (played, coins) = given_up_by_the_system(|_| {});
+        assert_eq!((places(&played), coins), (vec![3, 0, 0, 0], 1_000));
+        assert_eq!(rated(&played), [(1, 30)]);
+    }
+
     #[test]
     fn a_game_closes_only_once_whoever_left_it_last_has_been_sent_that_it_is_gone() {
         let mut game = full_game();
