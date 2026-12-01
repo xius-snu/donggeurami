@@ -1829,8 +1829,8 @@ fn plugins() -> PluginGroupBuilder {
     // sound output as it starts and plays silence into it for as long as the
     // app is up, which keeps a thread of the app's, and the phone's own
     // sound hardware, awake every few milliseconds for a game that makes no
-    // sound. It comes back with the music (`sound::PLAYING`).
-    if sound::PLAYING {
+    // sound. It comes back with the music or a sound effect (`sound::any`).
+    if sound::any() {
         plugins
     } else {
         plugins.disable::<AudioPlugin>()
@@ -3927,19 +3927,33 @@ pub(crate) fn animate_walk(
         Option<&rest::Resting>,
     )>,
     mut bones: Query<(&WalkBone, &mut Transform)>,
+    // (Your own steps are heard: [`sound::effects::STEP`].)
+    (me, driving, mut sounds): (Query<(Entity, &PlayerJump), With<Player>>, Res<drive::Driving>, MessageWriter<sound::PlaySfx>),
     mut commands: Commands,
 ) {
     let dt = time.delta_secs();
     let file = ui::ui();
     let (melee, sword_swing) = (file.melee, file.arena.sword_swing);
     let swing = melee.swing();
+    // You, on your feet: on the ground (the jump's grace, `coyote`, is
+    // whole only there) and not in your car.
+    let afoot = me.single().ok().filter(|(_, jump)| jump.coyote >= JUMP_COYOTE - 1e-4 && !driving.on()).map(|(you, _)| you);
     for (body, mut walk, punch, ..) in &mut walks {
         let target = if walk.speed > 0.04 { 1.0 } else { 0.0 };
         walk.weight = walk.weight.lerp(target, (dt * WALK_BLEND).min(1.0));
         if walk.weight < 0.01 {
             walk.weight = 0.0;
         } else {
+            let before = walk.phase;
             walk.phase += dt * WALK_STRIDE_FREQ * walk.speed.max(0.35);
+            // Each foot of yours coming down, as you walk or run, a step
+            // heard (Hajun, 2026-12-01: "use walking everytime ur
+            // walking"): faster the faster you go, as the stride is.
+            if afoot == Some(body) && walk.weight > 0.5 && walk.speed > 0.04 {
+                for _ in 0..sound::effects::footfalls(before, walk.phase) {
+                    sounds.write(sound::PlaySfx(&sound::effects::STEP));
+                }
+            }
         }
         if let Some(mut punch) = punch {
             punch.age += dt;
@@ -4301,8 +4315,9 @@ mod plugin_tests {
     #[test]
     fn no_sound_is_sent_to_the_device_while_there_is_none_to_hear() {
         let plugins = plugins();
-        // Left out with the music, back with it; and no gamepad is read.
-        assert_eq!(plugins.enabled::<AudioPlugin>(), sound::PLAYING);
+        // Left out with no music and no sound effects, back with either;
+        // and no gamepad is read.
+        assert_eq!(plugins.enabled::<AudioPlugin>(), sound::any());
         assert!(!plugins.enabled::<GilrsPlugin>());
         assert!(plugins.enabled::<TaskPoolPlugin>());
     }

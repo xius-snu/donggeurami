@@ -37,6 +37,9 @@ assets/cars/previews/
 # it; a build from the repository (the iPhone's, on Codemagic) does not, and
 # `sound::tests::every_piece_of_music_decodes` fails without it.
 assets/sounds/*.mp3
+# And the sound effects since 2026-12-01 (punch, walking, fireball, splat), the
+# same way, Hajun having said nothing of whose they are.
+assets/sounds/sfx/
 
 # Blender's copy of a .blend as it was before its last save: never kept
 # (2026-11-25, Hajun: "ye remove them and ignore blend1").

@@ -5525,12 +5525,13 @@ mod tests {
                 }
             }
         }
-        // Nor any of the music.
-        for sound in crate::sound::TRACKS.iter().map(|track| track.file) {
+        // Nor any of the music, nor a sound effect.
+        let effects = crate::sound::effects::EFFECTS.iter().map(|effect| effect.file);
+        for sound in crate::sound::all_music().map(|track| track.file).chain(effects) {
             for name in sound.split('/') {
                 if let Some(pattern) = patterns.iter().find(|pattern| matches(pattern, name)) {
                     panic!(
-                        "{sound} is played in the town, but `{pattern}` in \
+                        "{sound} is played, but `{pattern}` in \
                          mobile/android/app/assets-left-out.txt leaves it out of the APK"
                     );
                 }

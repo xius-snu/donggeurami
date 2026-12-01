@@ -7,6 +7,74 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Sound effects, each play a sound of its own over the music (2026-12-01)
+
+Hajun, that evening: "ok now im gonna add sound effects like for sword
+swing and walking. i need you to first make the system so that the sound
+effect can be stacked on top of the music without interference, and also
+sound effect to be repeated very fast at every click like for sword so that
+each sword swing sound effect will just play independently without pausing
+the previous sword swing sound effect. do that while i prepare the sfx".
+`src/sound/effects.rs` (new). Then, the files in (`assets/sounds/sfx/`):
+"ok use punch for when ur punching/swinging sword, use splat when u get
+squashed by bus, use walking everytime ur walking. use fireball for when u
+use fireball. these sound effect should be used everywhere its fit not just
+in bridgewars. then rebuild apk and push". **In APK 73**
+(`docs/building.md`), committed and pushed with it.
+
+- **How one is played**: `MessageWriter<sound::PlaySfx>`, `PlaySfx(&SOME)`,
+  from anywhere, as often as wanted, where `SOME` is a `sound::Effect`
+  (its file under `assets/`, how loud it plays with the sound effects' bar
+  all the way along, how far its pitch is thrown each play) and listed in
+  `sound::effects::EFFECTS`, which loads every one as the app opens.
+- **Each play is a player of its own** (`PlaybackSettings::DESPAWN`), taken
+  away once it has played through: ten swings in a second are ten sounds
+  over each other, none stopped or paused by the next.
+- **Over the music, not in its way**: the music is its own two players,
+  which nothing of the effects touches, and Bevy mixes every player into
+  what is heard; the music's bar is the music's, the sound effects' bar
+  (`Audio::effects`, as loud as its square) the effects', and at nothing
+  no effect plays.
+- **Mine**: each play's pitch, and its pace with it, up or down by up to
+  its effect's `vary` (0.05: a twentieth), so that a sound heard over and
+  over is not the same twice; **no more than eight of one effect at once**
+  (`MOST_AT_ONCE`), another stopping the oldest of it, so that a finger
+  held on a button cannot pile sounds up on a phone; none in a hidden run
+  (`RT_BACKGROUND`). Bevy's audio is in while there is music or any effect
+  (`sound::any`, `plugins` in `lib.rs`), where it went with the music
+  alone.
+- **The four, your own alone** (Hajun's "ur" and "u" throughout; others'
+  not heard): **`PUNCH`** (`punch.wav`) at every punch thrown, a fist's or
+  a sword's, in the town and every game, as `start_punch` says it
+  (`Swung`); **`STEP`** (`walking.wav`) at every foot of yours coming
+  down, twice a stride, at its furthest out and back
+  (`effects::footfalls`, in `animate_walk`), on the ground and not in
+  your car, so faster the faster you go, anywhere; **`FIREBALL`**
+  (`fireball.wav`) at every fireball thrown off a button, Bridge Wars' and
+  Last Stand's (`arena::Used::Fireball`), as it is thrown, not when the
+  server has it; **`SPLAT`** (`splat.wav`) as a bus runs you over, which
+  is Bridge Wars alone (`arena::squash::run_over`), whether it kills you or
+  lays you flat.
+- **How loud each is** (mine, against the music's -33 dBFS on average and
+  about -15 at its loudest; each file measured by
+  `sound::tests::how_loud_each_piece_of_music_is`, which takes in `sfx/`
+  now): the punch is a seventh of a second as loud as a file can be all
+  through (-4.5 on average), so at a quarter (its loudest -12); a step is
+  quiet already (-15 at its loudest), at 0.55 (-20, under the music's
+  loudest); the fireball at a third (-10); the splat at 0.47 (-8), the
+  loudest of them. Each one's pitch thrown: the punch by 6%, a step 8%,
+  the fireball 3%, the splat not at all.
+- **Out of git** (`assets/sounds/sfx/`, `.gitignore`), as the music is:
+  Hajun said nothing of whose the files are.
+- **Checked**: unit tests (669; five new: five swings over two frames are
+  five players, each as loud as its bar and its pitch within its `vary`,
+  another effect meanwhile stopping none of them; twenty swings a frame
+  apart leave the eight newest, exactly the last eight begun, another
+  effect's untouched; the bar half way plays a quarter as loud, and at
+  nothing none plays; a foot down twice a stride, never twice in a frame;
+  every effect decodes, short). **Not**: heard (a hidden run plays
+  nothing), a phone.
+
 ## The town's music on again: Cafe Bossa, in the town alone (2026-12-01)
 
 Hajun, having put `assets/sounds/Cafe Bossa.mp3` in and taken Pelican
@@ -52,6 +120,30 @@ music).
   `bevy_audio` and `rodio`'s `Player`, not heard). **Each loops**, started
   over as it ends (`play_again`, as before). All three files are out of git
   (`assets/sounds/*.mp3`, `.gitignore`), as Cafe Bossa was at Hajun's word.
+- **That evening, the town's music and the games' apart, and quieter**
+  (Hajun, after APK 72: "overall make the music a bit quieter, also only
+  use old bike and milk tea as the music option in the lobby, and use cafe
+  bossa music for the bgm in the minigames"). In APK 73, with the sound
+  effects (the entry above).
+  - **The town's**, chosen in the settings: Milk Tea (first) and Old Bike
+    alone (`sound::TRACKS`); Cafe Bossa chosen in APK 72 reads as Milk Tea.
+  - **The games'**: Cafe Bossa (`sound::GAME_MUSIC`) everywhere that is
+    not the town or home (`sound::place_of`): Bridge Wars and its waiting
+    room, Knock Off, Blend In, Bridge Race, Last Stand, House Builder's
+    lobby and plots. Two players, the town's and the games', each paused
+    where it is while you are where the other plays (`hush`), so each goes
+    on from where it was; both begin paused, so the two are never heard
+    together. The music's bar is both's.
+  - **Quieter**: every piece at -33 dBFS on average, from -30 (`LEVEL`;
+    "a bit", mine: about seven tenths as loud). Each piece's line has its
+    own loudness now (`Track::average`), its volume worked out from that,
+    and a test holds every line to its file (within 0.1 dB): Cafe Bossa
+    plays at 0.137 of itself (0.19 before), Milk Tea 0.264 (0.37), Old Bike
+    0.164 (0.23).
+  - **Checked**: unit tests (664: the town's two and the games' one; every
+    venue's music; the arrows round the two, from a Cafe Bossa chosen
+    before too; -33 for every piece; each line's loudness its file's).
+    **Not**: heard, a phone, a desktop run.
 - **Checked**: unit tests (660: the music decodes, 187 s; heard in the town
   and at home and nowhere else; Bevy's audio in exactly while the music
   is); in APK 71 (`docs/building.md`). **Not heard**: no desktop run (a

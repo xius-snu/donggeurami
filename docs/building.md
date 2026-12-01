@@ -7,6 +7,34 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 73: sound effects (a punch, a step, a fireball, a splat); the town's music apart from the games', and quieter
+
+2026-12-01, 20:01 here (11:01 UTC). Asked for: "then rebuild apk and push",
+after the sound effects were wired ("use punch for when ur
+punching/swinging sword, use splat when u get squashed by bus, use walking
+everytime ur walking. use fireball for when u use fireball"); and with it
+the music of that evening ("overall make the music a bit quieter, also only
+use old bike and milk tea as the music option in the lobby, and use cafe
+bossa music for the bgm in the minigames"). Both in `docs/town.md`, at the
+top. No other session was running.
+
+- **No deploy**: nothing in `shared/` or `server/` changed. Protocol 28
+  still: APK 67 to 72 play on.
+- `versionCode` 73, read back with `aapt dump badging`. cargo ndk 3 m 18 s
+  (`release-android`), stripped from 211.3 MB to 116.7 MB,
+  `GameActivity_onCreate` and the ten `MainActivity` methods in it, the
+  four effects' files in it; Gradle 4 s. 150,542,305 bytes: 314 of the
+  game's files under `assets/` (the four effects the four more), each equal
+  byte for byte to the one on disk, the library equal to the stripped one;
+  `assets/` hashed the same before the build and after Gradle.
+- **The effects are out of git** (`assets/sounds/sfx/`, `.gitignore`), as
+  the music is: in this APK, built here, and in no build made from the
+  repository.
+- Committed and pushed in one commit with this entry, everything but
+  Hajun's own `todotasks.txt`, the music and the effects; no code changed
+  after the library's build began.
+- **Not put on a phone.**
+
 ## APK 72: an Audio tab in the settings (the music chosen, a bar each for it and the sound effects); Milk Tea the music played first, with Cafe Bossa and Old Bike
 
 2026-12-01, 19:20 here (10:20 UTC). Asked for: "build apk", then "and

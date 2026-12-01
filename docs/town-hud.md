@@ -32,7 +32,8 @@ committed and pushed with it.
   (`sound::TRACKS`, with how loud each plays, -30 dBFS on average, as
   Cafe Bossa's 0.19); with one piece both arrows are greyed. By APK 72
   there are three, Cafe Bossa, Milk Tea and Old Bike, Milk Tea first
-  (`docs/town.md`, the top entry).
+  (`docs/town.md`, the top entry); and since that evening the town's two,
+  Milk Tea and Old Bike, Cafe Bossa being the games' music.
 - **The two bars are the piggy bank's** (`storage`; its arithmetic,
   `storage::along_the_bar`, shared): a faint white length, green as far
   along as it is, a white knob there, and the number at its end, "100%"
