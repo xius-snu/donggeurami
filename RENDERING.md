@@ -102,8 +102,10 @@ nothing. Harmless, but don't tune them expecting a result. For an unlit material
 every material's fragment shader (`TONEMAP_IN_SHADER`), unlit ones and the
 fountain's own shader included, and Bevy's default, TonyMcMapface, shows a
 `base_color` of white as a light grey, about 0.8 in sRGB. To come out white,
-an unlit colour has to be several times over 1 in linear: `sky.rs` draws the
-clouds and the sun's disc at five times their colour (`UNLIT_GAIN`), and
+an unlit colour has to be several times over 1 in linear: `sky.rs` drew the
+clouds and the sun's disc at five times their colour (`UNLIT_GAIN`; until
+2026-12-02, since when the sky has shaders of its own that draw the screen's
+colours as they are, "The sky's shaders", below), and
 `fountain.rs` its running water at two and a half (`WATER_GAIN`). Until
 2026-10-13 they were drawn at their colours, and the clouds were grey.
 
@@ -471,6 +473,93 @@ What comes with it:
   passes come back for a frame that has either).
 - The samples are let go only where there are samples: with MSAA off, what
   the pass draws into is the picture itself, and it is kept.
+
+---
+
+## The sky's shaders, the haze, and shadows to choose (2026-12-02)
+
+`docs/rendering-and-frame-rate.md`, first entry, has what was built and why:
+the sky, the clouds and the stars are three meshes with a shader each
+(`src/sky/dome.rs`, `dome.wgsl`, `clouds.wgsl`, `stars.wgsl`), the camera has
+Bevy's fog (`sky::haze`), the night is lit three and a half times as brightly,
+and the sun and the moon cast shadows if the settings' Graphics tab says so.
+**None of it has been seen on a phone.**
+
+What to look for on the device, by day, at sunset and at night, in the town
+and in a game of Bridge Wars:
+
+- **That the sky is there at all**: a blue that deepens upward over a pale
+  horizon, not one flat colour. It is one solid box round the camera
+  (`dome::Dome`), drawn with the solid things, which the Adreno has always
+  drawn. If the sky is one flat colour, the box is not being drawn: what
+  shows then is `ClearColor`, kept at the low sky's colour for that case, and
+  the game plays on so. The phone's log has "the sky is hung: ..." once its
+  meshes are made, and a shader that did not compile says so there
+  (`adb logcat -d | grep RustStdoutStderr`).
+- **Clouds and stars**: each one mesh in the sorted see-through phase, the
+  phase the Adreno dropped without `NoIndirectDrawing`. White heaps by day,
+  lit from the sun's side; by night stars that twinkle, none of them in front
+  of a cloud or of the moon.
+- **The horizon**: the far sea goes into the sky with no hard line, and no
+  band of another colour between the two. (The sky's horizon is the fog's own
+  colour put through the camera's tonemapping, the call the fountain's shader
+  makes: `tone_mapping` in `dome.wgsl`.)
+- **No steps in the sky's colour** (it is dithered), and no squares.
+- **Bridge Wars from overhead**: under the islands the light blue it was by
+  day, a deep blue at night, and no cloud or star under them.
+- **The opening**: black until the town fades in, with no flash of sky first
+  (`dome::cover`).
+- **With Shadows on** (Settings, Graphics): shadows under people, lamps and
+  houses, none from the sea, the clouds or a bubble over someone's head, and
+  whether 120 frames a second are kept, cool and warm (above, "Measuring
+  performance on the phone": two shadow maps were the costliest thing the
+  game drew).
+
+How to turn each off, a line each, if any of it is wrong there:
+
+- the haze: `sky::HAZE = false` (no fog on the camera; the far sea ends in an
+  edge again);
+- the clouds, or the stars: leave their `commands.spawn` out of `dome::hang`;
+- the whole of it: leave `dome::plugin(app)` out of `sky::plugin`. The sky is
+  then `ClearColor`, the low sky's colour of the time of day, with nothing in
+  it; the balls it was made of until now are in git before this commit;
+- shadows are off unless chosen.
+
+Found on the way, of Bevy 0.19:
+
+- **The see-through phase is sorted by the middle of each mesh's own box
+  plus its material's `depth_bias`** (`TransparentSortingInfo3d`), furthest
+  first, the smaller the sooner. The clouds and the stars stand at the middle
+  of the world for all Bevy knows (their shaders put them round the camera),
+  so their materials say -1,000,000 and -2,000,000 to be drawn before the
+  world's own see-through things. Without that they would be drawn wherever
+  the camera's facing put the middle of the world, some of the time after a
+  speech bubble or the fountain's water, and so over it (read out of Bevy's
+  source; with it, no cloud was seen over anything).
+- **Fog is laid in before the tonemapping, as light**, so a fog's colour is
+  not what is seen. The pale haze that shows as (0.83, 0.92, 0.98) is
+  (1.7, 3.9, 7.0) as light, several times as bright as anything the sun
+  lights, and a few hundredths of it turns something dark blue. A haze colour
+  is worked out from the screen colour wanted with the tonemapper's own table
+  (Bevy's `tony_mc_mapface.ktx2`, read into a few lines of Python), and the
+  fog kept thin: `sky::HAZE_DENSITY` has the numbers.
+- **A fog whose `directional_light_color` has any alpha runs a power for each
+  directional light at every dot of the world drawn**; with the alpha 0 Bevy
+  skips it. The haze has the sun's glow only while the sun is low
+  (`Look::haze_glow`).
+- **In WGSL a `textureSample` has to come before any `if`** (the GPU needs
+  the slopes across the screen). Inside one, `textureSampleGrad` with slopes
+  taken before it (`dpdx`, `dpdy`), or `textureSampleLevel`: `dome.wgsl`
+  leaves for the void under the horizon before it reads anything, and under
+  Bridge Wars' islands, where the void is most of the screen, a dot of sky is
+  a few sums.
+- **A mesh can carry what its shader likes in an attribute Bevy has a place
+  for**: the clouds' second normal, the whole cloud's, goes as the mesh's
+  tangents (location 4), with a fifth number riding in its `w`.
+- **`Assets::get_mut` on a material marks it changed, and every mesh that
+  wears it is looked at again**: the sky's three are written only when what
+  they are handed differs (`dome::paint`), a quarter of a second at a time at
+  most, and each is one mesh.
 
 ---
 

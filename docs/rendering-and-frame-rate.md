@@ -7,6 +7,231 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## A sky drawn by shaders, haze over the far world, a lighter night, shadows to choose (2026-12-02)
+
+Hajun: "i want graphic update. make the sky more beautiful. make the
+lighting more natural, make the sky/clouds better, and right now night
+feels too dark and undesirable. try to update graphics as much as possible
+while trying to keep the total computing(?) similar so that performance
+atleast stays similar on my samsung phone/iphone as the game now. i expect
+a very good sky graphic update, almost like a update from a normal
+minecraft sky to a shaders pack sky or a sky that looks like playtogther
+sky or genshin impact sky while still keeping performance good. then build
+apk and push to git when the other claude session finished as well. if
+there is something that you think would make graphic rly well but it
+slightly impacts performance, then you can still add it but put it as a
+on/off option on the graphics setting. keep it at 120fps tho."
+
+`src/sky.rs`, `src/sky/dome.rs`, `dome.wgsl`, `clouds.wgsl`, `stars.wgsl`,
+`src/sky/noise.rs`, `src/settings/graphics.rs`, `src/settings.rs`. The
+app's own: nothing in `shared/` or `server/`, no deploy. **In APK 76**
+(`docs/building.md`). **None of it seen on a phone**: every picture and
+number here is the desktop build's. `RENDERING.md` has what to look for on
+the device and how to turn each piece off ("The sky's shaders, the haze,
+and shadows to choose").
+
+**What the sky was.** One plain colour behind the world (`ClearColor`,
+(0.55, 0.82, 0.97) by day), a ball for the sun with two see-through ones
+round it for a glow, a ball for the moon with one, 160 small balls for the
+stars, and 144 flattened balls for the clouds, in one colour, seen from
+both sides, all hung from a `SkyDome` that followed the camera.
+
+**What it is.** Three meshes, a shader each, three draws:
+
+- **The sky itself** (`dome::Dome`, `dome.wgsl`): a box round the camera on
+  the far plane, each dot of it coloured by the way it lies from the eye.
+  A blue that deepens upward over a paler low sky; on the sun's side, as
+  it sets and rises, the sun's colours, reaching round and up the sky as
+  far as the time of day says; wisps of high cloud sliding across (one
+  reading of a noise picture, `noise.rs`, made as the game starts); by
+  night the Milky Way, among the stars and turning with them; the moon, a
+  disc with its seas and a glow; the sun, a disc and a glow, white hot
+  overhead and a deep gold on the horizon; and along the horizon the haze
+  (below). Under the horizon the haze deepens into the void, which at noon
+  is the colour the plain sky was, so that Bridge Wars' islands stand over
+  what they stood over; a dot of the void, most of that screen, is a few
+  sums and reads nothing. The whole is dithered, a grain under what the
+  eye sees, so that so smooth a sky has no steps in it.
+- **The clouds** (`dome::Clouds`, `clouds.wgsl`): 25 heaps, 312 balls in
+  one mesh of 28,704 corners. Nine banks far off along the horizon, their
+  feet in the haze; ten heaps over the lower sky; six smaller, higher and
+  nearer; each layer drifting the same way round the sky, the nearer the
+  quicker, by the frame's time alone. A ball is solid where it faces the
+  eye and thins to nothing round its edge, raggedly. A heap is lit as one
+  shape for the most part, bright toward the sun or the moon and toward
+  its top, in shade under and away; where the eye looks through the thin
+  outside of it toward the light, that edge shines. It stands on a flat
+  foot (what of a ball would hang under it is pressed flat), which from
+  underneath is its dark underside. The balls are in the mesh furthest
+  first: the camera is always in the middle of them, so that is the order
+  to draw them in from anywhere, and nothing sorts them.
+- **The stars** (`dome::Stars`, `stars.wgsl`): 884 small squares in one
+  mesh, each flat to the eye, a soft point of light added to the sky;
+  more of them along the Milky Way, fourteen great ones with a glint.
+  They twinkle each to its own beat, thin out toward the horizon, are put
+  out round the moon, and are not drawn by day.
+
+**Nothing of it is moved, placed or sorted from frame to frame.** The
+three stand at the middle of the world for all Bevy knows; their shaders
+put them round the camera by the camera's own place, and move the clouds
+and the wisps by the frame's time (each a whole number of turns or sheets
+an hour, the frame's time going back to nothing every hour). What colours
+them is written only as the time of day moves on, a quarter of a second at
+a time, each material only if what it is handed differs (`dome::paint`).
+Until now 24 clusters of cloud were moved every frame, and all of the sky
+with the camera.
+
+**What it looks like at each time of day is a `sky::Look`**: seventeen
+colours and numbers (the top of the sky, the low sky, the sun's side and
+its reach, under the horizon, the haze and its glow, the sun, the clouds'
+lit side, shade, lining and how solid, the wisps). Ten of them (`DAY`,
+`GOLDEN`, `SUNSET`, `AFTERGLOW`, `DUSK`, `NIGHT`, `MOONLIT`, `PREDAWN`,
+`DAWN`, `MORNING`), and the day eases from one to the next
+(`sky::look_at`). They are the screen's own colours, drawn as they are,
+as the plain sky was: **the sky is not tonemapped**. (Through
+TonyMcMapface a sunset cannot be had: the orange (1.0, 0.55, 0.22) comes
+out (0.95, 0.53, 0.27) at best.) Noon's under-the-horizon is the plain
+sky's colour of 2026-10-13, and a test keeps it; overhead it is deeper
+than that, (0.31, 0.60, 0.95), which is seldom on the screen (the deeper
+blue he found "too blue" that day was all over the sky); low down, where
+the camera looks, it is (0.66, 0.86, 0.98).
+
+**The haze** (`sky::haze`): the camera has Bevy's fog, of the kind that
+goes by the square of the way (`HAZE_DENSITY` 0.00045): across the pond a
+two-hundredth of what is seen, across the whole town a thirtieth, a
+kilometre out to sea a fifth, at the sea's far edge more than half. The
+far sea goes into the sky with no hard edge, and the far side of the town
+takes a first touch of the sky's colour. **The sky's horizon is that same
+fog**: `dome.wgsl` works out what the fog is at the end of sight as Bevy
+does, the sun's glow in it and all, and puts it through the camera's
+tonemapping, the one thing of the sky that is, so the two are one colour
+where they meet. Fog is light, laid in before the tonemapping: the pale
+haze (0.83, 0.92, 0.98) on the screen is (1.7, 3.9, 7.0) as light, and
+each look's haze is written as light with what it comes out as beside it,
+worked out with the tonemapper's own table. The sun's glow in the haze is
+on only while the sun is low (`Look::haze_glow`): with any, Bevy's fog
+runs a power for each light at every dot of the world.
+
+**The light.**
+
+- **Noon is as Hajun chose it on 2026-10-13**, to the number: the sun
+  7,800 lux, the fill 2,000, the ambient 445, their colours; a test keeps
+  it (`noon_is_the_town_as_hajun_chose_its_light`).
+- **The night is three and a half times as light**: the moon 1,300 lux
+  (320), the fill 400 (130), the ambient 190 (55), in the blue they were:
+  a fifth of the noon sky's light on the ground, which the screen shows as
+  about half as bright, where it was a seventeenth. The lamps' pools still
+  stand out, warm on blue. The sky is a deep blue with a lighter horizon,
+  where it was all but black.
+- **The dusk and the dawn are no darker than the night**: the ambient
+  light with the sun gone and the moon not up is 360 (`TWILIGHT_AMBIENT`),
+  coming down to the night's over a minute as the moon rises; as the
+  sunset begins and as the sun touches the horizon it is 440 and 480
+  (320 and 170), under a sky that is at its brightest then. A test keeps
+  the ground from the sunset's middle to the sunrise's no darker than
+  three quarters of midnight's.
+- **The low sun's light is a pale gold, and orange only on the horizon**
+  (`WARM_UNDER`): it was all orange under seven degrees and not white
+  until twenty-nine, so that the first and last minute of every day, the
+  sun sixteen degrees up in a blue sky, lit the town a deep orange.
+
+**Shadows, and clouds, to choose** (`settings::Graphics`, the settings'
+Graphics tab, `docs/town-hud.md`; kept on the device in `graphics.json`):
+
+- **Shadows**, off as the game comes, as they have been since 2026-10-03:
+  the sun's and the moon's (`sky::cast_shadows`), two shadow maps, one
+  for the 28 m round the camera (all of what Bridge Wars' camera sees,
+  and the people and houses about you in the town) and one out to 150 m.
+  On the phone two maps were the costliest thing the game drew
+  (`RENDERING.md`): this is the one that "impacts performance", and not
+  slightly. Seen on the desktop in the town by day, at sunset and by
+  moonlight, and in a watched game of Bridge Wars from overhead: shadows
+  under people, lamps, the shops' stands and the anchors, none from the
+  sea, the sky or the punch's range.
+- **Clouds**, on as the game comes: off, the sky is its colours, the sun,
+  the moon, the wisps and the stars. They are the costliest part of the
+  new sky (below), and the switch is there for a phone that runs warm.
+
+**What it costs.** On the laptop (RTX 5070, the dev build, hidden, at 120
+frames a second to the frame, 1600 by 900), the GPU's share of its time
+and its power, 26 seconds each, at noon:
+
+| what is drawn of the sky | camera level, the sky most of the screen | the game's own view from behind you |
+|---|---|---|
+| nothing (no sky, no haze) | 15.0%, 22.1 W | 6.2%, 20.1 W |
+| the old sky's sun and 144 balls of cloud | 15.6 to 15.9%, 22.4 to 22.9 W | 6.3%, 20.1 W |
+| the new sky, clouds and haze | 17.8 to 18.4%, 23.9 to 24.5 W | 7.0%, 20.4 W |
+
+Without its clouds the new sky is about 1.2 points less, without the sky
+itself about 0.8, and the haze makes no difference that shows. At
+midnight, the same level view toward the moon: nothing 14.8% and 22.6 W,
+the new sky 17.1% and 24.4 W, the new sky without its clouds 15.9% and
+23.4 W (the old sky's stars and moon were not put back to be measured).
+So **it is not free**: with the sky filling the screen it is some 2 to
+2.5 points and 1.5 W over the old sky, and in the game's own view under a
+point, on a GPU that is idle four fifths of the time either way; about
+half of it is the clouds, which is why they have a switch. What it adds
+on a phone, whose GPU works a tile at a time, is not known. What it takes
+away there: the old clouds were drawn from both sides through Bevy's whole
+material shader and its tonemapping, twelve layers deep in the middle of a
+cluster; the sun's two glows; and every frame's moving of them.
+
+**Checked** (the desktop build, hidden, offline, a throwaway driver in
+`sky.rs` taken out again: the time of day pinned at each of ten, the
+camera put level, up, high over the town and left as the game has it, the
+game saving its own pictures): the sky, the clouds, the haze and the light
+at 300, 600, 645, 665, 679, 705, 900, 1,130, 1,153 and 1,182 seconds of
+the day; a watched game of Bridge Wars from overhead by day, at sunset and
+at night, with shadows and without; the real opening, black until the
+town fades in with no flash of sky; the Graphics tab by scripted taps,
+each switch pressed, the shadows and the clouds coming and going at the
+press, and what was chosen in `graphics.json` after. Unit tests: the
+looks (each a colour the screen can show, lighter low than overhead),
+that nothing jumps from one quarter second to the next (the glow changes
+sides only while there is none of it), the night's and the dusk's light,
+the haze's shares, noon's light as it was, the clouds one mesh furthest
+first with every ball facing out, the stars, the noise repeating without
+a seam.
+
+**Not checked: anything on a phone.** Not that the three shaders compile
+on the Adreno or on an iPhone's GPU (they are plain WGSL; the sky itself
+is drawn with the solid things, which the Adreno has always drawn, and if
+it is not drawn the sky is `ClearColor`, kept at the low sky's colour for
+that), not the frame rate, not the heat.
+
+**Tried and turned down on the way:**
+
+- A haze of a tenth across the town, in numbers before it was drawn: the
+  haze is several times as bright as anything lit, and a tenth of it
+  turned the far half of the town blue. A thirtieth.
+- The fog's sun glow all day: a power for each light at every dot of the
+  world. At either end of the day only.
+- Clouds lit ball by ball: bunches of grapes. Balls with a soft edge a
+  fifth of their width: bubbles, each seen through the next. A shine
+  round every ball's edge: outlines. Feet faded out instead of pressed
+  flat: hollow from underneath, arcs. A layer of flat clouds high
+  overhead: blots, seen from right under; the top of the sky has the
+  wisps and the stars instead.
+- (The first clouds were not there at all: hung with their three ways as
+  a left hand has them, every ball's faces faced in and were not drawn. A
+  test keeps them facing out.)
+- The night at 1,000, 320 and 150, beside 1,300, 400 and 190: darker for
+  nothing. The sunset's ambient at 390 and 360: the town a dark brown
+  under a bright sky.
+- The sky drawn after every other solid thing (said to be cut-out, which
+  Bevy draws last), so that only the dots of it that show are worked out:
+  measured the same on the PC, and not worth a phase the phone has not
+  been seen to draw.
+
+**Calls that were mine** (he asked for a better sky, more natural light
+and a lighter night, and named three looks to aim at): everything above
+that is a number or a colour; the clouds as heaps of balls and not a
+painted sheet, to go with the town's own low-poly look; the haze at all;
+leaving noon's light and the colour under Bridge Wars' islands as he had
+chosen them; the low sun's light paler; shadows as the costly thing to
+choose, off, and the clouds as a second switch, on, being measurably the
+most of the new sky's cost; the sky not tonemapped.
+
 ## Nothing see-through in the town (2026-11-25)
 
 Hajun: "turn off autotransparency for everything in the main lobby", the

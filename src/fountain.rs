@@ -93,7 +93,9 @@ const FOAM_PATCH: f32 = 0.45;
 const JET_STREAK: f32 = 0.14;
 /// How many times brighter than its colours the running water is drawn. It is
 /// unlit, and still goes through the camera's tonemapping, which shows white
-/// as a light grey, as the clouds were (`sky::UNLIT_GAIN`): until 2026-10-13
+/// as a light grey, as the clouds were while they went through it (five
+/// times their colour, until they had a shader of their own on 2026-12-02,
+/// `sky::dome`): until 2026-10-13
 /// its white streaks were grey and its pale blue a grey-blue. Brighter than
 /// this, at four times, the water looks milky.
 const WATER_GAIN: f32 = 2.5;

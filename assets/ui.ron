@@ -794,6 +794,15 @@
             music_volume: "Music Volume",
             effects_volume: "Sound Effects",
             percent: "{percent}%",
+            // The Graphics tab (since 2026-12-02): what costs the phone more
+            // to draw, each with a line about it and a button that says
+            // whether it is on.
+            shadows: "Shadows",
+            shadows_about: "The sun and the moon cast shadows. Uses more battery.",
+            clouds: "Clouds",
+            clouds_about: "Clouds in the sky. Uses a little more battery.",
+            on: "On",
+            off: "Off",
         ),
         house_builder: (
             name: "Build Your Own House",

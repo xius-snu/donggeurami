@@ -152,7 +152,7 @@ const BACK_OUT: f32 = 0.032;
 /// soften); how much of the picture is left clear round them, in ems, so
 /// that no letter is cut and its edge stays clean drawn small; and how many
 /// times as bright as its colour the picture is drawn, being unlit, to come
-/// out that colour (`range::GAIN`, `sky::UNLIT_GAIN`).
+/// out that colour (`range::GAIN`, `fountain::WATER_GAIN`).
 const WORDS_FILL: (f32, f32) = (0.94, 0.92);
 const PIXELS_A_METRE: f32 = 640.0;
 const PICTURE_PAD: f32 = 0.12;

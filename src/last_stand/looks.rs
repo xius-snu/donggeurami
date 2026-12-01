@@ -260,7 +260,7 @@ fn load(mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardM
 }
 
 /// `colour`, `times` as bright, alpha and all: an unlit thing's colour, which
-/// the tonemapping takes down again (`fire`'s ball, `sky::UNLIT_GAIN`).
+/// the tonemapping takes down again (`fire`'s ball, `fountain::WATER_GAIN`).
 fn bright(colour: Color, times: f32) -> Color {
     let linear = colour.to_linear();
     LinearRgba::new(linear.red * times, linear.green * times, linear.blue * times, linear.alpha).into()

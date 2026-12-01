@@ -7,6 +7,47 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 76: the sky by shaders, haze, a lighter night, Shadows and Clouds to choose; the sound effects out by a way of their own
+
+2026-12-02, 04:53 here (19:53 UTC on the 1st). Asked for: "then build apk
+and push to git when the other claude session finished as well", at the
+end of the sky's ask (`docs/rendering-and-frame-rate.md`, at the top). Two
+sessions' work is in it: the sky, the haze, the light and the settings'
+Graphics tab (this one's; `docs/town-hud.md` has the tab), and the sound
+effects' own way out (the other's, `docs/town.md` at the top, committed
+by it as 37bfc48 before this was built). The other session had finished
+and ran no cargo after; the two agreed who built.
+
+- **No deploy**: nothing in `shared/` or `server/` changed. Protocol 28
+  still: APK 67 to 75 play on.
+- `versionCode` 76, read back with `aapt dump badging`. cargo ndk 2 m 22 s
+  (`release-android`), stripped from 214.3 MB to 119.4 MB (2.7 MB more
+  than APK 75's: the sound effects' output and mixer, and the sky),
+  `GameActivity_onCreate` and the ten `MainActivity` methods in it; and in
+  it by name the sky's three shaders, "the sky is hung", `graphics.json`
+  and AAudio's low-latency call (the other session's); Gradle 3 s.
+  150,226,463 bytes: 316 of the game's files under `assets/`, each equal
+  byte for byte to the one on disk (none added or changed: the sky's one
+  picture, its noise, is made as the game starts), the library equal to
+  the stripped one; `assets/` hashed the same before the build and after
+  Gradle.
+- **Before it**: the game's unit tests, 694, pass on the source it was
+  built from; the iPhone's type-check passes (`check_on_windows.sh`); the
+  desktop build of that source runs hidden with nothing in its log but
+  "the sky is hung: clouds of 28704 corners, 884 stars". (The library was
+  built twice: two comments in the shaders were put right after the
+  first, and the APK is of the second, with no code changed after its
+  build began.)
+- Committed and pushed in one commit with this entry, after the other
+  session's, everything but Hajun's own `todotasks.txt` and the sound
+  files (out of git).
+- **Not put on a phone**, and more than usual rides on that: three new
+  shaders, fog, and shadows to choose have never been drawn by the Adreno
+  or an iPhone (`RENDERING.md`, "The sky's shaders, the haze, and shadows
+  to choose", has what to look for and how to turn each off), nor has the
+  sound effects' fast output been heard on one (the log line to look for
+  is in `docs/town.md`).
+
 ## APK 75: the legs 1.75 times as fast, walking and running
 
 2026-12-01, 20:56 here (11:56 UTC). Asked for: "build apk and push", after

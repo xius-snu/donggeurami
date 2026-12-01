@@ -1,7 +1,8 @@
 //! Settings: the gear beside your name, and the window it opens, with a tab for
 //! each kind (Hajun, 2026-10-31: "a setting icon in top right corner ... a
 //! semi transparent greyish rectangular popup which will have all sorts of
-//! different useful settings"): Graphics and Controls, with nothing in them
+//! different useful settings"): Graphics (since 2026-12-02, [`graphics`]:
+//! shadows, off as the game comes, and clouds, on); Controls, with nothing in it
 //! yet; Audio (since 2026-12-01; Hajun: "put an audio panel maybe right side
 //! of controls. and put a music selector, and put a music volume and a sound
 //! effects bar that u can drag from 0~100%"), with the music chosen by the
@@ -59,6 +60,10 @@ use crate::ui::{UiChanged, ui};
 use crate::window::{self, Look};
 use crate::Player;
 
+mod graphics;
+
+pub(crate) use graphics::Graphics;
+
 /// Sizes, as shares of the short side of the screen, where they are not the
 /// windows' own (`window`): the Accounts tab's buttons, wide enough for
 /// "Sign in with Google" on one line; and the boxes that come up over the
@@ -79,7 +84,12 @@ const BAR: f32 = 1.6;
 const KNOB: f32 = 4.4;
 const TRACK_HEIGHT: f32 = 6.4;
 
+/// The Graphics tab's, as a share of the short side of the screen: the
+/// button at the end of a row, for "On" and "Off". Mine.
+const SWITCH_WIDTH: f32 = 14.0;
+
 pub(crate) fn plugin(app: &mut App) {
+    graphics::plugin(app);
     app.init_resource::<Settings>()
         .init_resource::<Deleting>()
         .add_observer(choose)
@@ -167,6 +177,10 @@ enum Choice {
     /// The music `by` on from the one chosen: the arrows either side of its
     /// name.
     Track(i32),
+    /// Shadows on, if they are off, and off, if they are on: the Graphics
+    /// tab's first button; and the clouds, its second.
+    Shadows,
+    Clouds,
 }
 
 /// The login's answer, while it is being asked to delete your account.
@@ -186,6 +200,8 @@ struct View<'a> {
     saves: bool,
     /// What you have chosen to hear.
     audio: &'a Audio,
+    /// What you have chosen to have drawn.
+    graphics: &'a Graphics,
 }
 
 /// The gear, on the bar top left as it comes up: as the app opens, and again
@@ -224,6 +240,7 @@ fn redraw(
     profile: Res<Profile>,
     name_box: Res<NameBox>,
     audio: Res<Audio>,
+    graphics: Res<Graphics>,
     assets: Res<AssetServer>,
     mut settings: ResMut<Settings>,
     dialogs: Query<Entity, With<SettingsDialog>>,
@@ -232,7 +249,7 @@ fn redraw(
     if !changed.is_changed() || changed.is_added() || settings.window.is_none() {
         return;
     }
-    show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio);
+    show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio, &graphics);
 }
 
 /// Opens the window, and goes on from there as its buttons are pressed.
@@ -250,6 +267,7 @@ fn choose(
     dialogs: Query<Entity, With<SettingsDialog>>,
     mut deleting: ResMut<Deleting>,
     mut audio: ResMut<Audio>,
+    mut graphics: ResMut<Graphics>,
     mut commands: Commands,
 ) {
     if click.button != PointerButton::Primary || click.original_event_target() != click.entity {
@@ -260,13 +278,14 @@ fn choose(
     };
     // (What the window is drawn with, as things stand.)
     let audio_now = audio.clone();
+    let graphics_now = graphics.clone();
     match choice {
         Choice::Open if !up.0 => {
             settings.over = None;
             // Always on its first tab (Hajun, 2026-11-27, of the friends'
             // panel: "this goes for the settings page too").
             settings.tab = Tab::default();
-            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio_now);
+            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio_now, &graphics_now);
             up.0 = true;
         }
         Choice::Open => {}
@@ -276,7 +295,7 @@ fn choose(
         Choice::Show(tab) => {
             if settings.tab != tab {
                 settings.tab = tab;
-                show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio_now);
+                show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio_now, &graphics_now);
             }
         }
         Choice::Rename | Choice::SaveName | Choice::CancelRename => {
@@ -284,16 +303,27 @@ fn choose(
         }
         Choice::Delete => {
             settings.over = Some(Over::Delete);
-            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio_now);
+            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio_now, &graphics_now);
         }
         Choice::Back => {
             settings.over = None;
-            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio_now);
+            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio_now, &graphics_now);
         }
         // Another piece of music, which plays from its start
         // (`sound::follow`); its name changes in place
         // ([`follow_the_bars`]).
         Choice::Track(by) => audio.step(by),
+        // Shadows, the other way from how they were (`sky::cast_shadows`
+        // follows), and the tab drawn again with its button saying so.
+        Choice::Shadows | Choice::Clouds => {
+            if choice == Choice::Shadows {
+                graphics.shadows = !graphics.shadows;
+            } else {
+                graphics.clouds = !graphics.clouds;
+            }
+            let graphics_now = graphics.clone();
+            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio_now, &graphics_now);
+        }
         Choice::Confirm => {
             close(&mut commands, &mut settings, &mut name_box, &mut up, &dialogs);
             let ui = ui();
@@ -323,6 +353,7 @@ fn show(
     profile: &Profile,
     name_box: &NameBox,
     audio: &Audio,
+    graphics: &Graphics,
 ) {
     take_down(commands, dialogs);
     let renaming = settings.over == Some(Over::Rename);
@@ -335,6 +366,7 @@ fn show(
         typed: if renaming && name_box.up() { name_box.text() } else { "" },
         saves: renaming && name_box.name().is_some(),
         audio,
+        graphics,
     };
     settings.window = Some(window(commands, assets, &view));
 }
@@ -425,9 +457,10 @@ fn window(commands: &mut Commands, assets: &AssetServer, view: &View) -> Entity 
         ))
         .id();
     match view.tab {
+        Tab::Graphics => graphics_tab(commands, body, view),
         Tab::Audio => audio_tab(commands, assets, body, view),
         Tab::Accounts => accounts(commands, assets, body, view),
-        Tab::Graphics | Tab::Controls => {}
+        Tab::Controls => {}
     }
     match view.over {
         Some(Over::Rename) => renaming(commands, panel, view),
@@ -515,6 +548,57 @@ fn accounts(commands: &mut Commands, assets: &AssetServer, body: Entity, view: &
         Pickable::IGNORE,
         children![(Choice::Delete, window::choice_wide(words.delete_account.clone(), Look::No, CHOICE_WIDTH))],
     ));
+}
+
+/// The Graphics tab: what is worth having drawn and costs the phone more
+/// to draw (`graphics`), a row each as a friend is on theirs, what it is
+/// over a line about it, and at the row's end a button that says whether
+/// it is on, green, or off, and turns it the other way at a press.
+fn graphics_tab(commands: &mut Commands, body: Entity, view: &View) {
+    let ui = ui();
+    let (colours, words) = (ui.colours.window, &ui.words.settings);
+    for (what, about, on, choice) in [
+        (&words.shadows, &words.shadows_about, view.graphics.shadows, Choice::Shadows),
+        (&words.clouds, &words.clouds_about, view.graphics.clouds, Choice::Clouds),
+    ] {
+        let (says, look) = switch(on);
+        commands.spawn((
+            ChildOf(body),
+            Node {
+                height: Val::VMin(window::ROW),
+                align_items: AlignItems::Center,
+                column_gap: Val::VMin(2.2),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+            children![
+                (
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        flex_grow: 1.0,
+                        min_width: Val::ZERO,
+                        row_gap: Val::VMin(0.3),
+                        overflow: Overflow::clip_x(),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                    children![
+                        window::words(what.clone(), window::NAME, colours.name),
+                        window::words(about.clone(), window::STATUS, colours.status),
+                    ],
+                ),
+                (choice, window::choice_wide(says, look, SWITCH_WIDTH)),
+            ],
+        ));
+    }
+}
+
+/// What the button at the end of a row of the Graphics tab says, and how
+/// it looks: "On" in the green of a yes, or "Off" in a quiet grey.
+fn switch(on: bool) -> (String, Look) {
+    let words = &ui().words.settings;
+    if on { (words.on.clone(), Look::Yes) } else { (words.off.clone(), Look::Quiet) }
 }
 
 /// Which of the Audio tab's bars: how loud the music plays, or the sound
@@ -877,6 +961,7 @@ fn edit_name(
     mut me: Query<(&mut Name, &mut WorldAssetRoot), With<Player>>,
     assets: Res<AssetServer>,
     audio: Res<Audio>,
+    graphics: Res<Graphics>,
     mut commands: Commands,
 ) {
     let renaming = settings.over == Some(Over::Rename);
@@ -911,7 +996,7 @@ fn edit_name(
         }
         _ => return,
     }
-    show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio);
+    show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio, &graphics);
 }
 
 /// Greys Save while what is typed is no name.
@@ -946,6 +1031,7 @@ fn keys(
     online: Res<Online>,
     profile: Res<Profile>,
     audio: Res<Audio>,
+    graphics: Res<Graphics>,
     assets: Res<AssetServer>,
     mut settings: ResMut<Settings>,
     mut name_box: ResMut<NameBox>,
@@ -960,7 +1046,7 @@ fn keys(
         Some(Over::Rename) => settings.pressed = Some(Choice::CancelRename),
         Some(Over::Delete) => {
             settings.over = None;
-            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio);
+            show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio, &graphics);
         }
         None => close(&mut commands, &mut settings, &mut name_box, &mut up, &dialogs),
     }
@@ -1030,6 +1116,22 @@ mod tests {
         assert!(used < window::HEIGHT - 2.0 * window::PAD);
         // Save is green only while there is a name to save.
         assert_eq!((save_look(true), save_look(false)), (Look::Yes, Look::Greyed));
+    }
+
+    #[test]
+    fn the_graphics_tab_is_first_and_its_rows_fit_with_shadows_off_as_the_game_comes() {
+        assert_eq!((Tab::default(), Tab::ALL[0]), (Tab::Graphics, Tab::Graphics));
+        let within = window::WIDTH - 2.0 * window::PAD;
+        // What it is and the line about it, and the button, on a row; and
+        // its two rows under the tabs.
+        assert!(SWITCH_WIDTH + 2.2 + within / 2.0 < within);
+        assert!(window::TAB_HEIGHT + 1.2 + 2.0 * window::ROW < window::HEIGHT - 2.0 * window::PAD);
+        // Shadows off as the game comes and the clouds on, and a button
+        // says which it is.
+        assert!(!Graphics::default().shadows && Graphics::default().clouds);
+        assert_eq!(switch(true).1, Look::Yes);
+        assert_eq!(switch(false).1, Look::Quiet);
+        assert_ne!(switch(true).0, switch(false).0);
     }
 
     #[test]

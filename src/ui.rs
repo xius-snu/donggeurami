@@ -2476,6 +2476,12 @@ pub(crate) struct SettingsWords {
     pub music_volume: String,
     pub effects_volume: String,
     pub percent: String,
+    pub shadows: String,
+    pub shadows_about: String,
+    pub clouds: String,
+    pub clouds_about: String,
+    pub on: String,
+    pub off: String,
 }
 
 #[derive(Deserialize, PartialEq, Debug)]

@@ -7,6 +7,43 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## 2026-12-02: the settings' Graphics tab has Shadows and Clouds
+
+Hajun, asking for the sky's new look (`docs/rendering-and-frame-rate.md`,
+at the top): "if there is something that you think would make graphic rly
+well but it slightly impacts performance, then you can still add it but
+put it as a on/off option on the graphics setting. keep it at 120fps tho."
+`src/settings.rs`, `src/settings/graphics.rs`, `assets/ui.ron`. The app's
+own; **in APK 76** (`docs/building.md`).
+
+- **Graphics, the first tab, which was empty, has two rows**, each as a
+  friend is on theirs: what it is over a line about it
+  (`words.settings.shadows`, `shadows_about`: "Shadows", "The sun and the
+  moon cast shadows. Uses more battery."; `clouds`, `clouds_about`:
+  "Clouds", "Clouds in the sky. Uses a little more battery."), and at the
+  row's end a button that says which it is, "On" in the green of a yes or
+  "Off" in the grey of a button that backs out (`words.settings.on`,
+  `off`; `settings::switch`, `SWITCH_WIDTH`). A press turns it the other
+  way, and the window is drawn again with the button saying so.
+- **Shadows are off as the game comes, and the clouds on**
+  (`settings::Graphics`). What is chosen is this device's, kept beside
+  what you chose to hear (`graphics.json`), written as it is chosen; a
+  file from before there was a second switch reads with the clouds on.
+- **Each follows at once**: the sun's and the moon's shadows
+  (`sky::cast_shadows`), and the clouds (`sky::dome::cover`).
+- On desktop `RT_SHADOWS=1` or `0` has shadows on or off for a run
+  whatever the file says, for trying things out.
+- **Checked**: unit tests (the tab first, its rows within the window, the
+  two as the game comes, what was chosen reading back), and the desktop
+  build, hidden, by scripted taps: the gear, the tab as it comes
+  (Off, On), Clouds pressed (the clouds gone from the sky behind the
+  window, Off), Shadows pressed (a shadow under you at once, On),
+  `graphics.json` after: `{"shadows":true,"clouds":false}`. **Not seen
+  on a phone.**
+- **Calls that were mine**: which two things are switches, and which way
+  each comes; the words; a button that says On or Off, not a sliding
+  switch, of the window's own pieces.
+
 ## 2026-12-01: an Audio tab in the settings, the music chosen and two bars
 
 Hajun: "im gona add some background music. put an audio panel maybe right

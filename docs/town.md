@@ -18,8 +18,9 @@ sfx matches the animation no matter what speed u walking. also when ur jump
 running, it should play the sfx each time u touch the floor - right now
 jump walknig barely produces any sfx. also the sfx that related to ur
 punchinig/fireball they all have delay compared to the input. like it plays
-after a certain delay after input. make that instant." Not in an APK as
-this is written; no change to `shared/` or `server/`.
+after a certain delay after input. make that instant." **In APK 76**
+(`docs/building.md`), built by the session that drew the sky that day; no
+change to `shared/` or `server/`.
 
 - **Where the delay was** (read out of the libraries' source, not measured
   on a phone). The game's part was small: a play was a `PlaySfx` message

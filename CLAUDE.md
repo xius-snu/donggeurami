@@ -18,19 +18,25 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-01: `PROTOCOL_VERSION` 28 (since 2026-11-30: Bridge Wars'
+As of 2026-12-02: `PROTOCOL_VERSION` 28 (since 2026-11-30: Bridge Wars'
 anchors mending, their laser and fortifying, the fireball, the computer's
 players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
 placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
-and older are told to update**), **APK 75** (`versionCode`, built
-2026-12-01, not put on a phone from here, `docs/building.md`), the server
+and older are told to update**), **APK 76** (`versionCode`, built
+2026-12-02, not put on a phone from here, `docs/building.md`), the server
 deployed at 08:51:42 UTC on 2026-12-01 (17:51 in Korea) with everything in
 `server/` and `shared/` (`docs/online.md`), the binary before kept as
-`.prev-2026-12-01`. **All of it committed and pushed, up to APK 75 and
+`.prev-2026-12-01`. **All of it committed and pushed, up to APK 76 and
 since**, but the music's and the sound effects' files (`assets/sounds/`,
-kept out of git, `.gitignore`): the sound effects out by a way of their
+kept out of git, `.gitignore`): **the sky drawn by shaders of its own**
+(a blue deepening upward, lit clouds, wisps, sunsets round the sun's
+side, a moon, stars and the Milky Way), haze over the far world, the
+night three and a half times as light and the low sun a paler gold, and
+Shadows (off) and Clouds (on) to choose in the settings' Graphics tab
+(`docs/rendering-and-frame-rate.md`, APK 76, no deploy, **none of it seen
+on a phone**); the sound effects out by a way of their
 own, heard as they are asked for, your steps your legs' and every landing
-heard (`docs/town.md`, 2026-12-02, no deploy); the legs going 1.75 times as fast walking
+heard (`docs/town.md`, 2026-12-02, APK 76, no deploy); the legs going 1.75 times as fast walking
 and running (`docs/models.md`, APK 75); the sound effects started the frame they
 are asked for and from where each begins, your steps on a beat of their
 own (`walking_2.mp3`), a sword's swing, what you pick up, and Old Bike the
@@ -194,9 +200,10 @@ rule or how things stand has changed, and then in a line or two. No logs here.
 Read `RENDERING.md` first. It has what was tested on the phone and what not
 to try again.
 
-- **Windows and Android run the same rendering code.** `src/sky.rs` has no
-  `#[cfg(target_os = ...)]`. Materials, lights and geometry are shared, with
-  real `AlphaMode::Blend` and `AlphaMode::Add` on both.
+- **Windows and Android run the same rendering code.** `src/sky.rs` and
+  `src/sky/` have no `#[cfg(target_os = ...)]`. Materials, lights, shaders
+  and geometry are shared, with real `AlphaMode::Blend` and
+  `AlphaMode::Add` on both.
 - **`NoIndirectDrawing` on the camera (`setup_world`, `src/lib.rs`) is
   load-bearing.** Without it the Adreno 840 silently drops the sorted
   transparent phase: water, clouds, sun glow gone, no error. Never remove it.
@@ -204,13 +211,16 @@ to try again.
 - **Test on the device, do not infer from the engine's source** (the adb
   build-install-screenshot loop is in `RENDERING.md`).
 - Unlit things are tonemapped too (TonyMcMapface, kept): drawn brighter than
-  their colours (`sky::UNLIT_GAIN` 5, `fountain::WATER_GAIN` 2.5,
-  `range::GAIN` 2.5). `ClearColor` is not tonemapped. Bevy 0.19 does not
+  their colours (`fountain::WATER_GAIN` 2.5, `range::GAIN` 2.5). The sky is
+  not (nor `ClearColor`): its looks are the screen's own colours
+  (`sky::Look`), but the haze's, which is light. Bevy 0.19 does not
   apply exposure to `emissive`: a glow is so many times its colour.
 - Lights are clustered on the CPU on every platform
   (`cluster_lights_on_the_cpu`), into one cell while no lamp is lit and
-  Bevy's own grid while any is (`lamps::cells`). Shadows are off
-  (`SUN_SHADOWS`). No real mirrors: every camera gets its own shadow maps.
+  Bevy's own grid while any is (`lamps::cells`). Shadows are off unless
+  the settings' Graphics tab has them on (`settings::Graphics`,
+  `sky::cast_shadows`; off as the game comes, since 2026-10-03). No real
+  mirrors: every camera gets its own shadow maps.
 - **The world is drawn in one pass** (`src/pass.rs`, `ONE_PASS`; since
   2026-11-15, not yet seen on a phone): the solid things, then the
   see-through, and neither the four samples nor the depth is kept after
@@ -219,8 +229,18 @@ to try again.
   there first.
 - A day and a night pass every 20 minutes by the town's clock (`sky.rs`;
   `RT_TIME_OF_DAY=day|sunset|night|sunrise|<seconds>` stops it). One
-  directional light is sun and moon. The sky hangs from a `SkyDome` that
-  follows the camera.
+  directional light is sun and moon. **Noon's light is Hajun's of
+  2026-10-13, to the number** (a test keeps it), and the colour under the
+  horizon then is his plain sky's, which Bridge Wars' islands stand over.
+- **The sky is three meshes with a shader each** (since 2026-12-02,
+  `src/sky/dome.rs`: the sky itself, the clouds, the stars), put round the
+  camera by their shaders and moved by the frame's time: nothing of it is
+  moved or sorted from frame to frame, and its materials are written only
+  as the time of day moves on. What it looks like at a time of day is a
+  `sky::Look`. **The camera has Bevy's fog, thin** (`sky::haze`,
+  `HAZE_DENSITY`: a thirtieth across the town), and the sky's horizon is
+  drawn as that fog; a fog's colour is light, several times brighter than
+  what it shows as (`RENDERING.md`).
 - What gives off light at night is a list by material (`lamps::SOURCES`):
   street lamps' `lightbulb`, Bridge Wars' anchors' `spawn`; and two of the
   shop's things by kind, the Chandelier and the Lamp With Shade
@@ -240,7 +260,8 @@ to try again.
   has its own material back the frame after. What is in the way is looked
   for again only as you or the camera move, and five times a second
   (`Looked`): every frame, it was a tenth of the world's thread.
-- The fountain's water is the one custom shader (`fountain.wgsl`, built in).
+- The custom shaders are the fountain's water (`fountain.wgsl`) and the
+  sky's three (`src/sky/*.wgsl`), all built in.
 - A mesh with no vertices must not go into `Assets<Mesh>` (Bevy logs a
   use-after-free for each).
 
@@ -305,7 +326,7 @@ to try again.
   for it before guessing at a failure.
 - Desktop testing knobs: `RT_SERVER=<addr>|off`, `RT_UNSECURE=1` (debug
   build, a server with no key), `RT_FREE_CURSOR=1`, `RT_INTRO=off`,
-  `RT_SIGNUP=1`, `RT_TIME_OF_DAY`, `RT_CAR_AT`, `RT_CLOCK_OFF`,
+  `RT_SIGNUP=1`, `RT_TIME_OF_DAY`, `RT_SHADOWS=1|0`, `RT_CAR_AT`, `RT_CLOCK_OFF`,
   `RT_ARENA_FROM=<seconds>`, `RT_ARENA_PURSE=<count>`,
   `RT_ARENA_TEAM=red|blue|green|yellow` (offline),
   `RT_ARENA_WATCH=1` (offline: a game of Bridge Wars begun by itself and
@@ -781,7 +802,9 @@ to try again.
   or a sword's swing, a step as each leg comes to its furthest
   (`WalkCycle::phase`) and as you come down out of the air, what you pick
   up, a fireball thrown, a bus running you over; their files out of git too.
-- Settings (`src/settings.rs`): Graphics and Controls are empty; Audio
+- Settings (`src/settings.rs`): Graphics (since 2026-12-02) has Shadows,
+  off as the game comes, and Clouds, on (`settings::Graphics`, kept in
+  `graphics.json`; `docs/town-hud.md`); Controls is empty; Audio
   (since 2026-12-01) chooses the music by arrows either side of its name
   (the file's, `sound::TRACKS`) and has a bar each, dragged 0 to 100%, for
   the music and the sound effects (`sound::Audio`, kept in `audio.json`;

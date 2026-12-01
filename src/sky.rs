@@ -5,12 +5,36 @@
 //! lit through the night (`lamps`); from 2026-09-23 until then it was always
 //! mid-morning, the sun standing still.
 //!
-//! Noon is the town as it was then, which Hajun chose the light of on
-//! 2026-10-13 ("Colour" in `RENDERING.md`): the sun 45° up, the same light,
-//! the same sky and clouds. The sun climbs to it quickly and stays near it
-//! for most of the day ([`sun_way`]), so that most of the day looks like
-//! that, and goes down warm and orange into a pink and then a deep blue sky.
-//! Through the night a moon crosses it, and stars come out.
+//! Noon's light is the town's as Hajun chose it on 2026-10-13 ("Colour" in
+//! `RENDERING.md`): the sun 45° up, the same sun, fill and ambient light. The
+//! sun climbs to it quickly and stays near it for most of the day
+//! ([`sun_way`]), so that most of the day is lit like that, and goes down
+//! warm and orange. Through the night a moon crosses the sky, and stars come
+//! out.
+//!
+//! **The sky is drawn by shaders of its own** (`dome`, since 2026-12-02;
+//! Hajun: "make the sky more beautiful ... make the sky/clouds better, and
+//! right now night feels too dark and undesirable"): a blue that deepens
+//! upward over a pale horizon, the sun's colours spreading round the low sky
+//! as it sets, lit clouds, wisps of high cloud, a moon with a face, and by
+//! night a sky full of stars with the Milky Way across it. What it looks
+//! like at each time of day is a [`Look`], a handful of the screen's own
+//! colours, and the day goes from one to the next ([`look_at`]). Until then
+//! it was one plain colour behind the world, with balls for the sun, the
+//! moon, the stars and the clouds.
+//!
+//! **The far world fades into the sky** ([`haze`], since then): the camera
+//! has Bevy's fog, thin enough that across the town it is hardly there and
+//! thick enough that the sea is the sky's colour where the two meet; the
+//! sky's own horizon is drawn as that same fog (`dome.wgsl`).
+//!
+//! **The night is light enough to play in** (since then): the moon's light,
+//! the fill's and the ambient light are three and a half times what they
+//! were (a fifth of the noon sky's on the ground, a seventeenth until
+//! then), in the blue they were, and the dusk between the sun's light and
+//! the moon's is no darker than the night. The low sun's light is a pale
+//! gold until it is all but down, where it was a deep orange for the first
+//! and last minute of every day.
 //!
 //! The day goes by the town's clock (`clock`), not by the game's time, as the
 //! fountain's jet does, and online the town's clock is the server's: every
@@ -22,22 +46,27 @@
 //! the moon's by night: one is always under the horizon, and its light out,
 //! when the other is up. So the night costs no more light than the day, and
 //! the day no more than it did when the sun stood still: two directional
-//! lights, the key and the fill, and no shadows ([`SUN_SHADOWS`]).
+//! lights, the key and the fill. They cast no shadows unless the settings'
+//! Graphics tab says so ([`cast_shadows`], `settings::Graphics`, off as the
+//! game comes).
 //!
 //! Nothing here is written to that has not changed: the sky is worked out
 //! afresh [`STEP`] seconds at a time, and only what came out different from
-//! the last time is set, so that through the day only the sun's way moves and
-//! no material is touched.
+//! the last time is set.
 
 use std::f32::consts::PI;
 
-use bevy::light::{CascadeShadowConfigBuilder, NotShadowCaster, NotShadowReceiver};
+use bevy::light::{CascadeShadowConfigBuilder, NotShadowCaster};
+use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
-use bevy::transform::TransformSystems;
 
 use crate::clock::TownClock;
 use crate::island::Venue;
+use crate::settings::Graphics;
 use crate::{Player, ThirdPersonCamera, WATER_Y};
+
+mod dome;
+mod noise;
 
 /// How long each part of the day is, in seconds. The day starts with the sun
 /// already up, past sunrise.
@@ -59,8 +88,7 @@ const NOON: f32 = DAY_SECS * 0.5;
 /// the clock, and `RT_TIME_OF_DAY` stops it there, not here.
 const ALWAYS_DAY: [Venue; 1] = [Venue::BridgeRace];
 /// How often the sky is worked out again, in seconds of the day. In a step
-/// the sun moves a sixteenth of a degree, which is a fifth of a metre at the
-/// sky's distance, against a disc 15 m across.
+/// the sun moves a sixteenth of a degree, an eightieth of its own width.
 const STEP: f32 = 0.25;
 
 /// How high the sun stands at noon, 45°: at noon each shadow reaches out
@@ -88,17 +116,20 @@ const MOON_ELEVATION_DEG: f32 = 40.0;
 const MOON_AZIMUTH_DEG: f32 = SUN_AZIMUTH_DEG + 180.0;
 const MOON_DOWN_DEG: f32 = -6.0;
 
-/// Whether the sun casts shadows. Off since 2026-10-03, on trial: Hajun asked
-/// to see how much cooler the phone runs without the two shadow maps, which
-/// are the whole shadow-casting world drawn twice more every frame. With it
-/// off Bevy makes no shadow maps at all.
-const SUN_SHADOWS: bool = false;
 /// 7,000 lux until 2026-10-13, when the fill below was turned down: Hajun
 /// found the whole world a greyish blue, "like a privacy screen filter".
 const SUN_ILLUMINANCE: f32 = 7_800.0;
 const SUN_COLOR: [f32; 3] = [1.0, 0.97, 0.90];
 /// The sun's light low in the sky, at sunrise and sunset.
 const SUN_LOW_COLOR: [f32; 3] = [1.0, 0.42, 0.16];
+/// How high the sun is, as the sine of it, when its light is all that
+/// orange, and when it is all its white: a degree up, and twenty-one. Until
+/// 2026-12-02 it was all orange under seven degrees and not white until
+/// twenty-nine, so that the first and last minute of every day, the sun
+/// sixteen degrees up in a sky already blue, lit the town a deep orange;
+/// now it is a pale gold then, and orange only as the sun touches the
+/// horizon.
+const WARM_UNDER: (f32, f32) = (0.02, 0.36);
 /// Skylight from above and a little away from the sun, so the side of anything
 /// facing away from it is a cool blue rather than black. Casts no shadows.
 /// It was 3,600 lux until 2026-10-13: at half the sun, its blue cancelled the
@@ -114,77 +145,396 @@ const FILL_NIGHT_COLOR: [f32; 3] = [0.42, 0.52, 0.80];
 /// faces away from the sun is no darker than it was.
 const AMBIENT_BRIGHTNESS: f32 = 445.0;
 /// The night's light, the moon's, the fill's and the ambient light, in a
-/// blue: on the ground about a twentieth of the noon sky's. Dark enough that
-/// the street lamps light the town, and light enough that an island without
-/// any, like the home or a plot, can still be found your way round.
-const MOON_ILLUMINANCE: f32 = 320.0;
+/// blue: on the ground a fifth of the noon sky's, which the screen shows
+/// as about half as bright. Until 2026-12-02 they were 320, 130 and 55, a
+/// seventeenth of noon's, chosen so that the street lamps' pools stood
+/// out, and Hajun found it "too dark and undesirable". (1,000, 320 and
+/// 150 were looked at beside these, and were the darker for nothing.) The
+/// lamps still stand out, lighting the ground under them more brightly
+/// than the noon sky does, and in a warm white on the night's blue.
+const MOON_ILLUMINANCE: f32 = 1_300.0;
 const MOON_COLOR: [f32; 3] = [0.62, 0.72, 1.0];
-const NIGHT_FILL_ILLUMINANCE: f32 = 130.0;
-const NIGHT_AMBIENT: f32 = 55.0;
-const NIGHT_AMBIENT_COLOR: [f32; 3] = [0.32, 0.42, 0.78];
+const NIGHT_FILL_ILLUMINANCE: f32 = 400.0;
+const NIGHT_AMBIENT: f32 = 190.0;
+const NIGHT_AMBIENT_COLOR: [f32; 3] = [0.34, 0.44, 0.78];
+/// The ambient light with the sun gone and the moon not yet up, or down and
+/// the sun not yet: the sky's own glow, enough that the dusk is no darker
+/// than the night it goes into (at 170, the first time round, 2026-10-16,
+/// the middle of the sunset came out darker than midnight); and how long
+/// either side of the night it takes to come down to the night's and back.
+const TWILIGHT_AMBIENT: f32 = 360.0;
+const TWILIGHT_SECS: f32 = 60.0;
+/// The ambient light as the sunset begins and as the sun touches the
+/// horizon, its own light all but gone and the whole sky still bright:
+/// 320 and 170 until 2026-12-02, which left the town a dark brown under a
+/// bright sky (as 390 and 360, tried first that day, still did).
+const GOLDEN_AMBIENT: f32 = 440.0;
+const SUNSET_AMBIENT: f32 = 480.0;
 
-/// How far out the sun and the moon are, as the sky is built, and below, how
-/// big they are and how far out the stars are; the clouds' are in
-/// [`spawn_clouds`]. It is drawn round the camera [`SKY_SCALE`] times as big
-/// and as far out ([`SkyDome`]).
-const SKY_DISTANCE: f32 = 170.0;
-/// How many times as big and as far out as it is built the sky is drawn,
-/// round the camera wherever it is: the sun and the moon 510 m out, the stars
-/// 555 m, and the clouds 276 to 414 m, the middles of the lowest 44 m over
-/// the camera, so that the sky is out beyond the town, whose roofs are 10 m
-/// up and its water tower 40. Until 2026-10-30 it
-/// was drawn as it is built, round the middle of the town, which in Hajun's
-/// new town, 420 m across, put it in the town: the sun went down among the
-/// houses, its glow lighting up the road under it (Hajun: "the sun appeared
-/// through the road"), and the lowest clouds hung over the roofs. From the
-/// middle of the town it looks as it did.
-const SKY_SCALE: f32 = 3.0;
+/// How far off the lights stand, for Bevy, which goes only by the way they
+/// point.
 const LIGHT_DISTANCE: f32 = 48.0;
-const SUN_DISC_RADIUS: f32 = 7.5;
-const MOON_DISC_RADIUS: f32 = 5.2;
-const CLOUD_COUNT: u32 = 24;
-const STAR_COUNT: u32 = 160;
-const STAR_DISTANCE: f32 = 185.0;
 
-/// A clear light blue: a little brighter than the (0.53, 0.80, 0.92) it was
-/// until 2026-10-13, which looked greyish, and no bluer. A deeper blue,
-/// (0.40, 0.68, 1.0), was tried that day, and Hajun found it too blue.
-const SKY: [f32; 3] = [0.55, 0.82, 0.97];
-/// The sky through the sunset, the night and the sunrise. As the cycle had
-/// them before it was taken out (2026-09-23).
-const SKY_GOLDEN: [f32; 3] = [0.96, 0.55, 0.22];
-const SKY_PINK: [f32; 3] = [0.95, 0.42, 0.36];
-const SKY_DUSK: [f32; 3] = [0.62, 0.18, 0.10];
-const SKY_NIGHT: [f32; 3] = [0.015, 0.02, 0.055];
-const SKY_MOONLIT: [f32; 3] = [0.04, 0.055, 0.12];
-const SKY_PREDAWN: [f32; 3] = [0.20, 0.14, 0.22];
-const SKY_DAWN: [f32; 3] = [0.98, 0.52, 0.36];
-const SUN_DISC: [f32; 3] = [1.0, 0.93, 0.52];
-const SUN_DISC_LOW: [f32; 3] = [1.0, 0.38, 0.08];
-const MOON_DISC: [f32; 3] = [0.82, 0.85, 0.94];
-const CLOUD: [f32; 3] = [0.96, 0.97, 1.0];
-const CLOUD_GOLDEN: [f32; 3] = [1.0, 0.58, 0.28];
-const CLOUD_PINK: [f32; 3] = [1.0, 0.46, 0.38];
-const CLOUD_DUSK: [f32; 3] = [0.88, 0.32, 0.18];
-const CLOUD_NIGHT: [f32; 3] = [0.16, 0.18, 0.28];
-const CLOUD_DAWN: [f32; 3] = [1.0, 0.62, 0.48];
-const CLOUD_ALPHA: f32 = 0.84;
-const CLOUD_NIGHT_ALPHA: f32 = 0.42;
-/// How many times brighter than their colours the sun's disc, the moon's and
-/// the clouds are drawn. Unlit, they still go through the camera's
-/// tonemapping, which shows white as a light grey: until 2026-10-13 the
-/// clouds were grey and the sun a dull mustard yellow. At five times they
-/// come out white and a pale yellow-white. (`ClearColor`, the sky itself, is
-/// not tonemapped, and is shown as it is.)
-const UNLIT_GAIN: f32 = 5.0;
-/// The stars, likewise, which are small and added to the sky behind them.
-const STAR_GAIN: f32 = 3.0;
 /// How brightly something unlit that stands in the world, the fountain's
 /// running water, is drawn at night, as a share of how it is at noon: as if
 /// lit by the street lamps round the fountain, about a sixth of the noon
 /// sky's light on it, and a little brighter for being water. By day, as much
 /// of it as the sky lights the ground with, against noon.
 const UNLIT_AT_NIGHT: f32 = 0.3;
+
+/// Whether the far world fades into the sky ([`haze`]). Off, the camera has
+/// no fog, the sea ends in a hard edge where it meets the sky, and the
+/// sky's horizon is the haze's colour all the same.
+const HAZE: bool = true;
+/// How thick the haze is: Bevy's fog that goes by the square of the way,
+/// so that it is all but nothing near and comes in quickly far off. Across
+/// the pond, 150 m, a two-hundredth of what is seen is haze; across the
+/// whole town, 420 m, a thirtieth, which on something dark is a first
+/// touch of blue; a kilometre out to sea, a fifth; and at the sea's far
+/// edge, two and more, half and over. It needs no more: the haze is the
+/// sky's own light, several times as bright as anything lit by it, and a
+/// share of it goes a long way. A share of a tenth across the town, tried
+/// in numbers first, would have put a blue veil over the far half of it.
+const HAZE_DENSITY: f32 = 0.00045;
+/// How tightly the sun's glow in the haze keeps to the sun's side: the
+/// power the cosine of the way from it is raised to.
+const HAZE_GLOW_TIGHT: f32 = 8.0;
+
+/// What the sky looks like at one time of day: the colours `dome`'s shaders
+/// draw it in. Each is the screen's own colour, as it is seen, but the
+/// haze's, which is light: the world's fog is, and comes out on the screen
+/// through the camera's tonemapping as everything in the world does. The
+/// day goes from one of these to the next ([`look_at`]).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Look {
+    /// The sky straight up, and how quickly the low sky gives way to it
+    /// going up: the higher, the sooner.
+    zenith: [f32; 3],
+    steep: f32,
+    /// The sky low down, away from the sun.
+    low: [f32; 3],
+    /// The low sky on the sun's side (by night the moon's), and how far
+    /// round the sky and up it that reaches, from 0, nowhere, to 1.
+    sunward: [f32; 3],
+    reach: f32,
+    /// Far under the horizon: what is under Bridge Wars' islands.
+    below: [f32; 3],
+    /// The haze along the horizon and over the far world, as light; what
+    /// it comes out as on the screen is beside each. And how strongly the
+    /// sun's own light glows in it on the sun's side, as a share of that
+    /// light: none but while the sun is low, at either end of the day,
+    /// since with any, every dot of the world drawn works the glow out
+    /// (Bevy's fog does, a power for each of the two lights), and with none
+    /// it does not.
+    haze: [f32; 3],
+    haze_glow: f32,
+    /// The sun's disc, and how strong the glow round it is.
+    sun: [f32; 3],
+    sun_glow: f32,
+    /// The clouds: their lit side, their side in shade, the light through
+    /// their edges and how strongly it shines, and how solid they are.
+    cloud: [f32; 3],
+    cloud_shade: [f32; 3],
+    cloud_rim: [f32; 3],
+    cloud_shine: f32,
+    cloud_solid: f32,
+    /// The wisps of high cloud, and how much of them shows.
+    cirrus: [f32; 3],
+    wisps: f32,
+}
+
+/// The day, from soon after sunrise until the sun begins to go down. Under
+/// the horizon it is the plain sky's colour of 2026-10-13, (0.55, 0.82,
+/// 0.97), which Hajun chose and which Bridge Wars' islands stand over; the
+/// sky low down is near it, deeper overhead and paler at the horizon. (A
+/// deeper blue all over, (0.40, 0.68, 1.0), he found "too blue" that day:
+/// only the top of the sky, seldom on the screen, is deeper than that.)
+const DAY: Look = Look {
+    zenith: [0.31, 0.60, 0.95],
+    steep: 2.4,
+    low: [0.66, 0.86, 0.98],
+    sunward: [0.80, 0.91, 0.98],
+    reach: 0.3,
+    below: [0.55, 0.82, 0.97],
+    // On the screen (0.83, 0.92, 0.98).
+    haze: [1.706, 3.922, 7.046],
+    haze_glow: 0.0,
+    sun: [1.0, 0.95, 0.78],
+    sun_glow: 1.0,
+    cloud: [1.0, 1.0, 1.0],
+    cloud_shade: [0.64, 0.72, 0.87],
+    cloud_rim: [1.0, 0.98, 0.92],
+    cloud_shine: 1.0,
+    cloud_solid: 0.97,
+    cirrus: [1.0, 1.0, 1.0],
+    wisps: 0.55,
+};
+
+/// As the sunset begins, the sun 16° up: gold coming into the sun's side.
+const GOLDEN: Look = Look {
+    zenith: [0.30, 0.52, 0.88],
+    steep: 2.2,
+    low: [0.80, 0.82, 0.88],
+    sunward: [1.0, 0.86, 0.60],
+    reach: 0.6,
+    below: [0.62, 0.72, 0.86],
+    // On the screen (0.96, 0.88, 0.76).
+    haze: [4.679, 2.680, 1.200],
+    haze_glow: 0.8,
+    sun: [1.0, 0.82, 0.50],
+    sun_glow: 1.4,
+    cloud: [1.0, 0.93, 0.80],
+    cloud_shade: [0.62, 0.62, 0.80],
+    cloud_rim: [1.0, 0.90, 0.70],
+    cloud_shine: 1.3,
+    cloud_solid: 0.97,
+    cirrus: [1.0, 0.92, 0.78],
+    wisps: 0.6,
+};
+
+/// The sunset at its height, the sun a few degrees up: orange round the
+/// sun's half of the sky, pink away from it, a violet blue overhead.
+const SUNSET: Look = Look {
+    zenith: [0.24, 0.34, 0.70],
+    steep: 2.0,
+    low: [0.86, 0.66, 0.70],
+    sunward: [1.0, 0.58, 0.24],
+    reach: 0.95,
+    below: [0.50, 0.44, 0.62],
+    // On the screen (0.98, 0.72, 0.52).
+    haze: [4.103, 0.916, 0.186],
+    haze_glow: 2.2,
+    sun: [1.0, 0.46, 0.14],
+    sun_glow: 1.8,
+    cloud: [1.0, 0.74, 0.52],
+    cloud_shade: [0.50, 0.38, 0.60],
+    cloud_rim: [1.0, 0.80, 0.50],
+    cloud_shine: 1.4,
+    cloud_solid: 0.97,
+    cirrus: [1.0, 0.70, 0.55],
+    wisps: 0.75,
+};
+
+/// The sun just gone: its glow still on its side of the sky, the clouds
+/// pink from underneath.
+const AFTERGLOW: Look = Look {
+    zenith: [0.14, 0.19, 0.50],
+    steep: 1.9,
+    low: [0.58, 0.42, 0.62],
+    sunward: [1.0, 0.48, 0.30],
+    reach: 0.7,
+    below: [0.22, 0.20, 0.40],
+    // On the screen (0.86, 0.52, 0.46).
+    haze: [1.244, 0.307, 0.226],
+    haze_glow: 0.0,
+    sun: [1.0, 0.36, 0.10],
+    sun_glow: 1.8,
+    cloud: [0.92, 0.52, 0.50],
+    cloud_shade: [0.30, 0.25, 0.48],
+    cloud_rim: [1.0, 0.60, 0.45],
+    cloud_shine: 1.0,
+    cloud_solid: 0.95,
+    cirrus: [0.95, 0.52, 0.55],
+    wisps: 0.7,
+};
+
+/// The last of the dusk.
+const DUSK: Look = Look {
+    zenith: [0.06, 0.09, 0.28],
+    steep: 1.8,
+    low: [0.26, 0.24, 0.48],
+    sunward: [0.62, 0.34, 0.42],
+    reach: 0.4,
+    below: [0.08, 0.09, 0.22],
+    // On the screen (0.36, 0.28, 0.44).
+    haze: [0.108, 0.063, 0.168],
+    haze_glow: 0.0,
+    sun: [1.0, 0.36, 0.10],
+    sun_glow: 1.0,
+    cloud: [0.46, 0.36, 0.52],
+    cloud_shade: [0.14, 0.14, 0.30],
+    cloud_rim: [0.80, 0.60, 0.70],
+    cloud_shine: 0.6,
+    cloud_solid: 0.92,
+    cirrus: [0.50, 0.36, 0.50],
+    wisps: 0.5,
+};
+
+/// The night as it begins and as it ends, the moon down: a deep blue, not
+/// black (it was (0.015, 0.02, 0.055), all but black, until 2026-12-02).
+const NIGHT: Look = Look {
+    zenith: [0.025, 0.05, 0.16],
+    steep: 1.8,
+    low: [0.09, 0.15, 0.33],
+    sunward: [0.09, 0.15, 0.33],
+    reach: 0.0,
+    below: [0.03, 0.05, 0.13],
+    // On the screen (0.11, 0.17, 0.33).
+    haze: [0.011, 0.023, 0.084],
+    haze_glow: 0.0,
+    sun: [1.0, 0.36, 0.10],
+    sun_glow: 0.0,
+    cloud: [0.28, 0.35, 0.54],
+    cloud_shade: [0.10, 0.13, 0.27],
+    cloud_rim: [0.70, 0.80, 1.0],
+    cloud_shine: 0.8,
+    cloud_solid: 0.9,
+    cirrus: [0.30, 0.38, 0.60],
+    wisps: 0.35,
+};
+
+/// The middle of the night, the moon high: its side of the sky a little
+/// lighter, the clouds silvered.
+const MOONLIT: Look = Look {
+    zenith: [0.03, 0.065, 0.20],
+    steep: 1.8,
+    low: [0.11, 0.19, 0.40],
+    sunward: [0.16, 0.26, 0.48],
+    reach: 0.35,
+    below: [0.03, 0.06, 0.15],
+    // On the screen (0.13, 0.21, 0.40).
+    haze: [0.014, 0.034, 0.130],
+    haze_glow: 0.0,
+    sun: [1.0, 0.36, 0.10],
+    sun_glow: 0.0,
+    cloud: [0.38, 0.46, 0.68],
+    cloud_shade: [0.12, 0.16, 0.32],
+    cloud_rim: [0.80, 0.88, 1.0],
+    cloud_shine: 1.2,
+    cloud_solid: 0.9,
+    cirrus: [0.36, 0.45, 0.68],
+    wisps: 0.4,
+};
+
+/// Before the dawn, the first rose on the sun's side.
+const PREDAWN: Look = Look {
+    zenith: [0.07, 0.10, 0.30],
+    steep: 1.8,
+    low: [0.30, 0.28, 0.50],
+    sunward: [0.78, 0.44, 0.48],
+    reach: 0.5,
+    below: [0.09, 0.10, 0.24],
+    // On the screen (0.36, 0.30, 0.46).
+    haze: [0.109, 0.073, 0.188],
+    haze_glow: 0.0,
+    sun: [1.0, 0.50, 0.24],
+    sun_glow: 1.0,
+    cloud: [0.50, 0.40, 0.56],
+    cloud_shade: [0.14, 0.15, 0.32],
+    cloud_rim: [0.90, 0.64, 0.66],
+    cloud_shine: 0.7,
+    cloud_solid: 0.92,
+    cirrus: [0.60, 0.42, 0.55],
+    wisps: 0.5,
+};
+
+/// The dawn, the sun coming up: pinker than the sunset was.
+const DAWN: Look = Look {
+    zenith: [0.26, 0.42, 0.78],
+    steep: 2.0,
+    low: [0.84, 0.72, 0.80],
+    sunward: [1.0, 0.66, 0.46],
+    reach: 0.9,
+    below: [0.52, 0.50, 0.68],
+    // On the screen (0.98, 0.74, 0.62).
+    haze: [4.219, 1.040, 0.512],
+    haze_glow: 2.0,
+    sun: [1.0, 0.56, 0.26],
+    sun_glow: 1.7,
+    cloud: [1.0, 0.78, 0.66],
+    cloud_shade: [0.52, 0.44, 0.66],
+    cloud_rim: [1.0, 0.84, 0.62],
+    cloud_shine: 1.3,
+    cloud_solid: 0.97,
+    cirrus: [1.0, 0.74, 0.66],
+    wisps: 0.7,
+};
+
+/// The morning, the sun climbing: the last of the dawn's warmth.
+const MORNING: Look = Look {
+    zenith: [0.30, 0.56, 0.92],
+    steep: 2.3,
+    low: [0.76, 0.86, 0.96],
+    sunward: [1.0, 0.90, 0.72],
+    reach: 0.5,
+    below: [0.58, 0.78, 0.94],
+    // On the screen (0.92, 0.91, 0.88).
+    haze: [3.169, 3.011, 2.483],
+    haze_glow: 0.4,
+    sun: [1.0, 0.88, 0.62],
+    sun_glow: 1.3,
+    cloud: [1.0, 0.96, 0.90],
+    cloud_shade: [0.66, 0.72, 0.90],
+    cloud_rim: [1.0, 0.94, 0.80],
+    cloud_shine: 0.7,
+    cloud_solid: 0.97,
+    cirrus: [1.0, 0.95, 0.88],
+    wisps: 0.6,
+};
+
+impl Look {
+    /// `t` of the way from `a` to `b`. The haze, which is light, goes by
+    /// the cube root of it, about as the eye takes brightness: from a
+    /// bright one to a dim one it would else stay bright nearly all the
+    /// way and then drop.
+    fn between(a: &Look, b: &Look, t: f32) -> Look {
+        // (Either end of the way is that look itself, to the last bit.)
+        if t <= 0.0 || a == b {
+            return *a;
+        }
+        if t >= 1.0 {
+            return *b;
+        }
+        let root = |light: [f32; 3]| light.map(f32::cbrt);
+        Look {
+            zenith: mix3(a.zenith, b.zenith, t),
+            steep: lerp(a.steep, b.steep, t),
+            low: mix3(a.low, b.low, t),
+            sunward: mix3(a.sunward, b.sunward, t),
+            reach: lerp(a.reach, b.reach, t),
+            below: mix3(a.below, b.below, t),
+            haze: mix3(root(a.haze), root(b.haze), t).map(|root| root * root * root),
+            haze_glow: lerp(a.haze_glow, b.haze_glow, t),
+            sun: mix3(a.sun, b.sun, t),
+            sun_glow: lerp(a.sun_glow, b.sun_glow, t),
+            cloud: mix3(a.cloud, b.cloud, t),
+            cloud_shade: mix3(a.cloud_shade, b.cloud_shade, t),
+            cloud_rim: mix3(a.cloud_rim, b.cloud_rim, t),
+            cloud_shine: lerp(a.cloud_shine, b.cloud_shine, t),
+            cloud_solid: lerp(a.cloud_solid, b.cloud_solid, t),
+            cirrus: mix3(a.cirrus, b.cirrus, t),
+            wisps: lerp(a.wisps, b.wisps, t),
+        }
+    }
+}
+
+/// The sky's look `t` seconds into the day and night, eased from each of
+/// its looks to the next.
+fn look_at(t: f32) -> Look {
+    let (d, s, n, r) = (DAY_SECS, SUNSET_SECS, NIGHT_SECS, SUNRISE_SECS);
+    let looks = [
+        (0.0, DAY),
+        (d * 0.88, DAY),
+        (d, GOLDEN),
+        (d + s * 0.5, SUNSET),
+        (d + s * 0.72, AFTERGLOW),
+        (d + s * 0.88, DUSK),
+        (SUNSET_END, NIGHT),
+        (SUNSET_END + n * 0.5, MOONLIT),
+        (NIGHT_END, NIGHT),
+        (NIGHT_END + r * 0.22, PREDAWN),
+        (NIGHT_END + r * 0.48, DAWN),
+        (NIGHT_END + r * 0.8, MORNING),
+        (CYCLE_SECS, DAY),
+    ];
+    for pair in looks.windows(2) {
+        let ((t0, a), (t1, b)) = (&pair[0], &pair[1]);
+        if t <= *t1 {
+            return Look::between(a, b, smoothstep(*t0, *t1, t));
+        }
+    }
+    DAY
+}
 
 /// Wide enough that its edge is on the horizon from anywhere a player can get
 /// to, with the camera pulled all the way back: 1,800 m out at the least from
@@ -292,14 +642,6 @@ fn pinned(said: &str) -> Option<f32> {
     }
 }
 
-#[derive(Component)]
-struct CloudCluster {
-    azimuth: f32,
-    elevation: f32,
-    distance: f32,
-    speed: f32,
-}
-
 /// The sun's light by day and the moon's by night.
 #[derive(Component)]
 struct KeyLight;
@@ -308,32 +650,12 @@ struct KeyLight;
 #[derive(Component)]
 struct FillLight;
 
-/// What the sun, the moon, the stars and the clouds hang from: kept where the
-/// camera is ([`keep_round_the_camera`]), so that the sky is the same from
-/// anywhere, and [`SKY_SCALE`] times as big as it is built.
-#[derive(Component)]
-struct SkyDome;
-
-#[derive(Component)]
-struct SunDisc;
-
-#[derive(Component)]
-struct MoonDisc;
-
-#[derive(Component)]
-struct Stars;
-
 #[derive(Component, Clone)]
 struct Sea;
 
-/// The sky's own materials, which change with the time of day, and the sky
-/// as it was last set.
+/// The sky as it was last set: what `dome` paints from.
 #[derive(Resource)]
 struct Sky {
-    sun: Handle<StandardMaterial>,
-    sun_glow: [Handle<StandardMaterial>; 2],
-    cloud: Handle<StandardMaterial>,
-    stars: Handle<StandardMaterial>,
     last: SkyState,
 }
 
@@ -366,34 +688,22 @@ impl FromWorld for Water {
 pub(crate) fn plugin(app: &mut App) {
     let clock = Clock::from_env();
     let state = sky_at(clock.now(app.world().resource::<TownClock>()));
-    app.insert_resource(ClearColor(srgb(state.sky)))
+    // What is behind the sky, should the sky not be drawn: its own low
+    // colour, as the whole of it was until 2026-12-02.
+    app.insert_resource(ClearColor(srgb(state.look.low)))
         .insert_resource(clock)
         .insert_resource(Daylight::at(state.time))
+        .insert_resource(Sky { last: state })
         .init_resource::<Water>()
         .add_systems(Startup, setup_sky)
+        // On the camera before the first frame is drawn, so that nothing is
+        // drawn once without the haze and again with it.
+        .add_systems(PostStartup, haze)
         .add_systems(
             Update,
-            (pass_the_day.in_set(DaySystems), drift_clouds, bob_sea),
-        )
-        .add_systems(PostUpdate, keep_round_the_camera.before(TransformSystems::Propagate));
-}
-
-/// Keeps the sky where the camera is, once whatever moves the camera has
-/// moved it this frame. Set only when the camera has moved.
-fn keep_round_the_camera(
-    cameras: Query<&Transform, (With<ThirdPersonCamera>, Without<SkyDome>)>,
-    mut domes: Query<&mut Transform, With<SkyDome>>,
-) {
-    let Ok(camera) = cameras.single() else {
-        return;
-    };
-    for mut dome in &mut domes {
-        let round = Transform {
-            translation: camera.translation,
-            ..*dome
-        };
-        dome.set_if_neq(round);
-    }
+            (pass_the_day.in_set(DaySystems), haze.after(DaySystems), cast_shadows, bob_sea),
+        );
+    dome::plugin(app);
 }
 
 /// Where the time of day moves on ([`Daylight`]): whatever follows it runs
@@ -422,33 +732,24 @@ fn bob_sea(time: Res<Time>, mut seas: Query<&mut Transform, With<Sea>>) {
     }
 }
 
-fn setup_sky(
-    clock: Res<Clock>,
-    town: Res<TownClock>,
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut ambient: ResMut<GlobalAmbientLight>,
-) {
-    let state = sky_at(clock.now(&town));
+/// The two lights, as the time of day has them.
+fn setup_sky(sky: Res<Sky>, graphics: Res<Graphics>, mut commands: Commands, mut ambient: ResMut<GlobalAmbientLight>) {
+    let state = sky.last;
     ambient.color = srgb(state.ambient_color);
     ambient.brightness = state.ambient;
 
-    // Far enough to reach the buildings on the far side of the ring from
-    // anywhere in the town: the ring is about 140 m across and the camera can
-    // pull back 15 m behind the player. Beyond this, shadows are not drawn.
-    //
-    // Two shadow maps rather than Bevy's four: one for the 12 m round the
-    // camera, where the players and the fountain are, and one for the rest.
-    // Every map is the whole shadow-casting world drawn again, and on the
-    // phone's GPU at 120 frames a second the four took about 40% of each
-    // frame's work: with them it ran out of GPU once it warmed up and dropped
-    // frames. Nearby shadows are the same as with four; distant ones are a
-    // little softer.
+    // Two shadow maps rather than Bevy's four, while there are any
+    // (`cast_shadows`): one for the 28 m round the camera, which is all of
+    // what Bridge Wars' camera sees, 15.5 m up, and the players and the
+    // houses about you in the town; and one for the rest out to 150 m,
+    // beyond which nothing casts a shadow. Every map is the whole
+    // shadow-casting world drawn again, and on the phone's GPU at 120
+    // frames a second four of them took about 40% of each frame's work
+    // (2026-09-27).
     let sun_cascades = CascadeShadowConfigBuilder {
         num_cascades: 2,
-        first_cascade_far_bound: 12.0,
-        maximum_distance: 200.0,
+        first_cascade_far_bound: 28.0,
+        maximum_distance: 150.0,
         ..default()
     };
 
@@ -457,7 +758,7 @@ fn setup_sky(
         DirectionalLight {
             illuminance: state.key,
             color: srgb(state.key_color),
-            shadow_maps_enabled: SUN_SHADOWS,
+            shadow_maps_enabled: graphics.shadows,
             ..default()
         },
         light_transform(state.key_dir),
@@ -473,106 +774,37 @@ fn setup_sky(
         },
         light_transform(state.fill_dir),
     ));
+}
 
-    let dome = commands
-        .spawn((SkyDome, Transform::from_scale(Vec3::splat(SKY_SCALE)), Visibility::default()))
-        .id();
-    let sun = materials.add(sun_core_material(state.sun_disc));
-    let sun_glow = [
-        materials.add(glow_material(state.sun_disc, 0.12, 0.9)),
-        materials.add(glow_material(state.sun_disc, 0.05, 0.35)),
-    ];
-    commands
-        .spawn((
-            SunDisc,
-            ChildOf(dome),
-            Mesh3d(meshes.add(ico(SUN_DISC_RADIUS, 1))),
-            MeshMaterial3d(sun.clone()),
-            Transform::from_translation(state.sun_dir * SKY_DISTANCE),
-            shown(state.sun_up),
-            NotShadowCaster,
-            NotShadowReceiver,
-        ))
-        .with_children(|parent| {
-            for (radius, glow) in [(1.55, &sun_glow[0]), (2.35, &sun_glow[1])] {
-                parent.spawn((
-                    Mesh3d(meshes.add(ico(SUN_DISC_RADIUS * radius, 1))),
-                    MeshMaterial3d(glow.clone()),
-                    NotShadowCaster,
-                    NotShadowReceiver,
-                ));
-            }
-        });
-
-    commands
-        .spawn((
-            MoonDisc,
-            ChildOf(dome),
-            Mesh3d(meshes.add(Sphere::new(MOON_DISC_RADIUS).mesh().uv(36, 20))),
-            MeshMaterial3d(materials.add(moon_core_material())),
-            Transform::from_translation(state.moon_dir * SKY_DISTANCE),
-            shown(state.moon_up),
-            NotShadowCaster,
-            NotShadowReceiver,
-        ))
-        .with_children(|parent| {
-            parent.spawn((
-                Mesh3d(meshes.add(Sphere::new(MOON_DISC_RADIUS * 1.28).mesh().uv(28, 16))),
-                MeshMaterial3d(materials.add(glow_material(MOON_DISC, 0.1, 0.55))),
-                NotShadowCaster,
-                NotShadowReceiver,
-            ));
-        });
-
-    let stars = materials.add(star_material(state.stars));
-    commands.spawn((
-        Stars,
-        ChildOf(dome),
-        Mesh3d(meshes.add(star_field())),
-        MeshMaterial3d(stars.clone()),
-        Transform::default(),
-        shown(state.stars > 0.0),
-        NotShadowCaster,
-        NotShadowReceiver,
-    ));
-
-    let puff_mesh = meshes.add(ico(8.0, 1));
-    let cloud = materials.add(cloud_material(state.cloud, state.cloud_alpha));
-    spawn_clouds(&mut commands, dome, puff_mesh, cloud.clone());
-
-    commands.insert_resource(Sky {
-        sun,
-        sun_glow,
-        cloud,
-        stars,
-        last: state,
-    });
+/// The sun's and the moon's shadows, on or off as the settings' Graphics
+/// tab has them (`settings::Graphics`; off as the game comes, as they have
+/// been since 2026-10-03, when Hajun asked to see how much cooler the
+/// phone ran without them): with them off Bevy makes no shadow maps at
+/// all.
+fn cast_shadows(graphics: Res<Graphics>, mut keys: Query<&mut DirectionalLight, With<KeyLight>>) {
+    for mut light in &mut keys {
+        if light.shadow_maps_enabled != graphics.shadows {
+            light.shadow_maps_enabled = graphics.shadows;
+        }
+    }
 }
 
 /// Moves the sky on to the time of day it is now, [`STEP`] seconds at a
 /// time, setting only what has changed since the last step: noon where you
-/// stand if it is always day there ([`sky_time`]).
+/// stand if it is always day there ([`sky_time`]). The sky itself is
+/// painted from what is left here (`dome::paint`).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn pass_the_day(
     clock: Res<Clock>,
     town: Res<TownClock>,
     me: Query<&Venue, With<Player>>,
-    sky: Option<ResMut<Sky>>,
+    mut sky: ResMut<Sky>,
     mut daylight: ResMut<Daylight>,
     mut clear: ResMut<ClearColor>,
     mut ambient: ResMut<GlobalAmbientLight>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
     mut keys: Query<(&mut DirectionalLight, &mut Transform), (With<KeyLight>, Without<FillLight>)>,
     mut fills: Query<(&mut DirectionalLight, &mut Transform), (With<FillLight>, Without<KeyLight>)>,
-    mut discs: Query<
-        (&mut Transform, &mut Visibility, Has<SunDisc>),
-        (Or<(With<SunDisc>, With<MoonDisc>)>, Without<KeyLight>, Without<FillLight>),
-    >,
-    mut stars: Query<&mut Visibility, (With<Stars>, Without<SunDisc>, Without<MoonDisc>)>,
 ) {
-    let Some(mut sky) = sky else {
-        return;
-    };
     let time = sky_time(me.single().ok().copied(), clock.now(&town));
     if time == sky.last.time {
         return;
@@ -580,8 +812,8 @@ fn pass_the_day(
     let now = sky_at(time);
     let was = sky.last;
 
-    if now.sky != was.sky {
-        clear.0 = srgb(now.sky);
+    if now.look.low != was.look.low {
+        clear.0 = srgb(now.look.low);
     }
     if now.ambient != was.ambient || now.ambient_color != was.ambient_color {
         ambient.brightness = now.ambient;
@@ -605,40 +837,6 @@ fn pass_the_day(
             *place = light_transform(now.fill_dir);
         }
     }
-    for (mut place, mut visibility, sun) in &mut discs {
-        let (dir, up) = if sun {
-            (now.sun_dir, now.sun_up)
-        } else {
-            (now.moon_dir, now.moon_up)
-        };
-        visibility.set_if_neq(shown(up));
-        if up {
-            place.set_if_neq(Transform::from_translation(dir * SKY_DISTANCE));
-        }
-    }
-    for mut visibility in &mut stars {
-        visibility.set_if_neq(shown(now.stars > 0.0));
-    }
-    if now.sun_disc != was.sun_disc {
-        if let Some(mut material) = materials.get_mut(&sky.sun) {
-            material.base_color = bright(now.sun_disc, 1.0);
-        }
-        for (handle, (alpha, glow)) in sky.sun_glow.iter().zip([(0.12, 0.9), (0.05, 0.35)]) {
-            if let Some(mut material) = materials.get_mut(handle) {
-                *material = glow_material(now.sun_disc, alpha, glow);
-            }
-        }
-    }
-    if now.cloud != was.cloud || now.cloud_alpha != was.cloud_alpha {
-        if let Some(mut material) = materials.get_mut(&sky.cloud) {
-            material.base_color = bright(now.cloud, now.cloud_alpha);
-        }
-    }
-    if now.stars != was.stars && now.stars > 0.0 {
-        if let Some(mut material) = materials.get_mut(&sky.stars) {
-            material.base_color = star_color(now.stars);
-        }
-    }
     daylight.set_if_neq(Daylight {
         time,
         lamps: now.lamps,
@@ -647,13 +845,40 @@ fn pass_the_day(
     sky.last = now;
 }
 
-fn drift_clouds(time: Res<Time>, mut clouds: Query<(&mut CloudCluster, &mut Transform)>) {
-    let dt = time.delta_secs();
-    for (mut cloud, mut transform) in &mut clouds {
-        cloud.azimuth += cloud.speed * dt;
-        let bob = 0.025 * (cloud.azimuth * 1.7).sin();
-        transform.translation =
-            dir_from_elev_azim(cloud.elevation + bob, cloud.azimuth) * cloud.distance;
+/// The haze over the far world, as `look` has it: Bevy's fog, the sun's
+/// glow in it on the sun's side.
+fn mist(look: &Look) -> DistanceFog {
+    DistanceFog {
+        color: Color::linear_rgb(look.haze[0], look.haze[1], look.haze[2]),
+        directional_light_color: Color::linear_rgba(1.0, 1.0, 1.0, look.haze_glow),
+        directional_light_exponent: HAZE_GLOW_TIGHT,
+        falloff: FogFalloff::ExponentialSquared { density: HAZE_DENSITY },
+    }
+}
+
+/// Keeps the camera's fog the haze of the time of day: put on the camera
+/// once it is there, and written again only as its colour changes.
+fn haze(
+    sky: Res<Sky>,
+    mut cameras: Query<(Entity, Option<&mut DistanceFog>), With<ThirdPersonCamera>>,
+    mut commands: Commands,
+) {
+    if !HAZE {
+        return;
+    }
+    let wanted = mist(&sky.last.look);
+    for (camera, fog) in &mut cameras {
+        match fog {
+            Some(mut fog) => {
+                if fog.color != wanted.color || fog.directional_light_color != wanted.directional_light_color {
+                    fog.color = wanted.color;
+                    fog.directional_light_color = wanted.directional_light_color;
+                }
+            }
+            None => {
+                commands.entity(camera).insert(wanted.clone());
+            }
+        }
     }
 }
 
@@ -661,11 +886,9 @@ fn drift_clouds(time: Res<Time>, mut clouds: Query<(&mut CloudCluster, &mut Tran
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct SkyState {
     time: f32,
-    /// The way to the sun and to the moon, and whether each is up.
+    /// The way to the sun and to the moon.
     sun_dir: Vec3,
     moon_dir: Vec3,
-    sun_up: bool,
-    moon_up: bool,
     /// The sun's light by day, the moon's by night: how strong, what colour,
     /// and the way to it.
     key: f32,
@@ -676,11 +899,8 @@ struct SkyState {
     fill_dir: Vec3,
     ambient: f32,
     ambient_color: [f32; 3],
-    /// `ClearColor`, in sRGB.
-    sky: [f32; 3],
-    sun_disc: [f32; 3],
-    cloud: [f32; 3],
-    cloud_alpha: f32,
+    /// What the sky is drawn in.
+    look: Look,
     /// How bright the stars are, from 0, out, to 1.
     stars: f32,
     lamps: f32,
@@ -690,14 +910,14 @@ struct SkyState {
 /// The sky `time` seconds into the day and night.
 fn sky_at(time: f32) -> SkyState {
     let t = time.rem_euclid(CYCLE_SECS);
-    let (d, s, n, r) = (DAY_SECS, SUNSET_SECS, NIGHT_SECS, SUNRISE_SECS);
+    let (d, s, r) = (DAY_SECS, SUNSET_SECS, SUNRISE_SECS);
     let sun_dir = sun_way(t);
     let moon_dir = moon_way(t);
     let (sun_height, moon_height) = (sun_dir.y, moon_dir.y);
     // How far the sun's light is up, and how warm, from white overhead to an
     // orange low down.
     let sunlit = smoothstep(0.0, 0.35, sun_height);
-    let warmth = 1.0 - smoothstep(0.12, 0.48, sun_height);
+    let warmth = 1.0 - smoothstep(WARM_UNDER.0, WARM_UNDER.1, sun_height);
     let moonlit = smoothstep(0.0, 0.25, moon_height);
     let (key, key_color, key_dir) = if sun_height > 0.0 || moon_height <= 0.0 {
         (
@@ -718,60 +938,18 @@ fn sky_at(time: f32) -> SkyState {
         (NIGHT_FILL_ILLUMINANCE, FILL_NIGHT_COLOR)
     };
 
-    let sky = sample_rgb(
-        t,
-        &[
-            (0.0, SKY),
-            (d * 0.88, SKY),
-            (d, mix3(SKY, SKY_GOLDEN, 0.45)),
-            (d + s * 0.3, SKY_GOLDEN),
-            (d + s * 0.55, SKY_PINK),
-            (d + s * 0.8, SKY_DUSK),
-            (SUNSET_END, SKY_NIGHT),
-            (SUNSET_END + n * 0.45, SKY_MOONLIT),
-            (NIGHT_END, SKY_NIGHT),
-            (NIGHT_END + r * 0.2, SKY_PREDAWN),
-            (NIGHT_END + r * 0.45, SKY_DAWN),
-            (NIGHT_END + r * 0.75, mix3(SKY, SKY_DAWN, 0.4)),
-            (CYCLE_SECS, SKY),
-        ],
-    );
-    let cloud = sample_rgb(
-        t,
-        &[
-            (0.0, CLOUD),
-            (d * 0.88, CLOUD),
-            (d, mix3(CLOUD, CLOUD_GOLDEN, 0.45)),
-            (d + s * 0.3, CLOUD_GOLDEN),
-            (d + s * 0.55, CLOUD_PINK),
-            (d + s * 0.8, CLOUD_DUSK),
-            (SUNSET_END, CLOUD_NIGHT),
-            (NIGHT_END, CLOUD_NIGHT),
-            (NIGHT_END + r * 0.45, CLOUD_DAWN),
-            (NIGHT_END + r * 0.75, mix3(CLOUD, CLOUD_DAWN, 0.4)),
-            (CYCLE_SECS, CLOUD),
-        ],
-    );
-    let cloud_alpha = sample(
-        t,
-        &[
-            (0.0, CLOUD_ALPHA),
-            (d, CLOUD_ALPHA),
-            (SUNSET_END, CLOUD_NIGHT_ALPHA),
-            (NIGHT_END, CLOUD_NIGHT_ALPHA),
-            (CYCLE_SECS, CLOUD_ALPHA),
-        ],
-    );
     let ambient = sample(
         t,
         &[
             (0.0, AMBIENT_BRIGHTNESS),
             (d * 0.88, AMBIENT_BRIGHTNESS),
-            (d, 320.0),
-            (d + s * 0.6, 170.0),
-            (SUNSET_END, NIGHT_AMBIENT),
-            (NIGHT_END, NIGHT_AMBIENT),
-            (NIGHT_END + r * 0.5, 200.0),
+            (d, GOLDEN_AMBIENT),
+            (d + s * 0.6, SUNSET_AMBIENT),
+            (SUNSET_END, TWILIGHT_AMBIENT),
+            (SUNSET_END + TWILIGHT_SECS, NIGHT_AMBIENT),
+            (NIGHT_END - TWILIGHT_SECS, NIGHT_AMBIENT),
+            (NIGHT_END, TWILIGHT_AMBIENT),
+            (NIGHT_END + r * 0.5, SUNSET_AMBIENT),
             (CYCLE_SECS, AMBIENT_BRIGHTNESS),
         ],
     );
@@ -780,11 +958,13 @@ fn sky_at(time: f32) -> SkyState {
         &[
             (0.0, [1.0, 1.0, 1.0]),
             (d * 0.88, [1.0, 1.0, 1.0]),
-            (d, [1.0, 0.82, 0.64]),
-            (d + s * 0.5, [1.0, 0.52, 0.36]),
-            (SUNSET_END, NIGHT_AMBIENT_COLOR),
-            (NIGHT_END, NIGHT_AMBIENT_COLOR),
-            (NIGHT_END + r * 0.5, [0.85, 0.62, 0.52]),
+            (d, [1.0, 0.86, 0.70]),
+            (d + s * 0.5, [1.0, 0.70, 0.58]),
+            (d + s * 0.8, [0.70, 0.56, 0.82]),
+            (SUNSET_END + TWILIGHT_SECS * 0.5, NIGHT_AMBIENT_COLOR),
+            (NIGHT_END - TWILIGHT_SECS * 0.5, NIGHT_AMBIENT_COLOR),
+            (NIGHT_END + r * 0.2, [0.66, 0.56, 0.84]),
+            (NIGHT_END + r * 0.5, [1.0, 0.76, 0.68]),
             (CYCLE_SECS, [1.0, 1.0, 1.0]),
         ],
     );
@@ -804,8 +984,6 @@ fn sky_at(time: f32) -> SkyState {
         time,
         sun_dir,
         moon_dir,
-        sun_up: sun_height > -0.02,
-        moon_up: moon_height > -0.02,
         key,
         key_color,
         key_dir,
@@ -814,10 +992,7 @@ fn sky_at(time: f32) -> SkyState {
         fill_dir,
         ambient,
         ambient_color,
-        sky,
-        sun_disc: mix3(SUN_DISC, SUN_DISC_LOW, warmth),
-        cloud,
-        cloud_alpha,
+        look: look_at(t),
         stars,
         // On as the sun goes down from 11° up to the horizon, as the light
         // goes, and off again as it comes back up through them.
@@ -916,177 +1091,6 @@ fn light_transform(dir: Vec3) -> Transform {
     Transform::from_translation(dir * LIGHT_DISTANCE).looking_at(Vec3::ZERO, up)
 }
 
-fn shown(up: bool) -> Visibility {
-    if up {
-        Visibility::Inherited
-    } else {
-        Visibility::Hidden
-    }
-}
-
-fn ico(radius: f32, subdivisions: u32) -> Mesh {
-    Sphere::new(radius)
-        .mesh()
-        .ico(subdivisions)
-        .expect("icosphere")
-}
-
-fn spawn_clouds(
-    commands: &mut Commands,
-    dome: Entity,
-    puff_mesh: Handle<Mesh>,
-    material: Handle<StandardMaterial>,
-) {
-    // Fibonacci/golden spiral over the upper hemisphere so clouds cover
-    // overhead as well as the sides, instead of a single ring.
-    const GOLDEN_ANGLE: f32 = 2.399_963_2;
-    for i in 0..CLOUD_COUNT {
-        let t = (i as f32 + 0.5) / CLOUD_COUNT as f32;
-        let height = lerp(0.16, 0.995, t);
-        let elevation = height.asin();
-        let azimuth = i as f32 * GOLDEN_ANGLE + hash01(i, 1) * 0.2;
-        let distance = lerp(92.0, 138.0, hash01(i, 2));
-        let speed = lerp(0.016, 0.042, hash01(i, 3)) * if i % 2 == 0 { 1.0 } else { -0.7 };
-        let cluster_scale = lerp(0.7, 1.35, hash01(i, 4));
-
-        commands
-            .spawn((
-                CloudCluster {
-                    azimuth,
-                    elevation,
-                    distance,
-                    speed,
-                },
-                ChildOf(dome),
-                Transform::from_translation(dir_from_elev_azim(elevation, azimuth) * distance),
-                NotShadowCaster,
-                NotShadowReceiver,
-                Visibility::default(),
-            ))
-            .with_children(|parent| {
-                for (offset, scale) in cloud_puffs(i) {
-                    parent.spawn((
-                        Mesh3d(puff_mesh.clone()),
-                        MeshMaterial3d(material.clone()),
-                        Transform::from_translation(offset * cluster_scale).with_scale(
-                            Vec3::new(scale.x, scale.y, scale.z) * cluster_scale,
-                        ),
-                        NotShadowCaster,
-                        NotShadowReceiver,
-                    ));
-                }
-            });
-    }
-}
-
-fn cloud_puffs(seed: u32) -> [(Vec3, Vec3); 6] {
-    let jitter = |lane: u32| hash01(seed, 10 + lane) - 0.5;
-    [
-        (Vec3::new(jitter(1) * 3.0, 0.0, jitter(2) * 3.0), Vec3::new(1.55, 0.40, 1.15)),
-        (Vec3::new(9.0 + jitter(3) * 2.0, 0.5, 2.0), Vec3::new(1.15, 0.34, 0.95)),
-        (Vec3::new(-8.5, -0.2, 1.8 + jitter(4) * 2.0), Vec3::new(1.25, 0.36, 1.0)),
-        (Vec3::new(4.2, 0.7, -7.5), Vec3::new(0.95, 0.30, 0.85)),
-        (Vec3::new(-5.8, 0.35, -6.2), Vec3::new(1.05, 0.33, 0.9)),
-        (Vec3::new(1.2 + jitter(5) * 2.0, 0.9, 6.8), Vec3::new(0.82, 0.28, 0.78)),
-    ]
-}
-
-/// Every star, in one mesh, so that they are one draw: small, scattered over
-/// the sky above the horizon, a few bigger than the rest.
-fn star_field() -> Mesh {
-    let star = ico(1.0, 0);
-    let (Some(bevy::mesh::VertexAttributeValues::Float32x3(corners)), Some(indices)) =
-        (star.attribute(Mesh::ATTRIBUTE_POSITION), star.indices())
-    else {
-        unreachable!("an icosphere has positions and indices");
-    };
-    let mut positions = Vec::with_capacity(corners.len() * STAR_COUNT as usize);
-    let mut normals = Vec::with_capacity(positions.capacity());
-    let mut order = Vec::with_capacity(indices.len() * STAR_COUNT as usize);
-    for i in 0..STAR_COUNT {
-        let azimuth = hash01(i, 1) * std::f32::consts::TAU;
-        let y = lerp(0.08, 0.98, hash01(i, 2));
-        let across = (1.0 - y * y).max(0.0).sqrt();
-        let dir = Vec3::new(across * azimuth.cos(), y, across * azimuth.sin());
-        let size = lerp(0.09, 0.36, hash01(i, 3).powf(1.8));
-        let first = positions.len() as u32;
-        for &corner in corners {
-            let corner = Vec3::from(corner);
-            positions.push((dir * STAR_DISTANCE + corner * size).to_array());
-            normals.push(corner.to_array());
-        }
-        order.extend(indices.iter().map(|index| first + index as u32));
-    }
-    Mesh::new(
-        bevy::mesh::PrimitiveTopology::TriangleList,
-        bevy::asset::RenderAssetUsages::default(),
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-    .with_inserted_indices(bevy::mesh::Indices::U32(order))
-}
-
-fn sun_core_material(rgb: [f32; 3]) -> StandardMaterial {
-    StandardMaterial {
-        base_color: bright(rgb, 1.0),
-        unlit: true,
-        fog_enabled: false,
-        perceptual_roughness: 1.0,
-        reflectance: 0.0,
-        ..default()
-    }
-}
-
-/// A glow round the sun or the moon, added to the sky behind it.
-fn glow_material(rgb: [f32; 3], alpha: f32, glow: f32) -> StandardMaterial {
-    StandardMaterial {
-        unlit: true,
-        double_sided: true,
-        cull_mode: None,
-        reflectance: 0.0,
-        fog_enabled: false,
-        base_color: Color::srgba(rgb[0], rgb[1], rgb[2], alpha),
-        emissive: LinearRgba::rgb(rgb[0] * glow, rgb[1] * glow * 0.82, rgb[2] * glow * 0.4),
-        alpha_mode: AlphaMode::Add,
-        ..default()
-    }
-}
-
-fn moon_core_material() -> StandardMaterial {
-    StandardMaterial {
-        base_color: bright(MOON_DISC, 1.0),
-        unlit: true,
-        fog_enabled: false,
-        perceptual_roughness: 0.95,
-        reflectance: 0.0,
-        ..default()
-    }
-}
-
-fn star_material(opacity: f32) -> StandardMaterial {
-    StandardMaterial {
-        unlit: true,
-        double_sided: true,
-        cull_mode: None,
-        reflectance: 0.0,
-        fog_enabled: false,
-        base_color: star_color(opacity),
-        alpha_mode: AlphaMode::Add,
-        ..default()
-    }
-}
-
-/// The stars, as bright as `opacity` of them, added to the sky.
-fn star_color(opacity: f32) -> Color {
-    let linear = srgb([0.92, 0.95, 1.0]).to_linear();
-    Color::linear_rgba(
-        linear.red * STAR_GAIN,
-        linear.green * STAR_GAIN,
-        linear.blue * STAR_GAIN,
-        opacity.clamp(0.0, 1.0),
-    )
-}
-
 fn sea_material() -> StandardMaterial {
     StandardMaterial {
         base_color: Color::srgba(SEA[0], SEA[1], SEA[2], SEA_ALPHA),
@@ -1097,32 +1101,6 @@ fn sea_material() -> StandardMaterial {
         cull_mode: None,
         ..default()
     }
-}
-
-fn cloud_material(rgb: [f32; 3], alpha: f32) -> StandardMaterial {
-    StandardMaterial {
-        unlit: true,
-        double_sided: true,
-        cull_mode: None,
-        perceptual_roughness: 1.0,
-        reflectance: 0.0,
-        fog_enabled: false,
-        base_color: bright(rgb, alpha),
-        alpha_mode: AlphaMode::Blend,
-        ..default()
-    }
-}
-
-/// `rgb`, as much as `alpha` of it, as bright as something unlit is drawn so
-/// that it comes out that colour on screen ([`UNLIT_GAIN`]).
-fn bright(rgb: [f32; 3], alpha: f32) -> Color {
-    let linear = srgb(rgb).to_linear();
-    Color::linear_rgba(
-        linear.red * UNLIT_GAIN,
-        linear.green * UNLIT_GAIN,
-        linear.blue * UNLIT_GAIN,
-        alpha,
-    )
 }
 
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
@@ -1205,12 +1183,15 @@ mod tests {
         assert!(noon.fill_dir.distance(fill) < 1e-5);
         assert_eq!(noon.ambient, AMBIENT_BRIGHTNESS);
         assert_eq!(noon.ambient_color, [1.0, 1.0, 1.0]);
-        assert_eq!(noon.sky, SKY);
-        assert_eq!(noon.cloud, CLOUD);
-        assert_eq!(noon.cloud_alpha, CLOUD_ALPHA);
-        assert_eq!(noon.sun_disc, SUN_DISC);
+        // The light as he chose it on 2026-10-13, to the number.
+        assert_eq!((SUN_ILLUMINANCE, FILL_ILLUMINANCE, AMBIENT_BRIGHTNESS), (7_800.0, 2_000.0, 445.0));
+        assert_eq!((SUN_COLOR, FILL_COLOR), ([1.0, 0.97, 0.90], [0.80, 0.90, 1.0]));
+        // And the sky's look the day's, with the plain sky's colour of that
+        // day under the horizon, where Bridge Wars' islands stand over it.
+        assert_eq!(noon.look, DAY);
+        assert_eq!(DAY.below, [0.55, 0.82, 0.97]);
         assert_eq!((noon.stars, noon.lamps, noon.unlit), (0.0, 0.0, 1.0));
-        assert!(noon.sun_up && !noon.moon_up);
+        assert!(noon.sun_dir.y > 0.0 && noon.moon_dir.y < 0.0);
     }
 
     #[test]
@@ -1220,7 +1201,7 @@ mod tests {
             let sky = sky_at(t);
             let elevation = sky.sun_dir.y.asin().to_degrees();
             assert!(elevation > 30.0, "{elevation} at {t}");
-            assert_eq!(sky.sky, SKY, "at {t}");
+            assert_eq!(sky.look, DAY, "at {t}");
             assert_eq!(sky.lamps, 0.0, "at {t}");
         }
     }
@@ -1243,7 +1224,7 @@ mod tests {
         }
         let midnight = sky_at(MIDNIGHT);
         assert_eq!(midnight.key_dir, midnight.moon_dir);
-        assert!(midnight.moon_up && !midnight.sun_up);
+        assert!(midnight.moon_dir.y > 0.0 && midnight.sun_dir.y < 0.0);
         assert!((midnight.moon_dir.y.asin().to_degrees() - MOON_ELEVATION_DEG).abs() < 1e-3);
     }
 
@@ -1284,11 +1265,27 @@ mod tests {
             assert!(close(now.key, was.key, 100.0), "key light {} to {} at {t}", was.key, now.key);
             assert!(close(now.fill, was.fill, 25.0), "fill at {t}");
             assert!(close(now.ambient, was.ambient, 3.0), "ambient at {t}");
+            let (look, before) = (now.look, was.look);
             for k in 0..3 {
-                assert!(close(now.sky[k], was.sky[k], 0.02), "sky at {t}");
-                assert!(close(now.cloud[k], was.cloud[k], 0.02), "clouds at {t}");
-                assert!(close(now.fill_color[k], was.fill_color[k], 0.02), "fill colour at {t}");
+                for (what, a, b) in [
+                    ("the top of the sky", look.zenith, before.zenith),
+                    ("the low sky", look.low, before.low),
+                    ("the sun's side", look.sunward, before.sunward),
+                    ("under the horizon", look.below, before.below),
+                    ("the sun", look.sun, before.sun),
+                    ("the clouds", look.cloud, before.cloud),
+                    ("the clouds' shade", look.cloud_shade, before.cloud_shade),
+                    ("the wisps", look.cirrus, before.cirrus),
+                    ("the fill's colour", now.fill_color, was.fill_color),
+                    ("the ambient light's colour", now.ambient_color, was.ambient_color),
+                ] {
+                    assert!(close(a[k], b[k], 0.02), "{what} at {t}");
+                }
+                // The haze, which is light: as the eye takes it.
+                assert!(close(look.haze[k].cbrt(), before.haze[k].cbrt(), 0.03), "the haze at {t}");
             }
+            assert!(close(look.reach, before.reach, 0.02), "the glow's reach at {t}");
+            assert!(close(now.stars, was.stars, 0.02), "stars at {t}");
             assert!(close(now.lamps, was.lamps, 0.05), "lamps at {t}");
             assert!(close(now.unlit, was.unlit, 0.04), "unlit at {t}");
             if now.key > 1.0 && was.key > 1.0 {
@@ -1297,8 +1294,84 @@ mod tests {
                     assert!(close(now.key_color[k], was.key_color[k], 0.02), "key colour at {t}");
                 }
             }
+            // The glow in the low sky is on the side of whichever light it
+            // is: where that goes over from the sun's side to the moon's,
+            // there is none of it to see jump.
+            if now.key_dir.xz().angle_to(was.key_dir.xz()).abs() > 0.05 {
+                assert!(look.reach < 0.01 && before.reach < 0.01, "the glow changes sides at {t}");
+                assert!(look.haze_glow * now.key < 1.0, "the haze's glow changes sides at {t}");
+            }
             was = now;
         }
+    }
+
+    #[test]
+    fn the_night_is_light_enough_to_play_in_and_the_dusk_no_darker() {
+        let ground = |t: f32| {
+            let sky = sky_at(t);
+            on_the_ground(sky.key, sky.key_dir, sky.fill, sky.fill_dir, sky.ambient)
+        };
+        let noon = noon_on_the_ground();
+        let midnight = ground(MIDNIGHT);
+        // About a fifth of noon's light, where it was a seventeenth.
+        assert!((0.17..0.24).contains(&(midnight / noon)), "{}", midnight / noon);
+        // From the sun's going to its coming, never much under midnight's:
+        // not the dusk, before the moon is up, nor the end of the night.
+        for t in whole_day().filter(|t| (DAY_SECS + SUNSET_SECS * 0.5..CYCLE_SECS - SUNRISE_SECS * 0.5).contains(t)) {
+            assert!(ground(t) > midnight * 0.78, "{} of midnight's at {t}", ground(t) / midnight);
+        }
+        // Still night: the lamps' pools and the unlit water as they were.
+        assert_eq!(sky_at(MIDNIGHT).unlit, UNLIT_AT_NIGHT);
+    }
+
+    #[test]
+    fn every_look_is_a_colour_the_screen_can_show() {
+        for (name, look) in [
+            ("day", DAY),
+            ("golden", GOLDEN),
+            ("sunset", SUNSET),
+            ("afterglow", AFTERGLOW),
+            ("dusk", DUSK),
+            ("night", NIGHT),
+            ("moonlit", MOONLIT),
+            ("predawn", PREDAWN),
+            ("dawn", DAWN),
+            ("morning", MORNING),
+        ] {
+            for colour in [
+                look.zenith,
+                look.low,
+                look.sunward,
+                look.below,
+                look.sun,
+                look.cloud,
+                look.cloud_shade,
+                look.cloud_rim,
+                look.cirrus,
+            ] {
+                assert!(colour.iter().all(|part| (0.0..=1.0).contains(part)), "{name}: {colour:?}");
+            }
+            assert!(look.haze.iter().all(|part| *part >= 0.0), "{name}");
+            assert!((0.0..=1.0).contains(&look.reach) && (0.0..=1.0).contains(&look.cloud_solid), "{name}");
+            assert!(look.steep >= 1.0 && look.wisps >= 0.0 && look.haze_glow >= 0.0, "{name}");
+            // The sky is lighter low down than straight up, by day and by
+            // night.
+            let light = |colour: [f32; 3]| colour[0] + colour[1] + colour[2];
+            assert!(light(look.low) > light(look.zenith), "{name}");
+        }
+        // The night is a blue, not black.
+        assert!(NIGHT.zenith[2] > 0.12 && MOONLIT.low[2] > 0.3);
+    }
+
+    #[test]
+    fn the_haze_is_thin_across_the_town_and_thick_at_the_sea_s_edge() {
+        let share = |metres: f32| 1.0 - (-(metres * HAZE_DENSITY).powi(2)).exp();
+        assert!(share(150.0) < 0.006, "{}", share(150.0));
+        assert!(share(420.0) < 0.04, "{}", share(420.0));
+        assert!(share(SEA_SIZE * 0.5) > 0.5, "{}", share(SEA_SIZE * 0.5));
+        let fog = mist(&DAY);
+        assert!(matches!(fog.falloff, FogFalloff::ExponentialSquared { .. }));
+        assert_eq!(fog.color, Color::linear_rgb(DAY.haze[0], DAY.haze[1], DAY.haze[2]));
     }
 
     #[test]
@@ -1336,21 +1409,5 @@ mod tests {
         assert_eq!(pinned("-10"), Some(CYCLE_SECS - 10.0));
         assert_eq!(pinned("tea time"), None);
         assert_eq!(pinned("NaN"), None);
-    }
-
-    #[test]
-    fn the_stars_are_one_mesh_above_the_horizon() {
-        let (field, star) = (star_field(), ico(1.0, 0));
-        let Some(bevy::mesh::VertexAttributeValues::Float32x3(corners)) =
-            field.attribute(Mesh::ATTRIBUTE_POSITION)
-        else {
-            panic!("no positions");
-        };
-        assert_eq!(corners.len(), star.count_vertices() * STAR_COUNT as usize);
-        assert_eq!(
-            field.indices().map(|indices| indices.len()),
-            star.indices().map(|indices| indices.len() * STAR_COUNT as usize)
-        );
-        assert!(corners.iter().all(|corner| corner[1] > 0.0));
     }
 }
