@@ -74,6 +74,52 @@ in bridgewars. then rebuild apk and push". **In APK 73**
   nothing none plays; a foot down twice a stride, never twice in a frame;
   every effect decodes, short). **Not**: heard (a hidden run plays
   nothing), a phone.
+- **Later that night, after APK 73, by Hajun's ear** ("for the sfx, u need
+  to start the sound a bit faster? or start the sound at a bit later? it
+  feels a bit late. also walking sfx should be consistent rhythm and faster
+  rhythm"; then "add sword_swing.mp3 for when ur holding a sword and
+  swinging, rather than punch sfx"). **In APK 74** (`docs/building.md`),
+  committed and pushed with it.
+  - **Started in the frame asked for**: the effects are played in
+    `PostUpdate` before the transforms are propagated, which Bevy's audio
+    comes after, where they were played in `Update` and taken up by Bevy a
+    frame later. What Bevy's output and the phone add after that is not
+    the game's to change (`DeviceSinkBuilder::open_default_sink`).
+  - **From where each sound begins**, past the quiet at the head of its
+    file (`Effect::skip`, Bevy's `start_position`): a step's 37 ms, the
+    splat's 165 ms; the punch, the sword and the fireball begin at once.
+    The measuring test says where each begins now.
+  - **Your steps on a beat of their own**, every 0.26 s, about four a
+    second, from the moment you set off (`effects::STEP_EVERY`,
+    `step_due`, mine), whatever the stick, held in the air: by the stride
+    until then, 2.4 a second at a walk with the stick all the way, fewer
+    with it less, 3.5 at Bridge Wars' run.
+  - **A sword's swing** (`SWORD`, `sword_swing.mp3`, at 0.7, about as loud
+    as the punch at its loudest) with a sword in your hand
+    (`arena::Wears::sword`: Bridge Wars', Blend In's aura sword, Last
+    Stand's), the punch with a bare fist.
+  - **What you pick up** (Hajun: "also use item_collect when ur
+    collecting item like silver/gold/sapphire/amethyst"): `COLLECT`
+    (`item_collect.mp3`, a tenth of a second, at a fifth, -14 at its
+    loudest, the quietest of the loud ones, being heard the oftenest) as
+    a thing flies to you (`loot::take`, which everything picked up goes
+    by: Bridge Wars' pads and what the dead drop, online and off, and Last
+    Stand's), once a frame however many fly to you in it (a pad's worth
+    taken at once is one pick-up, mine), and nothing for what flies to
+    anyone else.
+  - **A step is `walking_2.mp3`** ("instead of walking.wav lets try
+    walking_2.mp3"): 0.27 s, louder at its loudest (-8.6 against -15), so
+    at 0.27 where the other was at 0.55, as loud as a step was (-20); from
+    16.5 ms in, where its sound begins. `walking.wav` stays in
+    `assets/sounds/sfx/`, played no more.
+  - Told Hajun: WAV for effects (an MP3 carries a little quiet at its
+    head, which is what made two of these late), MP3 for music.
+  - **Checked**: unit tests (671: what you pick up heard once a frame
+    for twelve at once, and nothing for a bot's or nobody's; the beat to the frame at 120 and 30
+    frames a second, at once on setting off, held in the air, one in a
+    long frame; a sword's swing or a punch by what is in your hand; every
+    effect played from short of where its sound begins). **Not**: heard,
+    a phone.
 
 ## The town's music on again: Cafe Bossa, in the town alone (2026-12-01)
 
@@ -127,8 +173,11 @@ music).
   effects (the entry above).
   - **The town's**, chosen in the settings: Milk Tea (first) and Old Bike
     alone (`sound::TRACKS`); Cafe Bossa chosen in APK 72 reads as Milk Tea.
-  - **The games'**: Cafe Bossa (`sound::GAME_MUSIC`) everywhere that is
-    not the town or home (`sound::place_of`): Bridge Wars and its waiting
+  - **The games'**: Cafe Bossa (`sound::GAME_MUSIC`), and later that
+    night Old Bike instead ("actually remove cafe bokka music, instead just
+    use old bike music for the minigames"; its file gone from
+    `assets/sounds/` with it), everywhere that is not the town or home
+    (`sound::place_of`): Bridge Wars and its waiting
     room, Knock Off, Blend In, Bridge Race, Last Stand, House Builder's
     lobby and plots. Two players, the town's and the games', each paused
     where it is while you are where the other plays (`hush`), so each goes

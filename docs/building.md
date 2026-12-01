@@ -7,6 +7,33 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 74: the sound effects not late, your steps on a beat (walking_2), a sword's swing, what you pick up; Old Bike the games' music
+
+2026-12-01, 20:45 here (11:45 UTC). Asked for: "build apk and push", after
+Hajun's asks of the night, having heard APK 73 (`docs/town.md`, at the
+top): "actually remove cafe bokka music, instead just use old bike music
+for the minigames"; "for the sfx ... it feels a bit late. also walking sfx
+should be consistent rhythm and faster rhythm"; "add sword_swing.mp3 for
+when ur holding a sword and swinging, rather than punch sfx"; "also use
+item_collect when ur collecting item like silver/gold/sapphire/amethyst";
+"instead of walking.wav lets try walking_2.mp3". No other session was
+running.
+
+- **No deploy**: nothing in `shared/` or `server/` changed. Protocol 28
+  still: APK 67 to 73 play on.
+- `versionCode` 74, read back with `aapt dump badging`. cargo ndk 3 m 34 s
+  (`release-android`), stripped from 211.3 MB to 116.7 MB,
+  `GameActivity_onCreate` and the ten `MainActivity` methods in it, the
+  new effects' files and Old Bike in it and Cafe Bossa nowhere; Gradle 5
+  s. 147,519,455 bytes (Cafe Bossa's file gone, Hajun's doing): 316 of the
+  game's files under `assets/`, each equal byte for byte to the one on
+  disk, the library equal to the stripped one; `assets/` hashed the same
+  before the build and after Gradle.
+- Committed and pushed in one commit with this entry, everything but
+  Hajun's own `todotasks.txt`, the music and the effects (out of git); no
+  code changed after the library's build began.
+- **Not put on a phone.**
+
 ## APK 73: sound effects (a punch, a step, a fireball, a splat); the town's music apart from the games', and quieter
 
 2026-12-01, 20:01 here (11:01 UTC). Asked for: "then rebuild apk and push",

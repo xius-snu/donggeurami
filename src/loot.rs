@@ -164,6 +164,14 @@ pub(crate) struct Flying {
     age: f32,
 }
 
+impl Flying {
+    /// Who took it, if anyone is known to have: whom it flies to (what you
+    /// pick up is heard, `sound::effects`).
+    pub(crate) fn to(&self) -> Option<Entity> {
+        self.to
+    }
+}
+
 /// The models, loaded as the app opens so that the first thing of a game
 /// is there the moment it is made; each one's materials, as they turn up,
 /// to glow at night; and how far the lamps were on when those were last

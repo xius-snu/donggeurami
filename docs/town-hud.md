@@ -33,7 +33,7 @@ committed and pushed with it.
   Cafe Bossa's 0.19); with one piece both arrows are greyed. By APK 72
   there are three, Cafe Bossa, Milk Tea and Old Bike, Milk Tea first
   (`docs/town.md`, the top entry); and since that evening the town's two,
-  Milk Tea and Old Bike, Cafe Bossa being the games' music.
+  Milk Tea and Old Bike, the games' being Old Bike (Cafe Bossa for an hour).
 - **The two bars are the piggy bank's** (`storage`; its arithmetic,
   `storage::along_the_bar`, shared): a faint white length, green as far
   along as it is, a white knob there, and the number at its end, "100%"

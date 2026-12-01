@@ -3927,39 +3927,47 @@ pub(crate) fn animate_walk(
         Option<&rest::Resting>,
     )>,
     mut bones: Query<(&WalkBone, &mut Transform)>,
-    // (Your own steps are heard: [`sound::effects::STEP`].)
-    (me, driving, mut sounds): (Query<(Entity, &PlayerJump), With<Player>>, Res<drive::Driving>, MessageWriter<sound::PlaySfx>),
+    // (Your own steps are heard: [`sound::effects::STEP`], on a beat of
+    // their own, the time to the next kept here.)
+    (me, driving, mut sounds, mut until_step): (
+        Query<(Entity, &PlayerJump), With<Player>>,
+        Res<drive::Driving>,
+        MessageWriter<sound::PlaySfx>,
+        Local<f32>,
+    ),
     mut commands: Commands,
 ) {
     let dt = time.delta_secs();
     let file = ui::ui();
     let (melee, sword_swing) = (file.melee, file.arena.sword_swing);
     let swing = melee.swing();
-    // You, on your feet: on the ground (the jump's grace, `coyote`, is
-    // whole only there) and not in your car.
-    let afoot = me.single().ok().filter(|(_, jump)| jump.coyote >= JUMP_COYOTE - 1e-4 && !driving.on()).map(|(you, _)| you);
     for (body, mut walk, punch, ..) in &mut walks {
         let target = if walk.speed > 0.04 { 1.0 } else { 0.0 };
         walk.weight = walk.weight.lerp(target, (dt * WALK_BLEND).min(1.0));
         if walk.weight < 0.01 {
             walk.weight = 0.0;
         } else {
-            let before = walk.phase;
             walk.phase += dt * WALK_STRIDE_FREQ * walk.speed.max(0.35);
-            // Each foot of yours coming down, as you walk or run, a step
-            // heard (Hajun, 2026-12-01: "use walking everytime ur
-            // walking"): faster the faster you go, as the stride is.
-            if afoot == Some(body) && walk.weight > 0.5 && walk.speed > 0.04 {
-                for _ in 0..sound::effects::footfalls(before, walk.phase) {
-                    sounds.write(sound::PlaySfx(&sound::effects::STEP));
-                }
-            }
         }
         if let Some(mut punch) = punch {
             punch.age += dt;
             if punch.age >= swing {
                 commands.entity(body).remove::<Punching>();
             }
+        }
+    }
+    // Your steps heard as you walk or run (Hajun, 2026-12-01: "use walking
+    // everytime ur walking", and then "walking sfx should be consistent
+    // rhythm and faster rhythm"): on a beat of their own
+    // (`sound::effects::step_due`), not by your legs, whose stride goes by
+    // how far the stick is pushed; at once as you set off; none in the air
+    // (the jump's grace, `coyote`, is whole only on the ground) or in your
+    // car.
+    if let Ok((you, jump)) = me.single() {
+        let moving = walks.get(you).is_ok_and(|(_, walk, ..)| walk.speed > 0.04) && !driving.on();
+        let afoot = jump.coyote >= JUMP_COYOTE - 1e-4;
+        if sound::effects::step_due(&mut until_step, dt, moving, afoot) {
+            sounds.write(sound::PlaySfx(&sound::effects::STEP));
         }
     }
     for (bone, mut transform) in &mut bones {

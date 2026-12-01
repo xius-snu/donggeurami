@@ -6,11 +6,12 @@
 //! since the evening the town's music and the games' apart, "overall make
 //! the music a bit quieter, also only use old bike and milk tea as the music
 //! option in the lobby, and use cafe bossa music for the bgm in the
-//! minigames").
+//! minigames"; and Old Bike in the games after all, "actually remove cafe
+//! bokka music, instead just use old bike music for the minigames").
 //!
 //! **In the town** (and at home) the music chosen plays, Milk Tea or Old
-//! Bike ([`TRACKS`]); **in a game**, any of them, Cafe Bossa
-//! ([`GAME_MUSIC`]). Each plays from its start and round again whenever it
+//! Bike ([`TRACKS`]); **in a game**, any of them, Old Bike
+//! ([`GAME_MUSIC`]), on a player of its own. Each plays from its start and round again whenever it
 //! ends, and waits where it was while you are where the other plays, to go
 //! on from there once you are back. Both go quiet while the app is in the
 //! background: a phone keeps playing what an app has going after it has
@@ -21,8 +22,7 @@
 //! and put a music volume and a sound effects bar that u can drag from
 //! 0~100%"): the settings' Audio tab (`settings`) changes [`Audio`], which
 //! is kept on this device (`audio.json`) and which the music follows as it
-//! changes. The sound effects' bar is kept with it for the sounds to come:
-//! the music is all the game plays for now.
+//! changes. The sound effects' bar is kept with it ([`effects`]).
 //!
 //! **Sound effects**, each play a sound of its own over the music, are
 //! [`effects`]'s.
@@ -75,19 +75,23 @@ pub(crate) const TRACKS: &[Track] = &[
 ];
 
 /// The music in every game: Bridge Wars and its waiting room, Knock Off,
-/// Blend In, Bridge Race, Last Stand, House Builder.
+/// Blend In, Bridge Race, Last Stand, House Builder. Old Bike since the
+/// night of 2026-12-01; Cafe Bossa (-15.71 dBFS on average) for an hour
+/// until then, which Hajun took out of `assets/sounds/` with it.
 pub(crate) const GAME_MUSIC: Track = Track {
-    file: "sounds/Cafe Bossa.mp3",
-    average: -15.71,
+    file: "sounds/Old Bike.mp3",
+    average: -17.32,
 };
 
 /// The town's music until another is chosen (Hajun, later on 2026-12-01:
 /// "make it the default music"; Cafe Bossa until then).
 const FIRST: &str = "sounds/Milk Tea.mp3";
 
-/// Every piece of music the game plays, the town's and the games'.
+/// Every piece of music the game plays, the town's and the games', each
+/// file once (Old Bike is both).
 pub(crate) fn all_music() -> impl Iterator<Item = &'static Track> {
-    TRACKS.iter().chain(std::iter::once(&GAME_MUSIC))
+    let games: &'static Track = &GAME_MUSIC;
+    TRACKS.iter().chain(std::iter::once(games).filter(|games| TRACKS.iter().all(|track| track.file != games.file)))
 }
 
 impl Track {
@@ -148,8 +152,8 @@ impl Default for Audio {
 
 impl Audio {
     /// The town's music chosen; the one played first ([`FIRST`]), if what
-    /// was chosen is not to be had (Cafe Bossa, chosen in APK 72, is the
-    /// games' since).
+    /// was chosen is not to be had (Cafe Bossa, chosen in APK 72, is played
+    /// nowhere since).
     pub(crate) fn track(&self) -> &'static Track {
         TRACKS
             .iter()
@@ -421,20 +425,33 @@ mod tests {
                 }
                 let (seconds, average) = measure(&path);
                 let bytes = std::fs::read(&path).expect("the file");
-                let peak = AudioSource { bytes: bytes.into() }.decoder().fold(0.0f32, |most, sample| most.max(sample.abs()));
-                println!("{}: {seconds:.2} s, average: {average:.2}, loudest {:.2} dBFS", path.display(), 20.0 * peak.max(1e-9).log10());
+                let decoder = AudioSource { bytes: bytes.into() }.decoder();
+                let (channels, rate) = (decoder.channels().get(), decoder.sample_rate().get());
+                let samples: Vec<f32> = decoder.collect();
+                let peak = samples.iter().fold(0.0f32, |most, sample| most.max(sample.abs()));
+                // Where its sound begins: the first sample a hundredth of
+                // its loudest (what `Effect::skip` plays from short of).
+                let begins = samples.iter().position(|sample| sample.abs() >= peak * 0.01).unwrap_or(0) / usize::from(channels);
+                println!(
+                    "{}: {seconds:.2} s, average: {average:.2}, loudest {:.2} dBFS, begins {:.1} ms in",
+                    path.display(),
+                    20.0 * peak.max(1e-9).log10(),
+                    begins as f32 / rate as f32 * 1000.0
+                );
             }
         }
     }
 
     #[test]
-    fn the_town_has_its_music_and_every_game_cafe_bossa() {
+    fn the_town_has_its_music_and_every_game_old_bike() {
         assert_eq!((place_of(Venue::Town), place_of(Venue::Home)), (Place::Town, Place::Town));
         for venue in [Venue::Arena, Venue::BlendIn, Venue::KnockOff, Venue::BridgeRace, Venue::LastStand, Venue::Lobby, Venue::Plot(0)] {
             assert_eq!(place_of(venue), Place::Games, "{venue:?}");
         }
-        assert_eq!(GAME_MUSIC.title(), "Cafe Bossa");
-        assert!(TRACKS.iter().all(|track| track.file != GAME_MUSIC.file), "not the town's to choose");
+        assert_eq!(GAME_MUSIC.title(), "Old Bike");
+        // Cafe Bossa is played nowhere; and every file is the music once.
+        let files: Vec<&str> = all_music().map(|track| track.file).collect();
+        assert_eq!(files, ["sounds/Milk Tea.mp3", "sounds/Old Bike.mp3"]);
     }
 
     #[test]
@@ -452,7 +469,7 @@ mod tests {
         assert_eq!(audio.track().title(), "Old Bike");
         // One not to be had, Cafe Bossa chosen in APK 72, is Milk Tea, and
         // the arrows go on from it.
-        audio.track = GAME_MUSIC.file.into();
+        audio.track = "sounds/Cafe Bossa.mp3".into();
         assert_eq!(audio.track().file, FIRST);
         audio.step(1);
         assert_eq!(audio.track().title(), "Old Bike");
@@ -460,13 +477,13 @@ mod tests {
 
     #[test]
     fn every_piece_plays_three_decibels_quieter_than_it_did_and_the_bars_turn_it_down() {
-        // -33 dBFS on average, every piece: Cafe Bossa at 0.137 of itself,
-        // where it was 0.19 (-30).
+        // -33 dBFS on average, every piece: Old Bike at 0.164 of itself,
+        // where it was 0.23 (-30).
         for track in all_music() {
             let level = track.average + 20.0 * track.volume().log10();
             assert!((level - LEVEL).abs() < 1e-3, "{}", track.file);
         }
-        assert!((GAME_MUSIC.volume() - 0.137).abs() < 0.001, "{}", GAME_MUSIC.volume());
+        assert!((GAME_MUSIC.volume() - 0.164).abs() < 0.001, "{}", GAME_MUSIC.volume());
         assert_eq!((loudness(0.0), loudness(1.0)), (0.0, 1.0));
         assert!((loudness(0.5) - 0.25).abs() < 1e-6);
         assert_eq!((loudness(-1.0), loudness(2.0)), (0.0, 1.0));
