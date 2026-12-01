@@ -322,8 +322,13 @@ const UNDER_THE_FACE: f32 = 0.25;
 const CLOSE_UP_IN: f32 = 0.45;
 const CLOSE_UP_OUT: f32 = 0.35;
 /// How fast the limbs swing as a body walks, in radians a second of stride
-/// at full speed.
-const WALK_STRIDE_FREQ: f32 = 7.6;
+/// at full speed: 13.3 since 2026-12-01 (Hajun: "mkae the walking/running
+/// animation both to be 1.5~2x in animation speed? like the full speed
+/// running animation feels like walking. the leg need to move faster"; 1.75
+/// times, mine, of his 1.5 to 2), 7.6 until then. A full stick's walk in
+/// the town is 2.1 strides a second (4.2 steps), Bridge Wars' run 3.0 (6.1
+/// steps); every body alike, and Last Stand's zombies by it.
+const WALK_STRIDE_FREQ: f32 = 13.3;
 /// How far each limb swings, in radians: the thighs forward and back, the
 /// shins bending back behind them, and the arms against the legs.
 const WALK_THIGH: f32 = 0.42;

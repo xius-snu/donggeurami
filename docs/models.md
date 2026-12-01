@@ -7,6 +7,28 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The legs go 1.75 times as fast, walking and running (2026-12-01)
+
+Hajun, having played APK 74: "ok, now mkae the walking/running animation
+both to be 1.5~2x in animation speed? like the full speed running animation
+feels like walking. the leg need to move faster". `WALK_STRIDE_FREQ`
+(`lib.rs`), how fast the limbs swing at full speed, 7.6 radians a second to
+13.3: 1.75 times, mine, the middle of his 1.5 to 2. How far they swing is as
+it was (`WALK_THIGH`, `WALK_SHIN`, and a stride the longer the faster).
+
+- **What that comes to**: a full stick's walk in the town, 2.1 strides a
+  second (4.2 steps; 1.2 and 2.4 until then); Bridge Wars' run, 3.0 (6.1
+  steps; 1.7 and 3.5). Every body alike, yours, the computer's and
+  everyone's online, whose legs go by how they move; and Last Stand's
+  zombies, which go by it too.
+- **Your steps' sound is on its own beat**, every 0.26 s, 3.8 a second, as
+  Hajun asked for it ("consistent rhythm"; `sound::effects::STEP_EVERY`):
+  about the legs' at a walk in the town, slower than them at Bridge Wars'
+  run.
+- **Checked**: unit tests (671). **Not**: seen moving (a picture does not
+  show a pace), a phone. **In APK 75** (`docs/building.md`), committed and
+  pushed with it.
+
 ## Models
 
 Authored in Blender and exported by `blender/export_glb.py` into `assets/`. A

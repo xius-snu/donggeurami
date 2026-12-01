@@ -22,13 +22,14 @@ As of 2026-12-01: `PROTOCOL_VERSION` 28 (since 2026-11-30: Bridge Wars'
 anchors mending, their laser and fortifying, the fireball, the computer's
 players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
 placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
-and older are told to update**), **APK 74** (`versionCode`, built
+and older are told to update**), **APK 75** (`versionCode`, built
 2026-12-01, not put on a phone from here, `docs/building.md`), the server
 deployed at 08:51:42 UTC on 2026-12-01 (17:51 in Korea) with everything in
 `server/` and `shared/` (`docs/online.md`), the binary before kept as
-`.prev-2026-12-01`. **All of it committed and pushed, up to APK 74 and
+`.prev-2026-12-01`. **All of it committed and pushed, up to APK 75 and
 since**, but the music's and the sound effects' files (`assets/sounds/`,
-kept out of git, `.gitignore`): the sound effects started the frame they
+kept out of git, `.gitignore`): the legs going 1.75 times as fast walking
+and running (`docs/models.md`, APK 75); the sound effects started the frame they
 are asked for and from where each begins, your steps on a beat of their
 own (`walking_2.mp3`), a sword's swing, what you pick up, and Old Bike the
 games' music (`docs/town.md`, APK 74); the sound effects, a punch, a step, a

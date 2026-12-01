@@ -7,6 +7,29 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 75: the legs 1.75 times as fast, walking and running
+
+2026-12-01, 20:56 here (11:56 UTC). Asked for: "build apk and push", after
+"mkae the walking/running animation both to be 1.5~2x in animation speed?
+... the leg need to move faster" (`docs/models.md`, at the top). No other
+session was running.
+
+- **No deploy**: nothing in `shared/` or `server/` changed. Protocol 28
+  still: APK 67 to 74 play on.
+- `versionCode` 75, read back with `aapt dump badging`. cargo ndk 2 m 47 s
+  (`release-android`; the game's crate compiled again from the changed
+  `lib.rs`), stripped from 211.3 MB to 116.7 MB, `GameActivity_onCreate`
+  and the ten `MainActivity` methods in it; Gradle 3 s. 147,519,455 bytes,
+  as APK 74 to the byte (one number changed, which the compiler folds into
+  others: neither 7.6 nor 13.3 is in the library as such): 316 of the
+  game's files under `assets/`, each equal byte for byte to the one on
+  disk, the library equal to the stripped one; `assets/` hashed the same
+  before the build and after Gradle.
+- Committed and pushed in one commit with this entry, everything but
+  Hajun's own `todotasks.txt` and the sound files (out of git); no code
+  changed after the library's build began.
+- **Not put on a phone.**
+
 ## APK 74: the sound effects not late, your steps on a beat (walking_2), a sword's swing, what you pick up; Old Bike the games' music
 
 2026-12-01, 20:45 here (11:45 UTC). Asked for: "build apk and push", after
