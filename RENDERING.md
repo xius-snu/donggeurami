@@ -483,7 +483,12 @@ the sky, the clouds and the stars are three meshes with a shader each
 (`src/sky/dome.rs`, `dome.wgsl`, `clouds.wgsl`, `stars.wgsl`), the camera has
 Bevy's fog (`sky::haze`), the night is lit three and a half times as brightly,
 and the sun and the moon cast shadows if the settings' Graphics tab says so.
-**None of it has been seen on a phone.**
+**Seen on Hajun's phone since APK 78, in one picture of his** (2026-12-02,
+by day, Shadows on): the sky, the clouds, the haze along the horizon, the
+sea going into it and the sun's shadows all drawn as on the PC, and one
+thing wrong, a black dotted line up the sky, which is in "Found on the
+way" below. Nothing has been measured there: not the frame rate, nor the
+heat.
 
 What to look for on the device, by day, at sunset and at night, in the town
 and in a game of Bridge Wars:
@@ -515,6 +520,9 @@ and in a game of Bridge Wars:
   sky is blue from there up: walking about, with only the low sky on the
   screen, it is blue and not white.
 - **No steps in the sky's colour** (it is dithered), and no squares.
+- **No black line up the sky** right opposite the sun, from the horizon to
+  the top of it (there was one in APK 78: "Found on the way", below), and
+  no black dot on a cloud.
 - **Bridge Wars from overhead**: under the islands the light blue it was by
   day, a deep blue at night, and no cloud or star under them.
 - **The opening**: black until the town fades in, with no flash of sky first
@@ -535,7 +543,22 @@ How to turn each off, a line each, if any of it is wrong there:
   it; the balls it was made of until now are in git before this commit;
 - shadows are off unless chosen.
 
-Found on the way, of Bevy 0.19:
+Found on the way, of the phone and of Bevy 0.19:
+
+- **On the phone a power of a number under nothing is no number at all,
+  and is drawn black; the PC draws it as if nothing were wrong.** So is
+  `normalize` of what has no length. (WGSL leaves both to the GPU.) The
+  sky's shader raised `around`, how far round from the sun's side a dot of
+  the sky is, to a power; right opposite the sun that is nothing but for
+  rounding, and on Hajun's phone the rounding put it a hair under in some
+  dots: a black line one dot wide, in dots, up the sky from the horizon
+  there, moving as the camera turned (his picture, 2026-12-02, APK 78).
+  **In any shader: floor what is raised to a power over nothing
+  (`max(x, 0.00001)`), and divide by `max(length(v), 0.001)` where a way
+  between a mesh's corners could come to nothing.** To see such a thing
+  on the PC, push the number under nothing by hand (taking 0.00002 off
+  `around` drew the same line). A test reads the sky's three shaders for
+  it (`dome::tests`).
 
 - **The see-through phase is sorted by the middle of each mesh's own box
   plus its material's `depth_bias`** (`TransparentSortingInfo3d`), furthest

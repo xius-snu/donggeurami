@@ -125,11 +125,18 @@ fn fragment(in: VertexOut) -> @location(0) vec4<f32> {
 
     // The sky: its low colour, the sun's on the sun's side, and its own
     // overhead.
-    let rise = 1.0 - pow(1.0 - h, dome.zenith.a);
+    // (Nothing here is raised to a power from under nothing, nor from
+    // nothing itself: what that comes to is the GPU's to say, and a phone's
+    // says it is no number at all, which it draws black. Right opposite the
+    // light `around` is nothing but for rounding, and on Hajun's phone the
+    // rounding put it a hair under: a black dotted line up the sky from the
+    // horizon there, 2026-12-02.)
+    let down = max(1.0 - h, 0.00001);
+    let rise = 1.0 - pow(down, dome.zenith.a);
     let reach = dome.sunward.a;
     let level = way.xz / max(length(way.xz), 1e-4);
-    let around = dot(level, dome.side.xy) * 0.5 + 0.5;
-    let toward = pow(around, mix(9.0, 1.3, reach)) * pow(1.0 - h, mix(12.0, 3.2, reach));
+    let around = clamp(dot(level, dome.side.xy) * 0.5 + 0.5, 0.00001, 1.0);
+    let toward = pow(around, mix(9.0, 1.3, reach)) * pow(down, mix(12.0, 3.2, reach));
     var colour = mix(dome.low.rgb, dome.zenith.rgb, rise);
     colour = mix(colour, dome.sunward.rgb, toward * min(reach * 5.0, 1.0));
 
@@ -145,7 +152,7 @@ fn fragment(in: VertexOut) -> @location(0) vec4<f32> {
     if up > 0.07 && dome.cirrus.a > 0.0 {
         let hour = globals.time / 3600.0;
         let long_way = vec2<f32>(0.07, 0.13);
-        let wisp = textureSampleGrad(sheets, sheets_sampler, sheet * long_way + hour * vec2<f32>(1.0, 0.0), sheet_dx * long_way * 3.0, sheet_dy * long_way * 3.0);
+        let wisp = textureSampleGrad(sheets, sheets_sampler, sheet * long_way + hour * vec2<f32>(2.0, 0.0), sheet_dx * long_way * 3.0, sheet_dy * long_way * 3.0);
         let wisps = smoothstep(0.4, 0.95, wisp.b * 0.78 + wisp.a * 0.4) * smoothstep(0.07, 0.36, up) * dome.cirrus.a;
         colour = mix(colour, dome.cirrus.rgb, wisps);
     }
@@ -179,7 +186,7 @@ fn fragment(in: VertexOut) -> @location(0) vec4<f32> {
             let count = lights.n_directional_lights;
             for (var i: u32 = 0u; i < count; i = i + 1u) {
                 let to_light = lights.directional_lights[i].direction_to_light;
-                let shine = pow(max(dot(way, to_light), 0.0), fog.directional_light_exponent);
+                let shine = pow(max(dot(way, to_light), 0.00001), fog.directional_light_exponent);
                 scattering += shine * lights.directional_lights[i].color.rgb * view.exposure;
             }
             far += scattering * fog.directional_light_color.rgb * fog.directional_light_color.a;

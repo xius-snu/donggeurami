@@ -22,13 +22,18 @@ As of 2026-12-02: `PROTOCOL_VERSION` 28 (since 2026-11-30: Bridge Wars'
 anchors mending, their laser and fortifying, the fireball, the computer's
 players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
 placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
-and older are told to update**), **APK 78** (`versionCode`, built
+and older are told to update**), **APK 79** (`versionCode`, built
 2026-12-02, not put on a phone from here, `docs/building.md`), the server
 deployed at 08:51:42 UTC on 2026-12-01 (17:51 in Korea) with everything in
 `server/` and `shared/` (`docs/online.md`), the binary before kept as
-`.prev-2026-12-01`. **All of it committed and pushed, up to APK 78 and
+`.prev-2026-12-01`. **All of it committed and pushed, up to APK 79 and
 since**, but the music's and the sound effects' files (`assets/sounds/`,
-kept out of git, `.gitignore`): the sky blue down to a thin line of haze
+kept out of git, `.gitignore`): the black dotted line up the sky on the
+phone put right (a power of a number a hair under nothing; APK 78 was the
+first of the sky Hajun put on his phone, and but for that line it drew as
+on the PC), the clouds twice as fast, ten patches of them overhead and
+one a heart (`docs/rendering-and-frame-rate.md`, APK 79, no deploy, the
+fix not yet seen on the phone); the sky blue down to a thin line of haze
 at the horizon, which is all of it there is on the screen as you walk
 (`docs/rendering-and-frame-rate.md`, APK 78, no deploy, not seen on a
 phone); the clouds of six kinds and every size,
@@ -281,7 +286,12 @@ to try again.
   for again only as you or the camera move, and five times a second
   (`Looked`): every frame, it was a tenth of the world's thread.
 - The custom shaders are the fountain's water (`fountain.wgsl`) and the
-  sky's three (`src/sky/*.wgsl`), all built in.
+  sky's three (`src/sky/*.wgsl`), all built in. **In a shader, nothing is
+  raised to a power that may be nothing or less, and nothing
+  `normalize`d that may have no length**: the phone makes no number of
+  either and draws it black, and the PC shows nothing wrong (the dotted
+  line up the sky, 2026-12-02; `RENDERING.md`; a test reads the sky's
+  shaders for it).
 - A mesh with no vertices must not go into `Assets<Mesh>` (Bevy logs a
   use-after-free for each).
 

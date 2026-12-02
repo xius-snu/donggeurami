@@ -7,6 +7,104 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## A black dotted line up the sky on the phone; the clouds twice as fast, some overhead, one a heart (2026-12-02, afternoon)
+
+Hajun, with APK 78 on his phone and a picture of it
+(`Screenshot_20261202_124603.jpg`): "i just tried teh update, but it seems
+to me there is like a black dotted vertical line on the map that goes from
+the ground to the sky and it keeps changing its dot frequency so sometime
+i cannot see it sometime i can see it very well. on the image u can see it
+on the top right corner side, but its not screenlocked but map locked so
+if i rotate the camera the position of that vertical line changes on my
+screen". And while that was being looked at: "also i want the cloud to
+move a bit more. and also it seems there is not much cloud directly above
+the sky, so add some cloud above too. also just as a small thing, make
+just one of the small cloud to be a cute heart shape cloud."
+
+`src/sky/dome.wgsl`, `src/sky/clouds.wgsl`, `src/sky/clouds.rs`,
+`src/sky/dome.rs` (a test). The app's own, no deploy. **In APK 79**
+(`docs/building.md`).
+
+**His picture is the first there is of the sky on a phone** (his Samsung,
+3120 by 1440, by day, with Shadows on in the settings): the blue down to
+the thin line of haze, the clouds with their soft edges, the far sea
+going into the sky, the sun's shadows on the ground, all drawn as on the
+PC. And the line.
+
+**The line.** One dot wide, black, broken into dots, straight up the sky
+from the horizon, at one place round the sky whichever way the camera
+turns. `dome.wgsl` works out how far round from the sun's side each dot of
+the sky is, `around`, 1 toward the sun and 0 right opposite it, and
+raises it to a power for the sun's colours low in the sky. Right opposite
+the sun it is nothing but for rounding, and on the phone the rounding put
+it a hair under nothing in some dots; and what a power of a number under
+nothing comes to is the GPU's own to say (WGSL and GLSL both leave it
+so). The PC's makes something harmless of it; the phone's makes no number
+at all, which goes through every sum after it and comes out black. Hence
+one dot wide (only where the rounding falls so), dotted, changing as the
+camera moves, fixed to the world (right opposite the sun, from the horizon
+to the top of the sky), and there by night too (the moon's side then).
+
+- **Shown on the PC** by taking 0.00002 off `around` in the shader: a
+  black line up the sky from the horizon, right opposite the sun, where
+  there was none.
+- **Put right**: `around` is kept between a hundred-thousandth and 1, and
+  so is everything else in the sky's shaders that is raised to a power
+  (how far down from straight up, twice, and the haze's glow, which is
+  Bevy's own sum); and in `clouds.wgsl` the two ways that were made one
+  long with `normalize` between a mesh's corners are divided by their
+  length or a little, `normalize` of what has no length being the same
+  kind of thing. A test reads the three shaders for it
+  (`nothing_in_the_sky_s_shaders_is_raised_to_a_power_from_under_nothing`).
+- **Not seen put right on the phone**: none was attached. It is put right
+  by its cause, which was shown on the PC, and not by looking at his
+  screen again.
+
+**The clouds, his three asks.**
+
+- **Twice as fast**: the three rings go round the sky 2, 4 and 6 times an
+  hour (`clouds::FAR_DRIFT` and the two after it; 1, 2 and 3 until now):
+  the far ones cross the screen in eight minutes and the near in under
+  three. The wisps slide two sheets an hour for one.
+- **Clouds overhead** (`clouds::patch`): ten patches between half way up
+  the sky and seven degrees from straight up, where there were none (the
+  first clouds, tried up there, were blots: a heap on a flat foot seen
+  from under is its foot). A patch is made to be seen from under: low wide
+  balls scattered flat, the bigger toward its middle, no foot; lit as its
+  top is, the light coming through it, each ball's thick middle a little
+  grey and its thin edge light. They go round at five times an hour, and
+  none is right overhead, where it would only turn on the spot.
+- **One heart** (`clouds::heart`): eight balls, two lobes with the notch
+  between them and balls each smaller than the last down to a point,
+  thirteen across, seven degrees of the sky; square to the eye, twenty-two
+  degrees up in the widest clear stretch of the lower sky's ring, wherever
+  that is (found, not written down), its outline firmer than a cloud's
+  (a third of the soft edge) so that it stays a heart. It goes pink with
+  the rest at sunset.
+- **What they cost**: 56 clouds in 425 balls, 39,100 corners (it was
+  32,200), covering 7,517 square degrees of sky between them, and 2,674
+  in the one look of the camera's with the most in it, which the patches
+  are no part of (they hang clear of the towers' side of the sky, and a
+  look up has only them in it). The first sky of that morning, by the
+  same measure: 7,715 and 2,722 (the 7,975 and 2,747 of the entries below
+  were by a rougher sum, a cloud at a time and a look as wide as it was
+  high; the test now takes the camera's own 98 degrees by 66 at every
+  height, since a look can be up).
+
+**Checked**, in the desktop build, hidden, offline: the game's unit
+tests, 704, pass (three new: the heart is a heart, there are clouds
+overhead made to be seen from under, and the shaders' powers). Pictures
+with the clouds as the game now makes them: the heart close up and from
+the ground, at noon, at sunset and at midnight; looks up at 45, 58, 62 and
+72 degrees and straight up, at the same three times; the walking camera.
+**Not checked**: any of it on a phone; the clouds moving (the pictures
+are stills: the pace is a number, twice what it was).
+
+**Calls that were mine**: twice as fast, for "a bit more"; ten patches
+and how big; the patches lit as if from above, so that they are white and
+not grey from under; the heart's size, where it hangs, and that it is the
+cloud's white and not pink.
+
 ## The sky blue down to a thin line of haze at the horizon (2026-12-02, later still)
 
 Hajun: "ok so i think the horizon, right now, the sky fades from blue to

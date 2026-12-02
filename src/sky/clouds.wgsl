@@ -137,8 +137,13 @@ fn fragment(in: VertexOut) -> @location(0) vec4<f32> {
     // a ball: each all as a ball, a cloud is a bunch of grapes. What a
     // billow has of its own, its light top and dark underside and the
     // shade of the one in front, comes with the corner.
-    let whole = normalize(in.whole.xyz);
-    let lit_from = normalize(mix(normal, whole, LIT_AS_ONE));
+    // (Each made one long by dividing by its length or a little, and not
+    // by `normalize`: between corners that face opposite ways the way
+    // between them has no length, and what a GPU makes of that is its own
+    // to say; a phone's makes no number of it, and draws that black.)
+    let whole = in.whole.xyz / max(length(in.whole.xyz), 0.001);
+    let leaning = mix(normal, whole, LIT_AS_ONE);
+    let lit_from = leaning / max(length(leaning), 0.001);
     let toward = dot(lit_from, clouds.light.xyz) * 0.5 + 0.5;
     let lift = toward * 0.62 + (lit_from.y * 0.5 + 0.5) * 0.14 + height * 0.42 - 0.14 + fine * 0.1 + (in.colour.r - 1.0);
     var colour = mix(clouds.shade.rgb, clouds.lit.rgb, smoothstep(0.08, 0.88, lift));

@@ -19,6 +19,12 @@
 //! others: 31 clouds and 14 scraps, the widest seven times as wide as the
 //! narrowest and the highest ten times as high as the lowest.
 //!
+//! And since later that day, his asks again: **one heart** ([`heart`]), a
+//! small cloud of eight balls in the widest clear stretch of the lower
+//! sky; **ten patches high overhead** ([`patch`]), where there were none,
+//! made to be seen from under; and every ring drifting **twice as fast**
+//! ([`FAR_DRIFT`]).
+//!
 //! **A cloud is only ever seen from one side.** The camera is always in the
 //! middle of the sky and a cloud only goes round it (`clouds.wgsl`), so
 //! what the eye sees of each never changes; and what depends on where the
@@ -37,10 +43,11 @@
 //! The last two are added to how brightly the cloud is lit (a corner's
 //! first colour), and cost the shader nothing.
 //!
-//! **No more of the sky than before**: the balls of the sky of 2026-12-02
-//! covered 7,975 square degrees between them, as the eye sees them, 2,747
-//! in the widest look, and how much is drawn see-through is what the clouds
-//! cost; a test keeps these under that.
+//! **No more of the sky than before**: the balls of the first sky of
+//! 2026-12-02 covered 7,715 square degrees between them, as the eye sees
+//! them, 2,722 in the one look of the camera's with the most in it, and how
+//! much is drawn see-through is what the clouds cost; a test keeps these
+//! under that. (The patches overhead are in no look with the towers.)
 
 use std::f32::consts::TAU;
 
@@ -64,6 +71,19 @@ const CREASE: f32 = 0.26;
 /// sees it, and its underside darker, by the same measure: a billow, lit
 /// from the sky above it whatever the sun does.
 const BILLOW_LIFT: f32 = 0.13;
+/// And how much darker the middle of a ball seen from under is than its
+/// edge, for a cloud overhead.
+const PATCH_SHADE: f32 = 0.2;
+
+/// How many times round the sky in an hour each ring of clouds drifts, the
+/// nearer the quicker: a whole number each, the frame's time going back to
+/// nothing every hour (`clouds.wgsl`). Twice what they were until later on
+/// 2026-12-02 (1, 2 and 3; Hajun: "i want the cloud to move a bit more"):
+/// the far ones cross the screen in eight minutes, the near in under three.
+const FAR_DRIFT: f32 = 2.0;
+const LOWER_DRIFT: f32 = 4.0;
+const HIGH_DRIFT: f32 = 6.0;
+const OVERHEAD_DRIFT: f32 = 5.0;
 
 /// The mesh's corners and faces, as `dome` hands them to Bevy.
 pub(super) struct Built {
@@ -120,6 +140,10 @@ enum Kind {
     Tuft,
     Streak,
     Scrap,
+    /// The one cloud that is a heart.
+    Heart,
+    /// A cloud high overhead, seen from under it.
+    Patch,
 }
 
 /// A cloud: what it is made of, where it hangs, and how it goes.
@@ -141,6 +165,9 @@ struct Cloud {
     drift: f32,
     /// How brightly it is lit beside the rest, about 1.
     bright: f32,
+    /// How much of the soft edge a whole cloud has it has, from 0, none: as
+    /// firm round its outline as its balls are among each other.
+    edge: f32,
     /// How far off it is, from 0 to 1: how much of the low sky's colour it
     /// takes.
     far: f32,
@@ -424,6 +451,57 @@ fn scrap(dice: &mut Dice, size: f32) -> Vec<Puff> {
     puffs
 }
 
+/// A heart (Hajun, 2026-12-02: "make just one of the small cloud to be a
+/// cute heart shape cloud"): two round lobes side by side with the notch
+/// between them, and under them balls each smaller than the last, down to
+/// a point. Each in so many parts of its width: across, up from its point,
+/// and its reach.
+const HEART: [(f32, f32, f32); 8] = [
+    (-0.25, 0.66, 0.27),
+    (0.25, 0.66, 0.27),
+    (0.0, 0.52, 0.25),
+    (-0.18, 0.38, 0.215),
+    (0.18, 0.38, 0.215),
+    (-0.085, 0.22, 0.16),
+    (0.085, 0.22, 0.16),
+    (0.0, 0.085, 0.095),
+];
+
+fn heart(width: f32) -> Vec<Puff> {
+    HEART
+        .iter()
+        .map(|&(x, y, reach)| Puff {
+            middle: Vec3::new(x * width, y * width, 0.0),
+            reach: Vec3::new(reach * width, reach * width, reach * width * 0.8),
+            soft: FIRM,
+            solid: 1.0,
+            under: 0.4,
+        })
+        .collect()
+}
+
+/// A patch: a cloud high overhead, which is seen from under it. Low wide
+/// balls scattered flat, the bigger toward its middle: from under, a ring
+/// of round edges with its thick middle a little grey. (A heap on a flat
+/// foot, seen from under, is a blot, its foot all there is of it.)
+fn patch(dice: &mut Dice, width: f32) -> Vec<Puff> {
+    let count = dice.upto(5, 8);
+    let mut puffs = Vec::new();
+    for i in 0..count {
+        let out = (i as f32 / count as f32).sqrt();
+        let turn = dice.roll() * TAU;
+        let reach = width * dice.between(0.2, 0.3) * (1.0 - 0.5 * out);
+        puffs.push(Puff {
+            middle: Vec3::new(turn.cos() * out * width * 0.38, dice.about(reach * 0.15), turn.sin() * out * width * 0.3),
+            reach: Vec3::new(reach, reach * 0.45, reach),
+            soft: FIRM,
+            solid: 1.0,
+            under: 1.0,
+        });
+    }
+    puffs
+}
+
 // ------------------------------------------------------- the sky of them
 
 /// One cloud asked for in a ring of them: its kind, how wide (from, to),
@@ -466,6 +544,8 @@ fn made(dice: &mut Dice, kind: Kind, width: f32) -> (Vec<Puff>, bool) {
         Kind::Tuft => tuft(dice, width),
         Kind::Streak => streak(dice, width),
         Kind::Scrap => scrap(dice, width),
+        Kind::Heart => heart(width),
+        Kind::Patch => patch(dice, width),
     };
     // As often the other way round.
     if dice.chance(0.5) {
@@ -473,7 +553,7 @@ fn made(dice: &mut Dice, kind: Kind, width: f32) -> (Vec<Puff>, bool) {
             puff.middle.x = -puff.middle.x;
         }
     }
-    (puffs, !matches!(kind, Kind::Streak | Kind::Scrap))
+    (puffs, !matches!(kind, Kind::Streak | Kind::Scrap | Kind::Heart | Kind::Patch))
 }
 
 /// Hangs a ring of clouds, as `orders` ask for them one after another
@@ -495,6 +575,7 @@ fn ring(all: &mut Vec<Cloud>, ring: &Ring, orders: &[Order]) {
                 yaw: if order.kind == Kind::Streak { 0.0 } else { dice.about(0.3) },
                 drift: ring.drift,
                 bright: dice.between(ring.bright.0, ring.bright.1),
+                edge: 1.0,
                 far: dice.between(ring.far.0, ring.far.1),
             }
         })
@@ -542,11 +623,11 @@ fn ring(all: &mut Vec<Cloud>, ring: &Ring, orders: &[Order]) {
 }
 
 /// Every cloud in the sky: the big ones far off along the horizon, their
-/// feet in the haze; heaps, banks and tufts over the lower sky; and small
-/// ones higher up, nearer; each ring drifting the same way, the nearer the
-/// quicker. None higher than half way up the sky: a heap seen from right
-/// underneath is a blot, and the top of the sky has the wisps and the
-/// stars.
+/// feet in the haze; heaps, banks and tufts over the lower sky; small ones
+/// higher up, nearer; each ring drifting the same way, the nearer the
+/// quicker; one heart among the lower sky's; and patches high overhead,
+/// which are made to be seen from under (a heap seen from right underneath
+/// is a blot).
 fn sky_of_clouds() -> Vec<Cloud> {
     use Kind::*;
     let mut all = Vec::new();
@@ -556,7 +637,7 @@ fn sky_of_clouds() -> Vec<Cloud> {
         &Ring {
             seed: 11,
             start: 0.03,
-            drift: 1.0,
+            drift: FAR_DRIFT,
             distance: (126.0, 138.0),
             bright: (0.96, 1.02),
             far: (0.3, 0.46),
@@ -580,7 +661,7 @@ fn sky_of_clouds() -> Vec<Cloud> {
         &Ring {
             seed: 23,
             start: 0.11,
-            drift: 2.0,
+            drift: LOWER_DRIFT,
             distance: (106.0, 120.0),
             bright: (0.97, 1.04),
             far: (0.08, 0.24),
@@ -607,7 +688,7 @@ fn sky_of_clouds() -> Vec<Cloud> {
         &Ring {
             seed: 37,
             start: 0.2,
-            drift: 3.0,
+            drift: HIGH_DRIFT,
             distance: (90.0, 100.0),
             bright: (0.99, 1.04),
             far: (0.03, 0.06),
@@ -623,6 +704,69 @@ fn sky_of_clouds() -> Vec<Cloud> {
             order(Tuft, (10.0, 14.0), (36.0, 44.0), 0.7),
         ],
     );
+    // One small heart, in the widest clear stretch of the lower sky's ring,
+    // square to the eye, its outline firmer than a cloud's so that it is a
+    // heart.
+    let mut lower: Vec<(f32, f32)> = all
+        .iter()
+        .filter(|cloud| cloud.drift == LOWER_DRIFT && cloud.kind != Scrap)
+        .map(|cloud| (cloud.azimuth, cloud.width() / cloud.distance * 0.5))
+        .collect();
+    lower.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut clear = (0.0f32, 0.0f32);
+    for (i, &(azimuth, half)) in lower.iter().enumerate() {
+        let (next, next_half) = lower[(i + 1) % lower.len()];
+        let from = azimuth + half;
+        let wide = (next - next_half - from).rem_euclid(TAU);
+        if wide > clear.0 {
+            clear = (wide, from + wide * 0.5);
+        }
+    }
+    all.push(Cloud {
+        kind: Heart,
+        puffs: heart(13.0),
+        footed: false,
+        azimuth: clear.1.rem_euclid(TAU),
+        elevation: 22.0f32.to_radians(),
+        distance: 112.0,
+        yaw: 0.0,
+        drift: LOWER_DRIFT,
+        bright: 1.04,
+        edge: 0.35,
+        far: 0.08,
+    });
+    // And high overhead, where there were none until later on 2026-12-02
+    // (Hajun: "it seems there is not much cloud directly above the sky, so
+    // add some cloud above too"): patches, seen from under them. Each so
+    // far round the sky and so high, in degrees, and so wide.
+    let mut dice = Dice::new(53);
+    for (round, up, width) in [
+        (40.0f32, 77.0f32, 19.0),
+        (84.0, 66.0, 24.0),
+        (124.0, 56.0, 30.0),
+        (166.0, 71.0, 22.0),
+        (204.0, 55.0, 32.0),
+        (240.0, 67.0, 25.0),
+        (278.0, 78.0, 20.0),
+        (306.0, 58.0, 30.0),
+        (338.0, 69.0, 22.0),
+        (4.0, 84.0, 16.0),
+    ] {
+        let (puffs, footed) = made(&mut dice, Patch, width);
+        all.push(Cloud {
+            kind: Patch,
+            puffs,
+            footed,
+            azimuth: (round + dice.about(8.0)).to_radians().rem_euclid(TAU),
+            elevation: (up + dice.about(2.0)).to_radians(),
+            distance: dice.between(84.0, 90.0),
+            yaw: dice.roll() * TAU,
+            drift: OVERHEAD_DRIFT,
+            bright: dice.between(1.0, 1.04),
+            edge: 1.0,
+            far: 0.0,
+        });
+    }
     all
 }
 
@@ -731,7 +875,9 @@ fn hang(cloud: &Cloud, corners: &[Vec3], hung: &mut Vec<Hung>) {
     let one_shape = Vec3::new(size.x * 0.5, size.y * 0.85, (size.z * 0.5).max(size.x * 0.2));
     // And as the eye sees it, which it does from the one place always.
     let toward = place(Vec3::new(middle.x, least.y + size.y * 0.5, middle.z)).normalize();
-    let right = Vec3::Y.cross(toward).normalize();
+    // (Straight overhead there is no across to be had from up: the
+    // cloud's own way along does.)
+    let right = Vec3::Y.cross(toward).try_normalize().unwrap_or(along);
     let view = View {
         toward,
         right,
@@ -777,7 +923,12 @@ fn hang(cloud: &Cloud, corners: &[Vec3], hung: &mut Vec<Hung>) {
             // way out of its neighbours mixed in, a ball that stood partly
             // in another was lit from inside that one, and dark.)
             let from_middle = local - middle;
-            let whole = (from_middle / (one_shape * one_shape)).normalize_or(corner);
+            let mut whole = (from_middle / (one_shape * one_shape)).normalize_or(corner);
+            if cloud.kind == Kind::Patch {
+                // Seen from under, and thin: lit as its top is, the light
+                // coming through it.
+                whole = Vec3::new(whole.x, whole.y.abs() + 0.6, whole.z).normalize();
+            }
             let seen = view.seen(position);
             // Behind this corner, as the eye sees it, another ball of its
             // cloud, or only sky.
@@ -811,10 +962,18 @@ fn hang(cloud: &Cloud, corners: &[Vec3], hung: &mut Vec<Hung>) {
             };
             ball.positions.push(position.to_array());
             ball.normals.push(turned(corner).to_array());
-            ball.whole.push(turned(whole).extend(1.0 - covered).to_array());
+            ball.whole.push(turned(whole).extend((1.0 - covered) * cloud.edge).to_array());
             ball.uvs.push([cloud.drift, height]);
-            let up = turned(corner).dot(view.up);
-            let lifted = up * BILLOW_LIFT * if up < 0.0 { puff.under } else { 1.0 };
+            let lifted = if cloud.kind == Kind::Patch {
+                // From under there is no top to a ball: its thick middle a
+                // little grey, its thin edge light; and no ball's shade to
+                // one side of it.
+                creased *= 0.4;
+                (0.3 - turned(corner).dot(-view.toward).max(0.0)) * PATCH_SHADE
+            } else {
+                let up = turned(corner).dot(view.up);
+                up * BILLOW_LIFT * if up < 0.0 { puff.under } else { 1.0 }
+            };
             ball.colours.push([cloud.bright + lifted - creased * CREASE, cloud.far, puff.soft, puff.solid]);
         }
         hung.push(ball);
@@ -937,7 +1096,16 @@ mod tests {
 
     use super::*;
 
-    const KINDS: [Kind; 6] = [Kind::Heap, Kind::Tower, Kind::Bank, Kind::Tuft, Kind::Streak, Kind::Scrap];
+    const KINDS: [Kind; 8] = [
+        Kind::Heap,
+        Kind::Tower,
+        Kind::Bank,
+        Kind::Tuft,
+        Kind::Streak,
+        Kind::Scrap,
+        Kind::Heart,
+        Kind::Patch,
+    ];
 
     #[test]
     fn a_ball_has_92_corners_and_every_face_of_it_faces_out() {
@@ -956,7 +1124,7 @@ mod tests {
     #[test]
     fn the_clouds_are_one_mesh_the_furthest_ball_first() {
         let hung = hung_clouds();
-        assert!(hung.len() > 200 && hung.len() < 420, "{} balls", hung.len());
+        assert!(hung.len() > 200 && hung.len() < 460, "{} balls", hung.len());
         // Furthest first: drawn in that order from the middle of them, a
         // nearer ball is laid over a further.
         assert!(hung.windows(2).all(|pair| pair[0].out >= pair[1].out));
@@ -968,7 +1136,7 @@ mod tests {
         }
         assert!(built.indices.iter().all(|&index| (index as usize) < built.positions.len()));
         // Not so much that the sky is a tenth of what there is to draw.
-        assert!(built.positions.len() < 40_000, "{}", built.positions.len());
+        assert!(built.positions.len() < 42_000, "{}", built.positions.len());
     }
 
     #[test]
@@ -978,13 +1146,14 @@ mod tests {
         let clouds = sky_of_clouds();
         for kind in KINDS {
             let count = clouds.iter().filter(|cloud| cloud.kind == kind).count();
-            assert!(count >= 2, "{kind:?}: {count}");
+            // (One heart, and only the one.)
+            assert!(if kind == Kind::Heart { count == 1 } else { count >= 2 }, "{kind:?}: {count}");
             // And no kind is most of the sky.
             assert!(count * 5 < clouds.len() * 2, "{kind:?}: {count} of {}", clouds.len());
         }
         // Round each ring, as it was asked for: a neighbour of another
         // kind, but for the tufts, which come in twos.
-        for drift in [1.0, 2.0, 3.0] {
+        for drift in [FAR_DRIFT, LOWER_DRIFT, HIGH_DRIFT] {
             let mut ring: Vec<&Cloud> = clouds.iter().filter(|cloud| cloud.drift == drift && cloud.kind != Kind::Scrap).collect();
             ring.sort_by(|a, b| a.azimuth.total_cmp(&b.azimuth));
             assert!(ring.len() >= 8);
@@ -997,7 +1166,7 @@ mod tests {
             assert!(taken < TAU * 0.8, "{taken}");
         }
         // The widest many times the narrowest, and the highest the lowest.
-        let whole: Vec<&Cloud> = clouds.iter().filter(|cloud| cloud.kind != Kind::Scrap).collect();
+        let whole: Vec<&Cloud> = clouds.iter().filter(|cloud| !matches!(cloud.kind, Kind::Scrap | Kind::Patch)).collect();
         let widths: Vec<f32> = whole.iter().map(|cloud| cloud.width() / cloud.distance).collect();
         let heights: Vec<f32> = whole.iter().map(|cloud| (cloud.reaches().1.y - cloud.reaches().0.y) / cloud.distance).collect();
         let span = |all: &[f32]| all.iter().cloned().fold(0.0, f32::max) / all.iter().cloned().fold(f32::INFINITY, f32::min);
@@ -1021,8 +1190,11 @@ mod tests {
     fn every_cloud_hangs_over_the_horizon_and_clear_of_the_camera() {
         for cloud in sky_of_clouds() {
             assert!(cloud.elevation > 0.03, "a cloud's foot under the horizon");
-            // None higher than half way up the sky.
-            assert!(cloud.elevation < 0.9, "{}", cloud.elevation);
+            // None but a patch, which is made to be seen from under, higher
+            // than half way up the sky; and no patch right overhead, where
+            // it would only turn on the spot.
+            assert!(cloud.elevation < if cloud.kind == Kind::Patch { 1.48 } else { 0.9 }, "{}", cloud.elevation);
+            assert_eq!(cloud.kind == Kind::Patch, cloud.elevation > 0.85);
             assert!(!cloud.puffs.is_empty());
             // Round the sky a whole number of times an hour, so that it is
             // where it was when the frame's time goes back to nothing.
@@ -1049,6 +1221,9 @@ mod tests {
             }
             for uv in &ball.uvs {
                 assert!((-1e-4..=1.0 + 1e-4).contains(&uv[1]), "{}", uv[1]);
+                // Quicker than they were, and still a whole number of
+                // times round in an hour.
+                assert!(uv[0] >= 2.0 && uv[0].fract() == 0.0);
             }
             for colour in &ball.colours {
                 // Lit about as brightly as the rest, a billow's lift and a
@@ -1090,6 +1265,7 @@ mod tests {
             yaw: 0.0,
             drift: 2.0,
             bright: 1.0,
+            edge: 1.0,
             far: 0.1,
         };
         let (corners, _) = ball();
@@ -1157,33 +1333,122 @@ mod tests {
 
     #[test]
     fn the_clouds_cover_no_more_of_the_sky_than_those_before_them() {
-        // What is drawn see-through is what the clouds cost. The sky of
-        // 2026-12-02 (APK 76): 312 balls, 7,975 square degrees between
-        // them, and 2,747 in the widest look, the camera's 98 degrees
-        // across.
+        // What is drawn see-through is what the clouds cost. The first sky
+        // of 2026-12-02 (APK 76): 312 balls, 7,715 square degrees between
+        // them as the eye sees them, and 2,722 in the one look with the
+        // most in it, the camera's 98 degrees by 66. (7,975 and 2,747 by a
+        // rougher sum, until the clouds overhead wanted a look that could
+        // be up.)
         let hung = hung_clouds();
         let spread: f32 = hung.iter().map(|ball| ball.spread).sum();
-        assert!(spread < 7_975.0, "{spread}");
+        assert!(spread < 7_715.0, "{spread}");
+        let (across, up) = (49.0f32.to_radians().tan(), 33.0f32.to_radians().tan());
         let mut most = 0.0f32;
-        for step in 0..72 {
-            let look = (step as f32 * 5.0).to_radians();
-            let inside: f32 = hung
-                .iter()
-                .filter(|ball| {
-                    let at = Vec3::from(ball.positions[0]);
-                    let off = (at.z.atan2(at.x) - look + PI).rem_euclid(TAU) - PI;
-                    off.abs() < 49.0f32.to_radians()
-                })
-                .map(|ball| ball.spread)
-                .sum();
-            most = most.max(inside);
+        for pitch in (0..90).step_by(5) {
+            for round in (0..360).step_by(5) {
+                let (pitch, round) = ((pitch as f32).to_radians(), (round as f32).to_radians());
+                let forward = dir_from_elev_azim(pitch, round);
+                let right = Vec3::new(-round.sin(), 0.0, round.cos());
+                let over = forward.cross(right);
+                let over = if over.y < 0.0 { -over } else { over };
+                let inside: f32 = hung
+                    .iter()
+                    .filter(|ball| {
+                        let way = Vec3::from(ball.positions[0]).normalize();
+                        let ahead = way.dot(forward);
+                        ahead > 0.0 && (way.dot(right) / ahead).abs() < across && (way.dot(over) / ahead).abs() < up
+                    })
+                    .map(|ball| ball.spread)
+                    .sum();
+                most = most.max(inside);
+            }
         }
-        assert!(most < 2_747.0, "{most}");
+        assert!(most < 2_722.0, "{most}");
         // Every kind is some of it, the towers and the heaps the most.
         let of = |kind: Kind| hung.iter().filter(|ball| ball.kind == kind).map(|ball| ball.spread).sum::<f32>();
         for kind in KINDS {
-            assert!(of(kind) > 50.0, "{kind:?}: {}", of(kind));
+            assert!(of(kind) > 30.0, "{kind:?}: {}", of(kind));
         }
-        assert!(of(Kind::Tower) + of(Kind::Heap) > spread * 0.5);
+        assert!(of(Kind::Tower) + of(Kind::Heap) > spread * 0.45);
+    }
+
+    #[test]
+    fn one_small_cloud_is_a_heart() {
+        // Hajun, 2026-12-02: "make just one of the small cloud to be a cute
+        // heart shape cloud".
+        let clouds = sky_of_clouds();
+        let heart = clouds.iter().find(|cloud| cloud.kind == Kind::Heart).unwrap();
+        // Small, square to the eye, low enough to be seen from the side,
+        // and with an outline firmer than a cloud's.
+        let (least, most) = heart.reaches();
+        let (wide, high) = (most.x - least.x, most.y - least.y);
+        assert!(wide / heart.distance < 0.14 && (wide / high - 1.0).abs() < 0.25, "{wide} by {high}");
+        assert!(heart.yaw == 0.0 && heart.elevation < 0.5 && heart.edge < 0.5 && !heart.footed);
+        // What its balls cover, across it at a height: from where to where.
+        let across = |y: f32| {
+            let mut span: Option<(f32, f32)> = None;
+            for puff in &heart.puffs {
+                let off = (y - puff.middle.y) / puff.reach.y;
+                if off.abs() < 1.0 {
+                    let half = puff.reach.x * (1.0 - off * off).sqrt();
+                    let (from, to) = (puff.middle.x - half, puff.middle.x + half);
+                    span = Some(span.map_or((from, to), |(a, b): (f32, f32)| (a.min(from), b.max(to))));
+                }
+            }
+            span
+        };
+        // The same either side of its middle, widest at its lobes, and
+        // narrowing all the way down to its point.
+        let mut last = f32::INFINITY;
+        for step in (1..=12).rev() {
+            let y = least.y + high * step as f32 / 16.0;
+            let (from, to) = across(y).unwrap();
+            assert!((from + to).abs() < wide * 0.01, "lopsided at {y}");
+            assert!(to - from < last + wide * 0.01, "no narrower at {y}");
+            last = to - from;
+        }
+        assert!(last < wide * 0.4);
+        // And the notch between its lobes: at its very top there is cloud
+        // either side of the middle and none in it.
+        let top = most.y - high * 0.06;
+        let in_the_middle = heart.puffs.iter().any(|puff| {
+            let off = (Vec2::new(0.0, top) - puff.middle.truncate()) / puff.reach.truncate();
+            off.length() < 1.0
+        });
+        assert!(across(top).is_some() && !in_the_middle);
+        // It hangs in clear sky: no cloud of its ring within its own width
+        // of it either side.
+        for cloud in clouds.iter().filter(|cloud| cloud.drift == heart.drift && cloud.kind != Kind::Heart && cloud.kind != Kind::Scrap) {
+            let apart = ((cloud.azimuth - heart.azimuth + PI).rem_euclid(TAU) - PI).abs();
+            assert!(apart > (cloud.width() * 0.5 + wide * 1.5) / heart.distance, "{:?} at {apart}", cloud.kind);
+        }
+    }
+
+    #[test]
+    fn there_are_clouds_overhead_made_to_be_seen_from_under() {
+        // Hajun, 2026-12-02: "it seems there is not much cloud directly
+        // above the sky, so add some cloud above too".
+        let clouds = sky_of_clouds();
+        let patches: Vec<&Cloud> = clouds.iter().filter(|cloud| cloud.kind == Kind::Patch).collect();
+        assert!(patches.len() >= 6);
+        // All round the top of the sky, from half way up it to near the
+        // top: one within twelve degrees of straight up, and no quarter of
+        // the sky without one.
+        assert!(patches.iter().any(|patch| patch.elevation > 78.0f32.to_radians()));
+        for quarter in 0..4 {
+            let from = quarter as f32 * TAU / 4.0;
+            assert!(patches.iter().any(|patch| (patch.azimuth - from).rem_euclid(TAU) < TAU / 4.0), "none in quarter {quarter}");
+        }
+        for patch in &patches {
+            // No flat foot, which from under would be all of it; flat and
+            // wide; and lit from the way the eye looks at it.
+            assert!(!patch.footed);
+            let (least, most) = patch.reaches();
+            assert!((most.y - least.y) < (most.x - least.x) * 0.5);
+        }
+        let hung = hung_clouds();
+        for ball in hung.iter().filter(|ball| ball.kind == Kind::Patch) {
+            assert!(ball.whole.iter().all(|whole| whole[1] > 0.3), "a patch lit from under");
+        }
     }
 }

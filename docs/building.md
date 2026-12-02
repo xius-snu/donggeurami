@@ -7,6 +7,40 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 79: the black dotted line up the sky put right; the clouds twice as fast, some overhead, one a heart
+
+2026-12-02, 13:20 here (04:20 UTC). Not asked for in so many words this
+time: Hajun had put APK 78 on his phone, sent a picture of a black dotted
+line up the sky, and asked three things more of the clouds
+(`docs/rendering-and-frame-rate.md`, at the top); each of the three asks
+before it that day ended "build apk and push", and he sees none of it
+without an APK, so this was built and pushed as those were (my call). One
+session's work; no other session was running.
+
+- **No deploy**: nothing in `shared/` or `server/` changed. Protocol 28
+  still: APK 67 to 78 play on.
+- `versionCode` 79, read back with `aapt dump badging`. cargo ndk 3 m 40 s
+  (`release-android`), stripped from 214.2 MB to 119.2 MB (1.3 MB less
+  than APK 78's, which had been 1.1 MB more than APK 76's for no more
+  code: how the compiler lays the one big crate out, it seems, and not
+  what is in it), `GameActivity_onCreate` and the ten `MainActivity`
+  methods in it, and in it by name "the sky is hung" and the sky's shader
+  with the line that was wrong put right (`around` kept over nothing),
+  with none of the names of the throwaway code the pictures were taken
+  with. Gradle 4 s. 150,072,607 bytes: 316 of the game's files under
+  `assets/`, each equal byte for byte to the one on disk (none added or
+  changed), the library equal to the stripped one; `assets/` hashed the
+  same before the build and after Gradle.
+- **Before it**, on the source it was built from: the game's unit tests,
+  704, pass; the desktop build runs hidden with nothing in its log but
+  "the sky is hung: clouds of 39100 corners, 884 stars"; the iPhone's
+  type-check passes (`check_on_windows.sh`).
+- Committed and pushed in one commit with this entry, everything but
+  Hajun's own `todotasks.txt` and the sound files.
+- **Not installed on a phone from here**: none was attached. APK 78 is
+  the one he has had on his; whether the line is gone in this one is his
+  to see.
+
 ## APK 78: the sky blue down to a thin line of haze at the horizon
 
 2026-12-02, 12:19 here (03:19 UTC). Asked for: "go and build apk and push

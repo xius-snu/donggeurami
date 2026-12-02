@@ -14,11 +14,11 @@
 //!   is the world's own fog (`sky::haze`) so that the two meet without a
 //!   seam.
 //! - **The clouds** ([`Clouds`], `clouds.wgsl`) are heaps of soft balls,
-//!   of six kinds and every size (`clouds`, which has their shapes), each
-//!   lit as one from the sun's or the moon's side, its edge fading away
-//!   into the sky, drifting round it; there or not as the settings'
-//!   Graphics tab has them (`settings::Graphics::clouds`), being the
-//!   costliest of the three.
+//!   of six kinds and every size, a heart among them and patches high
+//!   overhead (`clouds`, which has their shapes), each lit as one from the
+//!   sun's or the moon's side, its edge fading away into the sky, drifting
+//!   round it; there or not as the settings' Graphics tab has them
+//!   (`settings::Graphics::clouds`), being the costliest of the three.
 //! - **The stars** ([`Stars`], `stars.wgsl`) are small squares that face the
 //!   camera, each a point of light.
 //!
@@ -724,6 +724,33 @@ mod tests {
         // The world's water after the clouds, and before the rest of it.
         let water = super::super::first::BEHIND;
         assert!(CLOUDS_BEHIND < water && water < -100_000.0);
+    }
+
+    #[test]
+    fn nothing_in_the_sky_s_shaders_is_raised_to_a_power_from_under_nothing() {
+        // A power of what is under nothing, and the length-one of what has
+        // no length, are whatever a GPU says: Hajun's phone says no number
+        // at all, and draws that black (a dotted black line up the sky
+        // right opposite the sun, where rounding put a nothing a hair
+        // under, 2026-12-02; the PC it was made on drew it as it should).
+        // So every power here is of something floored over nothing, and
+        // nothing a mesh hands down is `normalize`d between its corners
+        // but what cannot come to nothing there.
+        let dome = include_str!("dome.wgsl");
+        for power in dome.split("pow(").skip(1) {
+            let of = power.split(',').next().unwrap_or("");
+            assert!(
+                of.starts_with("down") || of.starts_with("around") || of.starts_with("max("),
+                "pow({of}, ..)"
+            );
+        }
+        assert!(dome.contains("let down = max(1.0 - h, 0.00001);"));
+        assert!(dome.contains("let around = clamp(dot(level, dome.side.xy) * 0.5 + 0.5, 0.00001, 1.0);"));
+        assert!(dome.contains("pow(max(dot(way, to_light), 0.00001), fog.directional_light_exponent)"));
+        let clouds = include_str!("clouds.wgsl");
+        assert!(!clouds.contains("pow("));
+        assert!(!clouds.contains("normalize(in.whole") && !clouds.contains("normalize(mix("));
+        assert!(!include_str!("stars.wgsl").contains("pow("));
     }
 
     #[test]
