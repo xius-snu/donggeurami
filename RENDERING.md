@@ -497,9 +497,16 @@ and in a game of Bridge Wars:
   meshes are made, and a shader that did not compile says so there
   (`adb logcat -d | grep RustStdoutStderr`).
 - **Clouds and stars**: each one mesh in the sorted see-through phase, the
-  phase the Adreno dropped without `NoIndirectDrawing`. White heaps by day,
-  lit from the sun's side; by night stars that twinkle, none of them in front
-  of a cloud or of the moon.
+  phase the Adreno dropped without `NoIndirectDrawing`. By day white clouds
+  of every size, lit from the sun's side (since later on 2026-12-02 of six
+  kinds, `src/sky/clouds.rs`: towers, long banks, heaps, tufts, two thin
+  streaks, scraps), each one's outline fading softly into the sky, with no
+  hard rim and no ball of a cloud seen through another; by night stars that
+  twinkle, none of them in front of a cloud or of the moon.
+- **A bubble against the sea** (since later on 2026-12-02,
+  `src/sky/first.rs`): in a house at the town's edge, with the sea behind
+  the bubble over a thing of yours, the bubble is drawn whole and the sea
+  not over it; and the shore, the pond and the fountain are as they were.
 - **The horizon**: the far sea goes into the sky with no hard line, and no
   band of another colour between the two. (The sky's horizon is the fog's own
   colour put through the camera's tonemapping, the call the fountain's shader
@@ -535,7 +542,24 @@ Found on the way, of Bevy 0.19:
   world's own see-through things. Without that they would be drawn wherever
   the camera's facing put the middle of the world, some of the time after a
   speech bubble or the fountain's water, and so over it (read out of Bevy's
-  source; with it, no cloud was seen over anything).
+  source; with it, no cloud was seen over anything). **The sea was drawn so
+  until later that day**: one sheet four kilometres across, its middle the
+  middle of the world, which from a house at the town's edge looking out is
+  behind the camera, so the sea was taken for the nearest thing and drawn
+  last, over a bubble in front of it (Hajun saw it). Water is now taken to
+  be further off than anything in the world (`sky::DrawnFirst`,
+  `src/sky/first.rs`: the sea and every part of a map that is water), by a
+  system in the render world that writes the phase's own number just before
+  it is sorted, and nothing else. **Not by the material's `depth_bias`**: a
+  `StandardMaterial`'s is the order and also a push back in the depth the
+  frame keeps (`depth_stencil.bias.constant`), by so many of the depth's
+  smallest steps, which over triangles 80 m long is the GPU's to say.
+- **A thing that is only ever seen from one side can be told what depends
+  on the eye when its mesh is made.** The camera is always in the middle of
+  the sky, so each cloud's outline as the eye sees it never changes: where a
+  ball of a cloud has only sky behind it, where it lies in the shade of a
+  nearer one, and which of it is its top, are worked out once
+  (`clouds::hang`) and ride in the mesh.
 - **Fog is laid in before the tonemapping, as light**, so a fog's colour is
   not what is seen. The pale haze that shows as (0.83, 0.92, 0.98) is
   (1.7, 3.9, 7.0) as light, several times as bright as anything the sun

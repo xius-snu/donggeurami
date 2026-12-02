@@ -7,6 +7,182 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Clouds of six kinds with a soft edge; water drawn before every other see-through thing (2026-12-02, later)
+
+Hajun, of the sky of that morning (the next entry): "i think every cloud
+look similar. they should look different. also i think u should make the
+cloud's outer edges more soft". And while that was being done: "also i
+noticed one small glitch which is the ocean water through the window, it
+renders on top of the proximity button of my furniture for some reason.
+fix and build apk and push".
+
+`src/sky/clouds.rs` (new: the clouds' shapes, which were in `dome.rs`),
+`src/sky/clouds.wgsl`, `src/sky/first.rs` (new), `src/sky.rs`,
+`src/sky/dome.rs`, `src/island.rs`. The app's own: nothing in `shared/` or
+`server/`, no deploy. **In APK 77** (`docs/building.md`). **None of it
+seen on a phone**: every picture and number here is the desktop build's.
+
+**What the clouds were.** Twenty-five heaps, all made one way (a row of
+balls, bigger toward the middle, more heaped on them, a top on the
+biggest) at three sizes, nine along the horizon, ten over the lower sky,
+six higher, spaced evenly round each; every ball with the same hard edge,
+the outer fifteenth of it soft. In any one look there were five to eight
+of them, each the last one again.
+
+**What they are** (`clouds::sky_of_clouds`): 31 clouds of six kinds and 14
+scraps, 350 balls in one mesh of 32,200 corners, still one draw.
+
+- **A heap**: a row of balls bigger toward where it is highest, which is
+  seldom its middle, more heaped on those; smooth, or budded all over, as
+  it is thrown. Eight.
+- **A tower**: rows of balls one on another, each row narrower and a
+  little to one side, about as high as it is wide; the biggest stands 24
+  degrees up the sky from a foot in the haze. Four.
+- **A bank**: a long low row that rises and falls along it, its ends
+  tapering away. Six.
+- **A tuft**: a ball with a smaller at its side, or three. Eleven, some
+  in twos.
+- **A streak**: a long thin band, low in the sky, with no foot. Two.
+- **Scraps**: shreds of a few small soft balls beside the heaps and the
+  towers. Fourteen.
+
+They hang in three rings as before (the horizon's, the lower sky's, and
+higher and nearer, drifting once, twice and three times round in an
+hour), but each ring's clouds are asked for one after another by name, so
+that no two neighbours are of a kind (the tufts apart), with more clear
+sky before some than others: one stretch of the sky is crowded and the
+next nearly clear. The widest is seven times as wide as the narrowest, the
+highest ten times as high as the lowest; each is as often made the other
+way round, and turned a little from lying square to the eye. A test
+keeps all of that (`no_two_clouds_side_by_side_are_of_a_kind_and_they_are_of_every_size`).
+
+**A cloud is only ever seen from one side**, and the rest follows from
+that. The camera is always in the middle of the sky and a cloud only goes
+round it, so what the eye sees of each cloud never changes, and whatever
+depends on where the eye is can be worked out once, as the game starts,
+and told to each corner of the mesh (`clouds::hang`). Three things are:
+
+- **The edge of the whole cloud.** Each ball's outline as the eye sees it
+  is worked out (`Outline`), and each corner is told whether there is
+  another ball of its cloud behind it there, or only sky. Where only sky,
+  the ball's edge is soft a long way in (`clouds.wgsl`, `OUTER_SOFT` 0.75:
+  the outer third of it) and more ragged; among the others it is as firm
+  as it was (`FIRM` 0.36, the outer fifteenth). So a cloud keeps its
+  billows and its outline fades away into the sky, which is what he asked
+  for. (The number rides where "how near the outside of the cloud" rode,
+  the fourth of the mesh's tangents: that was a guess from how far the
+  corner was from the cloud's middle, good for one shape of cloud.)
+- **The shade under a billow** (`CREASE`): a ball is darker just outside
+  the edge of a nearer ball of its cloud, deep under it and faint over
+  and beside it.
+- **A billow's own top and underside** (`BILLOW_LIFT`): each ball is a
+  little lighter toward its top as the eye sees it, and darker under.
+
+The last two are added to how brightly the corner is lit, the number that
+was one brightness for the whole cloud, and cost the shader one sum. The
+cloud as a whole is still lit as one long rounded shape for the most part.
+The silver lining, the edge shining toward the light, is kept to clouds
+near the sun or the moon (the sixteenth power of how nearly the eye looks
+at the light, where it was the seventh): with an edge this soft, every
+cloud on the sun's side of the sky had a bright shell.
+
+**What they cost.** What is drawn see-through is what the clouds cost,
+and how much of the sky their balls cover between them, as the eye sees
+them, measures it: 5,887 square degrees, where the morning's covered
+7,975; in the widest look, the camera's 98 degrees across, 2,421, where
+it was 2,747 (`the_clouds_cover_no_more_of_the_sky_than_those_before_them`
+keeps both under what they were). 350 balls for 312, so 3,500 more
+corners. The shader reads the noise once, as it did, and has two sums
+more. On the laptop (RTX 5070, the dev build, hidden, held to 60 frames a
+second that day) the GPU read 13.3% and 13.1% with these in a look full
+of them, 10.2% and 12.3% with the morning's, and 11.9% with no clouds at
+all: nothing to tell apart at that load, and I would not claim it either
+way from those readings. By the count of what is drawn they are no
+dearer. **Not measured on a phone.**
+
+**Tried and turned down**, each looked at:
+
+- An edge soft over half the ball (0.9): every cloud a smudge, and blue,
+  the sky showing through most of it.
+- The noise wearing at the whole ball and not only toward its edge: holes
+  in the middle of big balls, and whatever was behind seen through them.
+- Each ball lit by the way out of its neighbours as well (a field of
+  them, for rounder billows): a ball that stood partly inside another was
+  lit from inside that one, and dark; and each ball lit more as a ball
+  (a `LIT_AS_ONE` of 0.62) was glass, a bright rim and a dull face.
+- The shade of a nearer ball all the way round it: the further balls dark
+  all over, holes in the cloud.
+- Buds in front of the ball they bud from: spots on its face. They are
+  behind it, showing over its edge, and soft all round with no dark
+  underside (`Puff::melting`), as a billow lying on a tower's face is.
+- A tower as one column of balls, each on the last: a snowman.
+- A streak as long flat see-through wisps end to end: a string of beads,
+  each seen through the next; as one long ball: a flying saucer; and high
+  in the sky, seen from under: a dark stick. They are low, of solid low
+  balls with a soft edge, and there are two.
+- One dark patch on the biggest tower's top that took an hour: it was a
+  tuft of the next ring passing in front of it, its flat foot in shade.
+  Nothing was wrong.
+
+**Water is drawn before every other see-through thing**
+(`sky::DrawnFirst`, `src/sky/first.rs`). Bevy draws what is see-through
+furthest first and takes how far off a thing is from one point of it, the
+middle of its mesh. The sea is one sheet four kilometres across whose
+middle is the middle of the world: from a house at the town's edge,
+looking out, that is behind the camera, so the sea was taken for the
+nearest thing there is and drawn last, over the bubble that stood in
+front of it (a bubble, being see-through, is not written into the depth
+the frame keeps, so nothing stopped it). It was so before the morning's
+work, for anything see-through seen against the sea from there: a bubble,
+someone's words over their head, a sign's. Now what carries `DrawnFirst`,
+the sea and every part of a map whose material is `water` (the pond, the
+fountain's bowls), is taken to be further off than anything in the world
+(but nearer than the clouds and the stars): a system in the render world,
+just before the see-through things are put in order, says so of each of
+them every frame (Bevy keeps what it is to draw from frame to frame and
+makes it again as a thing changes). **Only the order changes**: the same
+material, the same shader, the same depth, so the shore is where it was.
+
+- *Turned down*: the water's own `depth_bias`, which would have been one
+  line. A `StandardMaterial`'s is the order and also a push back in the
+  frame's depth, by so many of the smallest steps the depth can hold, and
+  how far that is across a sheet with triangles 80 m long is the GPU's to
+  say: the shore could have moved on a phone and not on this PC. A
+  material of its own for the sea, with the push taken out again
+  (`ExtendedMaterial`): a pipeline the phone has never built. And the sea
+  moved along ahead of the camera, so that its middle is always far off:
+  the sea only, not a pond.
+- What is under the water and see-through would now be drawn over it.
+  There is nothing: Knock Off's ice shrinks to nothing as it sinks, and
+  everything else see-through stands over water.
+
+**Checked**, in the desktop build, hidden (`RT_BACKGROUND=1`), offline:
+
+- The game's unit tests, 700, pass: nine of them new, the clouds' own
+  (their kinds and sizes, the edge, the billows, what they cover, every
+  ball facing out, nothing under the horizon), three that were of the old
+  shapes gone with them.
+- Pictures of the sky from ten views (the camera as the game has it, four
+  from behind you, six round the horizon) at noon, the sunset, midnight
+  and dawn, and close-ups of each kind of cloud, each looked at; the
+  morning's clouds from the same six views beside them.
+- **The bubble**: two bubbles put in the air at the town's edge with the
+  camera looking out over the sea past them. Without the fix the sea is
+  drawn over both; with it they are drawn whole. The pond and the
+  fountain, looked down on from the same build with the fix and without:
+  the same picture.
+- **Not checked**: anything on a phone. His own bubble through his own
+  window (the cause is the same from any place that looks out from the
+  town). A frame's cost there. The settings' Clouds switch, not pressed
+  again: the clouds are the entity they were, and `dome::cover` is as it
+  was.
+
+**Calls that were mine**: which kinds, and how many of each; towers as big
+as they are; the sky a quarter less covered than it was, with clear
+stretches; how soft the edge is (the outer third; softer was a smudge);
+the streaks kept, at two; the lining narrowed; the pond's water in the
+fix as well as the sea he named.
+
 ## A sky drawn by shaders, haze over the far world, a lighter night, shadows to choose (2026-12-02)
 
 Hajun: "i want graphic update. make the sky more beautiful. make the

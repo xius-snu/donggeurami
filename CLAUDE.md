@@ -22,13 +22,17 @@ As of 2026-12-02: `PROTOCOL_VERSION` 28 (since 2026-11-30: Bridge Wars'
 anchors mending, their laser and fortifying, the fireball, the computer's
 players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
 placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
-and older are told to update**), **APK 76** (`versionCode`, built
+and older are told to update**), **APK 77** (`versionCode`, built
 2026-12-02, not put on a phone from here, `docs/building.md`), the server
 deployed at 08:51:42 UTC on 2026-12-01 (17:51 in Korea) with everything in
 `server/` and `shared/` (`docs/online.md`), the binary before kept as
-`.prev-2026-12-01`. **All of it committed and pushed, up to APK 76 and
+`.prev-2026-12-01`. **All of it committed and pushed, up to APK 77 and
 since**, but the music's and the sound effects' files (`assets/sounds/`,
-kept out of git, `.gitignore`): **the sky drawn by shaders of its own**
+kept out of git, `.gitignore`): the clouds of six kinds and every size,
+their outlines fading into the sky, and water drawn before every other
+see-through thing, so that the sea is not over a bubble in front of it
+(`docs/rendering-and-frame-rate.md`, APK 77, no deploy, not seen on a
+phone); **the sky drawn by shaders of its own**
 (a blue deepening upward, lit clouds, wisps, sunsets round the sun's
 side, a moon, stars and the Milky Way), haze over the far world, the
 night three and a half times as light and the low sun a paler gold, and
@@ -240,7 +244,17 @@ to try again.
   `sky::Look`. **The camera has Bevy's fog, thin** (`sky::haze`,
   `HAZE_DENSITY`: a thirtieth across the town), and the sky's horizon is
   drawn as that fog; a fog's colour is light, several times brighter than
-  what it shows as (`RENDERING.md`).
+  what it shows as (`RENDERING.md`). The clouds' shapes are
+  `src/sky/clouds.rs`: a cloud is only ever seen from one side, so its
+  soft edge and its billows' shade are worked out as its mesh is made; a
+  test keeps them covering no more of the sky than they did.
+- **Water is drawn before every other see-through thing** (since
+  2026-12-02, `sky::DrawnFirst`, `src/sky/first.rs`: the sea and every part
+  of a map that is water). Bevy orders the see-through by the middle of
+  each mesh, and a big sheet's middle may be behind the camera. Give
+  anything new that is a wide sheet of water the marker; never a
+  `StandardMaterial`'s `depth_bias` for the order, which moves its depth
+  too.
 - What gives off light at night is a list by material (`lamps::SOURCES`):
   street lamps' `lightbulb`, Bridge Wars' anchors' `spawn`; and two of the
   shop's things by kind, the Chandelier and the Lamp With Shade

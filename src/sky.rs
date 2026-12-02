@@ -65,8 +65,12 @@ use crate::island::Venue;
 use crate::settings::Graphics;
 use crate::{Player, ThirdPersonCamera, WATER_Y};
 
+mod clouds;
 mod dome;
+mod first;
 mod noise;
+
+pub(crate) use first::DrawnFirst;
 
 /// How long each part of the day is, in seconds. The day starts with the sun
 /// already up, past sunrise.
@@ -704,6 +708,7 @@ pub(crate) fn plugin(app: &mut App) {
             (pass_the_day.in_set(DaySystems), haze.after(DaySystems), cast_shadows, bob_sea),
         );
     dome::plugin(app);
+    first::plugin(app);
 }
 
 /// Where the time of day moves on ([`Daylight`]): whatever follows it runs
@@ -714,10 +719,12 @@ pub(crate) struct DaySystems;
 /// The sea: a sheet of translucent blue at [`WATER_Y`], bobbing gently. Shared
 /// by every platform, like everything else in here; it is drawn in the sorted
 /// transparent phase, which is the one the phone's camera needs
-/// `NoIndirectDrawing` for.
+/// `NoIndirectDrawing` for, and of the world's see-through things it is
+/// drawn first ([`DrawnFirst`]), whatever stands over it after.
 pub(crate) fn sea(water: &Water) -> impl Bundle {
     (
         Sea,
+        DrawnFirst,
         Mesh3d(water.sheet.clone()),
         MeshMaterial3d(water.material.clone()),
         Transform::from_xyz(0.0, WATER_Y, 0.0),

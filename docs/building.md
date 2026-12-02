@@ -7,6 +7,44 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 77: clouds of six kinds with a soft edge; the sea no longer drawn over a bubble
+
+2026-12-02, 11:16 here (02:16 UTC). Asked for: "fix and build apk and
+push", at the end of two asks of the sky's clouds and of the sea drawn
+over a bubble (`docs/rendering-and-frame-rate.md`, at the top). One
+session's work; the other session was idle, with nothing of its own in the
+tree.
+
+- **No deploy**: nothing in `shared/` or `server/` changed. Protocol 28
+  still: APK 67 to 76 play on.
+- `versionCode` 77, read back with `aapt dump badging`. cargo ndk 2 m 47 s
+  (`release-android`), stripped from 215.8 MB to 120.5 MB,
+  `GameActivity_onCreate` and the ten `MainActivity` methods in it, and in
+  it by name "the sky is hung" and the cloud shader as it now is
+  (`OUTER_SOFT` 0.75), with none of the names of the throwaway code the
+  clouds were tried with. Its code is 1.1 MB more than APK 76's: 58 KB of
+  that is the clouds' shapes and the water's order by name (`llvm-nm` on
+  the library before it was stripped); the rest I cannot account for by
+  name, nothing else of the source having changed (how the compiler laid
+  the one big crate out, I take it). Gradle 17 s, and 2 s the second time
+  (below). 151,368,735 bytes: 316 of
+  the game's files under `assets/`, each equal byte for byte to the one on
+  disk (none added or changed), the library equal to the stripped one;
+  `assets/` hashed the same before the build and after Gradle.
+- **Before it**: the game's unit tests, 700, pass on the source it was
+  built from; the iPhone's type-check passes (`check_on_windows.sh`); the
+  desktop build runs hidden with nothing in its log but "the sky is hung:
+  clouds of 32200 corners, 884 stars"; and pictures taken of the tidied
+  shapes and shader are those of the ones that were judged, but for the
+  clouds' drift between two shots. (The library was built twice: two
+  comments and a line of one test were added after the first, the desktop
+  run and the type-check, and the tests were run again after them; the
+  APK is of the second, with nothing changed after its build began.)
+- Committed and pushed in one commit with this entry, everything but
+  Hajun's own `todotasks.txt` and the sound files.
+- **Not installed on a phone from here**: none was attached. Nothing of
+  the sky has been seen on one yet, APK 76's nor this.
+
 ## APK 76: the sky by shaders, haze, a lighter night, Shadows and Clouds to choose; the sound effects out by a way of their own
 
 2026-12-02, 04:53 here (19:53 UTC on the 1st). Asked for: "then build apk

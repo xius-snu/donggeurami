@@ -532,7 +532,7 @@ fn read_island(
         if material.is_some_and(|name| is_material(&name.0, WATER_MATERIAL)) {
             commands
                 .entity(entity)
-                .insert((MeshMaterial3d(water.material.clone()), NotShadowCaster));
+                .insert((MeshMaterial3d(water.material.clone()), NotShadowCaster, sky::DrawnFirst));
             continue;
         }
         if known || skinned {

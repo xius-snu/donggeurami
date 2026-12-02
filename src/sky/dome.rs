@@ -13,10 +13,12 @@
 //!   glows, and along the horizon the haze the far world fades into, which
 //!   is the world's own fog (`sky::haze`) so that the two meet without a
 //!   seam.
-//! - **The clouds** ([`Clouds`], `clouds.wgsl`) are heaps of soft balls on
-//!   flat feet, each heap lit as one from the sun's or the moon's side,
-//!   drifting round the sky; there or not as the settings' Graphics tab has
-//!   them (`settings::Graphics::clouds`), being the costliest of the three.
+//! - **The clouds** ([`Clouds`], `clouds.wgsl`) are heaps of soft balls,
+//!   of six kinds and every size (`clouds`, which has their shapes), each
+//!   lit as one from the sun's or the moon's side, its edge fading away
+//!   into the sky, drifting round it; there or not as the settings'
+//!   Graphics tab has them (`settings::Graphics::clouds`), being the
+//!   costliest of the three.
 //! - **The stars** ([`Stars`], `stars.wgsl`) are small squares that face the
 //!   camera, each a point of light.
 //!
@@ -25,9 +27,9 @@
 //! moved, placed or sorted from one frame to the next, and what colours it
 //! is written only as the time of day moves on ([`paint`]), a quarter of a
 //! second at a time, which by day is the sun's way alone. The clouds are in
-//! the mesh furthest first ([`clouds`]): seen from the middle of them, which
-//! is where the camera always is, that is the order to draw them in from
-//! anywhere.
+//! the mesh furthest first (`clouds::build`): seen from the middle of them,
+//! which is where the camera always is, that is the order to draw them in
+//! from anywhere.
 //!
 //! The sky's colours are the screen's own (`sky::Look`), drawn as they are,
 //! as the plain sky was; only the haze goes through the camera's
@@ -38,13 +40,13 @@ use bevy::asset::{RenderAssetUsages, uuid_handle};
 use bevy::camera::ClearColorConfig;
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
-use bevy::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology, VertexAttributeValues};
+use bevy::mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology};
 use bevy::pbr::{MaterialPipeline, MaterialPipelineKey};
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError};
 use bevy::shader::{Shader, ShaderRef};
 
-use super::{SkyState, dir_from_elev_azim, hash01, lerp, noise};
+use super::{SkyState, hash01, lerp, noise};
 use crate::ThirdPersonCamera;
 use crate::settings::Graphics;
 
@@ -68,10 +70,11 @@ const MOON_CLEARS: f32 = 1.5;
 const MOON: [f32; 3] = [0.93, 0.95, 1.0];
 
 /// Where things sit among what is drawn see-through, furthest first: the
-/// stars behind everything, then the clouds, then the world's own (the sea,
-/// the fountain, a bubble over someone's head). Each is added to how far off
-/// Bevy takes a thing to be (`Material::depth_bias`), which for these two,
-/// that stand at the middle of the world for all Bevy knows, would be
+/// stars behind everything, then the clouds, then the world's water
+/// (`first::BEHIND`), then the rest of the world's own (the fountain's
+/// running water, a bubble over someone's head). Each is added to how far
+/// off Bevy takes a thing to be (`Material::depth_bias`), which for these
+/// two, that stand at the middle of the world for all Bevy knows, would be
 /// anything.
 const STARS_BEHIND: f32 = -2.0e6;
 const CLOUDS_BEHIND: f32 = -1.0e6;
@@ -540,279 +543,19 @@ fn shell() -> Mesh {
         .with_inserted_indices(Indices::U32(indices))
 }
 
-/// One ball of a cloud, where the cloud is hung: its middle, and how far it
-/// reaches along the cloud, up, and toward the eye.
-#[derive(Clone, Copy, Debug)]
-struct Puff {
-    middle: Vec3,
-    reach: Vec3,
-    /// How wide its soft edge is: how squarely a point of it has to face
-    /// the eye to be all there (at 0.38, the outer twelfth of it is soft;
-    /// at 0.62, tried first, the outer fifth, and a cloud was a bunch of
-    /// bubbles, each seen through the next).
-    soft: f32,
-}
-
-/// A cloud: where its foot hangs and how far out, what it is made of, and
-/// how it goes.
-#[derive(Clone, Debug)]
-struct Cloud {
-    azimuth: f32,
-    elevation: f32,
-    distance: f32,
-    puffs: Vec<Puff>,
-    /// How far across it is, and how high its top is over its foot.
-    width: f32,
-    top: f32,
-    /// How many times round the sky it drifts in an hour: a whole number,
-    /// the frame's time going back to nothing every hour (`clouds.wgsl`).
-    drift: f32,
-    bright: f32,
-    /// How far off it is, from 0 to 1: how much of the low sky's colour it
-    /// takes.
-    far: f32,
-}
-
-/// A heaped cloud, `width` across: a row of balls along its foot, the
-/// middle ones bigger, more heaped on those, and a top on the biggest.
-fn heaped(seed: u32, width: f32) -> (Vec<Puff>, f32) {
-    let roll = |lane: u32| hash01(seed, 40 + lane);
-    let along = 4 + (roll(0) * 3.0) as u32;
-    let mut puffs = Vec::new();
-    let mut top = 0.0f32;
-    for i in 0..along {
-        let share = (i as f32 + 0.5) / along as f32;
-        let lane = 10 * (i + 1);
-        // Tallest toward the middle of it.
-        let swell = 1.0 - (2.0 * share - 1.0).powi(2) * 0.72;
-        let reach = width / along as f32 * lerp(0.66, 0.86, roll(lane)) * (0.72 + 0.5 * swell);
-        let x = (share - 0.5) * width * 0.88 + (roll(lane + 1) - 0.5) * reach * 0.3;
-        let z = (roll(lane + 2) - 0.5) * reach * 0.5;
-        let foot = Puff {
-            middle: Vec3::new(x, reach * 0.4, z),
-            reach: Vec3::new(reach, reach * 0.8, reach * 0.9),
-            soft: 0.38,
-        };
-        top = top.max(foot.middle.y + foot.reach.y);
-        puffs.push(foot);
-        if swell > 0.45 {
-            let upper = reach * lerp(0.6, 0.8, roll(lane + 3));
-            let over = Puff {
-                middle: Vec3::new(
-                    x + (roll(lane + 4) - 0.5) * reach * 0.7,
-                    foot.middle.y + reach * lerp(0.62, 0.8, roll(lane + 5)),
-                    z + (roll(lane + 6) - 0.5) * reach * 0.4,
-                ),
-                reach: Vec3::new(upper, upper * 0.88, upper * 0.9),
-                soft: 0.35,
-            };
-            top = top.max(over.middle.y + over.reach.y);
-            puffs.push(over);
-            if swell > 0.8 && roll(lane + 7) > 0.35 {
-                let crown = upper * lerp(0.6, 0.75, roll(lane + 8));
-                let tip = Puff {
-                    middle: Vec3::new(
-                        over.middle.x + (roll(lane + 9) - 0.5) * upper * 0.5,
-                        over.middle.y + upper * 0.7,
-                        over.middle.z,
-                    ),
-                    reach: Vec3::new(crown, crown * 0.9, crown * 0.9),
-                    soft: 0.31,
-                };
-                top = top.max(tip.middle.y + tip.reach.y);
-                puffs.push(tip);
-            }
-        }
-    }
-    (puffs, top)
-}
-
-/// Every cloud in the sky: banks of them far off along the horizon, and
-/// heaps scattered over the sky up to half way to its top, each layer
-/// drifting the same way, the nearer the quicker. None higher: a heap seen
-/// from right underneath is a blot (tried, as flat scatters of balls), and
-/// the top of the sky has the wisps and the stars.
-fn sky_of_clouds() -> Vec<Cloud> {
-    let mut all = Vec::new();
-    let mut seed = 0;
-    let mut layer = |count: u32, mut each: Box<dyn FnMut(u32, f32) -> Cloud>| {
-        for i in 0..count {
-            seed += 1;
-            // Round the sky, none of a layer right behind another.
-            let azimuth = (i as f32 + hash01(seed, 1) * 0.7) / count as f32 * std::f32::consts::TAU;
-            all.push(each(seed, azimuth));
-        }
-    };
-    // Far banks, their feet in the haze.
-    layer(
-        9,
-        Box::new(|seed, azimuth| {
-            let width = lerp(52.0, 84.0, hash01(seed, 2));
-            let (puffs, top) = heaped(seed, width);
-            Cloud {
-                azimuth,
-                elevation: lerp(2.6, 6.0, hash01(seed, 3)).to_radians(),
-                distance: lerp(128.0, 138.0, hash01(seed, 4)),
-                puffs,
-                width,
-                top,
-                drift: 1.0,
-                bright: lerp(0.94, 1.0, hash01(seed, 5)),
-                far: lerp(0.3, 0.46, hash01(seed, 6)),
-            }
-        }),
-    );
-    // Heaps over the lower sky.
-    layer(
-        10,
-        Box::new(|seed, azimuth| {
-            let width = lerp(30.0, 50.0, hash01(seed, 2));
-            let (puffs, top) = heaped(seed, width);
-            Cloud {
-                azimuth,
-                elevation: lerp(10.0, 26.0, hash01(seed, 3)).to_radians(),
-                distance: lerp(108.0, 120.0, hash01(seed, 4)),
-                puffs,
-                width,
-                top,
-                drift: 2.0,
-                bright: lerp(0.95, 1.02, hash01(seed, 5)),
-                far: lerp(0.1, 0.24, hash01(seed, 6)),
-            }
-        }),
-    );
-    // And a few smaller ones higher up, nearer.
-    layer(
-        6,
-        Box::new(|seed, azimuth| {
-            let width = lerp(20.0, 32.0, hash01(seed, 2));
-            let (puffs, top) = heaped(seed, width);
-            Cloud {
-                azimuth,
-                elevation: lerp(29.0, 44.0, hash01(seed, 3)).to_radians(),
-                distance: lerp(90.0, 100.0, hash01(seed, 4)),
-                puffs,
-                width,
-                top,
-                drift: 3.0,
-                bright: 1.0,
-                far: 0.04,
-            }
-        }),
-    );
-    all
-}
-
-/// A ball of a cloud where it hangs in the sky, with what its corners are
-/// told.
-struct Hung {
-    /// How far its middle is from the middle of the sky.
-    out: f32,
-    positions: Vec<[f32; 3]>,
-    /// The way each corner of the ball faces; and the way the whole cloud
-    /// faces there, taken as one long rounded shape, which the shader
-    /// lights it by for the most part, so that a cloud is lit as one heap
-    /// and not as so many balls, with, fourth, how near the outside of
-    /// that shape the corner is.
-    normals: Vec<[f32; 3]>,
-    whole: Vec<[f32; 4]>,
-    uvs: Vec<[f32; 2]>,
-    colours: Vec<[f32; 4]>,
-}
-
-/// Every ball of every cloud, hung, the furthest first.
-fn hung_clouds() -> Vec<Hung> {
-    let ball = Sphere::new(1.0).mesh().ico(2).expect("an icosphere");
-    let Some(VertexAttributeValues::Float32x3(corners)) = ball.attribute(Mesh::ATTRIBUTE_POSITION) else {
-        unreachable!("an icosphere has positions");
-    };
-    let mut hung = Vec::new();
-    for cloud in sky_of_clouds() {
-        // Where its foot hangs, and its own three ways: along it, up, and
-        // away from the eye.
-        // (Along, up and away as a right hand has them, so that a ball's
-        // faces still face out of it: mirrored, every one would face in,
-        // and none be drawn.)
-        let foot = dir_from_elev_azim(cloud.elevation, cloud.azimuth) * cloud.distance;
-        let along = Vec3::new(cloud.azimuth.sin(), 0.0, -cloud.azimuth.cos());
-        let away = Vec3::new(cloud.azimuth.cos(), 0.0, cloud.azimuth.sin());
-        let place = |local: Vec3| foot + along * local.x + Vec3::Y * local.y + away * local.z;
-        for puff in &cloud.puffs {
-            let mut ball = Hung {
-                out: place(puff.middle).length(),
-                positions: Vec::with_capacity(corners.len()),
-                normals: Vec::with_capacity(corners.len()),
-                whole: Vec::with_capacity(corners.len()),
-                uvs: Vec::with_capacity(corners.len()),
-                colours: Vec::with_capacity(corners.len()),
-            };
-            // The whole cloud as one long rounded shape, from a little way
-            // up it: the way out of that at any point of it.
-            let whole = Vec3::new(cloud.width * 0.5, cloud.top * 0.85, cloud.width * 0.2);
-            for &corner in corners {
-                let corner = Vec3::from(corner);
-                // Nothing of a ball hangs under the cloud's foot: what
-                // would is pressed flat against it, so that the cloud
-                // stands on a flat foot, which from underneath is its dark
-                // underside. (Faded out there instead, the first clouds
-                // were hollow from below: arcs, the far side of each ball
-                // not being drawn.)
-                let mut local = puff.middle + corner * puff.reach;
-                local.y = local.y.max(0.0);
-                // A ball stretched is rounder across its long way.
-                let facing = (corner / puff.reach).normalize();
-                let from_its_middle = local - Vec3::Y * cloud.top * 0.25;
-                let out_of_it = (from_its_middle / (whole * whole)).normalize_or(facing);
-                // How near the outside of the whole cloud this is, from 0,
-                // deep in it, to 1: only out there is a cloud thin enough
-                // for light to shine through its edge.
-                let outer = smoothstep(0.5, 1.0, (from_its_middle / whole).length());
-                let hung = |way: Vec3| along * way.x + Vec3::Y * way.y + away * way.z;
-                ball.positions.push(place(local).to_array());
-                ball.normals.push(hung(facing).to_array());
-                ball.whole.push(hung(out_of_it).extend(outer).to_array());
-                ball.uvs.push([cloud.drift, local.y / cloud.top]);
-                ball.colours.push([cloud.bright, cloud.far, puff.soft, 1.0]);
-            }
-            hung.push(ball);
-        }
-    }
-    hung.sort_by(|a, b| b.out.total_cmp(&a.out));
-    hung
-}
-
-/// Every cloud, in one mesh, the furthest ball first.
+/// Every cloud, in one mesh, the furthest ball first (`clouds`, which has
+/// their shapes).
 fn clouds() -> Mesh {
-    let ball = Sphere::new(1.0).mesh().ico(2).expect("an icosphere");
-    let Some(order) = ball.indices() else {
-        unreachable!("an icosphere has indices");
-    };
-    let hung = hung_clouds();
-    let corners: usize = hung.iter().map(|ball| ball.positions.len()).sum();
-    let mut positions = Vec::with_capacity(corners);
-    let mut normals = Vec::with_capacity(corners);
-    let mut whole = Vec::with_capacity(corners);
-    let mut uvs = Vec::with_capacity(corners);
-    let mut colours = Vec::with_capacity(corners);
-    let mut indices = Vec::with_capacity(order.len() * hung.len());
-    for ball in hung {
-        let first = positions.len() as u32;
-        indices.extend(order.iter().map(|index| first + index as u32));
-        positions.extend(ball.positions);
-        normals.extend(ball.normals);
-        whole.extend(ball.whole);
-        uvs.extend(ball.uvs);
-        colours.extend(ball.colours);
-    }
+    let built = super::clouds::build();
     // (The way the whole cloud faces at each corner goes to the shader as
     // the mesh's tangents, which a cloud has no other use for.)
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, whole)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
-        .with_inserted_indices(Indices::U32(indices))
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, built.positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, built.normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, built.whole)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, built.uvs)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, built.colours)
+        .with_inserted_indices(Indices::U32(built.indices))
 }
 
 /// One star: the way to it, how big its square is from its middle to its
@@ -912,68 +655,27 @@ fn stars() -> Mesh {
 
 #[cfg(test)]
 mod tests {
+    use bevy::mesh::VertexAttributeValues;
+
     use super::*;
 
     #[test]
-    fn the_clouds_are_one_mesh_the_furthest_ball_first() {
-        let hung = hung_clouds();
-        assert!(hung.len() > 150 && hung.len() < 400, "{} balls", hung.len());
-        // Furthest first: drawn in that order from the middle of them, a
-        // nearer ball is laid over a further.
-        assert!(hung.windows(2).all(|pair| pair[0].out >= pair[1].out));
+    fn the_clouds_are_one_mesh_with_all_a_corner_is_told() {
+        // (Their shapes, and what each corner is told, are `clouds`' own
+        // tests.)
         let mesh = clouds();
-        let ball = Sphere::new(1.0).mesh().ico(2).unwrap();
-        assert_eq!(mesh.count_vertices(), hung.len() * ball.count_vertices());
-        assert_eq!(
-            mesh.indices().map(|indices| indices.len()),
-            ball.indices().map(|indices| indices.len() * hung.len())
-        );
-        // Not so much that the sky is a tenth of what there is to draw.
-        assert!(mesh.count_vertices() < 70_000, "{}", mesh.count_vertices());
-    }
-
-    #[test]
-    fn every_cloud_hangs_over_the_horizon_and_clear_of_the_camera() {
-        for cloud in sky_of_clouds() {
-            assert!(cloud.elevation > 0.03, "a cloud's foot under the horizon");
-            assert!(!cloud.puffs.is_empty() && cloud.top > 0.0);
-            // Round the sky a whole number of times an hour, so that it is
-            // where it was when the frame's time goes back to nothing.
-            assert_eq!(cloud.drift.fract(), 0.0);
-            assert!(cloud.drift >= 1.0);
+        let corners = mesh.count_vertices();
+        assert!(corners > 10_000 && corners % 92 == 0, "{corners}");
+        for told in [
+            Mesh::ATTRIBUTE_POSITION,
+            Mesh::ATTRIBUTE_NORMAL,
+            Mesh::ATTRIBUTE_TANGENT,
+            Mesh::ATTRIBUTE_UV_0,
+            Mesh::ATTRIBUTE_COLOR,
+        ] {
+            assert_eq!(mesh.attribute(told).map(|values| values.len()), Some(corners));
         }
-        for ball in hung_clouds() {
-            for corner in &ball.positions {
-                // Nothing of the sky comes near the camera in its middle.
-                assert!(Vec3::from(*corner).length() > 40.0, "{corner:?}");
-            }
-            for normal in &ball.normals {
-                assert!((Vec3::from(*normal).length() - 1.0).abs() < 1e-3);
-            }
-            for whole in &ball.whole {
-                assert!((Vec4::from(*whole).truncate().length() - 1.0).abs() < 1e-3);
-            }
-        }
-    }
-
-    #[test]
-    fn every_ball_of_a_cloud_faces_out() {
-        // Its faces wound as a ball's are, each facing the way its corners
-        // do: what faces in is not drawn, and a ball hung mirrored was
-        // none of it drawn (the first clouds of 2026-12-02, which were not
-        // there).
-        let ball = Sphere::new(1.0).mesh().ico(2).unwrap();
-        let order: Vec<usize> = ball.indices().unwrap().iter().collect();
-        for hung in hung_clouds().iter().step_by(7) {
-            for face in order.chunks(3) {
-                let [a, b, c] = [face[0], face[1], face[2]].map(|corner| Vec3::from(hung.positions[corner]));
-                let facing = (b - a).cross(c - a);
-                let out = Vec3::from(hung.normals[face[0]]) + Vec3::from(hung.normals[face[1]]) + Vec3::from(hung.normals[face[2]]);
-                // (A face pressed flat against the cloud's foot still
-                // faces down, as the foot of its ball did.)
-                assert!(facing.dot(out) >= 0.0);
-            }
-        }
+        assert_eq!(mesh.indices().map(|indices| indices.len()), Some(corners / 92 * 180 * 3));
     }
 
     #[test]
@@ -1014,6 +716,9 @@ mod tests {
         // Furthest first: a thing is drawn sooner the smaller this is, and
         // the world's own are within a few thousand metres of nothing.
         assert!(STARS_BEHIND < CLOUDS_BEHIND && CLOUDS_BEHIND < -100_000.0);
+        // The world's water after the clouds, and before the rest of it.
+        let water = super::super::first::BEHIND;
+        assert!(CLOUDS_BEHIND < water && water < -100_000.0);
     }
 
     #[test]
