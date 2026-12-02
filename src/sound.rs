@@ -29,6 +29,13 @@
 //! delay as the device gives (`mixer`, `out`, since 2026-12-02): the music
 //! alone is Bevy's audio's.
 //!
+//! **On an iPhone** (since 2026-12-02; Hajun: "they work perfectly on
+//! android, but not on iphone - i dont hear the music or the sfx at all"):
+//! its app is built from the repository, which has the sounds only locked
+//! (`mobile/ios/lock_sounds.sh`: run it after changing one, and a test here
+//! says when it has not been), and the phone is told what kind of sound the
+//! game's is, heard with its switch at silent ([`session`]).
+//!
 //! The town's buses had an engine for an evening, heard from where each bus
 //! was, until Hajun had it taken out ("remove engine sound just keep music");
 //! its loop went from `assets/` on 2026-12-01, with Pelican Breeze.
@@ -36,6 +43,7 @@
 pub(crate) mod effects;
 mod mixer;
 mod out;
+pub(crate) mod session;
 
 use bevy::audio::Volume;
 use bevy::prelude::*;
@@ -238,7 +246,7 @@ pub(crate) fn plugin(app: &mut App) {
         return;
     }
     app.add_systems(Startup, play_music)
-        .add_systems(Update, (follow, play_again, hush).chain());
+        .add_systems(Update, (follow, play_again, hush, say_it_plays).chain());
 }
 
 /// The town's music and the games', each played once and started over as it
@@ -335,6 +343,16 @@ fn hush(
                 sink.play();
             }
         }
+    }
+}
+
+/// Says in the log that a piece of music has been taken up to play, each
+/// time one is (as the app opens, and as a piece starts over): a phone that
+/// is silent has only its log to say how far its sound got (an iPhone's
+/// `log.txt`), and a piece whose file is not in the app is never taken up.
+fn say_it_plays(music: Query<&Music, Added<AudioSink>>) {
+    for playing in &music {
+        info!("the music is taken up to play: {} ({:?})", playing.track.title(), playing.place);
     }
 }
 
@@ -445,6 +463,42 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The iPhone's app is built from the repository (Codemagic), which has
+    /// the sounds only locked, `mobile/ios/sounds/`: every sound the game
+    /// plays has to be locked there as it is here, or that app plays
+    /// without it and says nothing. `bash mobile/ios/lock_sounds.sh` locks
+    /// what has changed.
+    #[test]
+    fn the_sounds_locked_for_the_iphone_are_the_ones_here() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let locked = root.join("mobile").join("ios").join("sounds");
+        let list = std::fs::read_to_string(locked.join("list")).expect("mobile/ios/sounds/list");
+        let size = |file: String| std::fs::metadata(locked.join(file)).map_or(0, |file| file.len());
+        let sounds = all_music().map(|track| track.file).chain(effects::EFFECTS.iter().map(|effect| effect.file));
+        for file in sounds {
+            let bytes = std::fs::read(root.join("assets").join(file)).expect("the sound's file");
+            let hash: String = ring::digest::digest(&ring::digest::SHA256, &bytes).as_ref().iter().map(|byte| format!("{byte:02x}")).collect();
+            assert!(
+                list.lines().any(|line| line.trim_end() == format!("{hash}  {file}")),
+                "{file} is not locked for the iPhone's build as it is here: run `bash mobile/ios/lock_sounds.sh`"
+            );
+            // Locked, it is as long as itself made up to the next sixteen
+            // bytes (AES in blocks), and its own key 256 (locked to a key
+            // of 2,048 bits).
+            let name = &hash[..24];
+            assert_eq!(size(format!("{name}.locked")), (bytes.len() as u64 / 16 + 1) * 16, "{file}: run `bash mobile/ios/lock_sounds.sh`");
+            assert_eq!(size(format!("{name}.key")), 256, "{file}: run `bash mobile/ios/lock_sounds.sh`");
+        }
+        // And nothing is listed there twice, nor anything that is not under
+        // `sounds/`, which is all the build's script will open.
+        let paths: Vec<&str> = list.lines().filter_map(|line| line.trim_end().split_once("  ")).map(|(_, path)| path).collect();
+        assert!(paths.iter().all(|path| path.starts_with("sounds/") && !path.contains("..")), "{paths:?}");
+        let mut once = paths.clone();
+        once.sort_unstable();
+        once.dedup();
+        assert_eq!(once.len(), paths.len(), "{paths:?}");
     }
 
     #[test]

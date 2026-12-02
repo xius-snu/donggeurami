@@ -55,6 +55,15 @@
 //! legs had, and none at all was heard in the air, which hopping along you
 //! never left as that told it.
 //!
+//! **An output that has stopped is not played into** (since 2026-12-02, with
+//! the iPhone's sound, `session`; mine): one that runs is asked for sound by
+//! the device every few thousandths of a second, so one that has gone a
+//! second unasked has been stopped from outside, as an iPhone stops an app's
+//! for a call or an alarm and does not start it again ([`Pulse`]). It is
+//! opened again, and until the device asks the new one the effects go by
+//! Bevy's audio, late and heard, where they would have gone unheard into
+//! nothing.
+//!
 //! Mine: each play's pitch a little up or down, by as much as its effect
 //! says ([`Effect::vary`]), so that a sound heard over and over is not the
 //! same twice; no more than eight of one effect at once, the oldest faded
@@ -73,7 +82,7 @@ use bevy::window::AppLifecycle;
 
 use super::mixer::{Mixer, Sound};
 use super::out::Output;
-use super::{Audio, loudness};
+use super::{Audio, loudness, session};
 use crate::Player;
 
 /// A sound effect: its file, under `assets/`; how loud it plays with the
@@ -147,6 +156,70 @@ const LANDED_AFTER: f32 = 0.09;
 /// quickest stride there is (a run with a speed potion, a step every 0.12
 /// s).
 const STEP_GAP: f32 = 0.085;
+
+/// How long an output that runs may go without the device asking it for
+/// sound before it is taken for stopped, in seconds: it is asked every few
+/// thousandths of one.
+const STALLED_AFTER: f64 = 1.0;
+
+/// Whether the device goes on asking the effects' output for sound: how many
+/// times it had asked when last looked at (`Mixer::asked`), when that last
+/// moved or the output was last set going, in seconds of the app's clock,
+/// and how many times in a row the output has been found stopped and opened
+/// again without the device asking it for anything since.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub(crate) struct Pulse {
+    asked: u32,
+    since: f64,
+    stalls: u32,
+}
+
+impl Pulse {
+    /// Looked at each frame, at `now`: `running`, whether the output is
+    /// open, awake and not known to be gone, and `was`, whether it was at
+    /// the last look; `asked`, how many times the device has asked for sound
+    /// in all. Whether it has stopped: run all of [`STALLED_AFTER`] and not
+    /// been asked once, which is said once for each such stretch.
+    ///
+    /// An output asleep is not asked, and is nothing wrong; nor is one only
+    /// now set going found stopped for however long the app was put away
+    /// before.
+    pub(crate) fn stopped(&mut self, now: f64, was: bool, running: bool, asked: u32) -> bool {
+        let moved = asked != self.asked;
+        if running && moved {
+            self.stalls = 0;
+        }
+        if !running || !was || moved {
+            self.asked = asked;
+            self.since = now;
+            return false;
+        }
+        if now - self.since < STALLED_AFTER {
+            return false;
+        }
+        self.stalls += 1;
+        self.since = now;
+        true
+    }
+
+    /// Whether what is played may be handed to the output: not while one
+    /// opened in place of a stopped one has yet to be asked for anything.
+    pub(crate) fn sounding(&self) -> bool {
+        self.stalls == 0
+    }
+
+    /// How long to leave it before opening the output again, in seconds,
+    /// having found it stopped: at once the first time, then every two
+    /// seconds, and after five of those every half minute, for as long as
+    /// it takes (a call may be a long one).
+    pub(crate) fn wait(&self) -> f64 {
+        match self.stalls {
+            0 | 1 => 0.0,
+            2..=6 => 2.0,
+            _ => 30.0,
+        }
+    }
+}
 
 /// What [`play`] goes by, the whole app's: the mixer the effects' output
 /// plays; each effect's sound, once it is decoded, in [`EFFECTS`]' order;
@@ -279,14 +352,22 @@ struct Loaded(Vec<Handle<AudioSource>>);
 
 /// The effects' output, and how it is kept: when it was last tried for, in
 /// seconds of the app's clock, and how often in a row it would not open;
-/// whether the app is put away; and when how prompt it is was last said.
+/// whether the app is put away, and whether it has come to the front at all
+/// yet; when how prompt it is was last said; whether the output was running
+/// at the last look, and whether the device goes on asking it for sound
+/// ([`Pulse`]); and whether an iPhone last asked for its sound would not
+/// give it (`session::wake`).
 #[derive(Default)]
 struct Device {
     out: Option<Output>,
     try_at: f64,
     refused: u32,
     away: bool,
+    fronted: bool,
     said_at: f64,
+    ran: bool,
+    pulse: Pulse,
+    kept_from: bool,
 }
 
 /// `heard`: whether effects are played at all (there is sound, and this is
@@ -355,25 +436,51 @@ fn decode(loaded: Res<Loaded>, sources: Res<Assets<AudioSource>>, time: Res<Time
     *done = all || time.elapsed_secs() > 60.0;
 }
 
+/// Asks an iPhone for its sound again (`session::wake`; nothing anywhere
+/// else), and says so in the log where it will not give it: once, for as
+/// long as it goes on not giving it (`kept_from`, whoever asks keeps).
+fn wake(kept_from: &mut bool) {
+    match session::wake() {
+        Ok(()) => *kept_from = false,
+        Err(error) => {
+            if !std::mem::replace(kept_from, true) {
+                warn!("the iPhone will not give the game its sound back ({error}): asked again as the sound effects' output is tried again");
+            }
+        }
+    }
+}
+
 /// Keeps the effects' output: opened as the app opens, and again whenever
-/// the device goes from under it (tried once a second, then every five);
-/// asleep while the app is put away or the bar is at nothing; and as loud as
-/// the bar says. Now and then, how prompt it has been.
+/// the device goes from under it (tried once a second, then every five) or
+/// stops asking it for sound ([`Pulse`]); asleep while the app is put away
+/// or the bar is at nothing; and as loud as the bar says. Now and then, how
+/// prompt it has been.
 fn tend(mut device: NonSendMut<Device>, mut lifecycle: MessageReader<AppLifecycle>, audio: Res<Audio>, time: Res<Time<Real>>) {
     let Some(shared) = SHARED.get() else {
         return;
     };
+    let now = time.elapsed_secs_f64();
     for event in lifecycle.read() {
         match event {
             AppLifecycle::WillSuspend | AppLifecycle::Suspended => device.away = true,
-            AppLifecycle::WillResume | AppLifecycle::Running => device.away = false,
+            AppLifecycle::WillResume | AppLifecycle::Running => {
+                // Come to the front, the first time or again: an iPhone is
+                // asked for its sound before the output is set going below
+                // (a call or an alarm may have had it meanwhile), and an
+                // output waiting to be tried again is tried now.
+                if device.away || !device.fronted {
+                    wake(&mut device.kept_from);
+                    device.try_at = device.try_at.min(now);
+                }
+                device.away = false;
+                device.fronted = true;
+            }
             AppLifecycle::Idle => {}
         }
     }
     if audio.is_changed() {
         shared.level.store(loudness(audio.effects).to_bits(), Ordering::Relaxed);
     }
-    let now = time.elapsed_secs_f64();
     if device.out.as_ref().is_some_and(Output::lost) {
         warn!("the sound effects' output has gone from under them: opening it again");
         device.out = None;
@@ -381,9 +488,21 @@ fn tend(mut device: NonSendMut<Device>, mut lifecycle: MessageReader<AppLifecycl
     }
     let wanted = STRAIGHT_OUT && !device.away && audio.effects > 0.0;
     if device.out.is_none() && wanted && now >= device.try_at {
+        // (After one that would not open, or stopped: an iPhone asked for
+        // its sound again first.)
+        if device.refused > 0 || !device.pulse.sounding() {
+            wake(&mut device.kept_from);
+        }
         match Output::open(&shared.mixer) {
             Ok(out) => {
-                info!("the sound effects play straight out: {}", out.opened);
+                // (Said each time but in a long run of outputs that stop,
+                // one after another: twice a minute would fill the log.)
+                if device.pulse.wait() < 30.0 {
+                    info!("the sound effects play straight out: {}", out.opened);
+                    if let Some(phone) = session::said() {
+                        info!("{phone}");
+                    }
+                }
                 device.out = Some(out);
                 device.refused = 0;
             }
@@ -402,7 +521,22 @@ fn tend(mut device: NonSendMut<Device>, mut lifecycle: MessageReader<AppLifecycl
             info!("the sound effects' output {what}");
         }
     }
-    let live = device.out.as_ref().is_some_and(|out| out.running() && !out.lost());
+    // Running, is it asked for sound? One that is not has been stopped from
+    // outside: let go of, and another opened in its place.
+    let running = device.out.as_ref().is_some_and(|out| out.running() && !out.lost());
+    let was = std::mem::replace(&mut device.ran, running);
+    let unsure = !device.pulse.sounding();
+    if device.pulse.stopped(now, was, running, shared.mixer.asked()) {
+        if !unsure {
+            warn!("the device has stopped asking the sound effects' output for sound: opening another, and the effects through the music's until it is asked");
+        }
+        device.out = None;
+        device.ran = false;
+        device.try_at = now + device.pulse.wait();
+    } else if unsure && device.pulse.sounding() {
+        info!("the device asks the sound effects' output for sound again");
+    }
+    let live = device.ran && device.pulse.sounding();
     if shared.live.load(Ordering::Relaxed) != live {
         shared.live.store(live, Ordering::Relaxed);
     }
@@ -682,6 +816,69 @@ mod tests {
         };
         assert!((lead(&SPLAT) - 0.164).abs() < 0.003, "{}", lead(&SPLAT));
         assert_eq!(lead(&PUNCH), 0.0);
+    }
+
+    #[test]
+    fn an_output_the_device_has_stopped_asking_is_found_out_and_one_asleep_is_not() {
+        // Sounding: asked every frame, for a minute. Never stopped. (A frame
+        // a 128th of a second, which a number holds exactly.)
+        let frame = 1.0 / 128.0;
+        let mut pulse = Pulse::default();
+        let (mut now, mut asked) = (0.0f64, 0u32);
+        assert!(!pulse.stopped(now, false, true, asked), "only now set going");
+        for _ in 0..7_680 {
+            now += frame;
+            asked += 1;
+            assert!(!pulse.stopped(now, true, true, asked));
+        }
+        assert!(pulse.sounding());
+        // The device stops asking (a call takes an iPhone's sound): found
+        // out a second on, once, and what is played is no longer handed it.
+        let mut found = Vec::new();
+        for index in 0..192 {
+            now += frame;
+            if pulse.stopped(now, true, true, asked) {
+                found.push(index);
+            }
+        }
+        assert_eq!(found, [127], "a second on, and once");
+        assert!(!pulse.sounding());
+        assert_eq!(pulse.wait(), 0.0, "another opened at once");
+        // The one opened in its place is not trusted until it is asked for
+        // something, and then is.
+        assert!(!pulse.stopped(now, false, true, asked));
+        assert!(!pulse.sounding());
+        now += 0.01;
+        assert!(!pulse.stopped(now, true, true, asked + 3));
+        assert!(pulse.sounding());
+        // One after another that is never asked: left two seconds each, and
+        // after five of those half a minute.
+        let mut pulse = Pulse::default();
+        let mut waits = Vec::new();
+        let mut now = 0.0;
+        for _ in 0..9 {
+            assert!(!pulse.stopped(now, false, true, 7));
+            now += STALLED_AFTER;
+            assert!(pulse.stopped(now, true, true, 7));
+            waits.push(pulse.wait());
+            now += pulse.wait();
+        }
+        assert_eq!(waits, [0.0, 2.0, 2.0, 2.0, 2.0, 2.0, 30.0, 30.0, 30.0]);
+        // Asleep (the app put away, the bar at nothing), an output is asked
+        // for nothing and nothing is wrong, however long; and woken an hour
+        // on it is not found stopped for that hour.
+        let mut pulse = Pulse::default();
+        assert!(!pulse.stopped(0.0, false, true, 0));
+        assert!(!pulse.stopped(0.5, true, true, 40));
+        assert!(!pulse.stopped(0.6, true, false, 41), "put to sleep, one last asking on its way");
+        assert!(!pulse.stopped(3_600.0, false, true, 41), "woken");
+        assert!(!pulse.stopped(3_600.5, true, true, 41), "not yet a second unasked");
+        assert!(!pulse.stopped(3_600.6, true, true, 60));
+        assert!(pulse.sounding());
+        // A frame that takes three seconds is no stop: the device asked
+        // meanwhile.
+        assert!(!pulse.stopped(3_603.6, true, true, 600));
+        assert!(pulse.sounding());
     }
 
     /// Where each effect's sound comes, for setting how much of its head is

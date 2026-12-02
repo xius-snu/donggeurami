@@ -7,6 +7,37 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The iPhone's build has the game's sounds: locked in the repository, opened on Codemagic (2026-12-02; no APK)
+
+Hajun: "they work perfectly on android, but not on iphone - i dont hear
+the music or the sfx at all. fix and push to git". The whole account is
+at the top of `docs/town.md`, and `IOS.md`, "The sounds", is what whoever
+builds needs. What it changes in building:
+
+- **The iPhone's app is built from the repository, and the sounds are out
+  of git** (`.gitignore`), so it was built without them. They are in the
+  repository locked now, `mobile/ios/sounds/` (20 files, 7.3 MB), and
+  `codemagic.yaml`'s TestFlight workflow opens them into `assets/sounds/`
+  as its second step, "Open the game's sounds"
+  (`mobile/ios/unlock_sounds.sh`), with the key the app is signed with;
+  it stops the build if it cannot.
+- **After putting in or changing a sound: `bash
+  mobile/ios/lock_sounds.sh`**, from Git Bash on this PC, and commit
+  `mobile/ios/sounds/`. A unit test fails until then
+  (`the_sounds_locked_for_the_iphone_are_the_ones_here`), so a build
+  whose tests are run first is not made without it. The APK is as it
+  was: built here, with the sounds off the disk.
+- **No APK**: 79 is still the newest. The Android side gains only
+  `effects::Pulse` (an output the device has stopped asking is opened
+  again), which stays quiet on a device that goes on asking, and a line
+  in the log as a piece of music is taken up; both are in the next APK.
+  **No deploy** (nothing in `shared/` or `server/`), protocol 28 still.
+  **No `ios-*` tag** pushed: Hajun's to ask for, or a build started by
+  hand in Codemagic.
+- Before the commit: the game's unit tests, 706, pass; the iPhone's
+  type-check passes; the desktop build runs hidden with its sound probed
+  and nothing wrong in its log. Nothing of it on an iPhone.
+
 ## APK 79: the black dotted line up the sky put right; the clouds twice as fast, some overhead, one a heart
 
 2026-12-02, 13:20 here (04:20 UTC). Not asked for in so many words this

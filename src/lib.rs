@@ -1856,7 +1856,11 @@ fn plugins() -> PluginGroupBuilder {
     // sound hardware, awake every few milliseconds for a game that makes no
     // sound. It comes back with the music or a sound effect (`sound::any`).
     if sound::any() {
-        plugins
+        // And just before it, an iPhone is told what kind of sound the
+        // game's is (`sound::session`): Bevy's audio opens the device as it
+        // is built, and a phone told nothing by then plays the game only
+        // with its switch off silent. Nothing anywhere else.
+        plugins.add_before::<AudioPlugin>(sound::session::Ready)
     } else {
         plugins.disable::<AudioPlugin>()
     }
@@ -4355,6 +4359,9 @@ mod plugin_tests {
         // Left out with no music and no sound effects, back with either;
         // and no gamepad is read.
         assert_eq!(plugins.enabled::<AudioPlugin>(), sound::any());
+        // And with it, what tells an iPhone the kind of sound the game's is,
+        // put in before it (`add_before`).
+        assert_eq!(plugins.enabled::<sound::session::Ready>(), sound::any());
         assert!(!plugins.enabled::<GilrsPlugin>());
         assert!(plugins.enabled::<TaskPoolPlugin>());
     }

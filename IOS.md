@@ -360,6 +360,83 @@ its own there (Keys, + , Apple Push Notifications service): `SERVER.md`,
 phone's `log.txt` first ("Apple has given this phone its token", or why
 not).
 
+## The sounds (since 2026-12-02)
+
+Hajun, 2026-12-02: "the sound effects and the music too, they work
+perfectly on android, but not on iphone - i dont hear the music or the sfx
+at all". Two things, the first certain and the second likely; the whole
+account is at the top of `docs/town.md`.
+
+**1. The iPhone's app had no sounds in it.** The music and the sound
+effects are kept out of git (`.gitignore`: the repository is public, and
+nobody has said they may be handed on), the APK is built on the PC that
+has them, and this build is made from the repository. `assets/` goes into
+the app as a folder, whatever is in it, so the app was built without
+complaint and played nothing.
+
+So the sounds are in the repository **locked**, `mobile/ios/sounds/`, and
+the TestFlight workflow opens them into `assets/sounds/` as its second
+step, "Open the game's sounds" (`mobile/ios/unlock_sounds.sh`), before
+anything is compiled:
+
+- Each sound is locked under a key of its own, made as it is locked and
+  kept nowhere (AES-256), and that key is locked to the **public half of
+  the key the app is signed with** (RSA, 2,048 bits;
+  `mobile/ios/sounds/key.pub.pem`, which is no secret). Only its private
+  half opens them, which is `CERTIFICATE_PRIVATE_KEY`, the one secret this
+  build has had since its first day. Nothing new to set up in Codemagic.
+- `mobile/ios/sounds/list` names each sound by its SHA-256 and where it
+  goes; the step checks every one against it as it comes out, and **stops
+  the build** if the key is another, or a sound does not come out as it
+  went in. A build that went on without them would look finished.
+- **After putting in or changing a sound** (`assets/sounds/`, on the PC):
+  `bash mobile/ios/lock_sounds.sh`, and commit `mobile/ios/sounds/`. Only
+  what changed is locked again. A unit test fails until then
+  (`sound::tests::the_sounds_locked_for_the_iphone_are_the_ones_here`).
+- The simulator workflow has no key and opens nothing: it is silent, and
+  is for pictures.
+- Tried on the PC with the key's own file, as a file and as the variable
+  Codemagic has it in: all nine come out byte for byte. **Not tried:**
+  Codemagic's own machine (the Mac's `openssl` is LibreSSL, the PC's
+  OpenSSL 3; the script keeps to what both have), and that the key
+  Codemagic holds is the one on the PC (`ios_distribution_private_key`,
+  made the day signing was set up, 2026-10-08). If it is not, the step
+  says so in the build's first minutes, and the way out is in the table
+  below.
+
+**2. The phone was told nothing of the game's sound.** An app that names
+no audio session has Apple's "solo ambient", which is silent while the
+switch on the phone's side is at silent, and cpal, which both of the
+game's outputs are opened by, names none. The game now says **playback,
+mixed with others** before anything opens the device (`src/sound/session.rs`,
+`sound::session::Ready`, put before Bevy's audio in `plugins`): heard
+whatever the switch says, at the phone's volume, other apps' sound playing
+on, which is how it is on Android. `session::HEARD_ON_SILENT`, off, makes
+it "ambient", which the switch silences, as it does most iPhone games:
+Hajun's to say. The app has no leave to play in the background and does
+not.
+
+What the phone answered is in `log.txt` as the app opens:
+
+```
+the iPhone's sound: AVAudioSessionCategoryPlayback (options 0x1), 48000 Hz, 2 channels, ...ms at a time ..., the phone's volume at 60%, nothing else playing, out by Speaker
+the sound effects play straight out: cpal, 48000 Hz, 2 channels, F32, Fixed(256) frames at a time
+the music is taken up to play: Milk Tea (Town)
+```
+
+A sound whose file is not in the app is Bevy's `Path not found:
+.../sounds/...` there, and no "taken up" line. **None of this has run on
+an iPhone**: it is type-checked (`check_on_windows.sh`), and the rest is
+read off the bindings and Apple's documents.
+
+**Not done: the music after a call.** A call, an alarm or Siri takes the
+phone's sound and stops the app's outputs. The sound effects' output is
+the game's own: it is started again as the app comes back to the front,
+and opened again if the device stops asking it for sound
+(`effects::Pulse`). The music's is Bevy's, which gives no way to start it
+again, so the music may stay silent after a call until the app is opened
+afresh. Mending that means the music going out by the game's own output.
+
 ## When it breaks
 
 | Symptom | Cause |
@@ -371,6 +448,9 @@ not).
 | `Invalid Bundle. ... does not contain a bundle executable` | `lipo` wrote somewhere other than the archive. `$TARGET_BUILD_DIR` is the correct variable for both normal and archive builds, but upstream Bevy only ever exercises the normal one — this is the least-proven line in the pipeline. |
 | `ITMS-91053: Missing API declaration` | A required-reason API Apple found in the binary is missing from `PrivacyInfo.xcprivacy`. The mail names the category; add it with the matching reason code. `NSPrivacyAccessedAPICategoryUserDefaults` / `CA92.1` is the likely next one. |
 | `90474` ... `you need to include all of the ... orientations to support iPad multitasking` | `UIRequiresFullScreen` came out of `Info.plist`. A landscape-only iPad app has to opt out of multitasking with it. From the iOS 27 SDK on it no longer opts out (TN3192), and the iPad has to take every orientation. |
+| The build stops at **Open the game's sounds**: `locked to another key than the one this build has` | Codemagic's `CERTIFICATE_PRIVATE_KEY` is not the key whose public half is `mobile/ios/sounds/key.pub.pem` (the PC's `ios_distribution_private_key`). Give the build that key too: Codemagic, the app's Environment variables, a new one named `RT_SOUNDS_KEY` in the group `code-signing`, marked Secret, the whole of the PC's key file pasted in, BEGIN and END lines included. The script looks at it first. Nothing else changes; the app is still signed with the other. |
+| The build stops at **Open the game's sounds**: `did not come out as it went in`, or `is on the list and not in` | A sound was locked and not all of `mobile/ios/sounds/` committed. On the PC: `bash mobile/ios/lock_sounds.sh`, commit that folder whole, build again. |
+| The app is silent, or has no music, or no effects | Ask for `log.txt` before anything ("The sounds", above, has the three lines to look for). `Path not found` for a sound: built without it (was it a build of the workflow with the key, from a commit that has the step?). `the phone's volume at 0%`: the phone is turned down. No `the iPhone's sound` line at all: the app is older than 2026-12-02. |
 | Build stuck in *Processing* | Normal. 5–30 minutes. |
 | Runs in the simulator, dies on the phone | The hard case, because reading device logs normally needs a Mac. Without one: App Store Connect -> TestFlight -> **Crashes**, and since 1.0.2 the game's own `log.txt`, below. |
 | Opens on a black screen and stays open | A panic on the render thread: Bevy asks to quit, iOS refuses, and the app stops with nothing drawn. A login with no join in the server's log is this. Open **Files -> On My iPhone -> Donggeurami Town -> `log.txt`** (on a Korean iPhone: **파일 -> 둘러보기 -> 나의 iPhone -> Donggeurami Town -> log**): the last launch's log, with any panic and the thread it was on. 1.0.1 to 1.0.3 did this on Hajun's iPhone (2026-10-08): "can only access UIView on the main thread", from the render world run on one thread (`one_thread_per_world`), which on Apple platforms it no longer is (`RENDERING.md`). The simulator workflow would have shown it too, as `target_os` is `ios` there as well: run it after any change to threads or executors. |
@@ -394,6 +474,10 @@ not).
   running jump onto the fountain fell short (1.0.2 build 15; found in
   winit's source, both off in the builds after it). Pinching zooms through
   the game's own two-finger reading, as on Android.
+- **Do not commit a sound as it is**, nor the private key, nor print the
+  key in a build's log. The repository is public: the sounds are in it
+  only locked (`mobile/ios/sounds/`, "The sounds" above), and what opens
+  them is the key the app is signed with.
 - **Do not commit the generated `.xcodeproj`.** It will drift from
   `project.yml`, and then nobody can tell which one is authoritative.
 - **Do not edit `CFBundleVersion` by hand.** CI overwrites it with the

@@ -28,7 +28,12 @@ deployed at 08:51:42 UTC on 2026-12-01 (17:51 in Korea) with everything in
 `server/` and `shared/` (`docs/online.md`), the binary before kept as
 `.prev-2026-12-01`. **All of it committed and pushed, up to APK 79 and
 since**, but the music's and the sound effects' files (`assets/sounds/`,
-kept out of git, `.gitignore`): the black dotted line up the sky on the
+kept out of git, `.gitignore`; **in the repository locked, for the
+iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`): the iPhone,
+silent until then, given its sounds and told to play the game whatever its
+switch says (`sound::session`), and an output the device has stopped
+asking let go of (`effects::Pulse`; `docs/town.md`, `IOS.md` "The sounds";
+no APK, no tag, **none of it run on an iPhone**); the black dotted line up the sky on the
 phone put right (a power of a number a hair under nothing; APK 78 was the
 first of the sky Hajun put on his phone, and but for that line it drew as
 on the PC), the clouds twice as fast, ten patches of them overhead and
@@ -353,7 +358,11 @@ to try again.
   `bash mobile/ios/check_on_windows.sh` (`IOS.md`; nothing is linked or
   run). Keep code behind `target_os = "ios"` to call sites all the same.
   An iPhone writes `log.txt` to its Documents (`src/log_file.rs`): ask
-  for it before guessing at a failure.
+  for it before guessing at a failure. **Its build has the sounds only
+  as they are locked in `mobile/ios/sounds/`: after putting in or
+  changing anything under `assets/sounds/`, `bash
+  mobile/ios/lock_sounds.sh` and commit that folder** (a test fails
+  until then; `IOS.md`, "The sounds").
 - Desktop testing knobs: `RT_SERVER=<addr>|off`, `RT_UNSECURE=1` (debug
   build, a server with no key), `RT_FREE_CURSOR=1`, `RT_INTRO=off`,
   `RT_SIGNUP=1`, `RT_TIME_OF_DAY`, `RT_SHADOWS=1|0`, `RT_CAR_AT`, `RT_CLOCK_OFF`,

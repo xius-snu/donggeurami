@@ -33,9 +33,13 @@ assets/cars/previews/
 
 # The town's music since 2026-12-01 (Cafe Bossa, Milk Tea, Old Bike): Hajun's
 # to say whether it may be handed on ("Keep it out of git", of the first), so
-# kept on this PC, the repository being public. The APK is built here and has
-# it; a build from the repository (the iPhone's, on Codemagic) does not, and
-# `sound::tests::every_piece_of_music_decodes` fails without it.
+# kept on this PC as it is, the repository being public. The APK is built here
+# and has it. A build from the repository (the iPhone's, on Codemagic) had
+# none, and played nothing (2026-12-02): so each sound is in the repository
+# locked, mobile/ios/sounds/, which only the key the app is signed with opens
+# (mobile/ios/lock_sounds.sh: run it after changing a sound), and is opened
+# into here as that build begins. `sound::tests::every_piece_of_music_decodes`
+# fails without the files.
 assets/sounds/*.mp3
 # And the sound effects since 2026-12-01 (punch, walking, fireball, splat), the
 # same way, Hajun having said nothing of whose they are.

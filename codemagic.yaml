@@ -161,6 +161,21 @@ workflows:
           # ~/Library/MobileDevice/Certificates into the build keychain.
           keychain add-certificates
 
+      # The music and the sound effects are not in the repository as they
+      # are (it is public, and nobody has said they may be handed on), only
+      # locked, in mobile/ios/sounds/. This opens them into assets/sounds/,
+      # which goes into the app whole, with the one private key this build
+      # has: CERTIFICATE_PRIVATE_KEY, of the group above (or RT_SOUNDS_KEY,
+      # should that group ever have one). Second on purpose, as the signing
+      # is first: it stops the build if it cannot, in the first minutes,
+      # because a build without its sounds is built all the same and plays
+      # nothing at all, which is what the iPhone did until 2026-12-02. What
+      # it says as it stops, and what to do then: IOS.md, "When it breaks".
+      # (The simulator's workflow below has no key and opens nothing: it is
+      # silent.)
+      - name: Open the game's sounds
+        script: bash mobile/ios/unlock_sounds.sh
+
       - *install_rust
       - *install_xcodegen
 

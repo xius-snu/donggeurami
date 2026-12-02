@@ -93,6 +93,17 @@ block2 = "0.5.1"
 objc2-foundation = { version = "0.2.2", features = ["NSData", "NSError", "NSString"] }
 objc2-ui-kit = { version = "0.2.2", features = ["UIApplication", "UIResponder"] }
 objc2-user-notifications = { version = "0.2.2", features = ["UNUserNotificationCenter", "block2"] }
+# What an iPhone is told of the game's sound (`sound::session`, since
+# 2026-12-02): its audio session, which nothing the sound goes out by names,
+# so that the phone's switch at silent silenced the game. The very crate
+# cpal reaches the session by there already, with a few more of its parts
+# turned on (the kinds of sound, and where it comes out, for the log).
+objc2-avf-audio = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "AVAudioSession",
+    "AVAudioSessionTypes",
+    "AVAudioSessionRoute",
+] }
 
 # The sound effects' own way out to the device (`sound::out`, since
 # 2026-12-02), opened for as little delay as the device gives, which Bevy's

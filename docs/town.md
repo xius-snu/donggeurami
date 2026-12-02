@@ -7,6 +7,139 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The iPhone silent: its app had no sounds in it, and the phone was told nothing of the game's sound (2026-12-02)
+
+Hajun: "the sound effects and the music too, they work perfectly on
+android, but not on iphone - i dont hear the music or the sfx at all. fix
+and push to git". **Committed and pushed; no APK, no deploy, no `ios-*`
+tag** (the tag is his to ask for; a build started by hand in Codemagic,
+as his last were, takes it up). **Nothing of it has run on an iPhone**:
+there is none here and no Mac. `IOS.md`, "The sounds", is the short of it
+for whoever builds.
+
+- **Why, the certain part.** The music and the sound effects are out of
+  git since 2026-12-01 (his "Keep it out of git", of the first piece; the
+  repository is public), the APK is built on this PC, which has them, and
+  the iPhone's app is built by Codemagic from the repository, which had
+  none. `assets/` goes into the app as a folder, whatever is in it, so
+  every iPhone build since the music came back was built without
+  complaint and had nothing to play: Bevy says `Path not found` in the
+  log for each piece, and an effect whose file never loads is never
+  decoded. Read off the repository; his phone's `log.txt` was not asked
+  for, there being nothing in it this does not already say.
+- **Why, the likely part.** An iPhone plays an app's sound as the app's
+  audio session says, and one that names none has Apple's "solo ambient",
+  silent while the switch on the phone's side is at silent. cpal 0.17.3,
+  which opens both of the game's outputs there (under Bevy's audio and
+  under the effects' own), names no category and never asks for the
+  session (`cpal/src/host/coreaudio/ios/mod.rs`: it reads the session's
+  rate and channels, sets its buffer, and no more). So with its files in
+  it the app would still have been silent on a phone carried at silent,
+  as most are. Whether his was is not known.
+- **The sounds, locked in the repository** (mine; below). Each of the nine
+  files under `assets/sounds/` (the two pieces of music, the six effects
+  the game plays, and `walking.wav`, which nothing plays since
+  `walking_2.mp3` and which the APK has too) is in `mobile/ios/sounds/`
+  locked: AES-256-CBC under a key and first block of its own, 48 bytes
+  from the system's dice kept nowhere, and those locked (RSA, OAEP) to the
+  public half of the key the app is signed with, which Codemagic has had
+  as `CERTIFICATE_PRIVATE_KEY` since 2026-10-08 and which is on this PC as
+  `ios_distribution_private_key`. 20 files, 7.3 MB: a `.locked` and a
+  `.key` for each sound, named by the first 24 letters of its SHA-256,
+  `list` (each sound's SHA-256 and where it goes) and `key.pub.pem` (the
+  public half, no secret). Nobody without the private half opens one.
+  - `mobile/ios/lock_sounds.sh`, run on this PC after a sound is put in or
+    changed: locks what has changed and leaves the rest as it was locked,
+    so that a new effect adds only itself to the repository; takes out
+    what is no longer a sound. `--all` locks every one afresh (after
+    another key).
+  - `mobile/ios/unlock_sounds.sh`, which `codemagic.yaml`'s TestFlight
+    workflow runs as its second step, "Open the game's sounds", after the
+    signing and before anything is compiled: is the build's key the one
+    they were locked to (its public half, letter for letter); each opened
+    and its SHA-256 held against the list; into `assets/sounds/`. **It
+    stops the build** with no key, another key, or a sound that does not
+    come out as it went in. `RT_SOUNDS_KEY`, if the build has one, is
+    looked at before `CERTIFICATE_PRIVATE_KEY`: the way out should
+    Codemagic's key turn out not to be the PC's (`IOS.md`, "When it
+    breaks"). Written for what a Mac has of itself (bash 3.2, LibreSSL).
+  - `sound::tests::the_sounds_locked_for_the_iphone_are_the_ones_here`:
+    every sound the game plays is on the list by the SHA-256 of the file
+    here, with its two files of the right lengths. It fails when a sound
+    is changed and not locked again, and says what to run.
+  - `.gitattributes`: the locked files binary, the list and the key's
+    public half LF.
+- **The phone told** (`src/sound/session.rs`, new; the iPhone alone,
+  nothing anywhere else): **playback, mixed with others**, said and asked
+  for by a plugin put just before Bevy's audio (`sound::session::Ready`,
+  `plugins` in `lib.rs`), so before anything opens the device, and after
+  Bevy's log, so that the phone's answer is in `log.txt`: "the iPhone's
+  sound: AVAudioSessionCategoryPlayback (options 0x1), 48000 Hz, ..., the
+  phone's volume at 60%, nothing else playing, out by Speaker" (the kind
+  of output only, never the name of anyone's headphones). Heard whatever
+  the switch says, as loud as the phone's buttons have it, and other
+  apps' sound plays on under it: as on Android, where the game's sound is
+  the media's and takes nobody's away. `session::HEARD_ON_SILENT`, off,
+  is "ambient", which the switch silences. Asked for again
+  (`session::wake`) each time the app comes to the front and before the
+  effects' output is opened again. Through `objc2-avf-audio`, the crate
+  cpal reaches the session by, with three more of its parts turned on;
+  `Cargo.lock` gains only that line and its `bitflags`.
+- **An output that has stopped is not played into** (`effects::Pulse`;
+  every platform). A call, an alarm or Siri stops an iPhone app's outputs
+  and the phone does not start them again; cpal's stream there goes on
+  saying it plays. So the device's askings are counted (`Mixer::asked`, in
+  `Sounding::fill`), and an output that runs and has not been asked for a
+  second (`STALLED_AFTER`; it is asked every 5 ms) is let go of and
+  another opened, at once, then every two seconds, then every half minute
+  for as long as it takes; until the new one is asked, the effects go by
+  Bevy's audio, late and heard, where they went unheard into nothing. One
+  asleep (the app put away, the bar at nothing) is asked for nothing and
+  is not found stopped, nor is one woken after an hour away.
+- **"the music is taken up to play: Milk Tea (Town)"** in the log, each
+  time a piece is (`sound::say_it_plays`): with the two lines above it,
+  how far a silent phone's sound got.
+- **Checked.** The scripts on this PC: the nine sounds locked and opened
+  again with the key's own file, as a file and as the variable Codemagic
+  has it in, into a scratch folder, each byte for byte as in
+  `assets/sounds/`, which was hashed before and after and not touched;
+  another key, no key, what is no key, a locked file with four bytes
+  changed, each stopping it with its reason; and on made-up files with a
+  throwaway key, a sound changed, one added and one gone (only those
+  locked again), an empty one, a name with a space, the list with
+  Windows' line endings. With OpenSSL 3.5.6 alone. The iPhone's
+  type-check passes (`check_on_windows.sh`: the session's code against
+  the bindings). The game's unit tests, 706, pass (two new: the pulse,
+  the locked sounds). The desktop build run hidden with its sound probed
+  (`RT_SOUND_PROBE`), twice: 24 s as it is, the output opened once and
+  never found stopped; and with the device made to seem to stop asking
+  from the 8th second to the 20th by a line since taken out, said once,
+  another opened at once and then every three seconds (one unasked, two
+  waited), and "the device asks the sound effects' output for sound
+  again" the moment it did.
+- **Not checked.** Anything on an iPhone: that the build opens the sounds
+  on Codemagic's Mac (its LibreSSL; and that its key is this PC's, which
+  is only likely: the file is dated the day signing was set up); that the
+  phone takes the session as asked and plays with its switch at silent;
+  that two outputs live side by side there; that the effects' output
+  comes back after a call. On Android nothing changes but the pulse, which
+  no phone has run; it is in no APK yet.
+- **Not done: the music after a call.** Its output is Bevy's
+  (`bevy_audio::AudioOutput`, kept to itself), which nothing here can
+  start again, so the music may stay silent after a call or an alarm
+  until the app is opened afresh, while the effects come back. The mend
+  is the music going out by the game's own output, as the effects do.
+- **Mine**: the sounds in the public repository at all, locked, rather
+  than fetched from somewhere private as the build begins (which wants a
+  place and a secret set up in Codemagic by hand) or put in as they are
+  (his to allow, by whose the music is): "Keep it out of git" is kept in
+  what it was for, nobody getting the music out of the repository, and
+  not to the letter; the signing key as the key, rather than one of their
+  own, so that nothing had to be set up; heard with the switch at silent,
+  and mixing with other apps' sound rather than stopping it; no tag
+  pushed; the pulse, its second and its waits; `walking.wav` locked with
+  the rest.
+
 ## The sound effects out by a way of their own, heard as they are asked for; your steps your legs', and every landing (2026-12-02)
 
 Hajun, having played APK 75: "make the sound system more robust - all the

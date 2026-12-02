@@ -22,3 +22,11 @@
 *.exe     binary
 *.mp3     binary
 *.wav     binary
+
+# The game's sounds as they are locked for the iPhone's build
+# (mobile/ios/lock_sounds.sh): a byte of one changed, it no longer opens.
+# Their list and the key they are locked to are read on the Mac.
+mobile/ios/sounds/*.locked   binary
+mobile/ios/sounds/*.key      binary
+mobile/ios/sounds/list       text eol=lf
+mobile/ios/sounds/key.pub.pem text eol=lf

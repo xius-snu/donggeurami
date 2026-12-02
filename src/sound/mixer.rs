@@ -177,9 +177,10 @@ impl Voice {
 }
 
 /// What the game and the output share: the voices asked for and not yet
-/// taken up; and, for telling how prompt it is, how many have been taken up
+/// taken up; for telling how prompt it is, how many have been taken up
 /// and how long they waited, in all and at the worst, in millionths of a
-/// second, and how many were not played for being too late.
+/// second, and how many were not played for being too late; and how many
+/// times the device has asked for sound at all.
 #[derive(Default)]
 pub(crate) struct Mixer {
     fresh: Mutex<Vec<Voice>>,
@@ -187,6 +188,7 @@ pub(crate) struct Mixer {
     waited: AtomicU64,
     worst: AtomicU32,
     late: AtomicU32,
+    asked: AtomicU32,
 }
 
 /// How prompt the output has been: how many sounds it took up, how long
@@ -225,6 +227,15 @@ impl Mixer {
             }
             fresh.push(voice);
         }
+    }
+
+    /// How many times the device has asked an output of this for sound, in
+    /// all, round from the most a number holds to nothing again. An output
+    /// that runs is asked every few thousandths of a second: one whose count
+    /// stands still is not sounding, whatever it says of itself
+    /// (`effects::Pulse`).
+    pub(crate) fn asked(&self) -> u32 {
+        self.asked.load(Ordering::Relaxed)
     }
 
     /// How prompt the output has been since this was last asked, if it was
@@ -271,6 +282,7 @@ impl Sounding {
     /// [`Sounding::fill`], the device asking at `now`.
     fn fill_at(&mut self, out: &mut [f32], channels: usize, rate: u32, now: Instant) {
         out.fill(0.0);
+        self.mixer.asked.fetch_add(1, Ordering::Relaxed);
         if channels == 0 || rate == 0 {
             return;
         }
@@ -347,9 +359,12 @@ mod tests {
     fn a_sound_asked_for_is_in_the_very_next_buffer_from_its_first_sample() {
         let (mixer, mut out) = output();
         let mut buffer = [9.0f32; 16];
-        // Nothing asked for: nothing.
+        // Nothing asked for: nothing. (And each asking of the device's is
+        // counted, by which an output that has stopped is known.)
+        assert_eq!(mixer.asked(), 0);
         out.fill(&mut buffer, 2, 48_000);
         assert_eq!(buffer, [0.0; 16]);
+        assert_eq!(mixer.asked(), 1);
         // Asked for: all of the next buffer, from its first frame, as loud
         // as asked.
         mixer.start(&flat(100, 48_000, 0.5), 0, 0.5, 1.0);
