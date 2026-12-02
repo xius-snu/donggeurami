@@ -7,6 +7,34 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 78: the sky blue down to a thin line of haze at the horizon
+
+2026-12-02, 12:19 here (03:19 UTC). Asked for: "go and build apk and push
+when done", at the end of the ask about the white low in the sky
+(`docs/rendering-and-frame-rate.md`, at the top). One session's work; no
+other session was running.
+
+- **No deploy**: nothing in `shared/` or `server/` changed. Protocol 28
+  still: APK 67 to 77 play on.
+- `versionCode` 78, read back with `aapt dump badging`. cargo ndk 3 m 28 s
+  (`release-android`), stripped from 215.8 MB to 120.5 MB (32 bytes more
+  than APK 77's), `GameActivity_onCreate` and the ten `MainActivity`
+  methods in it, and in it by name "the sky is hung" and the sky's shader
+  as it now is (the wisps from `smoothstep(0.07, 0.36, up)`), with none of
+  the names of the throwaway code the pictures were taken with. Gradle
+  4 s. 151,368,767 bytes: 316 of the game's files under `assets/`, each
+  equal byte for byte to the one on disk (none added or changed), the
+  library equal to the stripped one; `assets/` hashed the same before the
+  build and after Gradle.
+- **Before it**, on the source it was built from: the game's unit tests,
+  701, pass; the desktop build runs hidden with nothing in its log but
+  "the sky is hung: clouds of 32200 corners, 884 stars"; the iPhone's
+  type-check passes (`check_on_windows.sh`).
+- Committed and pushed in one commit with this entry, everything but
+  Hajun's own `todotasks.txt` and the sound files.
+- **Not installed on a phone from here**: none was attached. Nothing of
+  the sky has been seen on one from here, APK 76's, 77's nor this.
+
 ## APK 77: clouds of six kinds with a soft edge; the sea no longer drawn over a bubble
 
 2026-12-02, 11:16 here (02:16 UTC). Asked for: "fix and build apk and

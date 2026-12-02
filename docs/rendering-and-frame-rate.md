@@ -7,6 +7,85 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The sky blue down to a thin line of haze at the horizon (2026-12-02, later still)
+
+Hajun: "ok so i think the horizon, right now, the sky fades from blue to
+whiteish as it approaches the horizon, but i think the blue part could
+extend a bit more before it turns to the whiteish horizon? like idk right
+now the white part near the horizon is too thick and too early so when im
+just walkinga around with my camera only slightly showing the sky, i only
+see a white sky so it seems foggy(?) even tho when i look more up then im
+like oh the sky is blue, ok. but i dont normally look up too much when im
+walking, so i need the blue to extend a bit more before turning white so i
+can see the blue part of the sky even when i see only a little bit of the
+sky while walking. if that makes sense? if not u can ask again. go and
+build apk and push when done".
+
+`src/sky.rs` (three of the looks), `src/sky/dome.rs` (`HAZE_REACH`),
+`src/sky/dome.wgsl` (where the wisps begin). The app's own, no deploy.
+**In APK 78** (`docs/building.md`). **Not seen on a phone**: the pictures
+are the desktop build's.
+
+**What he was looking at.** With the camera as the game has it when you
+walk about, the sky is the top fifth of the screen: about thirteen degrees
+of it over the horizon and no more. Of those thirteen, as the sky stood:
+
+- the haze along the horizon reached six degrees up (`HAZE_REACH` 0.105),
+  half of it still there at three: the lower half of all the sky on the
+  screen;
+- over that the low sky's own colour was a pale blue, (0.66, 0.86, 0.98),
+  paler than the plain sky he chose on 2026-10-13, and paler again on the
+  sun's side, (0.80, 0.91, 0.98);
+- and the wisps of high cloud, white by day, came in from two degrees up.
+
+So what was on the screen was white, and the blue began about where the
+screen ended.
+
+**What it is now.**
+
+- **The haze is a thin line**: three degrees (`HAZE_REACH` 0.05), half
+  gone at a degree and a half. It is still the world's fog exactly at the
+  horizon itself, so the far sea and the sky still meet without a seam;
+  the fog over the world is as it was (`sky::haze`, `HAZE_DENSITY`), and
+  the far sea still pales toward it.
+- **The low sky by day is the blue he chose**, (0.55, 0.82, 0.97), the
+  plain sky's of 2026-10-13 and the colour under the horizon, deepening
+  from there to the top of the sky as it did; on the sun's side (0.68,
+  0.87, 0.98). A test keeps the low sky that colour
+  (`noon_is_the_town_as_hajun_chose_its_light`).
+- **At either end of the day the low sky away from the sun is blue too**:
+  the morning's (0.62, 0.82, 0.96) where it was (0.76, 0.86, 0.96), and as
+  the sunset begins (0.66, 0.76, 0.90) where it was a pale grey, (0.80,
+  0.82, 0.88). The sun's side keeps its warmth at both.
+- **The wisps begin higher**: none under four degrees, all there at
+  twenty-one (they came in from two to seventeen), and by day there is a
+  little less of them (0.47 for 0.55). Low in the sky they were a white
+  veil over the blue.
+- Nothing else: the top of the sky and how quickly the low sky gives way
+  to it, the haze's own colours, the sunset, the dusk, the night and the
+  dawn are as they were, but that their haze is the thinner line too.
+
+**Tried**: the haze falling away by the square of the way up, a brighter
+and thinner line: no better than the smooth fall at three degrees, and
+left. A low sky bluer than his own colour, (0.50, 0.78, 0.97): his own
+kept, the deeper blue all over having been "too blue" once.
+
+**Checked**, in the desktop build, hidden, offline: first by trying the
+numbers in the shader alone (an earlier build that read it from a file),
+beside the sky as it stood; then with the numbers in the game, pictures
+at noon, late in the day, as the sunset begins, at its height, in the
+afterglow, at midnight, at dawn and in the morning, each from the camera
+as the game has it and from three more views. At noon, from the camera as
+the game has it, the sky is blue down to a thin pale line. The game's unit
+tests, 701, pass (one new, `the_haze_is_a_thin_line_along_the_horizon_and_the_wisps_begin_over_it`).
+**Not checked**: a phone; his own eye on it.
+
+**Calls that were mine**: how thin the line is (three degrees, where a
+harder, thinner one was also tried); his own plain-sky blue as the low
+sky; and touching the morning's and the golden hour's low skies and the
+wisps, none of which he named, because each made the same white low in
+the sky.
+
 ## Clouds of six kinds with a soft edge; water drawn before every other see-through thing (2026-12-02, later)
 
 Hajun, of the sky of that morning (the next entry): "i think every cloud

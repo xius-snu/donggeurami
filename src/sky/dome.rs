@@ -57,8 +57,13 @@ const CLOUD_SHADER: Handle<Shader> = uuid_handle!("8d1c3e5a-7b42-4f0e-9a16-2c5d8
 const STAR_SHADER: Handle<Shader> = uuid_handle!("8d1c3e5a-7b42-4f0e-9a16-2c5d8e7f4a03");
 
 /// How high over the horizon the haze reaches before the sky is its own
-/// colour, as the sine of it: six degrees.
-const HAZE_REACH: f32 = 0.105;
+/// colour, as the sine of it: three degrees, a thin pale line along the
+/// horizon, half gone at a degree and a half. (Six degrees, 0.105, until
+/// later on 2026-12-02: with the camera as it is when you walk about, the
+/// sky is the top fifth of the screen, thirteen degrees of it, and the
+/// lower half of that was haze. Hajun: "the white part near the horizon is
+/// too thick and too early ... i only see a white sky so it seems foggy".)
+const HAZE_REACH: f32 = 0.05;
 /// How far the stars turn from dusk to dawn, in radians: slowly enough not
 /// to be seen moving, far enough that the night's end is not its beginning.
 const STARS_TURN: f32 = 0.5;
@@ -719,6 +724,19 @@ mod tests {
         // The world's water after the clouds, and before the rest of it.
         let water = super::super::first::BEHIND;
         assert!(CLOUDS_BEHIND < water && water < -100_000.0);
+    }
+
+    #[test]
+    fn the_haze_is_a_thin_line_along_the_horizon_and_the_wisps_begin_over_it() {
+        // Hajun, 2026-12-02: "the white part near the horizon is too thick
+        // and too early". Under four degrees of it, where it was six; and
+        // the wisps of high cloud, which are white by day, not until four
+        // degrees up, clear of it.
+        assert!(HAZE_REACH > 0.02 && HAZE_REACH < 0.07, "{HAZE_REACH}");
+        let source = include_str!("dome.wgsl");
+        assert!(source.contains("if up > 0.07 && dome.cirrus.a > 0.0 {"));
+        assert!(source.contains("* smoothstep(0.07, 0.36, up) * dome.cirrus.a;"));
+        assert!(0.07 > HAZE_REACH);
     }
 
     #[test]

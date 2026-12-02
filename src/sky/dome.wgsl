@@ -2,14 +2,14 @@
 // everything, each dot of it coloured by the way it lies from the eye.
 //
 // From straight up down to the edge of the world: the sky's own blue,
-// deepening upward; a paler band low down, which takes the sun's colour
-// on the sun's side as it sets; wisps of high cloud sliding across; at
-// night the Milky Way; the moon and the sun, each a disc with a glow
-// round it; and along the horizon the haze the far world fades into,
-// which is the world's own fog exactly, worked out here as Bevy works it
-// out for anything a long way off, so that the far sea and the sky meet
-// without a seam. Under the horizon, where a map has no sea, the same
-// haze deepens into the void.
+// deepening upward from a lighter blue low down, which takes the sun's
+// colour on the sun's side as it sets; wisps of high cloud sliding across,
+// none of them low in the sky; at night the Milky Way; the moon and the
+// sun, each a disc with a glow round it; and along the horizon a thin line
+// of the haze the far world fades into, which is the world's own fog
+// exactly, worked out here as Bevy works it out for anything a long way
+// off, so that the far sea and the sky meet without a seam. Under the
+// horizon, where a map has no sea, the same haze deepens into the void.
 //
 // The colours handed in are the screen's own, not light: the sky is not
 // tonemapped, as the plain colour it was drawn in until 2026-12-02 was not.
@@ -133,16 +133,20 @@ fn fragment(in: VertexOut) -> @location(0) vec4<f32> {
     var colour = mix(dome.low.rgb, dome.zenith.rgb, rise);
     colour = mix(colour, dome.sunward.rgb, toward * min(reach * 5.0, 1.0));
 
-    // The wisps, thin, and none down in the haze. They slide a whole number
-    // of sheets an hour, the frame's time going back to nothing every hour;
-    // and are read a little blurred, as soft as they are.
+    // The wisps, thin, and none low in the sky: not until four degrees up,
+    // and all there only at twenty-one (by day they are white, and coming
+    // down to the haze as they did until later on 2026-12-02 they made the
+    // low sky, which is all of it there is on the screen as you walk about,
+    // white). They slide a whole number of sheets an hour, the frame's time
+    // going back to nothing every hour; and are read a little blurred, as
+    // soft as they are.
     // One reading of the noise for them, its long streaks and its billows
     // together.
-    if up > 0.03 && dome.cirrus.a > 0.0 {
+    if up > 0.07 && dome.cirrus.a > 0.0 {
         let hour = globals.time / 3600.0;
         let long_way = vec2<f32>(0.07, 0.13);
         let wisp = textureSampleGrad(sheets, sheets_sampler, sheet * long_way + hour * vec2<f32>(1.0, 0.0), sheet_dx * long_way * 3.0, sheet_dy * long_way * 3.0);
-        let wisps = smoothstep(0.4, 0.95, wisp.b * 0.78 + wisp.a * 0.4) * smoothstep(0.03, 0.3, up) * dome.cirrus.a;
+        let wisps = smoothstep(0.4, 0.95, wisp.b * 0.78 + wisp.a * 0.4) * smoothstep(0.07, 0.36, up) * dome.cirrus.a;
         colour = mix(colour, dome.cirrus.rgb, wisps);
     }
     var light = colour * colour;

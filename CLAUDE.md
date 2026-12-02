@@ -22,13 +22,16 @@ As of 2026-12-02: `PROTOCOL_VERSION` 28 (since 2026-11-30: Bridge Wars'
 anchors mending, their laser and fortifying, the fireball, the computer's
 players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
 placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
-and older are told to update**), **APK 77** (`versionCode`, built
+and older are told to update**), **APK 78** (`versionCode`, built
 2026-12-02, not put on a phone from here, `docs/building.md`), the server
 deployed at 08:51:42 UTC on 2026-12-01 (17:51 in Korea) with everything in
 `server/` and `shared/` (`docs/online.md`), the binary before kept as
-`.prev-2026-12-01`. **All of it committed and pushed, up to APK 77 and
+`.prev-2026-12-01`. **All of it committed and pushed, up to APK 78 and
 since**, but the music's and the sound effects' files (`assets/sounds/`,
-kept out of git, `.gitignore`): the clouds of six kinds and every size,
+kept out of git, `.gitignore`): the sky blue down to a thin line of haze
+at the horizon, which is all of it there is on the screen as you walk
+(`docs/rendering-and-frame-rate.md`, APK 78, no deploy, not seen on a
+phone); the clouds of six kinds and every size,
 their outlines fading into the sky, and water drawn before every other
 see-through thing, so that the sea is not over a bubble in front of it
 (`docs/rendering-and-frame-rate.md`, APK 77, no deploy, not seen on a
@@ -243,8 +246,11 @@ to try again.
   as the time of day moves on. What it looks like at a time of day is a
   `sky::Look`. **The camera has Bevy's fog, thin** (`sky::haze`,
   `HAZE_DENSITY`: a thirtieth across the town), and the sky's horizon is
-  drawn as that fog; a fog's colour is light, several times brighter than
-  what it shows as (`RENDERING.md`). The clouds' shapes are
+  drawn as that fog, in a thin line (`dome::HAZE_REACH`, three degrees:
+  walking about, only the lowest thirteen degrees of the sky are on the
+  screen, and Hajun wants them blue, not white); a fog's colour is light,
+  several times brighter than what it shows as (`RENDERING.md`). The
+  clouds' shapes are
   `src/sky/clouds.rs`: a cloud is only ever seen from one side, so its
   soft edge and its billows' shade are worked out as its mesh is made; a
   test keeps them covering no more of the sky than they did.

@@ -249,15 +249,23 @@ pub(crate) struct Look {
 
 /// The day, from soon after sunrise until the sun begins to go down. Under
 /// the horizon it is the plain sky's colour of 2026-10-13, (0.55, 0.82,
-/// 0.97), which Hajun chose and which Bridge Wars' islands stand over; the
-/// sky low down is near it, deeper overhead and paler at the horizon. (A
+/// 0.97), which Hajun chose and which Bridge Wars' islands stand over; and
+/// the sky low down is that blue too, deepening overhead, with only a thin
+/// line of pale haze along the horizon itself (`dome::HAZE_REACH`). (A
 /// deeper blue all over, (0.40, 0.68, 1.0), he found "too blue" that day:
 /// only the top of the sky, seldom on the screen, is deeper than that.)
+///
+/// The low sky was paler until later on 2026-12-02, (0.66, 0.86, 0.98) and
+/// (0.80, 0.91, 0.98) on the sun's side, under a band of haze six degrees
+/// high, and the wisps came down into it. Hajun, walking about with only a
+/// little of the sky on the screen: "the white part near the horizon is too
+/// thick and too early ... i only see a white sky so it seems foggy ... i
+/// need the blue to extend a bit more before turning white".
 const DAY: Look = Look {
     zenith: [0.31, 0.60, 0.95],
     steep: 2.4,
-    low: [0.66, 0.86, 0.98],
-    sunward: [0.80, 0.91, 0.98],
+    low: [0.55, 0.82, 0.97],
+    sunward: [0.68, 0.87, 0.98],
     reach: 0.3,
     below: [0.55, 0.82, 0.97],
     // On the screen (0.83, 0.92, 0.98).
@@ -271,14 +279,16 @@ const DAY: Look = Look {
     cloud_shine: 1.0,
     cloud_solid: 0.97,
     cirrus: [1.0, 1.0, 1.0],
-    wisps: 0.55,
+    wisps: 0.47,
 };
 
-/// As the sunset begins, the sun 16° up: gold coming into the sun's side.
+/// As the sunset begins, the sun 16° up: gold coming into the sun's side,
+/// the sky away from it still blue low down (a pale grey, (0.80, 0.82,
+/// 0.88), until later on 2026-12-02: [`DAY`]).
 const GOLDEN: Look = Look {
     zenith: [0.30, 0.52, 0.88],
     steep: 2.2,
-    low: [0.80, 0.82, 0.88],
+    low: [0.66, 0.76, 0.90],
     sunward: [1.0, 0.86, 0.60],
     reach: 0.6,
     below: [0.62, 0.72, 0.86],
@@ -454,11 +464,13 @@ const DAWN: Look = Look {
     wisps: 0.7,
 };
 
-/// The morning, the sun climbing: the last of the dawn's warmth.
+/// The morning, the sun climbing: the last of the dawn's warmth on the
+/// sun's side, the sky away from it blue low down ((0.76, 0.86, 0.96),
+/// paler, until later on 2026-12-02: [`DAY`]).
 const MORNING: Look = Look {
     zenith: [0.30, 0.56, 0.92],
     steep: 2.3,
-    low: [0.76, 0.86, 0.96],
+    low: [0.62, 0.82, 0.96],
     sunward: [1.0, 0.90, 0.72],
     reach: 0.5,
     below: [0.58, 0.78, 0.94],
@@ -1197,6 +1209,15 @@ mod tests {
         // day under the horizon, where Bridge Wars' islands stand over it.
         assert_eq!(noon.look, DAY);
         assert_eq!(DAY.below, [0.55, 0.82, 0.97]);
+        // And low in the sky, which is all of it there is on the screen as
+        // you walk about, that same blue and no paler (Hajun, 2026-12-02:
+        // "i only see a white sky so it seems foggy").
+        assert_eq!(DAY.low, DAY.below);
+        // Nor is the low sky pale at either end of the day, away from the
+        // sun: bluer than it is red by a fifth and more.
+        for look in [DAY, MORNING, GOLDEN] {
+            assert!(look.low[2] - look.low[0] > 0.2, "{:?}", look.low);
+        }
         assert_eq!((noon.stars, noon.lamps, noon.unlit), (0.0, 0.0, 1.0));
         assert!(noon.sun_dir.y > 0.0 && noon.moon_dir.y < 0.0);
     }

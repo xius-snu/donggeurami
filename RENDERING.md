@@ -510,7 +510,10 @@ and in a game of Bridge Wars:
 - **The horizon**: the far sea goes into the sky with no hard line, and no
   band of another colour between the two. (The sky's horizon is the fog's own
   colour put through the camera's tonemapping, the call the fountain's shader
-  makes: `tone_mapping` in `dome.wgsl`.)
+  makes: `tone_mapping` in `dome.wgsl`.) Since later on 2026-12-02 the pale
+  haze over it is a thin line, three degrees (`dome::HAZE_REACH`), and the
+  sky is blue from there up: walking about, with only the low sky on the
+  screen, it is blue and not white.
 - **No steps in the sky's colour** (it is dithered), and no squares.
 - **Bridge Wars from overhead**: under the islands the light blue it was by
   day, a deep blue at night, and no cloud or star under them.
