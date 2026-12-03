@@ -488,7 +488,11 @@ by day, Shadows on): the sky, the clouds, the haze along the horizon, the
 sea going into it and the sun's shadows all drawn as on the PC, and one
 thing wrong, a black dotted line up the sky, which is in "Found on the
 way" below. Nothing has been measured there: not the frame rate, nor the
-heat.
+heat. **Since 2026-12-03 the clouds are drawn flat, as a picture's are, and
+the sunset and the sunrise are violet and pink** (Hajun's
+`skyclouddesign.jpg`; the entry at the top of
+`docs/rendering-and-frame-rate.md`, APK 80): **none of that seen on a
+phone**.
 
 What to look for on the device, by day, at sunset and at night, in the town
 and in a game of Bridge Wars:
@@ -502,12 +506,20 @@ and in a game of Bridge Wars:
   meshes are made, and a shader that did not compile says so there
   (`adb logcat -d | grep RustStdoutStderr`).
 - **Clouds and stars**: each one mesh in the sorted see-through phase, the
-  phase the Adreno dropped without `NoIndirectDrawing`. By day white clouds
-  of every size, lit from the sun's side (since later on 2026-12-02 of six
-  kinds, `src/sky/clouds.rs`: towers, long banks, heaps, tufts, two thin
-  streaks, scraps), each one's outline fading softly into the sky, with no
-  hard rim and no ball of a cloud seen through another; by night stars that
-  twinkle, none of them in front of a cloud or of the moon.
+  phase the Adreno dropped without `NoIndirectDrawing`. **The clouds are
+  flat since 2026-12-03** (`src/sky/clouds.rs`, `clouds.wgsl`): round lobes
+  with a clean edge, drawn one over another, in a few flat colours. By day
+  white, a pale blue along their feet, of every size (heaps, towers, long
+  banks, tufts, streaks on long thin tails, scraps, and round puffs
+  overhead); at sunset and sunrise purple with a darker underside and a
+  pink sliver along it, and pink banks far off along the horizon; a slate
+  blue at night. Look that **every edge is clean and a dot wide** (it is
+  cut by `fwidth`, how quickly a measure changes from one dot to the next,
+  at the phone's three quarter size: neither steps nor a blur nor a ring
+  of another colour), that **no lobe is a square or an octagon** (the
+  round is cut out of eight corners by the shader), and that **nothing on
+  a cloud is black**. By night stars that twinkle, none of them in front
+  of a cloud or of the moon.
 - **A bubble against the sea** (since later on 2026-12-02,
   `src/sky/first.rs`): in a house at the town's edge, with the sea behind
   the bubble over a thing of yours, the bubble is drawn whole and the sea
@@ -524,7 +536,8 @@ and in a game of Bridge Wars:
   the top of it (there was one in APK 78: "Found on the way", below), and
   no black dot on a cloud.
 - **Bridge Wars from overhead**: under the islands the light blue it was by
-  day, a deep blue at night, and no cloud or star under them.
+  day, a deep blue at night, a purple at sunset and sunrise (since
+  2026-12-03, the picture's), and no cloud or star under them.
 - **The opening**: black until the town fades in, with no flash of sky first
   (`dome::cover`).
 - **With Shadows on** (Settings, Graphics): shadows under people, lamps and
@@ -537,7 +550,10 @@ How to turn each off, a line each, if any of it is wrong there:
 
 - the haze: `sky::HAZE = false` (no fog on the camera; the far sea ends in an
   edge again);
-- the clouds, or the stars: leave their `commands.spawn` out of `dome::hang`;
+- the clouds, or the stars: leave their `commands.spawn` out of `dome::hang`
+  (the clouds are also the settings' own to turn off: Graphics, Clouds);
+- the wisps of high cloud are off already (`dome::WISPS`, since 2026-12-03),
+  and so is the cloud that was a heart (`clouds::HEART`);
 - the whole of it: leave `dome::plugin(app)` out of `sky::plugin`. The sky is
   then `ClearColor`, the low sky's colour of the time of day, with nothing in
   it; the balls it was made of until now are in git before this commit;
@@ -582,10 +598,22 @@ Found on the way, of the phone and of Bevy 0.19:
   smallest steps, which over triangles 80 m long is the GPU's to say.
 - **A thing that is only ever seen from one side can be told what depends
   on the eye when its mesh is made.** The camera is always in the middle of
-  the sky, so each cloud's outline as the eye sees it never changes: where a
-  ball of a cloud has only sky behind it, where it lies in the shade of a
-  nearer one, and which of it is its top, are worked out once
-  (`clouds::hang`) and ride in the mesh.
+  the sky, so each cloud's outline as the eye sees it never changes: which
+  of a cloud's lobes lies behind which, corner by corner (for the crescent
+  drawn along the foot of a dome that stands in front of another), is
+  worked out once (`clouds::hang`) and rides in the mesh; and the order
+  the lobes are drawn in, the furthest cloud first and each from its foot
+  up, is the order of the mesh's own faces, from anywhere. (Until
+  2026-12-03, of the soft balls the clouds were: where a ball had only sky
+  behind it, and where it lay in another's shade.)
+- **An edge a dot wide at any size, with no texture**: how far over the
+  edge a dot is, in any measure, divided by `fwidth` of that (how much it
+  changes from one dot of the screen to the next), plus a half, kept
+  between 0 and 1 (`covered` in `clouds.wgsl`). The divisor floored, as
+  everything a shader divides by is. A flat shape drawn so is as sharp
+  near as far, where a texture of it would blur or shimmer; and a round
+  cut out of eight corners costs a twentieth more dots than the round
+  itself, where a square's four would cost over a quarter more.
 - **Fog is laid in before the tonemapping, as light**, so a fog's colour is
   not what is seen. The pale haze that shows as (0.83, 0.92, 0.98) is
   (1.7, 3.9, 7.0) as light, several times as bright as anything the sun
@@ -604,8 +632,10 @@ Found on the way, of the phone and of Bevy 0.19:
   Bridge Wars' islands, where the void is most of the screen, a dot of sky is
   a few sums.
 - **A mesh can carry what its shader likes in an attribute Bevy has a place
-  for**: the clouds' second normal, the whole cloud's, goes as the mesh's
-  tangents (location 4), with a fifth number riding in its `w`.
+  for**: the clouds' mesh has, where normals go (location 1), where in its
+  lobe each corner is and what the lobe is; where tangents go (location 4),
+  four numbers about the lobe; and in its colours (location 5) four about
+  its cloud. The shader's own `VertexIn` says which is which.
 - **`Assets::get_mut` on a material marks it changed, and every mesh that
   wears it is looked at again**: the sky's three are written only when what
   they are handed differs (`dome::paint`), a quarter of a second at a time at

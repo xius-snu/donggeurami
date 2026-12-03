@@ -7,6 +7,77 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 80: the clouds flat, as a picture's are; the sunset and the sunrise in its violet and pink; built from a clean copy
+
+2026-12-03, 21:17 here (12:17 UTC). Not asked for in so many words:
+Hajun asked for the clouds and the sunset of a picture he gave
+(`docs/rendering-and-frame-rate.md`, at the top), and sees none of it
+without an APK, so this was built and pushed as the four before it were
+(my call).
+
+- **Another session was at work in the tree** (Bridge Wars' "You're out!"
+  and the groups' notices: twelve files changed and one new by then, not
+  finished, with two new messages in `shared/` that the server deployed
+  does not have), and said, asked, that none of it should be in an APK
+  yet. So **the library was not built from the working tree**. A clean
+  copy of the tree was made in a scratch folder: every tracked file as it
+  was on disk, but that session's as the last commit has them, each in
+  the line endings its working file had, its new file left out, and the
+  sounds and the cars' pack copied in. `cargo ndk` was run there, with
+  `CARGO_TARGET_DIR` the repository's `target/`, so that only the game
+  and `shared/` were compiled again (a copy in another folder is another
+  package to cargo, with artifacts of its own beside the tree's). The
+  library was stripped, put into `jniLibs` by hand, the file there
+  removed first, and Gradle run in the repository, whose Android project
+  and `assets/` that session had not touched but for `ui.ron`, which is
+  no part of an APK (it is compiled in, and the copy's was the last
+  commit's). The copy was checked against this commit file by file before
+  it was pushed: of its 775 files all the same but this entry, the one in
+  `docs/rendering-and-frame-rate.md` and the `versionCode`, written after
+  the copy was made, which no library is built from.
+- **The PC ran out of memory on the way, and one check was lost to it.**
+  Three builds were waiting on the one `target/` at once (that session's,
+  and two of mine: the tree's desktop build and the copy's tests); a
+  compile of the game takes 7 to 8 GB of this PC's 23; and Claude Code
+  stopped both of mine, to be started again only when Hajun asks. So
+  **the unit tests were never run on the copy itself**: its run died as
+  it began, the compiler of its first crate killed, nothing wrong in the
+  source. The Android build, next in the same script, had carried on by
+  itself and finished with nothing wrong. What stands in for the copy's
+  own tests is under "Before it". With another session on the PC: one
+  build at a time, and look at the free memory first.
+- **No deploy**: nothing in `shared/` or `server/` is in it. Protocol 28
+  still: APK 67 to 79 play on.
+- `versionCode` 80, read back with `aapt dump badging`. cargo ndk 5 m 4 s
+  (`release-android`; the other session's compile going beside it),
+  stripped from 214.3 MB to 119.4 MB (0.1 MB more than APK 79's),
+  `GameActivity_onCreate` and the ten `MainActivity` methods in it, and
+  in it by name "the sky is hung: clouds of" and the clouds' new shader
+  (`UNDER_ROUND`), with none of the names of the throwaway code the
+  pictures were taken with and none of the other session's new words
+  ("is still fighting", "invited you to join their group"). Gradle 24 s.
+  150,213,919 bytes: 316 of the game's files under `assets/`, each equal
+  byte for byte to the one on disk and to the one in APK 79 (none added,
+  gone or changed; of all else in the APK only the library and the
+  manifest differ from 79's: this is a change of code alone), the library
+  equal to the stripped one; `assets/` hashed the same before the build
+  and after Gradle.
+- **Before it**: the game's unit tests pass, 711 of them, the 30 in the
+  sky's files among them, in the working tree, where the sky's files were
+  as they are committed and the other session's work was besides (none of
+  it in the sky's files, and none of that session's files names anything
+  of the sky's; as committed the game has 706). The iPhone's type-check
+  passes on the clean copy (`check_on_windows.sh`). The desktop build,
+  the working tree's, runs hidden with nothing in its log of the sky but
+  "the sky is hung: clouds of 621 lobes, 884 stars", no warning and
+  nothing from a shader.
+- Committed and pushed in one commit with this entry: the sky's four
+  files, the docs, `.gitignore` (the picture kept out) and `build.gradle`,
+  and nothing of the other session's, whose next APK is 81.
+- **Not installed on a phone from here**: none was attached. APK 79 is
+  still unseen there too, so whether the black dotted line of APK 78 is
+  gone is his to see in this one.
+
 ## The iPhone's build has the game's sounds: locked in the repository, opened on Codemagic (2026-12-02; no APK)
 
 Hajun: "they work perfectly on android, but not on iphone - i dont hear

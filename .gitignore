@@ -55,3 +55,10 @@ assets/sounds/sfx/
 # on the VM alone, never here.
 mobile/android/app/google-services.json
 *.p8
+
+# The picture of an evening sky Hajun gave to draw the game's sky and clouds
+# after (2026-12-03, docs/rendering-and-frame-rate.md): a stock illustration,
+# its maker's to license, his to look at and not this repository's to hand
+# on, the repository being public. Nothing of it is in the game, which draws
+# clouds of its own in that manner.
+/skyclouddesign.jpg

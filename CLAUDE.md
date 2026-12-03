@@ -18,18 +18,23 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-02: `PROTOCOL_VERSION` 28 (since 2026-11-30: Bridge Wars'
+As of 2026-12-03: `PROTOCOL_VERSION` 28 (since 2026-11-30: Bridge Wars'
 anchors mending, their laser and fortifying, the fireball, the computer's
 players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
 placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
-and older are told to update**), **APK 79** (`versionCode`, built
-2026-12-02, not put on a phone from here, `docs/building.md`), the server
+and older are told to update**), **APK 80** (`versionCode`, built
+2026-12-03, not put on a phone from here, `docs/building.md`), the server
 deployed at 08:51:42 UTC on 2026-12-01 (17:51 in Korea) with everything in
 `server/` and `shared/` (`docs/online.md`), the binary before kept as
-`.prev-2026-12-01`. **All of it committed and pushed, up to APK 79 and
-since**, but the music's and the sound effects' files (`assets/sounds/`,
+`.prev-2026-12-01`. **All of it committed and pushed, up to APK 80**, but
+the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
-iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`): the iPhone,
+iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`): **the clouds
+drawn flat, as a picture's are, and the sunset and the sunrise in its
+violet and pink**, the heart and the wisps of high cloud off (Hajun's
+`skyclouddesign.jpg`, a stock picture, out of git;
+`docs/rendering-and-frame-rate.md`, APK 80, no deploy, **not seen on a
+phone**); the iPhone,
 silent until then, given its sounds and told to play the game whatever its
 switch says (`sound::session`), and an output the device has stopped
 asking let go of (`effects::Pulse`; `docs/town.md`, `IOS.md` "The sounds";
@@ -260,10 +265,16 @@ to try again.
   walking about, only the lowest thirteen degrees of the sky are on the
   screen, and Hajun wants them blue, not white); a fog's colour is light,
   several times brighter than what it shows as (`RENDERING.md`). The
-  clouds' shapes are
-  `src/sky/clouds.rs`: a cloud is only ever seen from one side, so its
-  soft edge and its billows' shade are worked out as its mesh is made; a
-  test keeps them covering no more of the sky than they did.
+  **clouds are flat, as the picture Hajun gave is** (since 2026-12-03;
+  `skyclouddesign.jpg`, a stock picture, out of git): round lobes in a few
+  flat colours with edges a dot wide, drawn one over another
+  (`src/sky/clouds.rs`, `clouds.wgsl`), puffs with no foot overhead; a
+  cloud is only ever seen from one side, so which lobe lies behind which
+  is worked out as its mesh is made; a test keeps them covering no more
+  of the sky than the first did. The sunset's and the sunrise's colours
+  are that picture's (a test), the light on the world then a coral and a
+  rose to go with them (mine). The heart and the wisps of high cloud are
+  turned off (`clouds::HEART`, `dome::WISPS`).
 - **Water is drawn before every other see-through thing** (since
   2026-12-02, `sky::DrawnFirst`, `src/sky/first.rs`: the sea and every part
   of a map that is water). Bevy orders the see-through by the middle of

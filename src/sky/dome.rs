@@ -9,15 +9,17 @@
 //! - **The sky** ([`Dome`], `dome.wgsl`) is a box round the camera, on the
 //!   far plane, coloured dot by dot by the way each lies from the eye: its
 //!   blue deepening upward, the sun's colours on the sun's side as it sets,
-//!   wisps of high cloud, the Milky Way, the moon and the sun with their
-//!   glows, and along the horizon the haze the far world fades into, which
-//!   is the world's own fog (`sky::haze`) so that the two meet without a
-//!   seam.
-//! - **The clouds** ([`Clouds`], `clouds.wgsl`) are heaps of soft balls,
-//!   of six kinds and every size, a heart among them and patches high
-//!   overhead (`clouds`, which has their shapes), each lit as one from the
-//!   sun's or the moon's side, its edge fading away into the sky, drifting
-//!   round it; there or not as the settings' Graphics tab has them
+//!   the Milky Way, the moon and the sun with their glows, and along the
+//!   horizon the haze the far world fades into, which is the world's own
+//!   fog (`sky::haze`) so that the two meet without a seam. (Wisps of high
+//!   cloud too, soft streaks of noise, until 2026-12-03: [`WISPS`].)
+//! - **The clouds** ([`Clouds`], `clouds.wgsl`) are drawn flat, as a
+//!   picture's are, since 2026-12-03 (Hajun's `skyclouddesign.jpg`): round
+//!   lobes with a clean edge in a few flat colours, of six kinds and every
+//!   size, a darker underside along each one's foot with a lit sliver at
+//!   its edge, thin tails, far banks of them all but one colour, and round
+//!   puffs high overhead (`clouds`, which has their shapes), drifting round
+//!   the sky; there or not as the settings' Graphics tab has them
 //!   (`settings::Graphics::clouds`), being the costliest of the three.
 //! - **The stars** ([`Stars`], `stars.wgsl`) are small squares that face the
 //!   camera, each a point of light.
@@ -73,6 +75,19 @@ const MOON_RADIUS: f32 = 0.036;
 const MOON_CLEARS: f32 = 1.5;
 /// The moon's face, a cool white.
 const MOON: [f32; 3] = [0.93, 0.95, 1.0];
+/// Whether there are wisps of high cloud across the sky, soft streaks of
+/// noise sliding over it (`dome.wgsl`, each [`Look`](super::Look)'s
+/// `cirrus` and `wisps`). Off since 2026-12-03, mine: the clouds are drawn
+/// flat since then, a clean edge and a few flat colours, as the picture
+/// Hajun gave is, whose sky is a plain run of colour behind them, and soft
+/// streaks across that were of another picture.
+const WISPS: bool = false;
+/// How strong the sun's or the moon's light has to be, in lux, before the
+/// clouds' lighter patches lean all the way to its side (`clouds.wgsl`):
+/// with less they lean less, and with none not at all, which is how it is
+/// as the light goes over from the sun to the moon and back, so that
+/// nothing on a cloud jumps from one side of it to the other.
+const LEANS_AT: f32 = 400.0;
 
 /// Where things sit among what is drawn see-through, furthest first: the
 /// stars behind everything, then the clouds, then the world's water
@@ -186,7 +201,7 @@ impl DomeLook {
             moon_right: right.extend(1.0),
             moon_up: up.extend(0.0),
             moon_colour: linear(MOON).extend(0.0),
-            cirrus: seen(look.cirrus).extend(look.wisps),
+            cirrus: seen(look.cirrus).extend(if WISPS { look.wisps } else { 0.0 }),
             night: Vec4::new(sky.stars * sky.stars, turn.cos(), turn.sin(), 0.0),
             // The disc white hot high up, and a deeper colour low down.
             side: Vec4::new(side.x, side.y, lerp(2.6, 7.0, smoothstep(0.02, 0.45, sky.sun_dir.y)), 0.0),
@@ -232,35 +247,33 @@ impl Material for Dome {
 
 // ------------------------------------------------------------ the clouds
 
-/// The clouds (`clouds.wgsl`).
+/// The clouds (`clouds.wgsl`): their few colours and the way to the light,
+/// and nothing else, every edge of them being worked out by their shader.
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub(super) struct Clouds {
     #[uniform(0)]
     look: CloudLook,
-    #[texture(1)]
-    #[sampler(2)]
-    sheets: Handle<Image>,
 }
 
 /// What [`Clouds`] hands its shader, as `clouds.wgsl` has it.
 #[derive(Clone, Copy, Debug, PartialEq, ShaderType)]
 struct CloudLook {
-    lit: Vec4,
+    body: Vec4,
     shade: Vec4,
     rim: Vec4,
+    far: Vec4,
     light: Vec4,
-    low: Vec4,
 }
 
 impl CloudLook {
     fn at(sky: &SkyState) -> Self {
         let look = &sky.look;
         Self {
-            lit: seen(look.cloud).extend(look.cloud_solid),
+            body: seen(look.cloud).extend(0.0),
             shade: seen(look.cloud_shade).extend(0.0),
-            rim: linear(look.cloud_rim).extend(look.cloud_shine),
-            light: sky.key_dir.extend(0.0),
-            low: seen(look.low).extend(1.0),
+            rim: seen(look.cloud_rim).extend(0.0),
+            far: seen(look.cloud_far).extend(0.0),
+            light: sky.key_dir.extend((sky.key / LEANS_AT).clamp(0.0, 1.0)),
         }
     }
 }
@@ -274,8 +287,9 @@ impl Material for Clouds {
         ShaderRef::Handle(CLOUD_SHADER)
     }
 
-    /// Laid over the sky as much as each dot is solid, the shine of an edge
-    /// added besides: the shader multiplies its colour by how solid it is.
+    /// Laid over the sky as much as each dot of them is there, which is
+    /// all of it but along an edge and down in the haze: the shader
+    /// multiplies its colour by that.
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Premultiplied
     }
@@ -381,18 +395,17 @@ fn hang(
     let sheets = images.add(noise::picture());
     let dome = domes.add(Dome {
         look: DomeLook::at(&state),
-        sheets: sheets.clone(),
+        sheets,
     });
     let cloud = clouds_made.add(Clouds {
         look: CloudLook::at(&state),
-        sheets,
     });
     let star = stars_made.add(Stars { look: StarLook::at(&state) });
     let (cloud_mesh, star_mesh) = (clouds(), stars());
     // (Said once, for a phone's log: that the sky was made, and how big.)
     info!(
-        "the sky is hung: clouds of {} corners, {} stars",
-        cloud_mesh.count_vertices(),
+        "the sky is hung: clouds of {} lobes, {} stars",
+        cloud_mesh.count_vertices() / 8,
         star_mesh.count_vertices() / 4
     );
     let of_the_sky = || (Heavenly, NoFrustumCulling, NotShadowCaster, NotShadowReceiver);
@@ -548,16 +561,18 @@ fn shell() -> Mesh {
         .with_inserted_indices(Indices::U32(indices))
 }
 
-/// Every cloud, in one mesh, the furthest ball first (`clouds`, which has
-/// their shapes).
+/// Every cloud, in one mesh, the furthest cloud first and each from its
+/// foot up (`clouds`, which has their shapes).
 fn clouds() -> Mesh {
     let built = super::clouds::build();
-    // (The way the whole cloud faces at each corner goes to the shader as
-    // the mesh's tangents, which a cloud has no other use for.)
+    // (Where in its lobe each corner is goes to the shader as the mesh's
+    // normals, and what the lobe is told as its tangents: a flat cloud has
+    // no other use for either, and a mesh has nowhere else to put three
+    // numbers and four.)
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, built.positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, built.normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, built.whole)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, built.lobes)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, built.told)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, built.uvs)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, built.colours)
         .with_inserted_indices(Indices::U32(built.indices))
@@ -670,7 +685,9 @@ mod tests {
         // tests.)
         let mesh = clouds();
         let corners = mesh.count_vertices();
-        assert!(corners > 10_000 && corners % 92 == 0, "{corners}");
+        // Eight corners to a lobe, and six faces: an eighth of the corners
+        // the balls had until 2026-12-03 (39,100), and never a quarter.
+        assert!(corners > 3_000 && corners < 9_000 && corners % 8 == 0, "{corners}");
         for told in [
             Mesh::ATTRIBUTE_POSITION,
             Mesh::ATTRIBUTE_NORMAL,
@@ -680,7 +697,7 @@ mod tests {
         ] {
             assert_eq!(mesh.attribute(told).map(|values| values.len()), Some(corners));
         }
-        assert_eq!(mesh.indices().map(|indices| indices.len()), Some(corners / 92 * 180 * 3));
+        assert_eq!(mesh.indices().map(|indices| indices.len()), Some(corners / 8 * 6 * 3));
     }
 
     #[test]
@@ -747,9 +764,14 @@ mod tests {
         assert!(dome.contains("let down = max(1.0 - h, 0.00001);"));
         assert!(dome.contains("let around = clamp(dot(level, dome.side.xy) * 0.5 + 0.5, 0.00001, 1.0);"));
         assert!(dome.contains("pow(max(dot(way, to_light), 0.00001), fog.directional_light_exponent)"));
+        // The clouds' has neither at all: what it makes one long it divides
+        // by its length or a little.
         let clouds = include_str!("clouds.wgsl");
-        assert!(!clouds.contains("pow("));
-        assert!(!clouds.contains("normalize(in.whole") && !clouds.contains("normalize(mix("));
+        assert!(!clouds.contains("pow(") && !clouds.contains("normalize(") && !clouds.contains("sqrt("));
+        for one_long in clouds.split("/ max(").skip(1) {
+            let by = one_long.split(';').next().unwrap_or("");
+            assert!(by.contains(", 0.001)") || by.contains(", 0.000001)"), "/ max({by}");
+        }
         assert!(!include_str!("stars.wgsl").contains("pow("));
     }
 
@@ -771,7 +793,38 @@ mod tests {
         // A few of the words WGSL reserves that read like names (naga does
         // not mind them all; a phone's driver may).
         for source in [include_str!("dome.wgsl"), include_str!("clouds.wgsl"), include_str!("stars.wgsl")] {
-            for word in ["from", "filter", "target", "final", "pass", "smooth", "common", "active", "partition"] {
+            for word in [
+                "from",
+                "filter",
+                "target",
+                "final",
+                "pass",
+                "smooth",
+                "common",
+                "active",
+                "partition",
+                "patch",
+                "of",
+                "where",
+                "with",
+                "mod",
+                "set",
+                "get",
+                "type",
+                "ref",
+                "move",
+                "shared",
+                "static",
+                "precise",
+                "layout",
+                "inline",
+                "match",
+                "new",
+                "use",
+                "self",
+                "super",
+                "this",
+            ] {
                 for kind in ["let", "var"] {
                     assert!(!source.contains(&format!("{kind} {word}:")), "{word}");
                     assert!(!source.contains(&format!("{kind} {word} =")), "{word}");

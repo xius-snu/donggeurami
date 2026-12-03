@@ -7,6 +7,182 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The clouds flat, as a picture's are; the sunset and the sunrise in its violet and pink; the heart off (2026-12-03)
+
+Hajun: "hm actually i dont like the heart cloud, remove it. also i dont rly
+like the sky/cloud design thattt much now, its ok, but not the best it
+could be better. check skyclouddesign.jpg. i want the clouds to be this
+kind of shape and overall vibe/design and that kind of color scheme during
+sunset/sunrise for the sky colors."
+
+`src/sky/clouds.rs` and `src/sky/clouds.wgsl` (both written again),
+`src/sky/dome.rs`, `src/sky.rs`. The app's own, no deploy. **In APK 80**
+(`docs/building.md`).
+
+**The picture** (`skyclouddesign.jpg`, at the repository's root): an
+evening sky drawn flat. A violet blue at its top, (0.39, 0.39, 0.71), going
+down through lavender to a pale pink along its foot, (0.96, 0.74, 0.84).
+Its clouds are round lobes with a clean edge in a few flat colours: the
+body a purple, (0.55, 0.38, 0.74); a darker underside along the foot,
+(0.38, 0.23, 0.60), scalloped, with pink shapes cut in it and a pink sliver
+along its very edge, (1.0, 0.70, 0.75); a thin darker crescent wherever one
+dome stands in front of another; a small lighter oval high on the big
+domes; long thin tails drawn out level, coming to a point; and along the
+bottom, banks of cloud that are one flat pink. **It is a stock picture, his
+to look at: it is out of git by name** (`.gitignore`; the repository is
+public and the picture is its maker's to license) **and nothing of it is
+in the game**, which draws clouds of its own in that manner.
+
+**The clouds.** Until now a cloud was a heap of soft balls, lit and shaded,
+its outline fading into the sky. Now:
+
+- **A cloud is a handful of flat round lobes, drawn one over another**
+  (`clouds::Lobe`, `whole`): its tails, then its body from the foot up, so
+  that each dome stands in front of the ones under it, then the small ones
+  budding out of its shoulders. A lobe is eight corners in the mesh, flat
+  to the eye (the camera is always in the middle of the sky, and a cloud
+  only goes round it), which hold its round whole.
+- **The shader cuts the round out and colours it** (`clouds.wgsl`), in flat
+  colours with nothing fading between them: the body's; a thin crescent of
+  a darker one along the foot of a lobe that has another behind it (which
+  lobe lies behind which corner is worked out as the mesh is made,
+  `clouds::hang`); a lighter oval high on the bigger lobes, on the light's
+  side; and on a lobe of the cloud's foot the underside, which is the
+  lower part of the lobe itself, what of it is outside a bigger round
+  standing over it: a band of the colour between, the darkest under that,
+  a thin wave of the rim's colour across it and a sliver of it along the
+  very edge. A tail is the darkest colour with a sliver of the rim's along
+  its foot, or all of the rim's. **Every edge is a dot wide**, by how
+  quickly what it is measured in changes from one dot of the screen to the
+  next (`fwidth`): no texture is read for a cloud any more, and its
+  material is five colours.
+- **The kinds are the six there were, made flat**, in the same three rings
+  with no two neighbours of a kind: heaps, towers (tier on tier of lobes,
+  each narrower), long low banks, tufts, streaks (a small tuft on a long
+  tail) and scraps beside the big ones. Two in five have a tail, mostly out
+  of one end, begun inside the cloud; a small one may stand on a level
+  streak of the rim's colour drawn out past both its ends, as the picture's
+  do. **Far off along the horizon they are all but one pale colour**
+  (`Look::cloud_far`), the picture's pink banks at sunset and a haze white
+  by day, thinning into the haze at their feet.
+- **Overhead they are puffs** (`clouds::puff`): one lobe with four to six
+  round it and a bud or two, no foot, no underside, no tail. Ten of them,
+  where the ten patches were. A flat cloud with a foot, looked straight up
+  at, lay round the top of the sky on its side, each a different way up
+  (seen in the game, and so changed); a puff is the same cloud whichever
+  way the eye is turned.
+- **The heart is turned off** (`clouds::HEART`), its shape and its place
+  kept behind the switch, and a test says it is off.
+- **The wisps of high cloud are turned off** (`dome::WISPS`; mine): soft
+  streaks of noise across a sky whose clouds are drawn flat were of another
+  picture. `dome.wgsl` still has them, and reads nothing for them while
+  there are none.
+- **They drift as they did** (2, 4 and 6 times round the sky an hour, the
+  puffs 5).
+- **What they cost**: 48 clouds in 621 lobes, 4,968 corners and 3,726
+  faces, where there were 56 clouds in 425 balls and 39,100 corners. All
+  of their eight-cornered lobes together cover 5,898 square degrees of sky
+  as the eye sees them, and 1,961 in the one look of the camera's with the
+  most in it: the first sky of 2026-12-02 covered 7,715 and 2,722, the one
+  before this 7,517 and 2,674, and the test keeps them under the first
+  (`the_clouds_cover_no_more_of_the_sky_than_those_before_them`). (The
+  underside hung under the body as lobes of its own, two rows of them, as
+  it first was here, came to 11,500: so it became part of the foot's own
+  lobes.) They are still drawn with the see-through things, for their
+  edges, but a dot of a cloud is no longer blended with what is behind it
+  except along an edge.
+
+**The colours** (`sky::Look`; `SUNSET`, `DAWN` and the looks either side).
+
+- **The sunset at its height is the picture's, to the number**: overhead
+  (0.39, 0.39, 0.71), low (0.96, 0.74, 0.84), a peach on the sun's side,
+  (1.0, 0.66, 0.62); the clouds (0.55, 0.38, 0.74), under (0.38, 0.23,
+  0.60), their sliver (1.0, 0.70, 0.75), the far banks (1.0, 0.71, 0.76);
+  the haze along the horizon a pink, (0.98, 0.74, 0.78) on the screen. It
+  was orange round the sun's half of the sky and pink away from it under a
+  deeper blue, the clouds orange. **The dawn is the same picture**, a
+  little lighter and paler.
+- **Either side of them**: the golden hour and the morning stay blue
+  overhead and low down away from the sun, with rose in the place of gold
+  on the sun's side and in the clouds, which are still white; the
+  afterglow is the sunset deeper, a rose along the horizon, the clouds a
+  dusky purple with their slivers still pink; dusk and the hour before
+  dawn a dark violet. The day goes from each to the next with no jump, as
+  before (a test).
+- **By day the sky is as it was**, to the number (his plain sky's blue low
+  down, a test): the clouds white, their underside a pale blue, (0.72,
+  0.81, 0.95), the sliver along it and their tails a deeper one, and the
+  far banks the haze's white.
+- **By night** the sky is as it was and the clouds a slate blue on it,
+  lighter while the moon is high, their sliver their darkest. No star
+  shows through a cloud.
+- **The light on the world as the sun is low** (mine: he asked for the
+  sky's colours): the low sun a coral, (1.0, 0.50, 0.38), for a deep
+  orange, (1.0, 0.42, 0.16); the fill a rose, (1.0, 0.72, 0.74), for a warm
+  orange; the ambient light's colour a rose at either end of the day, and
+  a little more of it (460 and 540 lux for 440 and 480). Under the pink
+  sky the town lit orange was of another evening: its sand a dark orange
+  brown, the streak under the sun orange. Now the sand is a mauve brown and
+  the streak a coral. Looked at side by side, the old light and two new
+  ones, at the sunset's beginning and at its height, before choosing. Noon's
+  light is untouched, to the number (its test).
+- **The lighter oval on a lobe leans toward the light's side by how much
+  light there is** (`dome::LEANS_AT`, 400 lux for all of it), so that
+  nothing on a cloud jumps as the sun's light gives way to the moon's.
+
+**Tried on the way and changed** (in a preview drawn outside the game, and
+then in the game): small lobes standing in front of every dome, which
+made bunches of grapes (fewer, and mostly out of the shoulders); tails
+hung under the middle of a cloud like a board (begun inside it, out of an
+end); the notches between the lobes of a foot showing sky (a level streak
+behind them, the keel); towers of one lobe on another, which were snowmen
+(tiers of two or three abreast); tufts of a single lobe, which were
+plain discs (two lobes at least, and budded); two heaps side by side
+across the ring's own join (a test caught it).
+
+**Checked**, in the desktop build, hidden, offline, the pictures taken by
+throwaway code since taken out. The game's unit tests pass, 711 of them,
+the 30 in the sky's files among them: run in the working tree, with the
+sky's files as they are committed, which had another session's unfinished
+work in it besides, none of it in the sky's files (as committed the game
+has 706, the sky's files as many as they had). Pictures of the game as
+the work went, at 300, 560, 600, 632, 645, 665, 680, 900, 1130, 1153 and
+1182 seconds of the day, and of the code as it is at 300, 645, 900 and
+1153: from the walking camera,
+level toward the sun, away from it and across it, up at fifty degrees and
+straight up, and from forty metres over the town looking out low; a
+watched game of Bridge Wars from its overhead camera by day, at three
+times of the sunset, at midnight and at dawn (under the islands the plain
+blue it was by day, the sunset's purple then, near black at night;
+everything on an island as plain as it was); edges enlarged six times
+(a dot wide, no steps, no ring of another colour). With the throwaway
+code out, the game run hidden once more, at sunset, for 45 seconds: its
+log has "the sky is hung: clouds of 621 lobes, 884 stars", no warning and
+nothing from a shader (the working tree's build, the other session's work
+in it too). The iPhone's type-check passes, on a copy of what is
+committed.
+
+**Not checked**: the unit tests on a copy of exactly what is committed,
+which is the working tree less the other session's files: begun, stopped
+with the PC out of memory, and not run again (`docs/building.md`, APK 80);
+that copy does compile, for Android and for the iPhone. Any of it on a
+phone, none being attached. Of the phone
+in particular: the dot-wide edges at its three quarter size; that nothing
+is drawn black (the new shader raises nothing to a power, makes nothing
+one long but by dividing by its length or a little, and takes no root;
+`dome`'s test reads it for that, and a divisor that is not floored fails
+it); and still, from APK 79, that the black dotted line is gone. The
+clouds moving (the pictures are stills). The iPhone.
+
+**Calls that were mine**: the wisps off; the world's light at sunset and
+sunrise; the clouds' colours by day and by night (he asked for the
+sunset's and the sunrise's; the flat shapes are at every time of day);
+puffs overhead and no far cloud pink but at the two ends of the day; that
+the golden hour and the morning stay blue, so that the day does not go
+violet for longer than a sunset lasts (a minute and a half of twenty);
+the haze's glow toward the low sun about half what it was (it was an
+orange light over the far world); the picture kept out of git.
+
 ## A black dotted line up the sky on the phone; the clouds twice as fast, some overhead, one a heart (2026-12-02, afternoon)
 
 Hajun, with APK 78 on his phone and a picture of it
