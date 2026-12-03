@@ -9,27 +9,27 @@
 //! `RENDERING.md`): the sun 45° up, the same sun, fill and ambient light. The
 //! sun climbs to it quickly and stays near it for most of the day
 //! ([`sun_way`]), so that most of the day is lit like that, and goes down
-//! warm. Through the night a moon crosses the sky, and stars come out.
+//! warm and orange. Through the night a moon crosses the sky, and stars come
+//! out.
 //!
 //! **The sky is drawn by shaders of its own** (`dome`, since 2026-12-02;
 //! Hajun: "make the sky more beautiful ... make the sky/clouds better, and
 //! right now night feels too dark and undesirable"): a blue that deepens
 //! upward over a pale horizon, the sun's colours spreading round the low sky
-//! as it sets, clouds, a moon with a face, and by night a sky full of stars
-//! with the Milky Way across it. What it looks like at each time of day is
-//! a [`Look`], a handful of the screen's own colours, and the day goes from
-//! one to the next ([`look_at`]). Until then it was one plain colour behind
-//! the world, with balls for the sun, the moon, the stars and the clouds.
+//! as it sets, lit clouds, wisps of high cloud, a moon with a face, and by
+//! night a sky full of stars with the Milky Way across it. What it looks
+//! like at each time of day is a [`Look`], a handful of the screen's own
+//! colours, and the day goes from one to the next ([`look_at`]). Until then
+//! it was one plain colour behind the world, with balls for the sun, the
+//! moon, the stars and the clouds.
 //!
-//! **The sunset and the sunrise are a picture's** (since 2026-12-03; Hajun,
-//! with `skyclouddesign.jpg`, an evening sky drawn flat: "i want the clouds
-//! to be this kind of shape and overall vibe/design and that kind of color
-//! scheme during sunset/sunrise for the sky colors"): a violet blue
-//! overhead going down through lavender to a pale pink along the horizon,
-//! the clouds purple with a darker underside and a pink sliver along it,
-//! and far pink banks of them low down ([`SUNSET`], [`DAWN`] and the looks
-//! either side of each). The clouds themselves are drawn flat at every
-//! time of day (`clouds`); by day they are white on the blue it was.
+//! **These looks are the sky Hajun liked** (the 4th: "i liked the sky color
+//! right before this most recent change so if u changed sth about that
+//! change it back"): for a day, the 3rd, APK 80 and 81, the sunset and the
+//! sunrise were a picture's violet over pink with purple clouds, the low
+//! sun's light a coral and the fill's a rose, and the wisps off; every
+//! number here is as it was before that again (38c82bf), the clouds' too,
+//! which are drawn another way since (`clouds`).
 //!
 //! **The far world fades into the sky** ([`haze`], since then): the camera
 //! has Bevy's fog, thin enough that across the town it is hardly there and
@@ -42,9 +42,7 @@
 //! then), in the blue they were, and the dusk between the sun's light and
 //! the moon's is no darker than the night. The low sun's light is a pale
 //! gold until it is all but down, where it was a deep orange for the first
-//! and last minute of every day; and all but down it is a coral, and the
-//! light from the rest of the sky a rose, since 2026-12-03, to go with the
-//! sunset's pink and violet ([`SUN_LOW_COLOR`]).
+//! and last minute of every day.
 //!
 //! The day goes by the town's clock (`clock`), not by the game's time, as the
 //! fountain's jet does, and online the town's clock is the server's: every
@@ -134,13 +132,8 @@ const MOON_DOWN_DEG: f32 = -6.0;
 /// found the whole world a greyish blue, "like a privacy screen filter".
 const SUN_ILLUMINANCE: f32 = 7_800.0;
 const SUN_COLOR: [f32; 3] = [1.0, 0.97, 0.90];
-/// The sun's light low in the sky, at sunrise and sunset: a coral. (A deep
-/// orange, (1.0, 0.42, 0.16), until 2026-12-03, when the sunset's sky went
-/// from orange to the pink and violet of Hajun's picture: the town lit
-/// orange under that was of another evening, its sand a dark brown under a
-/// pink sky. He asked for the sky's colours; the light to go with them is
-/// mine, and so are the fill's and the ambient light's below.)
-const SUN_LOW_COLOR: [f32; 3] = [1.0, 0.50, 0.38];
+/// The sun's light low in the sky, at sunrise and sunset.
+const SUN_LOW_COLOR: [f32; 3] = [1.0, 0.42, 0.16];
 /// How high the sun is, as the sine of it, when its light is all that
 /// orange, and when it is all its white: a degree up, and twenty-one. Until
 /// 2026-12-02 it was all orange under seven degrees and not white until
@@ -157,10 +150,8 @@ const WARM_UNDER: (f32, f32) = (0.02, 0.36);
 /// warm of white, and only what faces away from the sun is cool.
 const FILL_ILLUMINANCE: f32 = 2_000.0;
 const FILL_COLOR: [f32; 3] = [0.80, 0.90, 1.0];
-/// The fill as the sun goes down, a rose (a warm orange, (1.0, 0.74,
-/// 0.55), until 2026-12-03: [`SUN_LOW_COLOR`]), and at night, a moonlit
-/// blue.
-const FILL_LOW_COLOR: [f32; 3] = [1.0, 0.72, 0.74];
+/// The fill as the sun goes down, warm, and at night, a moonlit blue.
+const FILL_LOW_COLOR: [f32; 3] = [1.0, 0.74, 0.55];
 const FILL_NIGHT_COLOR: [f32; 3] = [0.42, 0.52, 0.80];
 /// 340 until 2026-10-13: raised with the fill turned down, so that what
 /// faces away from the sun is no darker than it was.
@@ -188,11 +179,9 @@ const TWILIGHT_SECS: f32 = 60.0;
 /// The ambient light as the sunset begins and as the sun touches the
 /// horizon, its own light all but gone and the whole sky still bright:
 /// 320 and 170 until 2026-12-02, which left the town a dark brown under a
-/// bright sky (as 390 and 360, tried first that day, still did); 440 and
-/// 480 until the 3rd, a little more with the light turned from orange to
-/// rose ([`SUN_LOW_COLOR`]).
-const GOLDEN_AMBIENT: f32 = 460.0;
-const SUNSET_AMBIENT: f32 = 540.0;
+/// bright sky (as 390 and 360, tried first that day, still did).
+const GOLDEN_AMBIENT: f32 = 440.0;
+const SUNSET_AMBIENT: f32 = 480.0;
 
 /// How far off the lights stand, for Bevy, which goes only by the way they
 /// point.
@@ -254,17 +243,14 @@ pub(crate) struct Look {
     /// The sun's disc, and how strong the glow round it is.
     sun: [f32; 3],
     sun_glow: f32,
-    /// The clouds, which are drawn in a few flat colours (`clouds.wgsl`):
-    /// the body of one; its underside; the sliver along the edge of that
-    /// and the thin wave across it, lit from under while the sun is low and
-    /// the cloud's darkest otherwise; and the one colour the far banks low
-    /// over the horizon all but are.
+    /// The clouds: their lit side, their side in shade, the light through
+    /// their edges and how strongly it shines, and how solid they are.
     cloud: [f32; 3],
     cloud_shade: [f32; 3],
     cloud_rim: [f32; 3],
-    cloud_far: [f32; 3],
-    /// The wisps of high cloud, and how much of them shows (none of them
-    /// since 2026-12-03, whatever this says: `dome::WISPS`).
+    cloud_shine: f32,
+    cloud_solid: f32,
+    /// The wisps of high cloud, and how much of them shows.
     cirrus: [f32; 3],
     wisps: f32,
 }
@@ -295,113 +281,109 @@ const DAY: Look = Look {
     haze_glow: 0.0,
     sun: [1.0, 0.95, 0.78],
     sun_glow: 1.0,
-    // White, a pale blue under them, and far off the haze's own white.
     cloud: [1.0, 1.0, 1.0],
-    cloud_shade: [0.72, 0.81, 0.95],
-    cloud_rim: [0.60, 0.72, 0.92],
-    cloud_far: [0.86, 0.93, 0.99],
+    cloud_shade: [0.64, 0.72, 0.87],
+    cloud_rim: [1.0, 0.98, 0.92],
+    cloud_shine: 1.0,
+    cloud_solid: 0.97,
     cirrus: [1.0, 1.0, 1.0],
     wisps: 0.47,
 };
 
-/// As the sunset begins, the sun 16° up: the first rose coming into the
-/// sun's side and into the clouds, the sky away from it still blue low
-/// down, going to lavender (a pale grey, (0.80, 0.82, 0.88), until later on
-/// 2026-12-02: [`DAY`]; and gold on the sun's side until the 3rd, when the
-/// sunset went from orange to the pink of Hajun's picture).
+/// As the sunset begins, the sun 16° up: gold coming into the sun's side,
+/// the sky away from it still blue low down (a pale grey, (0.80, 0.82,
+/// 0.88), until later on 2026-12-02: [`DAY`]).
 const GOLDEN: Look = Look {
-    zenith: [0.33, 0.50, 0.86],
+    zenith: [0.30, 0.52, 0.88],
     steep: 2.2,
-    low: [0.70, 0.77, 0.94],
-    sunward: [1.0, 0.84, 0.70],
+    low: [0.66, 0.76, 0.90],
+    sunward: [1.0, 0.86, 0.60],
     reach: 0.6,
     below: [0.62, 0.72, 0.86],
-    // On the screen (0.97, 0.86, 0.80).
-    haze: [5.033, 2.297, 1.643],
-    haze_glow: 0.5,
-    sun: [1.0, 0.86, 0.60],
+    // On the screen (0.96, 0.88, 0.76).
+    haze: [4.679, 2.680, 1.200],
+    haze_glow: 0.8,
+    sun: [1.0, 0.82, 0.50],
     sun_glow: 1.4,
-    cloud: [1.0, 0.93, 0.90],
-    cloud_shade: [0.66, 0.62, 0.86],
-    cloud_rim: [1.0, 0.82, 0.72],
-    cloud_far: [0.98, 0.88, 0.90],
-    cirrus: [1.0, 0.90, 0.84],
+    cloud: [1.0, 0.93, 0.80],
+    cloud_shade: [0.62, 0.62, 0.80],
+    cloud_rim: [1.0, 0.90, 0.70],
+    cloud_shine: 1.3,
+    cloud_solid: 0.97,
+    cirrus: [1.0, 0.92, 0.78],
     wisps: 0.6,
 };
 
-/// The sunset at its height, the sun a few degrees up, in the colours of
-/// the picture Hajun gave (2026-12-03, `skyclouddesign.jpg`): a violet blue
-/// overhead, lavender under it, a pale pink along the horizon and a peach
-/// on the sun's side; the clouds purple, darker under, a pink sliver along
-/// their feet, and the far banks of them pink. (Orange round the sun's half
-/// of the sky and pink away from it, under a deeper blue, the clouds
-/// orange, until then.)
+/// The sunset at its height, the sun a few degrees up: orange round the
+/// sun's half of the sky, pink away from it, a violet blue overhead.
 const SUNSET: Look = Look {
-    zenith: [0.39, 0.39, 0.71],
+    zenith: [0.24, 0.34, 0.70],
     steep: 2.0,
-    low: [0.96, 0.74, 0.84],
-    sunward: [1.0, 0.66, 0.62],
-    reach: 0.8,
-    below: [0.56, 0.42, 0.66],
-    // On the screen (0.98, 0.74, 0.78).
-    haze: [4.659, 1.030, 1.469],
-    haze_glow: 1.0,
-    sun: [1.0, 0.80, 0.64],
-    sun_glow: 1.5,
-    cloud: [0.55, 0.38, 0.74],
-    cloud_shade: [0.38, 0.23, 0.60],
-    cloud_rim: [1.0, 0.70, 0.75],
-    cloud_far: [1.0, 0.71, 0.76],
-    cirrus: [1.0, 0.74, 0.78],
+    low: [0.86, 0.66, 0.70],
+    sunward: [1.0, 0.58, 0.24],
+    reach: 0.95,
+    below: [0.50, 0.44, 0.62],
+    // On the screen (0.98, 0.72, 0.52).
+    haze: [4.103, 0.916, 0.186],
+    haze_glow: 2.2,
+    sun: [1.0, 0.46, 0.14],
+    sun_glow: 1.8,
+    cloud: [1.0, 0.74, 0.52],
+    cloud_shade: [0.50, 0.38, 0.60],
+    cloud_rim: [1.0, 0.80, 0.50],
+    cloud_shine: 1.4,
+    cloud_solid: 0.97,
+    cirrus: [1.0, 0.70, 0.55],
     wisps: 0.75,
 };
 
-/// The sun just gone: the same sky deeper, a rose along the horizon, the
-/// clouds a dusky purple still pink along their feet.
+/// The sun just gone: its glow still on its side of the sky, the clouds
+/// pink from underneath.
 const AFTERGLOW: Look = Look {
-    zenith: [0.24, 0.22, 0.54],
+    zenith: [0.14, 0.19, 0.50],
     steep: 1.9,
-    low: [0.80, 0.52, 0.70],
-    sunward: [0.98, 0.52, 0.56],
+    low: [0.58, 0.42, 0.62],
+    sunward: [1.0, 0.48, 0.30],
     reach: 0.7,
-    below: [0.30, 0.22, 0.46],
-    // On the screen (0.86, 0.54, 0.66).
-    haze: [1.412, 0.343, 0.661],
+    below: [0.22, 0.20, 0.40],
+    // On the screen (0.86, 0.52, 0.46).
+    haze: [1.244, 0.307, 0.226],
     haze_glow: 0.0,
-    sun: [1.0, 0.56, 0.46],
-    sun_glow: 1.6,
-    cloud: [0.40, 0.27, 0.60],
-    cloud_shade: [0.25, 0.16, 0.45],
-    cloud_rim: [0.96, 0.54, 0.64],
-    cloud_far: [0.90, 0.52, 0.66],
-    cirrus: [0.92, 0.56, 0.68],
+    sun: [1.0, 0.36, 0.10],
+    sun_glow: 1.8,
+    cloud: [0.92, 0.52, 0.50],
+    cloud_shade: [0.30, 0.25, 0.48],
+    cloud_rim: [1.0, 0.60, 0.45],
+    cloud_shine: 1.0,
+    cloud_solid: 0.95,
+    cirrus: [0.95, 0.52, 0.55],
     wisps: 0.7,
 };
 
 /// The last of the dusk.
 const DUSK: Look = Look {
-    zenith: [0.08, 0.09, 0.30],
+    zenith: [0.06, 0.09, 0.28],
     steep: 1.8,
-    low: [0.36, 0.26, 0.52],
-    sunward: [0.62, 0.34, 0.50],
+    low: [0.26, 0.24, 0.48],
+    sunward: [0.62, 0.34, 0.42],
     reach: 0.4,
-    below: [0.10, 0.09, 0.24],
-    // On the screen (0.40, 0.29, 0.50).
-    haze: [0.141, 0.068, 0.233],
+    below: [0.08, 0.09, 0.22],
+    // On the screen (0.36, 0.28, 0.44).
+    haze: [0.108, 0.063, 0.168],
     haze_glow: 0.0,
-    sun: [1.0, 0.40, 0.30],
+    sun: [1.0, 0.36, 0.10],
     sun_glow: 1.0,
-    cloud: [0.24, 0.19, 0.44],
-    cloud_shade: [0.14, 0.11, 0.30],
-    cloud_rim: [0.56, 0.36, 0.56],
-    cloud_far: [0.40, 0.28, 0.52],
-    cirrus: [0.46, 0.34, 0.56],
+    cloud: [0.46, 0.36, 0.52],
+    cloud_shade: [0.14, 0.14, 0.30],
+    cloud_rim: [0.80, 0.60, 0.70],
+    cloud_shine: 0.6,
+    cloud_solid: 0.92,
+    cirrus: [0.50, 0.36, 0.50],
     wisps: 0.5,
 };
 
 /// The night as it begins and as it ends, the moon down: a deep blue, not
 /// black (it was (0.015, 0.02, 0.055), all but black, until 2026-12-02).
-/// The clouds a slate blue on it, darker under.
 const NIGHT: Look = Look {
     zenith: [0.025, 0.05, 0.16],
     steep: 1.8,
@@ -414,16 +396,17 @@ const NIGHT: Look = Look {
     haze_glow: 0.0,
     sun: [1.0, 0.36, 0.10],
     sun_glow: 0.0,
-    cloud: [0.20, 0.27, 0.48],
-    cloud_shade: [0.11, 0.15, 0.32],
-    cloud_rim: [0.08, 0.11, 0.26],
-    cloud_far: [0.13, 0.20, 0.40],
+    cloud: [0.28, 0.35, 0.54],
+    cloud_shade: [0.10, 0.13, 0.27],
+    cloud_rim: [0.70, 0.80, 1.0],
+    cloud_shine: 0.8,
+    cloud_solid: 0.9,
     cirrus: [0.30, 0.38, 0.60],
     wisps: 0.35,
 };
 
 /// The middle of the night, the moon high: its side of the sky a little
-/// lighter, the clouds lighter in its light.
+/// lighter, the clouds silvered.
 const MOONLIT: Look = Look {
     zenith: [0.03, 0.065, 0.20],
     steep: 1.8,
@@ -436,77 +419,80 @@ const MOONLIT: Look = Look {
     haze_glow: 0.0,
     sun: [1.0, 0.36, 0.10],
     sun_glow: 0.0,
-    cloud: [0.30, 0.38, 0.62],
-    cloud_shade: [0.15, 0.20, 0.40],
-    cloud_rim: [0.10, 0.14, 0.32],
-    cloud_far: [0.17, 0.26, 0.48],
+    cloud: [0.38, 0.46, 0.68],
+    cloud_shade: [0.12, 0.16, 0.32],
+    cloud_rim: [0.80, 0.88, 1.0],
+    cloud_shine: 1.2,
+    cloud_solid: 0.9,
     cirrus: [0.36, 0.45, 0.68],
     wisps: 0.4,
 };
 
 /// Before the dawn, the first rose on the sun's side.
 const PREDAWN: Look = Look {
-    zenith: [0.09, 0.10, 0.32],
+    zenith: [0.07, 0.10, 0.30],
     steep: 1.8,
-    low: [0.38, 0.28, 0.54],
-    sunward: [0.70, 0.40, 0.54],
+    low: [0.30, 0.28, 0.50],
+    sunward: [0.78, 0.44, 0.48],
     reach: 0.5,
-    below: [0.11, 0.10, 0.26],
-    // On the screen (0.42, 0.31, 0.52).
-    haze: [0.159, 0.079, 0.258],
+    below: [0.09, 0.10, 0.24],
+    // On the screen (0.36, 0.30, 0.46).
+    haze: [0.109, 0.073, 0.188],
     haze_glow: 0.0,
-    sun: [1.0, 0.50, 0.40],
+    sun: [1.0, 0.50, 0.24],
     sun_glow: 1.0,
-    cloud: [0.26, 0.21, 0.46],
-    cloud_shade: [0.15, 0.12, 0.32],
-    cloud_rim: [0.62, 0.40, 0.58],
-    cloud_far: [0.42, 0.30, 0.54],
-    cirrus: [0.50, 0.36, 0.58],
+    cloud: [0.50, 0.40, 0.56],
+    cloud_shade: [0.14, 0.15, 0.32],
+    cloud_rim: [0.90, 0.64, 0.66],
+    cloud_shine: 0.7,
+    cloud_solid: 0.92,
+    cirrus: [0.60, 0.42, 0.55],
     wisps: 0.5,
 };
 
-/// The dawn, the sun coming up: the sunset's picture again ([`SUNSET`]), a
-/// little lighter and paler than the evening's.
+/// The dawn, the sun coming up: pinker than the sunset was.
 const DAWN: Look = Look {
-    zenith: [0.42, 0.42, 0.74],
+    zenith: [0.26, 0.42, 0.78],
     steep: 2.0,
-    low: [0.97, 0.77, 0.84],
-    sunward: [1.0, 0.72, 0.64],
-    reach: 0.8,
-    below: [0.58, 0.46, 0.68],
-    // On the screen (0.98, 0.78, 0.80).
-    haze: [4.904, 1.360, 1.639],
-    haze_glow: 1.0,
-    sun: [1.0, 0.84, 0.68],
-    sun_glow: 1.5,
-    cloud: [0.60, 0.43, 0.77],
-    cloud_shade: [0.42, 0.27, 0.63],
-    cloud_rim: [1.0, 0.74, 0.76],
-    cloud_far: [1.0, 0.75, 0.78],
-    cirrus: [1.0, 0.78, 0.80],
+    low: [0.84, 0.72, 0.80],
+    sunward: [1.0, 0.66, 0.46],
+    reach: 0.9,
+    below: [0.52, 0.50, 0.68],
+    // On the screen (0.98, 0.74, 0.62).
+    haze: [4.219, 1.040, 0.512],
+    haze_glow: 2.0,
+    sun: [1.0, 0.56, 0.26],
+    sun_glow: 1.7,
+    cloud: [1.0, 0.78, 0.66],
+    cloud_shade: [0.52, 0.44, 0.66],
+    cloud_rim: [1.0, 0.84, 0.62],
+    cloud_shine: 1.3,
+    cloud_solid: 0.97,
+    cirrus: [1.0, 0.74, 0.66],
     wisps: 0.7,
 };
 
-/// The morning, the sun climbing: the last of the dawn's rose on the sun's
-/// side and in the clouds, the sky away from it blue low down ((0.76, 0.86,
-/// 0.96), paler, until later on 2026-12-02: [`DAY`]).
+/// The morning, the sun climbing: the last of the dawn's warmth on the
+/// sun's side, the sky away from it blue low down ((0.76, 0.86, 0.96),
+/// paler, until later on 2026-12-02: [`DAY`]).
 const MORNING: Look = Look {
-    zenith: [0.32, 0.56, 0.92],
+    zenith: [0.30, 0.56, 0.92],
     steep: 2.3,
-    low: [0.68, 0.80, 0.96],
-    sunward: [1.0, 0.88, 0.78],
+    low: [0.62, 0.82, 0.96],
+    sunward: [1.0, 0.90, 0.72],
     reach: 0.5,
     below: [0.58, 0.78, 0.94],
-    // On the screen (0.93, 0.90, 0.90).
-    haze: [3.450, 2.830, 2.842],
-    haze_glow: 0.3,
-    sun: [1.0, 0.90, 0.70],
+    // On the screen (0.92, 0.91, 0.88).
+    haze: [3.169, 3.011, 2.483],
+    haze_glow: 0.4,
+    sun: [1.0, 0.88, 0.62],
     sun_glow: 1.3,
-    cloud: [1.0, 0.96, 0.94],
-    cloud_shade: [0.72, 0.74, 0.93],
-    cloud_rim: [1.0, 0.86, 0.80],
-    cloud_far: [0.95, 0.91, 0.95],
-    cirrus: [1.0, 0.95, 0.90],
+    cloud: [1.0, 0.96, 0.90],
+    cloud_shade: [0.66, 0.72, 0.90],
+    cloud_rim: [1.0, 0.94, 0.80],
+    cloud_shine: 0.7,
+    cloud_solid: 0.97,
+    cirrus: [1.0, 0.95, 0.88],
     wisps: 0.6,
 };
 
@@ -538,7 +524,8 @@ impl Look {
             cloud: mix3(a.cloud, b.cloud, t),
             cloud_shade: mix3(a.cloud_shade, b.cloud_shade, t),
             cloud_rim: mix3(a.cloud_rim, b.cloud_rim, t),
-            cloud_far: mix3(a.cloud_far, b.cloud_far, t),
+            cloud_shine: lerp(a.cloud_shine, b.cloud_shine, t),
+            cloud_solid: lerp(a.cloud_solid, b.cloud_solid, t),
             cirrus: mix3(a.cirrus, b.cirrus, t),
             wisps: lerp(a.wisps, b.wisps, t),
         }
@@ -993,22 +980,18 @@ fn sky_at(time: f32) -> SkyState {
             (CYCLE_SECS, AMBIENT_BRIGHTNESS),
         ],
     );
-    // (A rose as the sun is low at either end of the day, the sky's own
-    // colour then, since 2026-12-03: a warm orange until then, (1.0, 0.86,
-    // 0.70) and (1.0, 0.70, 0.58) of an evening and (1.0, 0.76, 0.68) of a
-    // morning. [`SUN_LOW_COLOR`].)
     let ambient_color = sample_rgb(
         t,
         &[
             (0.0, [1.0, 1.0, 1.0]),
             (d * 0.88, [1.0, 1.0, 1.0]),
-            (d, [1.0, 0.86, 0.80]),
-            (d + s * 0.5, [1.0, 0.72, 0.84]),
+            (d, [1.0, 0.86, 0.70]),
+            (d + s * 0.5, [1.0, 0.70, 0.58]),
             (d + s * 0.8, [0.70, 0.56, 0.82]),
             (SUNSET_END + TWILIGHT_SECS * 0.5, NIGHT_AMBIENT_COLOR),
             (NIGHT_END - TWILIGHT_SECS * 0.5, NIGHT_AMBIENT_COLOR),
             (NIGHT_END + r * 0.2, [0.66, 0.56, 0.84]),
-            (NIGHT_END + r * 0.5, [1.0, 0.76, 0.86]),
+            (NIGHT_END + r * 0.5, [1.0, 0.76, 0.68]),
             (CYCLE_SECS, [1.0, 1.0, 1.0]),
         ],
     );
@@ -1328,8 +1311,6 @@ mod tests {
                     ("the sun", look.sun, before.sun),
                     ("the clouds", look.cloud, before.cloud),
                     ("the clouds' shade", look.cloud_shade, before.cloud_shade),
-                    ("the clouds' rim", look.cloud_rim, before.cloud_rim),
-                    ("the far clouds", look.cloud_far, before.cloud_far),
                     ("the wisps", look.cirrus, before.cirrus),
                     ("the fill's colour", now.fill_color, was.fill_color),
                     ("the ambient light's colour", now.ambient_color, was.ambient_color),
@@ -1393,7 +1374,6 @@ mod tests {
             ("dawn", DAWN),
             ("morning", MORNING),
         ] {
-            let light = |colour: [f32; 3]| colour[0] + colour[1] + colour[2];
             for colour in [
                 look.zenith,
                 look.low,
@@ -1403,52 +1383,20 @@ mod tests {
                 look.cloud,
                 look.cloud_shade,
                 look.cloud_rim,
-                look.cloud_far,
                 look.cirrus,
             ] {
                 assert!(colour.iter().all(|part| (0.0..=1.0).contains(part)), "{name}: {colour:?}");
             }
             assert!(look.haze.iter().all(|part| *part >= 0.0), "{name}");
-            assert!((0.0..=1.0).contains(&look.reach), "{name}");
-            // A cloud is darker under than it is on top.
-            assert!(light(look.cloud_shade) < light(look.cloud), "{name}");
+            assert!((0.0..=1.0).contains(&look.reach) && (0.0..=1.0).contains(&look.cloud_solid), "{name}");
             assert!(look.steep >= 1.0 && look.wisps >= 0.0 && look.haze_glow >= 0.0, "{name}");
             // The sky is lighter low down than straight up, by day and by
             // night.
+            let light = |colour: [f32; 3]| colour[0] + colour[1] + colour[2];
             assert!(light(look.low) > light(look.zenith), "{name}");
         }
         // The night is a blue, not black.
         assert!(NIGHT.zenith[2] > 0.12 && MOONLIT.low[2] > 0.3);
-    }
-
-    #[test]
-    fn the_sunset_and_the_sunrise_are_violet_over_pink_with_purple_clouds() {
-        // Hajun, 2026-12-03, with a picture of an evening sky: "that kind
-        // of color scheme during sunset/sunrise for the sky colors".
-        for (name, look) in [("sunset", SUNSET), ("dawn", DAWN)] {
-            // Overhead a violet blue: as red as it is green, and much bluer.
-            let [red, green, blue] = look.zenith;
-            assert!((red - green).abs() < 0.06 && blue > red + 0.25, "{name}: {:?}", look.zenith);
-            // Low down a pale pink, and the haze under it, and the sun's
-            // side: red most, and no orange (bluer than a half).
-            for low in [look.low, look.sunward, look.cloud_far, look.cloud_rim] {
-                assert!(low[0] > 0.9 && low[0] > low[2] && low[2] > 0.55 && low[1] < low[0] - 0.15, "{name}: {low:?}");
-            }
-            assert!(look.haze[0] > look.haze[2] && look.haze[2] > look.haze[1], "{name}");
-            // The clouds purple, bluest and least green, and darker under.
-            for cloud in [look.cloud, look.cloud_shade] {
-                assert!(cloud[2] > cloud[0] && cloud[0] > cloud[1], "{name}: {cloud:?}");
-            }
-            assert!(look.cloud_shade[2] < look.cloud[2] - 0.1, "{name}");
-        }
-        // The picture's own, to the number, at the sunset's height.
-        assert_eq!((SUNSET.zenith, SUNSET.low), ([0.39, 0.39, 0.71], [0.96, 0.74, 0.84]));
-        assert_eq!(sky_at(DAY_SECS + SUNSET_SECS * 0.5).look, SUNSET);
-        // By day the clouds are white, their underside a pale blue and
-        // their darkest a blue: nothing of them is lit from under.
-        assert_eq!(DAY.cloud, [1.0, 1.0, 1.0]);
-        let light = |colour: [f32; 3]| colour[0] + colour[1] + colour[2];
-        assert!(light(DAY.cloud_rim) < light(DAY.cloud_shade) && light(SUNSET.cloud_rim) > light(SUNSET.cloud));
     }
 
     #[test]

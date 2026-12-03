@@ -1,1021 +1,392 @@
-//! The clouds' shapes: what `dome` hangs in the sky as one mesh, and
+//! The clouds: the picture they are drawn from, where each hangs in the sky
+//! and what its corners are told, which `dome` makes one mesh of and
 //! `clouds.wgsl` draws.
 //!
-//! **They are flat, as a picture's are** (since 2026-12-03). Hajun, of the
-//! soft heaps of balls they were, and with a picture of what he wanted
-//! (`skyclouddesign.jpg`, an evening sky drawn flat: his to look at, a
-//! stock picture, not the game's to hand on): "i dont rly like the
-//! sky/cloud design thattt much now, its ok, but not the best it could be
-//! better ... i want the clouds to be this kind of shape and overall
-//! vibe/design and that kind of color scheme during sunset/sunrise".
+//! **A cloud is one flat card facing the eye, with a picture of a whole
+//! cloud on it** (since 2026-12-04). Hajun, of the clouds drawn flat the
+//! day before, round lobes with a clean edge: "the clouds are so
+//! unaethetic. i think one problem is that u are not connecting some
+//! circles that should be "merged" ... so it just looks like pokadots in
+//! some places, and the shape is too weird. and also clouds are not that
+//! clear edge hape but kind of like smudged(?) with fady unsharpp edges.
+//! also some part of the cloud is way too thin, some shape is way too
+//! irregular and fat and ugly ... i dont think ai is a good designer for my
+//! taste. i think u should try to research online if there is any some kind
+//! of code that someone made for cloud ... like genshin impact style of
+//! fluffy mushy regular sized natural shape clouds"; "also clouds should
+//! not take up too much graphic or computing power too"; and "i actually
+//! like the first version of the cloud you made ... the best out of the
+//! ones you tried till now".
 //!
-//! What that picture's clouds are, and these: **round lobes with a clean
-//! edge**, big domes with small ones budding on their shoulders and
-//! standing in front of them, heaped on a level foot; **a few flat
-//! colours and no more**, the body, and along the foot of it a darker
-//! underside, scalloped, with a band of the colour between along its top,
-//! a thin lit wave across it and a lit sliver along its very edge (pink at
-//! sunset; the cloud's darkest by day); thin dark crescents where one dome
-//! stands in front of another, and a lighter patch high on the big ones;
-//! **long thin tails** drawn out level from under the foot, coming to a
-//! point; and far off along the horizon, banks of them all but one pale
-//! colour.
+//! What was found: that game's clouds have no code to be had, being
+//! painted pictures on cards; the nearest thing made by someone and open is
+//! a replica of them (votizlov/2d_clouds, MIT), whose way is **a picture of
+//! a cloud with a soft edge, a second one of which way its surface faces at
+//! every dot, and the light choosing between a few soft tones by that**.
+//! That way is this one. Its pictures are of unknown making and none of
+//! them, nor anyone else's, is in the game: ours are baked by
+//! `clouds_bake.py`, beside this, out of **the first sky's own heaps**
+//! (2026-12-02, the ones he liked best): a row of round puffs along a flat
+//! foot, bigger toward the peak, more heaped on those, smaller ones budding
+//! out of every one, all run into one another so that no circle stands
+//! apart, pushed about and frayed by noise, held as a small volume of mist
+//! and looked through once. `clouds.png` is twelve such heaps, seen from
+//! the side, and eight puffs to be looked up at from under.
 //!
-//! So a cloud is a handful of [`Lobe`]s, each a flat round, drawn one
-//! over another ([`whole`]): its tails, and then its body from the foot
-//! up, so that each dome stands in front of the ones under it. Each is
-//! eight corners in the mesh, flat to the eye, which the camera always is
-//! in the middle of (a cloud only goes round it, `clouds.wgsl`), and its
-//! shader cuts the round out of them and colours it: the underside is the
-//! lower part of each lobe of the foot itself, what of it is outside a
-//! round bigger than the lobe that stands over it, so it costs no more of
-//! the sky than the body does. (Hung under the body as lobes of its own,
-//! two rows of them, as it first was, it was more than half of all that
-//! was drawn: 11,500 square degrees for the 7,715 the test at the foot of
-//! this allows.) Where there were 39,100 corners of balls there are an
-//! eighth as many.
+//! **Each dot of the picture** is four numbers: red and green, which way
+//! the cloud's surface faces there, across the card and up it; blue, how
+//! much light reaches it from above through the cloud; alpha, how solid the
+//! cloud is. The shader reads it once for each dot it draws and that is all
+//! a cloud costs: a card is eight corners cut close round its cloud
+//! ([`Cards::trim`]), thirty-five of them in all, where the flat clouds
+//! were 621 lobes and the heaps of balls before them 39,100 corners.
 //!
-//! **The kinds** ([`Kind`]) are as they were since the 2nd, made flat: a
-//! *heap*, a *tower*, a *bank*, a *tuft*, a *streak* and *scraps*, hung in
-//! three rings, no two neighbours of a kind (but the tufts); and high
-//! overhead *puffs*, round heaps of lobes with no foot, since a cloud up
-//! there is looked up at from under, where a flat one has no foot to stand
-//! on (with feet and tails, looked straight up at, they lay round the top
-//! of the sky on their sides, each a different way up). **The heart is
-//! turned off** ([`HEART`]; Hajun, the day after asking for it: "i dont
-//! like the heart cloud, remove it").
+//! **Where they hang is the first sky's layout** ([`sky_of_clouds`]): nine
+//! banks far off along the horizon with their feet in the haze, ten heaps
+//! over the lower sky, six smaller ones higher up and nearer, each the
+//! same heap at another size, which is what "regular sized" is; and of
+//! what he asked for after it, what still stands: each ring drifting
+//! twice as fast (2026-12-02: "i want the cloud to move a bit more"), and
+//! ten puffs high overhead ("add some cloud above too"). The heart of that
+//! day, turned off the day after ("i dont like the heart cloud, remove
+//! it"), was a shape of the balls and then of the lobes, and went with
+//! them: 38c82bf has it.
 //!
-//! **No more of the sky than before**: the balls of the first sky of
-//! 2026-12-02 covered 7,715 square degrees between them, as the eye sees
-//! them, 2,722 in the one look of the camera's with the most in it, and how
-//! much is drawn see-through is what the clouds cost; a test keeps these
-//! under that, counting every corner of every lobe.
+//! **No more of the sky than before**: the balls of the first sky covered
+//! 7,715 square degrees between them, as the eye sees them, 2,722 in the
+//! one look of the camera's with the most in it, and how much is drawn
+//! see-through is what the clouds cost; a test keeps these cards under
+//! that, counting all of each card and not only the cloud on it.
 
 use std::f32::consts::TAU;
 
+use bevy::asset::RenderAssetUsages;
+use bevy::image::{CompressedImageFormats, ImageFilterMode, ImageSampler, ImageSamplerDescriptor, ImageType};
 use bevy::math::{Vec2, Vec3};
+use bevy::prelude::Image;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-use super::{dir_from_elev_azim, hash01, smoothstep};
+use super::{dir_from_elev_azim, hash01, lerp};
 
-/// Whether one small cloud is a heart. It was, for a day (2026-12-02,
-/// Hajun: "make just one of the small cloud to be a cute heart shape
-/// cloud"; and on the 3rd: "i dont like the heart cloud, remove it").
-const HEART: bool = false;
+/// The picture, compiled in (a `static`, as everything big compiled in is:
+/// a `const` of a file's bytes is written into the phone's library again by
+/// every part of it that names it).
+static PICTURE: &[u8] = include_bytes!("clouds.png");
+
+/// How the picture is laid out, which `clouds_bake.py` has too: slots of so
+/// many dots, so many across and down; the first [`HEAPS`] hold a heap
+/// each, and each slot after them two puffs side by side.
+const CARD_WIDE: usize = 512;
+const CARD_HIGH: usize = 256;
+const ACROSS: usize = 4;
+const DOWN: usize = 4;
+const HEAPS: usize = 12;
+const PUFFS: usize = 8;
+/// A cloud is one wide; its card shows this much across.
+const SPAN: f32 = 1.16;
+/// How far up its card a heap's flat foot is, in the cloud's widths.
+const FOOT: f32 = 0.085;
+
+/// How many sizes of the picture the GPU has: itself and three smaller,
+/// the smallest an eighth of it each way. A cloud is never drawn smaller
+/// than that; and no further, because from a sixteenth on a dot at the
+/// edge of one slot would be half its neighbour's.
+const LEVELS: u32 = 4;
+
+/// How many corners a card has, and how many dots clear of its cloud they
+/// are cut.
+const CORNERS: usize = 8;
+const CLEAR: f32 = 3.0;
 
 /// How many times round the sky in an hour each ring of clouds drifts, the
 /// nearer the quicker: a whole number each, the frame's time going back to
-/// nothing every hour (`clouds.wgsl`). Twice what they were until later on
-/// 2026-12-02 (1, 2 and 3; Hajun: "i want the cloud to move a bit more"):
-/// the far ones cross the screen in eight minutes, the near in under three.
+/// nothing every hour (`clouds.wgsl`). Twice what the first sky's were (1,
+/// 2 and 3; Hajun, 2026-12-02: "i want the cloud to move a bit more"): the
+/// far ones cross the screen in eight minutes, the near in under three.
 const FAR_DRIFT: f32 = 2.0;
 const LOWER_DRIFT: f32 = 4.0;
 const HIGH_DRIFT: f32 = 6.0;
 const OVERHEAD_DRIFT: f32 = 5.0;
 
-/// How many corners a lobe has in the mesh: the round is cut out of them by
-/// the shader, so they need only hold it.
-const CORNERS: usize = 8;
-
-/// A tail that is all of the rim's colour ([`Part::Tail`], `rim`): the
-/// round its sliver is cut by is then clear of it.
-const ALL_RIM: f32 = 2.0;
-
-/// The mesh's corners and faces, as `dome` hands them to Bevy.
-pub(super) struct Built {
-    pub(super) positions: Vec<[f32; 3]>,
-    /// Where in its lobe each corner is, across and up, 1 at the lobe's
-    /// edge; and what the lobe is: 0 of the body, 1 a tail.
-    pub(super) lobes: Vec<[f32; 3]>,
-    /// Whether another lobe of the body lies behind it at this corner (for
-    /// the crescent drawn along the foot of a dome that stands in front of
-    /// another); how big a lighter patch it has; how thick the cloud's
-    /// underside is on it, in its reaches, in the middle of its foot; and
-    /// how thick the lit sliver along its edge is, in its reaches.
-    pub(super) told: Vec<[f32; 4]>,
-    /// How many times round the sky an hour the cloud drifts; and the
-    /// lobe's own number, from 0 to 1.
-    pub(super) uvs: Vec<[f32; 2]>,
-    /// How brightly the cloud is lit beside the rest, about 1; how far off
-    /// it is, from 0 to 1 (how much of the far clouds' one colour it
-    /// takes); whether its underside has a band of the colour between
-    /// along its top, 1, or none, 0; and how solid it is.
-    pub(super) colours: Vec<[f32; 4]>,
-    pub(super) indices: Vec<u32>,
-}
-
-/// What a lobe is of its cloud.
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Part {
-    /// Of the body, the cloud's lightest colour. `shine`: how big a lighter
-    /// patch it has high on it, from 0, none, to 1. `under`: how thick the
-    /// cloud's underside, its darkest colour, is on it, in its reaches, in
-    /// the middle of its foot: what of the lobe is outside a round bigger
-    /// than itself standing that much over its foot (`clouds.wgsl`,
-    /// `under_a_round`), a crescent that comes to a point at either end
-    /// (none for a lobe that stands on others). `banded`: whether that
-    /// begins with a band of the colour between the two. `rim`: how thick
-    /// the sliver of the rim's colour along its very edge is, in its
-    /// reaches, at its thickest.
-    Body { shine: f32, under: f32, banded: bool, rim: f32 },
-    /// A tail, or the level streak a cloud stands on: the darkest colour,
-    /// with a sliver of the rim's along its foot, `rim` of its reaches
-    /// thick ([`ALL_RIM`] for all of it).
-    Tail { rim: f32 },
-}
-
-/// One round of a cloud, flat, in the cloud's own measure: across it, and
-/// up from the line its body stands on.
-#[derive(Clone, Copy, Debug)]
-struct Lobe {
-    at: Vec2,
-    reach: Vec2,
-    part: Part,
-}
-
-impl Lobe {
-    /// A round one of the body standing on the line `foot` up, `reach` from
-    /// its middle to its edge.
-    fn standing(x: f32, foot: f32, reach: f32) -> Self {
-        Self::round(x, foot + reach * 0.94, reach)
-    }
-
-    /// A round one of the body, a little wider than it is high.
-    fn round(x: f32, y: f32, reach: f32) -> Self {
-        Self {
-            at: Vec2::new(x, y),
-            reach: Vec2::new(reach, reach * 0.94),
-            part: Part::Body {
-                shine: 0.0,
-                under: 0.0,
-                banded: false,
-                rim: 0.0,
-            },
-        }
-    }
-
-    fn is_body(&self) -> bool {
-        matches!(self.part, Part::Body { .. })
-    }
-
-    #[cfg(test)]
-    fn foot(&self) -> f32 {
-        self.at.y - self.reach.y
-    }
-
-    #[cfg(test)]
-    fn top(&self) -> f32 {
-        self.at.y + self.reach.y
-    }
-
-    /// How far out of its middle `point` is: 1 on its edge.
-    fn out(&self, point: Vec2) -> f32 {
-        ((point - self.at) / self.reach).length()
-    }
-}
-
-/// What kind of cloud one is.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Kind {
-    Heap,
-    Tower,
-    Bank,
-    Tuft,
-    Streak,
-    Scrap,
-    /// A round heap with no foot, the same whichever way up: what hangs
-    /// high overhead ([`puff`]).
-    Puff,
-    /// The one cloud that is a heart ([`HEART`]).
-    Heart,
-}
-
-/// A cloud: what it is made of, in the order it is drawn in, where it
-/// hangs, and how it goes.
-#[derive(Clone, Debug)]
-struct Cloud {
-    kind: Kind,
-    lobes: Vec<Lobe>,
-    /// How wide its body is, its tails aside.
-    wide: f32,
-    azimuth: f32,
-    /// How high the lowest of it hangs.
-    elevation: f32,
-    distance: f32,
-    /// How many times round the sky it drifts in an hour.
-    drift: f32,
-    /// How brightly it is lit beside the rest, about 1.
-    bright: f32,
-    /// How far off it is, from 0 to 1: how much of the far clouds' one
-    /// colour it takes.
-    far: f32,
-}
-
-impl Cloud {
-    /// From its least to its most, across and up, in its own measure.
-    fn reaches(&self) -> (Vec2, Vec2) {
-        let mut least = Vec2::splat(f32::INFINITY);
-        let mut most = Vec2::splat(f32::NEG_INFINITY);
-        for lobe in &self.lobes {
-            least = least.min(lobe.at - lobe.reach);
-            most = most.max(lobe.at + lobe.reach);
-        }
-        (least, most)
-    }
-
-    /// How wide it is, tails and all.
-    fn width(&self) -> f32 {
-        let (least, most) = self.reaches();
-        most.x - least.x
-    }
-
-    /// The way to the lowest of it, and across it to the eye's right and
-    /// up it as the eye sees it: it hangs flat to the eye.
-    fn ways(&self) -> (Vec3, Vec3, Vec3) {
-        let toward = dir_from_elev_azim(self.elevation, self.azimuth);
-        let across = Vec3::new(-self.azimuth.sin(), 0.0, self.azimuth.cos());
-        (toward, across, across.cross(toward))
-    }
-
-    /// Lit from under so much as it was made: a cloud high in the sky has
-    /// less of a rim than one low in it, which the low sun is under.
-    fn lit_from_under(mut self, share: f32) -> Self {
-        for lobe in &mut self.lobes {
-            match &mut lobe.part {
-                Part::Body { rim, .. } => *rim *= share,
-                Part::Tail { rim } if *rim < ALL_RIM => *rim *= share,
-                Part::Tail { .. } => {}
-            }
-        }
-        self
-    }
-}
-
-/// How much of the rim a cloud so high in the sky has: all of it low down,
-/// a third of it overhead.
-fn rimmed(elevation: f32) -> f32 {
-    1.0 - 0.65 * smoothstep(0.35, 1.0, elevation)
-}
-
-/// Throws of a die, the same every time for the same seed.
-struct Dice {
-    seed: u32,
-    thrown: u32,
-}
-
-impl Dice {
-    fn new(seed: u32) -> Self {
-        Self { seed, thrown: 0 }
-    }
-
-    fn roll(&mut self) -> f32 {
-        self.thrown += 1;
-        hash01(self.seed, self.thrown)
-    }
-
-    fn between(&mut self, low: f32, high: f32) -> f32 {
-        low + (high - low) * self.roll()
-    }
-
-    /// Either side of nothing, as far as `spread`.
-    fn about(&mut self, spread: f32) -> f32 {
-        (self.roll() * 2.0 - 1.0) * spread
-    }
-
-    fn chance(&mut self, share: f32) -> bool {
-        self.roll() < share
-    }
-
-    fn upto(&mut self, low: u32, high: u32) -> u32 {
-        low + (self.roll() * (high - low + 1) as f32).min((high - low) as f32) as u32
-    }
-}
-
-// ------------------------------------------------------------- the kinds
-
-/// The body of a cloud, before anything is put under it: the lobes
-/// standing along its foot, those heaped on them, and the small ones
-/// budding out of them and standing in front of them. In any measure: it
-/// is made as wide as it is asked for after ([`Body::as_wide_as`]).
-#[derive(Default)]
-struct Body {
-    foot: Vec<Lobe>,
-    heaped: Vec<Lobe>,
-    buds: Vec<Lobe>,
-}
-
-impl Body {
-    /// From the left of its foot to the right of it.
-    fn across(&self) -> (f32, f32) {
-        let left = self.foot.iter().map(|lobe| lobe.at.x - lobe.reach.x).fold(f32::INFINITY, f32::min);
-        let right = self.foot.iter().map(|lobe| lobe.at.x + lobe.reach.x).fold(f32::NEG_INFINITY, f32::max);
-        (left, right)
-    }
-
-    /// The same body `width` across its foot, its middle over nothing.
-    fn as_wide_as(mut self, width: f32) -> Self {
-        let (left, right) = self.across();
-        let (middle, by) = ((left + right) * 0.5, width / (right - left).max(1e-3));
-        for lobe in self.foot.iter_mut().chain(&mut self.heaped).chain(&mut self.buds) {
-            lobe.at = Vec2::new((lobe.at.x - middle) * by, lobe.at.y * by);
-            lobe.reach *= by;
-        }
-        self
-    }
-}
-
-/// Lobes standing in a row on the line `foot` up, near enough, each of the
-/// reach given and so far into the next that the two are one shape: nearer
-/// than they would be touching, by a third or so.
-fn row(dice: &mut Dice, reaches: &[f32], foot: f32) -> Vec<Lobe> {
-    let mut x = 0.0;
-    let mut lobes = Vec::with_capacity(reaches.len());
-    for (i, &reach) in reaches.iter().enumerate() {
-        if i > 0 {
-            x += (reaches[i - 1] + reach) * dice.between(0.56, 0.72);
-        }
-        lobes.push(Lobe::standing(x, foot + dice.about(reach * 0.07), reach));
-    }
-    lobes
-}
-
-/// Small lobes budding out of the upper side of a cloud's lobes, which
-/// make its outline bumpy, and smaller ones standing in front of them,
-/// which only the crescents under them show: of so great a share of its
-/// lobes, one or two of each.
-fn buds(dice: &mut Dice, body: &mut Body, share: f32) {
-    let on: Vec<Lobe> = body.foot.iter().chain(&body.heaped).copied().collect();
-    for under in on {
-        if !dice.chance(share) {
-            continue;
-        }
-        // Out of its shoulders.
-        for _ in 0..dice.upto(1, 2) {
-            let lean = dice.about(1.3);
-            let reach = under.reach.x * dice.between(0.22, 0.4);
-            let at = under.at + Vec2::new(lean.sin(), lean.cos()) * under.reach * dice.between(0.8, 1.0);
-            body.buds.push(Lobe::round(at.x, at.y.max(reach), reach));
-        }
-        // In front of it, over its upper half: its foot is its underside.
-        for _ in 0..dice.upto(0, 1) {
-            let lean = dice.about(1.2);
-            let reach = under.reach.x * dice.between(0.2, 0.36);
-            let at = under.at + Vec2::new(lean.sin(), lean.cos()) * under.reach * dice.between(0.3, 0.62);
-            body.buds.push(Lobe::round(at.x, at.y.max(reach), reach));
-        }
-    }
-}
-
-/// A heap: lobes standing in a row, bigger toward where it is highest,
-/// which is seldom its middle, more heaped on those and a top on the
-/// biggest; smooth, or budded all over, as it is thrown.
-fn heap(dice: &mut Dice) -> Body {
-    let along = dice.upto(3, 5);
-    let peak = dice.between(0.22, 0.78);
-    let budded = dice.between(0.45, 0.95);
-    let reaches: Vec<f32> = (0..along)
-        .map(|i| {
-            let share = (i as f32 + 0.5) / along as f32;
-            let off = if share < peak { (peak - share) / peak } else { (share - peak) / (1.0 - peak) };
-            (1.0 - 0.62 * off) * dice.between(0.86, 1.14)
-        })
-        .collect();
-    let mut body = Body {
-        foot: row(dice, &reaches, 0.0),
-        ..Body::default()
-    };
-    for foot in body.foot.clone() {
-        if foot.reach.x < 0.6 || !dice.chance(0.85) {
-            continue;
-        }
-        let upper = foot.reach.x * dice.between(0.6, 0.84);
-        let over = Lobe::round(
-            foot.at.x + dice.about(foot.reach.x * 0.45),
-            foot.at.y + foot.reach.y * dice.between(0.55, 0.9),
-            upper,
-        );
-        body.heaped.push(over);
-        if foot.reach.x > 0.86 && dice.chance(0.6) {
-            let crown = upper * dice.between(0.55, 0.8);
-            body.heaped.push(Lobe::round(
-                over.at.x + dice.about(upper * 0.5),
-                over.at.y + upper * dice.between(0.6, 0.9),
-                crown,
-            ));
-        }
-    }
-    buds(dice, &mut body, budded);
-    body
-}
-
-/// A tower: lobes two or three abreast standing in a row, and tier on tier
-/// of them over those, each tier narrower than the one under it and a
-/// little to one side, its lobes of no one size, up to a single dome.
-fn tower(dice: &mut Dice) -> Body {
-    let high = dice.between(1.7, 2.3);
-    let lean = dice.about(0.3);
-    let mut body = Body::default();
-    let mut up = 0.0;
-    while up < high {
-        // How far out to each side the tower reaches at this height, and
-        // how many lobes abreast fill that.
-        let out = 1.0 - 0.62 * (up / high).powf(1.3);
-        let abreast = if out > 0.8 {
-            dice.upto(2, 3)
-        } else if out > 0.5 {
-            dice.upto(1, 2)
-        } else {
-            1
-        };
-        let reach = 2.0 * out / (2.0 + 1.28 * (abreast - 1) as f32);
-        let reaches: Vec<f32> = (0..abreast).map(|_| reach * dice.between(0.8, 1.2)).collect();
-        let mut tier = row(dice, &reaches, 0.0);
-        let (left, right) = tier.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(left, right), lobe| {
-            (left.min(lobe.at.x - lobe.reach.x), right.max(lobe.at.x + lobe.reach.x))
-        });
-        let middle = lean * up + dice.about(0.1) - (left + right) * 0.5;
-        for lobe in &mut tier {
-            lobe.at.x += middle;
-            if up > 0.0 {
-                // (Into the tier under it.)
-                lobe.at.y = up + lobe.reach.y * dice.between(0.5, 0.9);
-            }
-        }
-        let least = reaches.iter().cloned().fold(f32::INFINITY, f32::min);
-        if up == 0.0 {
-            body.foot = tier;
-        } else {
-            body.heaped.extend(tier);
-        }
-        up += least * dice.between(0.9, 1.2);
-    }
-    buds(dice, &mut body, 0.8);
-    body
-}
-
-/// A bank: a long low row of lobes, rising and falling along it, its ends
-/// tapering away.
-fn bank(dice: &mut Dice) -> Body {
-    let along = dice.upto(6, 9);
-    let waves = dice.between(1.1, 2.4);
-    let phase = dice.roll() * TAU;
-    let mut high = Vec::new();
-    let reaches: Vec<f32> = (0..along)
-        .map(|i| {
-            let share = (i as f32 + 0.5) / along as f32;
-            let taper = smoothstep(0.0, 0.25, share) * smoothstep(1.0, 0.75, share);
-            let wave = 0.5 + 0.5 * (share * waves * TAU + phase).sin();
-            high.push(taper * (0.35 + 0.65 * wave));
-            (0.42 + 0.58 * taper * (0.35 + 0.65 * wave)) * dice.between(0.88, 1.12)
-        })
-        .collect();
-    let mut body = Body {
-        foot: row(dice, &reaches, 0.0),
-        ..Body::default()
-    };
-    for (foot, high) in body.foot.clone().into_iter().zip(high) {
-        if high > 0.6 && dice.chance(0.6) {
-            let upper = foot.reach.x * dice.between(0.5, 0.74);
-            body.heaped.push(Lobe::round(
-                foot.at.x + dice.about(foot.reach.x * 0.5),
-                foot.at.y + foot.reach.y * dice.between(0.45, 0.75),
-                upper,
-            ));
-        }
-    }
-    buds(dice, &mut body, 0.55);
-    body
-}
-
-/// A tuft: one lobe and a smaller at one side of it or at both, budded.
-fn tuft(dice: &mut Dice) -> Body {
-    let mut reaches = vec![1.0];
-    let both = dice.chance(0.6);
-    if both || dice.chance(0.5) {
-        reaches.insert(0, dice.between(0.45, 0.72));
-    }
-    if both || reaches.len() == 1 {
-        reaches.push(dice.between(0.4, 0.68));
-    }
-    let mut body = Body {
-        foot: row(dice, &reaches, 0.0),
-        ..Body::default()
-    };
-    buds(dice, &mut body, 1.0);
-    body
-}
-
-/// A streak: a small tuft on a long thin tail ([`Kind::Streak`]'s
-/// [`Style`]).
-fn streak(dice: &mut Dice) -> Body {
-    let mut reaches = vec![dice.between(0.5, 0.7), 1.0];
-    if dice.chance(0.6) {
-        reaches.push(dice.between(0.4, 0.65));
-    }
-    let mut body = Body {
-        foot: row(dice, &reaches, 0.0),
-        ..Body::default()
-    };
-    buds(dice, &mut body, 0.7);
-    body
-}
-
-/// A scrap: a shred torn off something bigger, two lobes or three.
-fn scrap(dice: &mut Dice) -> Body {
-    let reaches: Vec<f32> = (0..dice.upto(2, 3)).map(|_| dice.between(0.5, 1.0)).collect();
-    Body {
-        foot: row(dice, &reaches, 0.0),
-        ..Body::default()
-    }
-}
-
-/// A puff, `width` across: one lobe and four to six round it, each well
-/// into it, the whole a little longer one way than the other, and a bud or
-/// two; no foot, no underside and no tail, so that it is the same cloud
-/// from under it whichever way the eye is turned. In the order it is drawn
-/// in, from the lowest up, as every cloud is.
-fn puff(dice: &mut Dice, width: f32) -> Vec<Lobe> {
-    let round = dice.upto(4, 6);
-    let start = dice.roll() * TAU;
-    let long = Vec2::from_angle(dice.roll() * TAU);
-    let longer = dice.between(0.0, 0.4);
-    let mut lobes = vec![Lobe::round(0.0, 0.0, 1.0)];
-    for i in 0..round {
-        let way = Vec2::from_angle(start + (i as f32 + dice.about(0.3)) / round as f32 * TAU);
-        let at = way * dice.between(0.62, 0.86);
-        let at = at + long * at.dot(long) * longer;
-        lobes.push(Lobe::round(at.x, at.y, dice.between(0.48, 0.74)));
-    }
-    // A bud on the outside of one or two of those round it.
-    for i in 1..lobes.len() {
-        if !dice.chance(0.3) {
-            continue;
-        }
-        let on = lobes[i];
-        let out = on.at.try_normalize().unwrap_or(Vec2::Y);
-        let at = on.at + Vec2::from_angle(dice.about(0.7)).rotate(out) * on.reach * dice.between(0.8, 1.0);
-        lobes.push(Lobe::round(at.x, at.y, on.reach.x * dice.between(0.3, 0.45)));
-    }
-    // A lighter patch on the bigger ones.
-    for lobe in &mut lobes {
-        let likely = if lobe.reach.x > 0.5 { 0.7 } else { 0.25 };
-        if let Part::Body { shine, .. } = &mut lobe.part
-            && dice.chance(likely)
-        {
-            *shine = dice.between(0.55, 1.0);
-        }
-    }
-    // As wide as asked, its middle over nothing.
-    let left = lobes.iter().map(|lobe| lobe.at.x - lobe.reach.x).fold(f32::INFINITY, f32::min);
-    let right = lobes.iter().map(|lobe| lobe.at.x + lobe.reach.x).fold(f32::NEG_INFINITY, f32::max);
-    let (middle, by) = ((left + right) * 0.5, width / (right - left).max(1e-3));
-    for lobe in &mut lobes {
-        lobe.at = Vec2::new((lobe.at.x - middle) * by, lobe.at.y * by);
-        lobe.reach *= by;
-    }
-    lobes.sort_by(|a, b| a.at.y.total_cmp(&b.at.y));
-    lobes
-}
-
-/// A heart ([`HEART`]): two round lobes side by side with the notch
-/// between them, and under them lobes each smaller than the last, down to
-/// a point. Each in so many parts of its width: across, up from its point,
-/// and its reach.
-const HEART_LOBES: [(f32, f32, f32); 8] = [
-    (-0.25, 0.66, 0.27),
-    (0.25, 0.66, 0.27),
-    (0.0, 0.52, 0.25),
-    (-0.18, 0.38, 0.215),
-    (0.18, 0.38, 0.215),
-    (-0.085, 0.22, 0.16),
-    (0.085, 0.22, 0.16),
-    (0.0, 0.085, 0.095),
+/// The clouds high overhead: how far round the sky each is and how high,
+/// in degrees, and how wide. (Hajun, 2026-12-02: "it seems there is not
+/// much cloud directly above the sky, so add some cloud above too".)
+const OVERHEAD: [(f32, f32, f32); 10] = [
+    (40.0, 77.0, 19.0),
+    (84.0, 66.0, 24.0),
+    (124.0, 56.0, 30.0),
+    (166.0, 71.0, 22.0),
+    (204.0, 55.0, 32.0),
+    (240.0, 67.0, 25.0),
+    (278.0, 78.0, 20.0),
+    (306.0, 58.0, 30.0),
+    (338.0, 69.0, 22.0),
+    (4.0, 84.0, 16.0),
 ];
 
-fn heart(width: f32) -> Vec<Lobe> {
-    HEART_LOBES
-        .iter()
-        .map(|&(x, y, reach)| Lobe {
-            at: Vec2::new(x, y) * width,
-            reach: Vec2::splat(reach * width),
-            ..Lobe::round(0.0, 0.0, 1.0)
-        })
-        .collect()
+// ------------------------------------------------------------ the picture
+
+/// What a picture is of.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Kind {
+    /// A heap on a flat foot, seen from the side.
+    Heap,
+    /// A puff with no foot, seen from underneath: what hangs high overhead,
+    /// where a heap would be looked up at from under its foot.
+    Puff,
 }
 
-/// How a kind of cloud is finished along its foot.
-struct Style {
-    /// How thick its underside is on each lobe of its foot (from, to), in
-    /// the lobe's reaches ([`Part::Body`], `under`).
-    under: (f32, f32),
-    /// Whether the underside begins with a band of the colour between.
-    banded: bool,
-    /// How likely each end is to have a tail, and how far past the end it
-    /// reaches, as so much of the cloud's width (from, to).
-    tailed: f32,
-    tail: (f32, f32),
-    /// How likely the level streak behind its foot is to be all of the
-    /// rim's colour and drawn out past both its ends: a small cloud
-    /// standing on a lit foot.
-    lit_foot: f32,
+/// Where one picture is in the whole of them: its top left dot, and how
+/// many dots wide and high it is.
+#[derive(Clone, Copy, Debug)]
+struct Slot {
+    left: usize,
+    top: usize,
+    wide: usize,
+    high: usize,
 }
 
-/// A cloud whole, in the order it is drawn in: its keel and its tails,
-/// and then its body from the foot up and its buds, each lobe in front of
-/// the ones under it.
-fn whole(dice: &mut Dice, mut body: Body, style: &Style) -> Vec<Lobe> {
-    let (left, right) = body.across();
-    let width = (right - left).max(1e-3);
-    // The underside: the foot of each lobe that stands on the cloud's own.
-    for foot in &mut body.foot {
-        foot.part = Part::Body {
-            shine: 0.0,
-            under: dice.between(style.under.0, style.under.1),
-            banded: style.banded,
-            rim: dice.between(0.05, 0.085),
-        };
-    }
-    // The keel: a level streak behind the lobes of its foot, which fills
-    // the notches between them, so that the cloud's foot is all but level
-    // and only scalloped a little. Under a small cloud it may be lit, all
-    // of the rim's colour, and is then drawn out past both its ends.
-    let mean = body.foot.iter().map(|lobe| lobe.reach.y).sum::<f32>() / body.foot.len() as f32;
-    let lit = dice.chance(style.lit_foot);
-    let mut tails = Vec::new();
-    let keel = if lit { width * dice.between(0.58, 0.8) } else { width * dice.between(0.34, 0.4) };
-    let thick = (mean * dice.between(0.16, 0.24)).min(keel * 0.2);
-    tails.push(Lobe {
-        at: Vec2::new((left + right) * 0.5 + dice.about(width * 0.04), thick * dice.between(0.75, 1.1)),
-        reach: Vec2::new(keel, thick),
-        part: Part::Tail {
-            rim: if lit { ALL_RIM } else { dice.between(0.3, 0.5) },
-        },
-    });
-    // The tails: out of one end or both, long thin lobes begun inside the
-    // cloud, which come to a point as nearly as a round does; and now and
-    // then a second, thinner, a little over the first.
-    // (Seldom at both ends: a cloud trails one way.)
-    let trails = if dice.chance(0.5) { -1.0 } else { 1.0 };
-    for (end, hand) in [(left, -1.0f32), (right, 1.0)] {
-        let likely = if hand == trails { style.tailed } else { style.tailed * 0.3 };
-        if lit || !dice.chance(likely) {
-            continue;
+impl Kind {
+    /// How many pictures there are of it.
+    #[cfg(test)]
+    fn pictures(self) -> usize {
+        match self {
+            Kind::Heap => HEAPS,
+            Kind::Puff => PUFFS,
         }
-        let past = width * dice.between(style.tail.0, style.tail.1);
-        let inside = width * dice.between(0.12, 0.24);
-        let half = (past + inside) * 0.5;
-        let thick = (mean * dice.between(0.1, 0.17)).clamp(half * 0.04, half * 0.14);
-        let tail = Lobe {
-            at: Vec2::new(end + hand * (past - inside) * 0.5, thick + mean * dice.between(0.02, 0.16)),
-            reach: Vec2::new(half, thick),
-            part: Part::Tail {
-                rim: dice.between(0.35, 0.7),
+    }
+
+    /// Where the `picture`th of it is.
+    fn slot(self, picture: usize) -> Slot {
+        match self {
+            Kind::Heap => Slot {
+                left: picture % ACROSS * CARD_WIDE,
+                top: picture / ACROSS * CARD_HIGH,
+                wide: CARD_WIDE,
+                high: CARD_HIGH,
             },
-        };
-        if dice.chance(0.4) {
-            let long = half * dice.between(0.5, 0.8);
-            tails.push(Lobe {
-                at: tail.at + Vec2::new(-hand * (half - long) * dice.between(0.2, 0.9), thick * dice.between(1.0, 1.8)),
-                reach: Vec2::new(long, thick * dice.between(0.45, 0.7)),
-                part: Part::Tail { rim: 0.0 },
-            });
-        }
-        tails.push(tail);
-    }
-    // A lighter patch high on the bigger lobes, and on a few of the buds.
-    let biggest = body.foot.iter().chain(&body.heaped).map(|lobe| lobe.reach.x).fold(0.0f32, f32::max);
-    let mut domes: Vec<Lobe> = body.foot.into_iter().chain(body.heaped).collect();
-    let mut buds = body.buds;
-    for lobe in domes.iter_mut().chain(&mut buds) {
-        let (likely, size) = if lobe.reach.x > biggest * 0.5 { (0.75, (0.6, 1.0)) } else { (0.3, (0.45, 0.8)) };
-        if let Part::Body { shine, .. } = &mut lobe.part
-            && dice.chance(likely)
-        {
-            *shine = dice.between(size.0, size.1);
+            Kind::Puff => {
+                let slot = HEAPS + picture / 2;
+                Slot {
+                    left: slot % ACROSS * CARD_WIDE + picture % 2 * (CARD_WIDE / 2),
+                    top: slot / ACROSS * CARD_HIGH,
+                    wide: CARD_WIDE / 2,
+                    high: CARD_HIGH,
+                }
+            }
         }
     }
-    // From the foot up: a dome stands in front of the ones under it.
-    domes.sort_by(|a, b| a.at.y.total_cmp(&b.at.y));
-    buds.sort_by(|a, b| a.at.y.total_cmp(&b.at.y));
-    let mut all = tails;
-    all.extend(domes);
-    all.extend(buds);
-    all
+}
+
+/// The picture, opened: four bytes to a dot, row by row from the top.
+pub(super) struct Cards {
+    wide: usize,
+    high: usize,
+    dots: Vec<u8>,
+}
+
+impl Cards {
+    /// Opens the picture compiled in.
+    pub(super) fn open() -> Self {
+        let image = Image::from_buffer(
+            PICTURE,
+            ImageType::Extension("png"),
+            CompressedImageFormats::NONE,
+            // As the numbers are: nothing in it is a colour.
+            false,
+            ImageSampler::Default,
+            RenderAssetUsages::RENDER_WORLD,
+        )
+        .expect("the clouds' picture is a PNG");
+        let (wide, high) = (image.width() as usize, image.height() as usize);
+        let plain = image.texture_descriptor.format == TextureFormat::Rgba8Unorm;
+        let dots = image.data.expect("the clouds' picture has its bytes");
+        assert!(
+            plain && wide == ACROSS * CARD_WIDE && high == DOWN * CARD_HIGH && dots.len() == wide * high * 4,
+            "the clouds' picture is not as `clouds_bake.py` makes it: {wide} by {high}"
+        );
+        Self { wide, high, dots }
+    }
+
+    /// How solid the picture is at a dot of a slot.
+    fn solid(&self, slot: Slot, x: usize, y: usize) -> u8 {
+        self.dots[((slot.top + y) * self.wide + slot.left + x) * 4 + 3]
+    }
+
+    /// The eight corners that hold all there is of the cloud in a slot, in
+    /// the slot's own dots, across from its left and down from its top:
+    /// how far the cloud reaches each of eight ways, and a little
+    /// ([`CLEAR`]). Half a card is empty sky round its cloud, and every dot
+    /// of a card costs what a dot of cloud does.
+    fn trim(&self, slot: Slot) -> [Vec2; CORNERS] {
+        let ways: [Vec2; CORNERS] = std::array::from_fn(|side| Vec2::from_angle(side as f32 * TAU / CORNERS as f32));
+        let mut reach = [f32::NEG_INFINITY; CORNERS];
+        for y in 0..slot.high {
+            // (The first and the last of a row are all of it that can be
+            // the furthest any way.)
+            let Some(first) = (0..slot.wide).find(|&x| self.solid(slot, x, y) > 0) else {
+                continue;
+            };
+            let last = (0..slot.wide).rev().find(|&x| self.solid(slot, x, y) > 0).unwrap_or(first);
+            for x in [first, last] {
+                let at = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+                for (reach, way) in reach.iter_mut().zip(ways) {
+                    *reach = reach.max(at.dot(way));
+                }
+            }
+        }
+        let within = Vec2::new(slot.wide as f32, slot.high as f32);
+        std::array::from_fn(|side| {
+            // Where this side and the next meet.
+            let (a, b) = (ways[side], ways[(side + 1) % CORNERS]);
+            let (reach_a, reach_b) = (reach[side] + CLEAR, reach[(side + 1) % CORNERS] + CLEAR);
+            let meet = Vec2::new(reach_a * b.y - reach_b * a.y, a.x * reach_b - b.x * reach_a) / a.perp_dot(b);
+            meet.clamp(Vec2::ZERO, within)
+        })
+    }
+
+    /// The picture as the GPU has it, with its smaller sizes ([`LEVELS`]),
+    /// which a cloud small on the screen is read from so that its edge does
+    /// not glitter as it drifts.
+    pub(super) fn picture(self) -> Image {
+        let mut data = Vec::with_capacity(self.dots.len() * 4 / 3 + 16);
+        let (mut wide, mut high) = (self.wide, self.high);
+        let mut level = self.dots;
+        for size in 0..LEVELS {
+            data.extend_from_slice(&level);
+            if size + 1 < LEVELS {
+                level = halved(&level, wide, high);
+                (wide, high) = (wide / 2, high / 2);
+            }
+        }
+        let mut image = Image::new_uninit(
+            Extent3d {
+                width: self.wide as u32,
+                height: self.high as u32,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            // As the numbers are: nothing here is a colour.
+            TextureFormat::Rgba8Unorm,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        image.texture_descriptor.mip_level_count = LEVELS;
+        image.data = Some(data);
+        image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+            mag_filter: ImageFilterMode::Linear,
+            min_filter: ImageFilterMode::Linear,
+            mipmap_filter: ImageFilterMode::Linear,
+            ..Default::default()
+        });
+        image
+    }
+}
+
+/// A picture at half its size each way: each dot the four it is made of,
+/// its first three numbers weighed by how solid each of the four is, so
+/// that the empty sky beside a cloud's edge, which has no numbers of its
+/// own, does not darken the edge as the cloud gets smaller.
+fn halved(level: &[u8], wide: usize, high: usize) -> Vec<u8> {
+    let (half_wide, half_high) = (wide / 2, high / 2);
+    let mut out = Vec::with_capacity(half_wide * half_high * 4);
+    for y in 0..half_high {
+        for x in 0..half_wide {
+            let four = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(right, down)| ((y * 2 + down) * wide + x * 2 + right) * 4);
+            let solid: u32 = four.iter().map(|&at| u32::from(level[at + 3])).sum();
+            for channel in 0..3 {
+                let value = if solid > 0 {
+                    let weighed: u32 = four.iter().map(|&at| u32::from(level[at + channel]) * u32::from(level[at + 3])).sum();
+                    (weighed + solid / 2) / solid
+                } else {
+                    (four.iter().map(|&at| u32::from(level[at + channel])).sum::<u32>() + 2) / 4
+                };
+                out.push(value as u8);
+            }
+            out.push(((solid + 2) / 4) as u8);
+        }
+    }
+    out
 }
 
 // ------------------------------------------------------- the sky of them
 
-/// One cloud asked for in a ring of them: its kind, how wide its body is
-/// (from, to), how high the lowest of it hangs in degrees (from, to), and
-/// how much clear sky comes before it, beside the others' shares.
-struct Order {
+/// A cloud: which picture, and where it hangs.
+#[derive(Clone, Copy, Debug)]
+struct Cloud {
     kind: Kind,
-    width: (f32, f32),
-    elevation: (f32, f32),
-    gap: f32,
-}
-
-const fn order(kind: Kind, width: (f32, f32), elevation: (f32, f32), gap: f32) -> Order {
-    Order {
-        kind,
-        width,
-        elevation,
-        gap,
-    }
-}
-
-/// A ring of clouds round the sky, all drifting at one pace.
-struct Ring {
-    seed: u32,
-    /// Where round the sky the first of them hangs, in turns.
-    start: f32,
+    /// Which of its kind's pictures, and whether the other way round.
+    picture: usize,
+    mirrored: bool,
+    /// Where it hangs at the start of an hour: how far round the sky and
+    /// how high, in radians (a heap's foot, the middle of a puff), and how
+    /// far off.
+    azimuth: f32,
+    elevation: f32,
+    distance: f32,
+    /// How wide it is.
+    width: f32,
+    /// How far round on itself it is turned, in radians: a puff, which has
+    /// no way up. A heap stands upright.
+    spin: f32,
+    /// How many times round the sky it drifts in an hour: a whole number.
     drift: f32,
-    distance: (f32, f32),
-    bright: (f32, f32),
-    far: (f32, f32),
+    /// How brightly it is lit beside the rest, about 1.
+    bright: f32,
+    /// How far off it is, from 0 to 1: how much of the low sky's colour it
+    /// takes.
+    far: f32,
 }
 
-/// The lobes of a cloud of a kind, its body `width` across, in the order
-/// they are drawn in.
-fn made(dice: &mut Dice, kind: Kind, width: f32) -> Vec<Lobe> {
-    let (body, style) = match kind {
-        Kind::Heap => (
-            heap(dice),
-            Style {
-                under: (0.45, 0.72),
-                banded: true,
-                tailed: 0.8,
-                tail: (0.2, 0.5),
-                lit_foot: 0.0,
-            },
-        ),
-        Kind::Tower => (
-            tower(dice),
-            Style {
-                under: (0.45, 0.72),
-                banded: true,
-                tailed: 0.6,
-                tail: (0.15, 0.4),
-                lit_foot: 0.0,
-            },
-        ),
-        Kind::Bank => (
-            bank(dice),
-            Style {
-                under: (0.4, 0.66),
-                banded: true,
-                tailed: 0.8,
-                tail: (0.12, 0.3),
-                lit_foot: 0.0,
-            },
-        ),
-        Kind::Tuft => (
-            tuft(dice),
-            Style {
-                under: (0.3, 0.5),
-                banded: false,
-                tailed: 0.85,
-                tail: (0.3, 0.7),
-                lit_foot: 0.5,
-            },
-        ),
-        Kind::Streak => (
-            streak(dice),
-            Style {
-                under: (0.3, 0.5),
-                banded: false,
-                tailed: 1.0,
-                tail: (0.8, 1.7),
-                lit_foot: 0.0,
-            },
-        ),
-        Kind::Scrap => (
-            scrap(dice),
-            Style {
-                under: (0.3, 0.5),
-                banded: false,
-                tailed: 0.7,
-                tail: (0.3, 0.8),
-                lit_foot: 0.35,
-            },
-        ),
-        Kind::Puff => return puff(dice, width),
-        Kind::Heart => return heart(width),
-    };
-    let mut lobes = whole(dice, body.as_wide_as(width), &style);
-    // As often the other way round.
-    if dice.chance(0.5) {
-        for lobe in &mut lobes {
-            lobe.at.x = -lobe.at.x;
-        }
-    }
-    lobes
-}
-
-fn ring(all: &mut Vec<Cloud>, ring: &Ring, orders: &[Order]) {
-    let mut dice = Dice::new(ring.seed);
-    let mut clouds: Vec<Cloud> = orders
-        .iter()
-        .map(|order| {
-            let wide = dice.between(order.width.0, order.width.1);
-            let elevation = dice.between(order.elevation.0, order.elevation.1).to_radians();
-            Cloud {
-                kind: order.kind,
-                lobes: made(&mut dice, order.kind, wide),
-                wide,
-                azimuth: 0.0,
-                elevation,
-                distance: dice.between(ring.distance.0, ring.distance.1),
-                drift: ring.drift,
-                bright: dice.between(ring.bright.0, ring.bright.1),
-                far: dice.between(ring.far.0, ring.far.1),
-            }
-            .lit_from_under(rimmed(elevation))
-        })
-        .collect();
-    // Round the sky: each as wide as it is, tails and all, and the clear
-    // sky between shared out as the orders ask.
-    let across = |cloud: &Cloud| cloud.width() / cloud.distance;
-    let taken: f32 = clouds.iter().map(across).sum();
-    let gaps: f32 = orders.iter().map(|order| order.gap).sum();
-    let clear = (TAU - taken).max(0.0) / gaps.max(1e-3);
-    let mut azimuth = ring.start * TAU;
-    for (cloud, order) in clouds.iter_mut().zip(orders) {
-        // (Its middle is the middle of its body: a tail may reach further
-        // one way than the other.)
-        let (least, most) = cloud.reaches();
-        azimuth += order.gap * clear - least.x / cloud.distance;
-        cloud.azimuth = azimuth.rem_euclid(TAU);
-        azimuth += most.x / cloud.distance;
-    }
-    // Shreds torn off the big ones, beside them.
-    let mut shreds = Vec::new();
-    for cloud in &clouds {
-        if !matches!(cloud.kind, Kind::Heap | Kind::Tower) {
-            continue;
-        }
-        let (least, most) = cloud.reaches();
-        for _ in 0..dice.upto(0, 2) {
-            let hand = if dice.chance(0.5) { 1.0 } else { -1.0 };
-            let wide = cloud.wide * dice.between(0.09, 0.16);
-            let beside = cloud.wide * dice.between(0.6, 0.85) / cloud.distance;
-            let up = (most.y - least.y) * dice.between(0.3, 0.8) / cloud.distance;
-            shreds.push(
-                Cloud {
-                    kind: Kind::Scrap,
-                    lobes: made(&mut dice, Kind::Scrap, wide),
-                    wide,
-                    azimuth: (cloud.azimuth + hand * beside).rem_euclid(TAU),
-                    elevation: cloud.elevation + up,
-                    distance: cloud.distance - 3.0,
-                    ..cloud.clone()
-                }
-                .lit_from_under(rimmed(cloud.elevation + up)),
-            );
-        }
-    }
-    all.append(&mut clouds);
-    all.append(&mut shreds);
-}
-
-/// Every cloud in the sky: the big ones far off along the horizon, their
-/// feet in the haze, all but one colour; heaps, banks and tufts over the
-/// lower sky; small ones higher up, nearer; and puffs high overhead. Each
-/// ring drifts the same way, the nearer the quicker.
+/// Every cloud in the sky, as the first sky of 2026-12-02 had them, to the
+/// number: banks far off along the horizon, their feet in the haze; heaps
+/// over the lower sky; a few smaller ones higher up, nearer; each ring
+/// drifting the same way, the nearer the quicker. And puffs high overhead,
+/// which that sky had none of.
 fn sky_of_clouds() -> Vec<Cloud> {
-    use Kind::*;
+    // How many, how wide, how high in degrees, how far off, how fast, how
+    // bright and how far gone into the sky's colour.
+    type Ring = (u32, (f32, f32), (f32, f32), (f32, f32), f32, (f32, f32), (f32, f32));
+    const RINGS: [Ring; 3] = [
+        (9, (52.0, 84.0), (2.6, 6.0), (128.0, 138.0), FAR_DRIFT, (0.94, 1.0), (0.3, 0.46)),
+        (10, (30.0, 50.0), (10.0, 26.0), (108.0, 120.0), LOWER_DRIFT, (0.95, 1.02), (0.1, 0.24)),
+        (6, (20.0, 32.0), (29.0, 44.0), (90.0, 100.0), HIGH_DRIFT, (1.0, 1.0), (0.04, 0.04)),
+    ];
     let mut all = Vec::new();
-    // Far off along the horizon, their feet in the haze.
-    ring(
-        &mut all,
-        &Ring {
-            seed: 11,
-            start: 0.03,
-            drift: FAR_DRIFT,
-            distance: (126.0, 138.0),
-            bright: (0.98, 1.02),
-            far: (0.7, 0.94),
-        },
-        &[
-            order(Heap, (46.0, 58.0), (1.2, 2.4), 1.0),
-            order(Bank, (64.0, 84.0), (1.0, 2.2), 0.6),
-            order(Tuft, (16.0, 22.0), (2.4, 4.0), 1.2),
-            order(Bank, (40.0, 52.0), (1.2, 2.4), 0.7),
-            order(Streak, (9.0, 13.0), (7.5, 10.0), 0.3),
-            order(Heap, (52.0, 66.0), (1.0, 2.2), 1.6),
-            order(Bank, (46.0, 58.0), (1.4, 3.0), 0.7),
-            order(Tower, (30.0, 38.0), (1.2, 2.4), 1.4),
-            order(Heap, (34.0, 44.0), (1.6, 3.2), 0.5),
-            order(Bank, (64.0, 84.0), (1.0, 2.2), 0.9),
-        ],
-    );
-    // Over the lower sky.
-    ring(
-        &mut all,
-        &Ring {
-            seed: 23,
-            start: 0.11,
-            drift: LOWER_DRIFT,
-            distance: (106.0, 120.0),
-            bright: (0.98, 1.02),
-            far: (0.08, 0.26),
-        },
-        &[
-            order(Heap, (36.0, 48.0), (10.0, 15.0), 1.0),
-            order(Tuft, (12.0, 17.0), (18.0, 24.0), 0.6),
-            order(Tuft, (8.0, 12.0), (12.0, 18.0), 0.25),
-            order(Streak, (8.0, 11.0), (9.0, 13.0), 0.9),
-            order(Bank, (34.0, 46.0), (14.0, 20.0), 0.8),
-            order(Tower, (24.0, 32.0), (9.0, 13.0), 0.8),
-            order(Tuft, (13.0, 18.0), (20.0, 26.0), 0.5),
-            order(Heap, (26.0, 34.0), (12.0, 20.0), 1.3),
-            order(Tuft, (9.0, 13.0), (10.0, 15.0), 0.9),
-            order(Tuft, (14.0, 19.0), (16.0, 22.0), 0.2),
-            order(Heap, (40.0, 52.0), (10.0, 15.0), 1.1),
-            order(Bank, (30.0, 40.0), (17.0, 23.0), 0.7),
-            order(Tuft, (11.0, 15.0), (21.0, 27.0), 0.6),
-        ],
-    );
-    // Higher up, nearer: small ones.
-    ring(
-        &mut all,
-        &Ring {
-            seed: 37,
-            start: 0.2,
-            drift: HIGH_DRIFT,
-            distance: (90.0, 100.0),
-            bright: (0.98, 1.02),
-            far: (0.0, 0.06),
-        },
-        &[
-            order(Tuft, (11.0, 15.0), (31.0, 41.0), 1.0),
-            order(Heap, (20.0, 27.0), (30.0, 37.0), 1.2),
-            order(Streak, (6.0, 8.0), (34.0, 42.0), 0.5),
-            order(Tuft, (8.0, 11.0), (35.0, 45.0), 0.9),
-            order(Tuft, (12.0, 16.0), (30.0, 36.0), 0.3),
-            order(Heap, (22.0, 30.0), (32.0, 41.0), 1.6),
-            order(Bank, (24.0, 32.0), (31.0, 39.0), 1.1),
-            order(Tuft, (9.0, 13.0), (37.0, 45.0), 0.7),
-        ],
-    );
-    // And high overhead, puffs: each so far round the sky and so high, in
-    // degrees, and so wide.
-    let mut dice = Dice::new(53);
-    for (round, up, wide) in [
-        (40.0f32, 76.0f32, 11.0),
-        (84.0, 64.0, 17.0),
-        (124.0, 54.0, 14.0),
-        (166.0, 70.0, 15.0),
-        (204.0, 53.0, 19.0),
-        (240.0, 66.0, 12.0),
-        (278.0, 77.0, 10.0),
-        (306.0, 56.0, 18.0),
-        (338.0, 68.0, 13.0),
-        (4.0, 83.0, 9.0),
-    ] {
-        let elevation = (up + dice.about(2.0)).to_radians();
-        let kind = Puff;
-        all.push(
-            Cloud {
-                kind,
-                lobes: made(&mut dice, kind, wide),
-                wide,
-                azimuth: (round + dice.about(8.0)).to_radians().rem_euclid(TAU),
-                elevation,
-                distance: dice.between(84.0, 90.0),
-                drift: OVERHEAD_DRIFT,
-                bright: dice.between(0.98, 1.02),
-                far: 0.0,
-            }
-            .lit_from_under(rimmed(elevation)),
-        );
-    }
-    if HEART {
-        // In the widest clear stretch of the lower sky's ring.
-        let mut lower: Vec<(f32, f32)> = all
-            .iter()
-            .filter(|cloud| cloud.drift == LOWER_DRIFT && cloud.kind != Scrap)
-            .map(|cloud| (cloud.azimuth, cloud.width() / cloud.distance * 0.5))
-            .collect();
-        lower.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut clear = (0.0f32, 0.0f32);
-        for (i, &(azimuth, half)) in lower.iter().enumerate() {
-            let (next, next_half) = lower[(i + 1) % lower.len()];
-            let from = azimuth + half;
-            let wide = (next - next_half - from).rem_euclid(TAU);
-            if wide > clear.0 {
-                clear = (wide, from + wide * 0.5);
-            }
+    let mut seed = 0u32;
+    for (count, width, elevation, distance, drift, bright, far) in RINGS {
+        for i in 0..count {
+            seed += 1;
+            all.push(Cloud {
+                kind: Kind::Heap,
+                // (One after another: no two of a ring are the same heap.)
+                picture: seed as usize % HEAPS,
+                mirrored: hash01(seed, 9) > 0.5,
+                // Round the sky, none of a ring right behind another.
+                azimuth: (i as f32 + hash01(seed, 1) * 0.7) / count as f32 * TAU,
+                elevation: lerp(elevation.0, elevation.1, hash01(seed, 3)).to_radians(),
+                distance: lerp(distance.0, distance.1, hash01(seed, 4)),
+                width: lerp(width.0, width.1, hash01(seed, 2)),
+                spin: 0.0,
+                drift,
+                bright: lerp(bright.0, bright.1, hash01(seed, 5)),
+                far: lerp(far.0, far.1, hash01(seed, 6)),
+            });
         }
+    }
+    for (i, (round, up, width)) in OVERHEAD.into_iter().enumerate() {
+        let seed = 100 + i as u32;
         all.push(Cloud {
-            kind: Heart,
-            lobes: heart(13.0),
-            wide: 13.0,
-            azimuth: clear.1.rem_euclid(TAU),
-            elevation: 22.0f32.to_radians(),
-            distance: 112.0,
-            drift: LOWER_DRIFT,
-            bright: 1.02,
-            far: 0.08,
+            kind: Kind::Puff,
+            picture: i % PUFFS,
+            mirrored: hash01(seed, 9) > 0.5,
+            azimuth: (round + (hash01(seed, 1) - 0.5) * 16.0).to_radians().rem_euclid(TAU),
+            elevation: (up + (hash01(seed, 3) - 0.5) * 4.0).to_radians(),
+            distance: lerp(84.0, 90.0, hash01(seed, 4)),
+            width,
+            spin: hash01(seed, 7) * TAU,
+            drift: OVERHEAD_DRIFT,
+            bright: lerp(1.0, 1.04, hash01(seed, 5)),
+            far: 0.0,
         });
     }
     all
@@ -1023,129 +394,112 @@ fn sky_of_clouds() -> Vec<Cloud> {
 
 // ------------------------------------------------------------ hanging it
 
-/// A lobe of a cloud where it hangs in the sky, with what its corners are
-/// told ([`Built`]).
+/// The mesh's corners and faces, as `dome` hands them to Bevy.
+pub(super) struct Built {
+    pub(super) positions: Vec<[f32; 3]>,
+    /// The way across the card's picture, in the world.
+    pub(super) across: Vec<[f32; 3]>,
+    /// The way up the card's picture, in the world; and which way out of
+    /// the card the eye is, of the two ways square to those: 1 or -1 times
+    /// the one across the other.
+    pub(super) up: Vec<[f32; 4]>,
+    /// Where on the picture the corner is.
+    pub(super) uvs: Vec<[f32; 2]>,
+    /// How brightly the cloud is lit beside the rest, about 1; how far off
+    /// it is, from 0 to 1; how solid it is at most; and how many times
+    /// round the sky an hour it drifts.
+    pub(super) told: Vec<[f32; 4]>,
+    pub(super) indices: Vec<u32>,
+}
+
+/// A cloud's card where it hangs in the sky, with what its corners are
+/// told.
 struct Hung {
-    #[cfg(test)]
-    kind: Kind,
-    #[cfg(test)]
-    body: bool,
-    /// How far off its cloud hangs.
-    #[cfg(test)]
-    out: f32,
-    /// How much of the sky it covers, in square degrees: its eight corners.
-    #[cfg(test)]
-    spread: f32,
-    positions: [[f32; 3]; CORNERS],
-    lobes: [[f32; 3]; CORNERS],
-    told: [[f32; 4]; CORNERS],
-    uvs: [[f32; 2]; CORNERS],
-    colours: [[f32; 4]; CORNERS],
+    corners: [Vec3; CORNERS],
+    uvs: [Vec2; CORNERS],
+    across: Vec3,
+    up: Vec3,
+    eye_side: f32,
+    told: [f32; 4],
+    distance: f32,
 }
 
-/// Where a lobe's eight corners are, each way from its middle: round a
-/// round of 1, which they hold whole (its edge touches the middle of each
-/// of their sides, and a side lies level under it).
-fn corners() -> [Vec2; CORNERS] {
-    let out = 1.0 / (TAU / 16.0).cos();
-    std::array::from_fn(|corner| Vec2::from_angle((corner as f32 + 0.5) * TAU / CORNERS as f32) * out)
-}
-
-/// Hangs a cloud: each of its lobes where it is in the sky, flat to the
-/// eye, in the order they are drawn in.
-fn hang(cloud: &Cloud, hung: &mut Vec<Hung>) {
-    let (toward, across, up) = cloud.ways();
-    let (least, _) = cloud.reaches();
-    // The lowest of it is where it is said to hang.
-    let foot = toward * cloud.distance - up * least.y;
-    let rounds = corners();
-    for (i, lobe) in cloud.lobes.iter().enumerate() {
-        let number = hash01(i as u32, (cloud.azimuth * 1000.0) as u32);
-        let mut ball = Hung {
-            #[cfg(test)]
-            kind: cloud.kind,
-            #[cfg(test)]
-            body: lobe.is_body(),
-            #[cfg(test)]
-            out: cloud.distance,
-            #[cfg(test)]
-            spread: 8.0 * (TAU / 16.0).tan() * lobe.reach.x * lobe.reach.y / (cloud.distance * cloud.distance)
-                * 57.295_78
-                * 57.295_78,
-            positions: [[0.0; 3]; CORNERS],
-            lobes: [[0.0; 3]; CORNERS],
-            told: [[0.0; 4]; CORNERS],
-            uvs: [[0.0; 2]; CORNERS],
-            colours: [[0.0; 4]; CORNERS],
-        };
-        for (k, corner) in rounds.into_iter().enumerate() {
-            let at = lobe.at + corner * lobe.reach;
-            ball.positions[k] = (foot + across * at.x + up * at.y).to_array();
-            ball.uvs[k] = [cloud.drift, number];
-            match lobe.part {
-                Part::Body { shine, under, banded, rim } => {
-                    // Whether a lobe of the body drawn before it lies behind
-                    // it here, a little in from its edge: where one does, a
-                    // thin crescent of a darker colour is drawn along the
-                    // foot of this one, which is how a dome standing in
-                    // front of another is told from it.
-                    let within = lobe.at + corner.normalize() * lobe.reach * 0.9;
-                    let behind = cloud.lobes[..i]
-                        .iter()
-                        .filter(|other| other.is_body())
-                        .map(|other| other.out(within))
-                        .fold(f32::INFINITY, f32::min);
-                    ball.lobes[k] = [corner.x, corner.y, 0.0];
-                    ball.told[k] = [1.0 - smoothstep(0.82, 1.0, behind), shine, under, rim];
-                    ball.colours[k] = [cloud.bright, cloud.far, if banded { 1.0 } else { 0.0 }, 1.0];
-                }
-                Part::Tail { rim } => {
-                    ball.lobes[k] = [corner.x, corner.y, 1.0];
-                    ball.told[k] = [0.0, 0.0, 0.0, rim];
-                    ball.colours[k] = [cloud.bright, cloud.far, 0.0, 1.0];
-                }
-            }
-        }
-        hung.push(ball);
+/// Hangs `cloud`: its card flat to the eye, which is in the middle of the
+/// sky always (a cloud only goes round it), a heap upright with its foot's
+/// middle where the cloud is said to be, a puff with its own middle there.
+fn hang(cloud: &Cloud, cards: &Cards) -> Hung {
+    let slot = cloud.kind.slot(cloud.picture);
+    let toward = dir_from_elev_azim(cloud.elevation, cloud.azimuth);
+    // Level and square to the way to it, and up from that: the card's own
+    // two ways, a puff's turned round on itself.
+    let level = Vec3::Y.cross(toward).normalize();
+    let upright = toward.cross(level);
+    let (sin, cos) = cloud.spin.sin_cos();
+    let (along, up) = (level * cos + upright * sin, upright * cos - level * sin);
+    // A dot of the card in the world, and where up the card nothing is.
+    let dot = cloud.width * SPAN / slot.wide as f32;
+    let (base, sunk) = match cloud.kind {
+        Kind::Heap => (slot.high as f32, FOOT * cloud.width),
+        Kind::Puff => (slot.high as f32 * 0.5, 0.0),
+    };
+    let side = if cloud.mirrored { -1.0 } else { 1.0 };
+    let trim = cards.trim(slot);
+    let middle = toward * cloud.distance;
+    Hung {
+        corners: trim.map(|corner| {
+            let x = (corner.x - slot.wide as f32 * 0.5) * dot * side;
+            let y = (base - corner.y) * dot - sunk;
+            middle + along * x + up * y
+        }),
+        uvs: trim.map(|corner| {
+            Vec2::new(
+                (slot.left as f32 + corner.x) / cards.wide as f32,
+                (slot.top as f32 + corner.y) / cards.high as f32,
+            )
+        }),
+        across: along * side,
+        up,
+        // (`level` across `upright` is the way to the cloud, away from the
+        // eye.)
+        eye_side: -side,
+        told: [cloud.bright, cloud.far, 1.0, cloud.drift],
+        distance: cloud.distance,
     }
 }
 
-/// Every lobe of every cloud, hung: the furthest cloud first, and each
-/// cloud from what is under it up.
-fn hung_clouds() -> Vec<Hung> {
-    let mut clouds = sky_of_clouds();
-    clouds.sort_by(|a, b| b.distance.total_cmp(&a.distance));
-    let mut hung = Vec::new();
-    for cloud in &clouds {
-        hang(cloud, &mut hung);
-    }
+/// Every cloud hung, the furthest first: round a camera in the middle of
+/// them, that is the order to draw them in from anywhere.
+fn hung_clouds(cards: &Cards) -> Vec<Hung> {
+    let mut hung: Vec<Hung> = sky_of_clouds().iter().map(|cloud| hang(cloud, cards)).collect();
+    hung.sort_by(|a, b| b.distance.total_cmp(&a.distance));
     hung
 }
 
-/// Every cloud, as one mesh's corners and faces, in the order to draw them
-/// in: the furthest cloud first, which seen from the middle of them, where
-/// the camera always is, is the order from anywhere.
-pub(super) fn build() -> Built {
-    let hung = hung_clouds();
+/// Every cloud, as one mesh's corners and faces.
+pub(super) fn build(cards: &Cards) -> Built {
+    let hung = hung_clouds(cards);
     let corners = hung.len() * CORNERS;
     let mut built = Built {
         positions: Vec::with_capacity(corners),
-        lobes: Vec::with_capacity(corners),
-        told: Vec::with_capacity(corners),
+        across: Vec::with_capacity(corners),
+        up: Vec::with_capacity(corners),
         uvs: Vec::with_capacity(corners),
-        colours: Vec::with_capacity(corners),
+        told: Vec::with_capacity(corners),
         indices: Vec::with_capacity(hung.len() * (CORNERS - 2) * 3),
     };
-    for ball in hung {
+    for card in &hung {
         let first = built.positions.len() as u32;
-        for corner in 1..CORNERS as u32 - 1 {
-            built.indices.extend([first, first + corner, first + corner + 1]);
+        for (corner, uv) in card.corners.iter().zip(card.uvs) {
+            built.positions.push(corner.to_array());
+            built.across.push(card.across.to_array());
+            built.up.push(card.up.extend(card.eye_side).to_array());
+            built.uvs.push(uv.to_array());
+            built.told.push(card.told);
         }
-        built.positions.extend(ball.positions);
-        built.lobes.extend(ball.lobes);
-        built.told.extend(ball.told);
-        built.uvs.extend(ball.uvs);
-        built.colours.extend(ball.colours);
+        // A fan from its first corner.
+        for next in 1..CORNERS as u32 - 1 {
+            built.indices.extend([first, first + next, first + next + 1]);
+        }
     }
     built
 }
@@ -1154,294 +508,313 @@ pub(super) fn build() -> Built {
 mod tests {
     use super::*;
 
-    const KINDS: [Kind; 7] = [
-        Kind::Heap,
-        Kind::Tower,
-        Kind::Bank,
-        Kind::Tuft,
-        Kind::Streak,
-        Kind::Scrap,
-        Kind::Puff,
-    ];
+    /// How much of the sky a triangle covers, seen from the middle of it,
+    /// in square degrees.
+    fn spread(a: Vec3, b: Vec3, c: Vec3) -> f32 {
+        let (la, lb, lc) = (a.length(), b.length(), c.length());
+        let over = a.dot(b.cross(c)).abs();
+        let under = la * lb * lc + a.dot(b) * lc + a.dot(c) * lb + b.dot(c) * la;
+        2.0 * over.atan2(under) * (180.0 / std::f32::consts::PI).powi(2)
+    }
 
-    #[test]
-    fn a_lobe_s_eight_corners_hold_its_round_whole() {
-        let all = corners();
-        for (k, corner) in all.iter().enumerate() {
-            // The middle of each side is on the round's edge, and nowhere
-            // is a side inside it.
-            let next = all[(k + 1) % CORNERS];
-            assert!((((*corner + next) * 0.5).length() - 1.0).abs() < 1e-5);
-            assert!(corner.length() > 1.0);
-        }
-        // A side lies level under it: nothing of a lobe is lower than its
-        // round.
-        let lowest = all.iter().map(|corner| corner.y).fold(f32::INFINITY, f32::min);
-        assert!((lowest + 1.0).abs() < 1e-5, "{lowest}");
+    /// A card's faces: each one's three corners.
+    fn faces(card: &Hung) -> Vec<[Vec3; 3]> {
+        (1..CORNERS - 1).map(|next| [card.corners[0], card.corners[next], card.corners[next + 1]]).collect()
     }
 
     #[test]
-    fn the_clouds_are_one_mesh_the_furthest_cloud_first_and_each_from_its_tails_up() {
-        let hung = hung_clouds();
-        assert!(hung.len() > 300 && hung.len() < 1_100, "{} lobes", hung.len());
-        assert!(hung.windows(2).all(|pair| pair[0].out >= pair[1].out));
-        let built = build();
-        assert_eq!(built.positions.len(), hung.len() * CORNERS);
-        assert_eq!(built.indices.len(), hung.len() * (CORNERS - 2) * 3);
-        for told in [built.lobes.len(), built.told.len(), built.uvs.len(), built.colours.len()] {
-            assert_eq!(told, built.positions.len());
-        }
-        assert!(built.indices.iter().all(|&index| (index as usize) < built.positions.len()));
-        // Under a quarter of the corners the balls had.
-        assert!(built.positions.len() < 9_000, "{}", built.positions.len());
-        // Each face is wound to face the eye in the middle of the sky.
-        for face in built.indices.chunks(3) {
-            let [a, b, c] = [face[0], face[1], face[2]].map(|corner| Vec3::from(built.positions[corner as usize]));
-            assert!((b - a).cross(c - a).dot(-a) > 0.0);
-        }
-        // Each cloud from under it up: its tails, and then its body.
-        for cloud in sky_of_clouds() {
-            let bodies = cloud.lobes.iter().position(Lobe::is_body).expect("a cloud has a body");
-            assert!(cloud.lobes[bodies..].iter().all(Lobe::is_body), "{:?}", cloud.kind);
-        }
-    }
-
-    #[test]
-    fn a_cloud_has_a_darker_underside_with_a_lit_sliver_along_its_foot_and_tails() {
-        // Hajun's picture, 2026-12-03: the body, a darker underside along
-        // the lobes of its foot, scalloped, a thin lit rim along its edge;
-        // and tails drawn out level.
-        let clouds = sky_of_clouds();
-        let mut tailed = 0;
-        for cloud in &clouds {
-            let bodies: Vec<&Lobe> = cloud.lobes.iter().filter(|lobe| lobe.is_body()).collect();
-            let mut footed = 0;
-            for lobe in &bodies {
-                let Part::Body { shine, under, rim, .. } = lobe.part else {
-                    unreachable!()
-                };
-                assert!((0.0..=1.0).contains(&shine));
-                if under > 0.0 {
-                    footed += 1;
-                    // The underside is the lesser part of its lobe, and the
-                    // sliver along its edge the lesser part of that; and it
-                    // is a lobe of the foot, which stands on the cloud's
-                    // own and not on another.
-                    assert!(under > 0.2 && under < 0.8, "{under}");
-                    assert!(rim > 0.0 && rim < under * 0.4, "{rim} of {under}");
-                    assert!(lobe.foot().abs() < lobe.reach.y * 0.1, "{}", lobe.foot());
-                } else {
-                    assert_eq!(rim, 0.0);
+    fn the_picture_is_as_the_baker_makes_it() {
+        let cards = Cards::open();
+        assert_eq!((cards.wide, cards.high), (2048, 1024));
+        assert_eq!(HEAPS + PUFFS.div_ceil(2), ACROSS * DOWN, "every slot of the picture is used");
+        for kind in [Kind::Heap, Kind::Puff] {
+            for picture in 0..kind.pictures() {
+                let slot = kind.slot(picture);
+                assert!(slot.left + slot.wide <= cards.wide && slot.top + slot.high <= cards.high);
+                // A cloud in each: between a quarter and six tenths of its
+                // slot, and solid in its middle.
+                let all: u32 = (0..slot.high)
+                    .flat_map(|y| (0..slot.wide).map(move |x| (x, y)))
+                    .map(|(x, y)| u32::from(cards.solid(slot, x, y)))
+                    .sum();
+                let share = all as f32 / (slot.wide * slot.high * 255) as f32;
+                assert!(share > 0.25 && share < 0.6, "{kind:?} {picture}: {share}");
+                // And nothing of it at the slot's own edge, where the next
+                // slot's begins.
+                for x in 0..slot.wide {
+                    assert_eq!((cards.solid(slot, x, 0), cards.solid(slot, x, slot.high - 1)), (0, 0), "{kind:?} {picture}");
+                }
+                for y in 0..slot.high {
+                    assert_eq!((cards.solid(slot, 0, y), cards.solid(slot, slot.wide - 1, y)), (0, 0), "{kind:?} {picture}");
                 }
             }
-            // (A puff, high overhead, has no foot at all.)
-            if cloud.kind == Kind::Puff {
-                assert_eq!(footed, 0);
-                assert!(cloud.lobes.iter().all(Lobe::is_body));
-            } else {
-                assert!(footed >= 1 && footed <= bodies.len(), "{:?}: {footed} of {}", cloud.kind, bodies.len());
-            }
-            for lobe in cloud.lobes.iter().filter(|lobe| !lobe.is_body()) {
-                let Part::Tail { rim } = lobe.part else { unreachable!() };
-                assert!((0.0..0.8).contains(&rim) || rim == ALL_RIM, "{rim}");
-                // Long, thin and level, at the cloud's foot.
-                assert!(lobe.reach.x > lobe.reach.y * 4.5, "{lobe:?}");
-                assert!(lobe.at.y > 0.0 && lobe.foot() > -lobe.reach.y);
-            }
-            // (A keel, and a tail or two.)
-            if cloud.lobes.iter().filter(|lobe| !lobe.is_body()).count() > 1 {
-                tailed += 1;
-            }
         }
-        // Two in five of them have a tail, at the least.
-        assert!(tailed * 5 > clouds.len() * 2, "{tailed} of {}", clouds.len());
-        // A cloud high in the sky has less of a rim than one low in it.
-        assert!(rimmed(0.1) == 1.0 && rimmed(1.3) < 0.4);
+        // No two slots hold the same dots.
+        let puff = |picture: usize| Kind::Puff.slot(picture);
+        assert_eq!((puff(0).left, puff(0).top), (0, 3 * CARD_HIGH));
+        assert_eq!((puff(1).left, puff(1).top), (CARD_WIDE / 2, 3 * CARD_HIGH));
+        assert_eq!((puff(7).left, puff(7).top), (3 * CARD_WIDE + CARD_WIDE / 2, 3 * CARD_HIGH));
+        let heap = Kind::Heap.slot(11);
+        assert_eq!((heap.left, heap.top), (3 * CARD_WIDE, 2 * CARD_HIGH));
     }
 
     #[test]
-    fn a_dome_in_front_of_another_has_a_crescent_along_its_foot() {
-        let clouds = sky_of_clouds();
-        let mut hung = Vec::new();
-        for cloud in &clouds {
-            hang(cloud, &mut hung);
+    fn a_heap_stands_on_a_flat_foot_and_a_puff_has_none() {
+        // Hajun, 2026-12-04: "regular sized natural shape clouds"; and of
+        // the ones before, "some part of the cloud is way too thin, some
+        // shape is way too irregular and fat".
+        let cards = Cards::open();
+        // How wide the cloud is in a row of its slot, in dots, where it is
+        // more there than not.
+        let wide_at = |slot: Slot, y: usize| (0..slot.wide).filter(|&x| cards.solid(slot, x, y) > 127).count();
+        for picture in 0..HEAPS {
+            let slot = Kind::Heap.slot(picture);
+            // The foot is where the baker says: so far up the card.
+            let foot = slot.high as f32 - FOOT / SPAN * slot.wide as f32;
+            let lowest = (0..slot.high).rev().find(|&y| wide_at(slot, y) > 0).expect("a cloud");
+            assert!((lowest as f32 - foot).abs() < 16.0, "heap {picture}: its foot at {lowest}, for {foot}");
+            // Widest low down, and wide there: a heap, not a ball or a
+            // rag. And nowhere thin: each row of it a run of cloud.
+            let widest = (0..slot.high).map(|y| wide_at(slot, y)).max().unwrap_or(0);
+            let low = wide_at(slot, lowest - 24);
+            assert!(widest as f32 > slot.wide as f32 * 0.7, "heap {picture}: {widest} wide");
+            assert!(low as f32 > widest as f32 * 0.8, "heap {picture}: {low} wide at its foot, {widest} at its widest");
+            // No higher than it is wide by half: none a tower.
+            let highest = (0..slot.high).find(|&y| wide_at(slot, y) > 0).expect("a cloud");
+            let tall = (lowest - highest) as f32 / widest as f32;
+            assert!(tall > 0.22 && tall < 0.5, "heap {picture}: {tall} as high as it is wide");
         }
-        // Some corners of the body have a lobe behind them, and some have
-        // only sky; none of what hangs under has either.
-        let (mut behind, mut clear) = (0, 0);
-        for ball in &hung {
-            for (lobe, told) in ball.lobes.iter().zip(&ball.told) {
-                if lobe[2] == 0.0 {
-                    assert!((0.0..=1.0).contains(&told[0]) && (0.0..=1.0).contains(&told[1]));
-                    if told[0] > 0.99 {
-                        behind += 1;
-                    } else if told[0] < 0.01 {
-                        clear += 1;
+        for picture in 0..PUFFS {
+            let slot = Kind::Puff.slot(picture);
+            let rows: Vec<usize> = (0..slot.high).filter(|&y| wide_at(slot, y) > 0).collect();
+            let (highest, lowest) = (rows[0], rows[rows.len() - 1]);
+            let widest = (0..slot.high).map(|y| wide_at(slot, y)).max().unwrap_or(0);
+            // About as high as it is wide, and round its slot's middle.
+            let tall = (lowest - highest) as f32 / widest as f32;
+            assert!(tall > 0.6 && tall < 1.6, "puff {picture}: {tall}");
+            assert!(((highest + lowest) as f32 * 0.5 - slot.high as f32 * 0.5).abs() < 24.0, "puff {picture}");
+        }
+    }
+
+    #[test]
+    fn a_card_s_corners_hold_all_of_its_cloud_and_little_else() {
+        let cards = Cards::open();
+        for kind in [Kind::Heap, Kind::Puff] {
+            for picture in 0..kind.pictures() {
+                let slot = kind.slot(picture);
+                let trim = cards.trim(slot);
+                // Round it one way, with no dent: every corner to the same
+                // side of the side before it.
+                let mut area = 0.0;
+                for side in 0..CORNERS {
+                    let (a, b, c) = (trim[side], trim[(side + 1) % CORNERS], trim[(side + 2) % CORNERS]);
+                    assert!((b - a).perp_dot(c - b) > -0.01, "{kind:?} {picture}: a dent at {side}");
+                    area += a.perp_dot(b) * 0.5;
+                    assert!(a.x >= 0.0 && a.y >= 0.0 && a.x <= slot.wide as f32 && a.y <= slot.high as f32);
+                }
+                // Every dot with any cloud in it is inside, with room.
+                for y in 0..slot.high {
+                    for x in 0..slot.wide {
+                        if cards.solid(slot, x, y) == 0 {
+                            continue;
+                        }
+                        let at = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+                        for side in 0..CORNERS {
+                            let (a, b) = (trim[side], trim[(side + 1) % CORNERS]);
+                            if a.distance(b) > 0.01 {
+                                let inside = (b - a).perp_dot(at - a) / a.distance(b);
+                                assert!(inside > 0.5, "{kind:?} {picture}: ({x}, {y}) is {inside} inside side {side}");
+                            }
+                        }
                     }
-                } else {
-                    assert_eq!((told[0], told[1], told[2]), (0.0, 0.0, 0.0));
                 }
+                // And the corners cut away a good part of the card.
+                let share = area / (slot.wide * slot.high) as f32;
+                assert!(share > 0.3 && share < 0.8, "{kind:?} {picture}: {share} of its slot");
             }
         }
-        assert!(behind > 500 && clear > 500, "{behind} behind, {clear} clear");
-        // The first lobe of a body has nothing behind it.
-        let cloud = &clouds[0];
-        let mut one = Vec::new();
-        hang(cloud, &mut one);
-        let first = one.iter().find(|ball| ball.body).expect("a body");
-        assert!(first.told.iter().all(|told| told[0] == 0.0));
     }
 
     #[test]
-    fn no_two_clouds_side_by_side_are_of_a_kind_and_they_are_of_every_size() {
-        // Hajun, 2026-12-02: "i think every cloud look similar. they
-        // should look different."
+    fn a_smaller_size_of_the_picture_keeps_a_cloud_s_own_numbers_at_its_edge() {
+        // One dot of cloud beside three of empty sky: the half-size dot is
+        // a quarter as solid, and what it says of the cloud is that one
+        // dot's, not a quarter of it.
+        let level = [200, 90, 60, 255, 128, 128, 0, 0, 128, 128, 0, 0, 128, 128, 0, 0];
+        assert_eq!(halved(&level, 2, 2), [200, 90, 60, 64]);
+        // Two dots of it: theirs, by how solid each is.
+        let level = [200, 100, 60, 255, 100, 200, 0, 85, 128, 128, 0, 0, 128, 128, 0, 0];
+        assert_eq!(halved(&level, 2, 2), [175, 125, 45, 85]);
+        // No cloud at all: empty still, and square to the eye.
+        assert_eq!(halved(&[128, 128, 0, 0].repeat(4), 2, 2), [128, 128, 0, 0]);
+        // The picture has four sizes, each half the one before.
+        let image = Cards::open().picture();
+        assert_eq!(image.texture_descriptor.mip_level_count, LEVELS);
+        assert_eq!(image.texture_descriptor.format, TextureFormat::Rgba8Unorm, "numbers, not colours");
+        let dots = 2048 * 1024 + 1024 * 512 + 512 * 256 + 256 * 128;
+        assert_eq!(image.data.as_ref().map(Vec::len), Some(dots * 4));
+        // (The smallest is an eighth each way, and a slot is a whole number
+        // of its dots across and down: no dot of it is two slots'.)
+        assert_eq!((CARD_WIDE / 2) % 8, 0);
+        assert_eq!(CARD_HIGH % 8, 0);
+    }
+
+    #[test]
+    fn the_clouds_hang_as_the_first_sky_s_did_with_puffs_overhead() {
         let clouds = sky_of_clouds();
-        for kind in KINDS {
-            let count = clouds.iter().filter(|cloud| cloud.kind == kind).count();
-            assert!(count >= 2, "{kind:?}: {count}");
-            // And no kind is most of the sky.
-            assert!(count * 5 < clouds.len() * 2, "{kind:?}: {count} of {}", clouds.len());
+        let ring = |drift: f32| clouds.iter().filter(|cloud| cloud.drift == drift).collect::<Vec<_>>();
+        let (far, lower, high, overhead) = (ring(FAR_DRIFT), ring(LOWER_DRIFT), ring(HIGH_DRIFT), ring(OVERHEAD_DRIFT));
+        assert_eq!((far.len(), lower.len(), high.len(), overhead.len()), (9, 10, 6, 10));
+        assert_eq!(clouds.len(), 35);
+        // The first sky's, to the number (2026-12-02, the one Hajun liked
+        // best): where its first cloud hung, and its last.
+        let first = far[0];
+        assert!((first.width - lerp(52.0, 84.0, hash01(1, 2))).abs() < 1e-4);
+        assert!((first.azimuth - hash01(1, 1) * 0.7 / 9.0 * TAU).abs() < 1e-5);
+        assert!((first.elevation.to_degrees() - lerp(2.6, 6.0, hash01(1, 3))).abs() < 1e-3);
+        let last = high[5];
+        assert!((last.width - lerp(20.0, 32.0, hash01(25, 2))).abs() < 1e-4);
+        assert!((last.distance - lerp(90.0, 100.0, hash01(25, 4))).abs() < 1e-3);
+        for (clouds, widths, heights, far_off) in [
+            (&far, (52.0, 84.0), (2.6, 6.0), (128.0, 138.0)),
+            (&lower, (30.0, 50.0), (10.0, 26.0), (108.0, 120.0)),
+            (&high, (20.0, 32.0), (29.0, 44.0), (90.0, 100.0)),
+        ] {
+            let mut pictures = Vec::new();
+            for cloud in clouds.iter() {
+                assert_eq!(cloud.kind, Kind::Heap);
+                assert!(cloud.width >= widths.0 && cloud.width <= widths.1);
+                let up = cloud.elevation.to_degrees();
+                assert!(up >= heights.0 - 1e-3 && up <= heights.1 + 1e-3, "{up}");
+                assert!(cloud.distance >= far_off.0 && cloud.distance <= far_off.1);
+                // Upright, and no two of a ring the same heap.
+                assert_eq!(cloud.spin, 0.0);
+                assert!(cloud.picture < HEAPS && !pictures.contains(&cloud.picture));
+                pictures.push(cloud.picture);
+            }
+            // Regular: the biggest of a ring is not twice its smallest.
+            let most = clouds.iter().map(|cloud| cloud.width).fold(0.0, f32::max);
+            let least = clouds.iter().map(|cloud| cloud.width).fold(f32::MAX, f32::min);
+            assert!(most / least < 2.0, "{least} to {most}");
         }
-        // Round each ring, as it was asked for: a neighbour of another
-        // kind, but for the tufts, which come in twos.
-        for drift in [FAR_DRIFT, LOWER_DRIFT, HIGH_DRIFT] {
-            let mut ring: Vec<&Cloud> = clouds.iter().filter(|cloud| cloud.drift == drift && cloud.kind != Kind::Scrap).collect();
-            ring.sort_by(|a, b| a.azimuth.total_cmp(&b.azimuth));
-            assert!(ring.len() >= 8);
-            for i in 0..ring.len() {
-                let (one, next) = (ring[i], ring[(i + 1) % ring.len()]);
-                assert!(one.kind != next.kind || one.kind == Kind::Tuft, "two of {:?} side by side", one.kind);
-            }
-        }
-        // The highest many times the lowest.
-        let body_of = |cloud: &Cloud| -> (f32, f32) {
-            let body: Vec<&Lobe> = cloud.lobes.iter().filter(|lobe| lobe.is_body()).collect();
-            let wide = body.iter().map(|lobe| lobe.at.x + lobe.reach.x).fold(f32::NEG_INFINITY, f32::max)
-                - body.iter().map(|lobe| lobe.at.x - lobe.reach.x).fold(f32::INFINITY, f32::min);
-            let high = body.iter().map(|lobe| lobe.top()).fold(f32::NEG_INFINITY, f32::max)
-                - body.iter().map(|lobe| lobe.foot()).fold(f32::INFINITY, f32::min);
-            (wide, high)
-        };
-        let whole: Vec<&Cloud> = clouds.iter().filter(|cloud| !matches!(cloud.kind, Kind::Scrap | Kind::Streak)).collect();
-        let heights: Vec<f32> = whole.iter().map(|cloud| body_of(cloud).1 / cloud.distance).collect();
-        let span = |all: &[f32]| all.iter().cloned().fold(0.0, f32::max) / all.iter().cloned().fold(f32::INFINITY, f32::min);
-        assert!(span(&heights) > 5.0, "{}", span(&heights));
-        // A tower is as high as it is wide, near enough; a bank is long and
-        // low.
-        for cloud in &whole {
-            let (wide, high) = body_of(cloud);
-            match cloud.kind {
-                Kind::Tower => assert!(high / wide > 0.6, "{}", high / wide),
-                Kind::Bank => assert!(high / wide < 0.42, "{}", high / wide),
-                _ => {}
-            }
-        }
-    }
-
-    #[test]
-    fn every_cloud_hangs_over_the_horizon_and_clear_of_the_camera() {
-        for cloud in sky_of_clouds() {
-            assert!(cloud.elevation > 0.015, "a cloud's foot under the horizon");
-            // None right overhead, where it would only turn on the spot.
-            assert!(cloud.elevation < 1.48, "{}", cloud.elevation);
-            assert!(!cloud.lobes.is_empty());
-            // Round the sky a whole number of times an hour, so that it is
-            // where it was when the frame's time goes back to nothing; and
-            // quicker than they first were.
-            assert!(cloud.drift >= 2.0 && cloud.drift.fract() == 0.0);
-            for lobe in &cloud.lobes {
-                assert!(lobe.reach.min_element() > 0.02, "{lobe:?}");
-            }
-            // The lobes of its foot are one shape: each into the next.
-            let mut foot: Vec<&Lobe> = cloud
-                .lobes
-                .iter()
-                .filter(|lobe| matches!(lobe.part, Part::Body { under, .. } if under > 0.0))
-                .collect();
-            foot.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
-            for pair in foot.windows(2) {
-                assert!(pair[1].at.x - pair[0].at.x < (pair[0].reach.x + pair[1].reach.x) * 0.8, "{:?}", cloud.kind);
-            }
-        }
-        for ball in hung_clouds() {
-            for corner in &ball.positions {
-                // Nothing of the sky comes near the camera in its middle,
-                // nor hangs under the horizon.
-                assert!(Vec3::from(*corner).length() > 40.0, "{corner:?}");
-                assert!(corner[1] > 0.0, "{corner:?} of a {:?}", ball.kind);
-            }
-            for lobe in &ball.lobes {
-                assert!(Vec2::new(lobe[0], lobe[1]).length() < 1.1 && [0.0, 1.0].contains(&lobe[2]));
-            }
-            for uv in &ball.uvs {
-                assert!((0.0..=1.0).contains(&uv[1]));
-            }
-            for colour in &ball.colours {
-                assert!(colour[0] > 0.9 && colour[0] < 1.1 && (0.0..=1.0).contains(&colour[1]));
-                assert!([0.0, 1.0].contains(&colour[2]) && colour[3] == 1.0);
-            }
-        }
-    }
-
-    #[test]
-    fn there_are_clouds_overhead_and_the_far_ones_are_all_but_one_colour() {
-        // Hajun, 2026-12-02: "it seems there is not much cloud directly
-        // above the sky, so add some cloud above too".
-        let clouds = sky_of_clouds();
-        let overhead: Vec<&Cloud> = clouds.iter().filter(|cloud| cloud.elevation > 0.85).collect();
-        assert!(overhead.len() >= 8);
-        assert!(overhead.iter().any(|cloud| cloud.elevation > 78.0f32.to_radians()));
-        for quarter in 0..4 {
-            let from = quarter as f32 * TAU / 4.0;
-            assert!(overhead.iter().any(|cloud| (cloud.azimuth - from).rem_euclid(TAU) < TAU / 4.0), "none in quarter {quarter}");
-        }
-        // The banks along the horizon are far off, the ones overhead not.
+        // Each ring twice as fast as the first sky's, the nearer the
+        // quicker, and a whole number of times round in an hour.
+        assert_eq!((FAR_DRIFT, LOWER_DRIFT, HIGH_DRIFT), (2.0, 4.0, 6.0));
         for cloud in &clouds {
-            if cloud.drift == FAR_DRIFT {
-                assert!(cloud.far > 0.5);
-            }
-            if cloud.elevation > 0.85 {
-                assert_eq!(cloud.far, 0.0);
-            }
-            // What is looked up at from under is a puff, which has no way
-            // up; what is seen from the side stands on a foot.
-            assert_eq!(cloud.kind == Kind::Puff, cloud.elevation > 0.85, "{:?} at {}", cloud.kind, cloud.elevation);
+            assert_eq!(cloud.drift.fract(), 0.0);
+            assert!(cloud.drift >= 1.0);
         }
-        // A puff is as high as it is wide, near enough, round its middle.
-        for cloud in clouds.iter().filter(|cloud| cloud.kind == Kind::Puff) {
-            let (least, most) = cloud.reaches();
-            let (wide, high) = (most.x - least.x, most.y - least.y);
-            assert!(high / wide > 0.6 && high / wide < 1.4, "{}", high / wide);
-            assert!((least.x + most.x).abs() < wide * 0.01);
-            assert!(cloud.lobes.len() >= 5);
+        // Overhead: puffs, which are looked up at from under, high enough
+        // that they are, each a different way round, none far off.
+        for cloud in &overhead {
+            assert_eq!(cloud.kind, Kind::Puff);
+            assert!(cloud.picture < PUFFS);
+            assert!(cloud.elevation.to_degrees() > 50.0 && cloud.elevation.to_degrees() < 87.0);
+            assert_eq!(cloud.far, 0.0);
+        }
+        // Every picture there is hangs somewhere.
+        for kind in [Kind::Heap, Kind::Puff] {
+            for picture in 0..kind.pictures() {
+                assert!(clouds.iter().any(|cloud| cloud.kind == kind && cloud.picture == picture), "{kind:?} {picture}");
+            }
+        }
+        // And some are the other way round.
+        let mirrored = clouds.iter().filter(|cloud| cloud.mirrored).count();
+        assert!(mirrored > 8 && mirrored < 27, "{mirrored}");
+    }
+
+    #[test]
+    fn every_card_is_flat_to_the_eye_the_furthest_first() {
+        let cards = Cards::open();
+        let hung = hung_clouds(&cards);
+        assert_eq!(hung.len(), 35);
+        assert!(hung.windows(2).all(|pair| pair[0].distance >= pair[1].distance));
+        for card in &hung {
+            let middle = card.corners.iter().sum::<Vec3>() / CORNERS as f32;
+            let toward = middle.normalize();
+            // Its two ways are one long, square to each other and to the
+            // way to it; and the eye is on the side it is said to be.
+            assert!((card.across.length() - 1.0).abs() < 1e-4 && (card.up.length() - 1.0).abs() < 1e-4);
+            assert!(card.across.dot(card.up).abs() < 1e-4);
+            let out_of = card.across.cross(card.up) * card.eye_side;
+            assert!(out_of.dot(toward) < -0.97, "{}", out_of.dot(toward));
+            // Every corner in the one flat card, over the horizon and far
+            // off.
+            let flat = card.corners[0].dot(out_of);
+            for corner in card.corners {
+                assert!((corner.dot(out_of) - flat).abs() < 0.01);
+                assert!(corner.y > 0.0, "{corner}");
+                assert!(corner.length() > 60.0 && corner.length() < 170.0, "{}", corner.length());
+            }
+            // Where on the picture each corner is goes with where on the
+            // card it is: across the picture is across the card, down the
+            // picture is down it.
+            let (wide, high) = (cards.wide as f32, cards.high as f32);
+            for (a, b) in [(0, 3), (2, 6), (1, 5)] {
+                let on_card = card.corners[b] - card.corners[a];
+                let on_picture = (card.uvs[b] - card.uvs[a]) * Vec2::new(wide, high);
+                let dot = on_card.length() / on_picture.length();
+                let said = card.across * on_picture.x * dot - card.up * on_picture.y * dot;
+                assert!(said.distance(on_card) < on_card.length() * 0.001, "{said} for {on_card}");
+            }
+            assert!(card.uvs.iter().all(|uv| (0.0..=1.0).contains(&uv.x) && (0.0..=1.0).contains(&uv.y)));
+        }
+        // A heap's card stands upright, its top over its foot.
+        let built = build(&cards);
+        assert_eq!(built.positions.len(), 35 * CORNERS);
+        assert_eq!(built.indices.len(), 35 * (CORNERS - 2) * 3);
+        assert!(built.indices.iter().all(|&corner| (corner as usize) < built.positions.len()));
+        for told in &built.told {
+            assert!(told[0] > 0.9 && told[0] < 1.1 && (0.0..=1.0).contains(&told[1]) && told[2] == 1.0);
+        }
+        for (up, told) in built.up.iter().zip(&built.told) {
+            assert!(up[3] == 1.0 || up[3] == -1.0);
+            if told[3] != OVERHEAD_DRIFT {
+                assert!(up[1] > 0.6, "a heap's card leans back no further than it hangs high: {}", up[1]);
+            }
         }
     }
 
     #[test]
-    fn the_heart_is_a_heart_and_is_turned_off() {
-        // Hajun, 2026-12-03: "i dont like the heart cloud, remove it".
-        assert!(!HEART);
-        assert!(sky_of_clouds().iter().all(|cloud| cloud.kind != Kind::Heart));
-        // (Kept: two lobes with the notch between them, narrowing to a
-        // point.)
-        let lobes = heart(13.0);
-        let across = |y: f32| {
-            let mut span: Option<(f32, f32)> = None;
-            for lobe in &lobes {
-                let off = (y - lobe.at.y) / lobe.reach.y;
-                if off.abs() < 1.0 {
-                    let half = lobe.reach.x * (1.0 - off * off).sqrt();
-                    let (from, to) = (lobe.at.x - half, lobe.at.x + half);
-                    span = Some(span.map_or((from, to), |(a, b): (f32, f32)| (a.min(from), b.max(to))));
-                }
-            }
-            span
+    fn a_heap_s_foot_hangs_where_the_cloud_is_said_to_be() {
+        let cards = Cards::open();
+        let cloud = Cloud {
+            kind: Kind::Heap,
+            picture: 0,
+            mirrored: false,
+            azimuth: 0.7,
+            elevation: 0.2,
+            distance: 100.0,
+            width: 40.0,
+            spin: 0.0,
+            drift: 2.0,
+            bright: 1.0,
+            far: 0.0,
         };
-        let wide = |y: f32| across(y).map_or(0.0, |(from, to)| to - from);
-        assert!(wide(13.0 * 0.66) > wide(13.0 * 0.3) * 1.25 && wide(13.0 * 0.3) > wide(13.0 * 0.05) * 2.0);
-        let top = 13.0 * 0.9;
-        assert!(across(top).is_some() && lobes.iter().all(|lobe| lobe.out(Vec2::new(0.0, top)) > 1.0));
+        let card = hang(&cloud, &cards);
+        let toward = dir_from_elev_azim(0.2, 0.7);
+        // Up the card from the way to the cloud, in the cloud's widths: its
+        // lowest corner a little under the foot, its highest under half a
+        // width over it; and it is about its own width across.
+        let ups: Vec<f32> = card.corners.iter().map(|&corner| (corner - toward * 100.0).dot(card.up) / 40.0).collect();
+        let (lowest, highest) = (ups.iter().copied().fold(f32::MAX, f32::min), ups.iter().copied().fold(f32::MIN, f32::max));
+        assert!(lowest < 0.0 && lowest > -FOOT, "{lowest}");
+        assert!(highest > 0.25 && highest < 0.5, "{highest}");
+        let sides: Vec<f32> = card.corners.iter().map(|&corner| (corner - toward * 100.0).dot(card.across) / 40.0).collect();
+        let (left, right) = (sides.iter().copied().fold(f32::MAX, f32::min), sides.iter().copied().fold(f32::MIN, f32::max));
+        assert!(right - left > 0.9 && right - left < SPAN, "{}", right - left);
+        // The other way round, it is the same card with its picture
+        // turned over: the same places in the sky, across the picture the
+        // other way, and the eye still in front of it.
+        let other = hang(&Cloud { mirrored: true, ..cloud }, &cards);
+        assert!(other.across.distance(-card.across) < 1e-5 && other.up.distance(card.up) < 1e-5);
+        assert_eq!(other.eye_side, -card.eye_side);
+        let out_of = |card: &Hung| card.across.cross(card.up) * card.eye_side;
+        assert!(out_of(&other).distance(out_of(&card)) < 1e-5 && out_of(&card).distance(-toward) < 1e-4);
+        for (a, b) in card.corners.iter().zip(other.corners) {
+            let (a, b) = (*a - toward * 100.0, b - toward * 100.0);
+            assert!((a.dot(card.across) + b.dot(card.across)).abs() < 1e-3 && (a.dot(card.up) - b.dot(card.up)).abs() < 1e-3);
+        }
     }
 
     #[test]
@@ -1449,12 +822,14 @@ mod tests {
         // What is drawn see-through is what the clouds cost. The first sky
         // of 2026-12-02 (APK 76): 312 balls, 7,715 square degrees between
         // them as the eye sees them, and 2,722 in the one look with the
-        // most in it, the camera's 98 degrees by 66. Here it is every
-        // corner of every lobe that is counted, the round and what is cut
-        // away round it.
-        let hung = hung_clouds();
-        let spread: f32 = hung.iter().map(|ball| ball.spread).sum();
-        assert!(spread < 7_715.0, "{spread}");
+        // most in it, the camera's 98 degrees by 66. Here it is all of
+        // every card that is counted, the cloud and the empty sky its
+        // corners hold round it.
+        let cards = Cards::open();
+        let hung = hung_clouds(&cards);
+        let faces: Vec<[Vec3; 3]> = hung.iter().flat_map(faces).collect();
+        let all: f32 = faces.iter().map(|&[a, b, c]| spread(a, b, c)).sum();
+        assert!(all < 7_715.0, "{all}");
         let (across, up) = (49.0f32.to_radians().tan(), 33.0f32.to_radians().tan());
         let mut most = 0.0f32;
         for pitch in (0..90).step_by(5) {
@@ -1464,26 +839,20 @@ mod tests {
                 let right = Vec3::new(-round.sin(), 0.0, round.cos());
                 let over = forward.cross(right);
                 let over = if over.y < 0.0 { -over } else { over };
-                let inside: f32 = hung
+                let inside: f32 = faces
                     .iter()
-                    .filter(|ball| {
-                        let way = ball.positions.iter().map(|corner| Vec3::from(*corner)).sum::<Vec3>().normalize();
+                    .filter(|&&[a, b, c]| {
+                        let way = (a + b + c).normalize();
                         let ahead = way.dot(forward);
                         ahead > 0.0 && (way.dot(right) / ahead).abs() < across && (way.dot(over) / ahead).abs() < up
                     })
-                    .map(|ball| ball.spread)
+                    .map(|&[a, b, c]| spread(a, b, c))
                     .sum();
                 most = most.max(inside);
             }
         }
         assert!(most < 2_722.0, "{most}");
-        // Every kind is some of it; and the body is nearly all of it, the
-        // tails thin.
-        let of = |kind: Kind| hung.iter().filter(|ball| ball.kind == kind).map(|ball| ball.spread).sum::<f32>();
-        for kind in KINDS {
-            assert!(of(kind) > 15.0, "{kind:?}: {}", of(kind));
-        }
-        let bodies: f32 = hung.iter().filter(|ball| ball.body).map(|ball| ball.spread).sum();
-        assert!(bodies > spread * 0.85 && bodies < spread, "{bodies} of {spread}");
+        // And they are clouds enough: not a third of that.
+        assert!(all > 3_000.0, "{all}");
     }
 }

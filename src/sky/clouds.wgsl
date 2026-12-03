@@ -1,107 +1,92 @@
 // The clouds (`sky::dome::Clouds`): every one of them in one mesh, hung
-// round the camera, each a handful of flat round lobes drawn one over
-// another (`sky/clouds.rs` has their shapes), as the clouds of a picture
-// are drawn: a clean edge and a few flat colours.
+// round the camera, each ONE flat card facing the eye with a picture of a
+// whole cloud on it (`sky/clouds.rs` has the picture and where they hang).
 //
-// A lobe comes as eight corners, flat to the eye. The round is cut out of
-// them here, and coloured by where in it each dot is and what the mesh says
-// of the lobe:
-// - the body's colour;
-// - a thin crescent of a darker one along its foot where another lobe of
-//   its cloud lies behind it, which is how a dome standing in front of
-//   another is told from it;
-// - a lighter patch high on it, toward the light's side;
-// - and on a lobe of the cloud's foot, the cloud's underside: its lower
-//   part cut off by a round much bigger than itself, a band of the colour
-//   between along the top of that and the darkest under it, a thin wave of
-//   the rim's colour across it and a sliver of it along its very edge (lit
-//   pink from under at sunset; the cloud's darkest by day).
-// A tail is the darkest colour with a sliver of the rim's along its foot,
-// or all of the rim's. The far ones low over the horizon are all but one
-// pale colour, and thin away into the haze.
-//
-// Every edge is a dot wide, by how quickly what it is measured in changes
-// from one dot of the screen to the next: none of it is a texture, and no
-// colour here fades into another but there.
+// The picture is read once for each dot drawn, and says four things of the
+// cloud there: which way its surface faces, across the card and up it; how
+// much light reaches it from above through the cloud; and how solid it is,
+// which falls away softly round its edge and along its foot. From the first
+// two and the way to the light a dot is one of a few soft tones between
+// the cloud's colour in shade and its colour lit (which is how a painted
+// cloud is shaded, and what the picture is made for: a soft step from tone
+// to tone, not a smooth run); the thin edge of a cloud between the eye and
+// the light shines; and the far ones low over the horizon take the colour
+// of the sky they stand in.
 //
 // They drift round the sky by the frame's time alone, here, each at its
 // own pace: nothing about them is sent from one frame to the next. And
-// they are laid out furthest first, each from its foot up (`clouds::build`),
-// which round a camera in the middle of them is the order they are drawn
-// in from anywhere.
+// they are laid out furthest first (`clouds::build`), which round a camera
+// in the middle of them is the order they are drawn in from anywhere.
 //
 // (Nothing here is raised to a power, and nothing made one long but by
-// dividing by its length or a little: what a phone's GPU makes of a power
-// of nothing or of the length-one of what has no length is no number at
-// all, which it draws black. `dome.rs` has a test that reads this for it.)
+// dividing by its length or a little: `RENDERING.md`, the black line up the
+// phone's sky.)
 
 #import bevy_pbr::mesh_view_bindings::{globals, view}
 
 struct Clouds {
-    // Each colour is the square root of the linear colour, mixed as the eye
-    // sees and squared at the end.
-    // The body of a cloud.
-    body: vec4<f32>,
-    // Its underside.
+    // A colour here is the square root of the linear colour, mixed as the
+    // eye sees and squared at the end, but `rim`, which is light.
+    // The lit side; in `a`, how solid the clouds are at most.
+    lit: vec4<f32>,
+    // The side in shade.
     shade: vec4<f32>,
-    // The sliver along the edge of its underside, and the wave across it.
+    // The light shining through a cloud's edge; in `a`, how strongly.
     rim: vec4<f32>,
-    // The one colour the far ones all but are.
-    far: vec4<f32>,
-    // The way to the light; in `w`, how much of it there is, from 0 to 1.
+    // The way to the light; in `a`, how strong it is, from 0 to 1: with
+    // none (as the light goes over from the sun to the moon and back) a
+    // cloud is lit from straight overhead, so that nothing on it jumps from
+    // one side to the other.
     light: vec4<f32>,
+    // The sky low down, which the far clouds fade into; in `a`, how far.
+    low: vec4<f32>,
 }
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> clouds: Clouds;
+@group(#{MATERIAL_BIND_GROUP}) @binding(1) var cards: texture_2d<f32>;
+@group(#{MATERIAL_BIND_GROUP}) @binding(2) var cards_sampler: sampler;
 
-// How big the rounds are that cut a lobe's foot into its bands, in so many
-// of the lobe's own size: at 1 a band would wrap half way up the lobe's
-// sides, and the bigger, the flatter it lies along the foot. The
-// underside's, the sliver's along its edge, the wave's lower side (its
-// upper is the underside's, so that it comes to a point at either end), and
-// the crescent's under a dome that stands in front of another.
-const UNDER_ROUND: f32 = 1.7;
-const SLIVER_ROUND: f32 = 1.3;
-const WAVE_ROUND: f32 = 1.05;
-const CREASE_ROUND: f32 = 1.12;
-// How thick that crescent is at its thickest, in the lobe's reaches.
-const CREASE: f32 = 0.085;
-// Where the underside has a band of the colour between along its top, how
-// much of it is the darkest colour.
-const DEEP: f32 = 0.62;
-// How much lighter than the body the patch high on a lobe is: so much of
-// the way to white.
-const SHEEN: f32 = 0.14;
+// How many tones a cloud is shaded in between its darkest and its lightest,
+// and how much of the way from one to the next is the soft step between
+// them (the rest is flat).
+const TONES: f32 = 3.0;
+const STEP_FROM: f32 = 0.16;
+const STEP_TO: f32 = 0.84;
+// How much of a cloud's light comes from in front of its card whatever
+// the way to the light, and how much more as the light is square to it.
+const FRONT: f32 = 0.3;
+const FRONT_MORE: f32 = 0.45;
+// How much of the picture's lumps and hollows is shaded: all of it, and a
+// cloud is a cauliflower, every hollow a dark dimple; less, and it is the
+// soft heap it is painted as, its broad shape lit and its lumps only hinted.
+const RELIEF: f32 = 0.55;
 
 struct VertexIn {
     @location(0) position: vec3<f32>,
-    // xy: where in its lobe this corner is, across and up, 1 at the lobe's
-    // edge. z: what the lobe is, 0 of the body, 1 a tail.
-    @location(1) lobe: vec3<f32>,
-    // x: how many times round the sky its cloud drifts in an hour. y: the
-    // lobe's own number, from 0 to 1.
+    // The way across the card's picture, in the world.
+    @location(1) across: vec3<f32>,
+    // Where on the picture this is.
     @location(2) uv: vec2<f32>,
-    // x: whether another lobe of the body lies behind this corner, 1, or
-    // only sky, 0. y: how big the lighter patch on it is, 0 for none. z:
-    // how much of its foot is the cloud's underside, in its reaches, 0 for
-    // none. w: how thick the sliver of the rim's colour is, in its reaches
-    // (on a tail, 2 for all of it).
-    @location(4) told: vec4<f32>,
-    // r: how brightly its cloud is lit beside the rest, about 1. g: how far
-    // off it is, from 0 to 1. b: whether its underside has a band of the
-    // colour between, 1, or none, 0. a: how solid it is.
-    @location(5) colour: vec4<f32>,
+    // The way up the card's picture, in the world; in `w`, which side of
+    // the card the eye is on: 1 or -1 times `across` crossed with this.
+    @location(4) up: vec4<f32>,
+    // r: how brightly this cloud is lit beside the rest, about 1. g: how
+    // far off it is, from 0 to 1. b: how solid it is at most. a: how many
+    // times round the sky it drifts in an hour.
+    @location(5) told: vec4<f32>,
 }
 
 struct VertexOut {
     @builtin(position) position: vec4<f32>,
-    @location(0) lobe: vec3<f32>,
-    @location(1) told: vec4<f32>,
-    @location(2) colour: vec4<f32>,
-    // x: the lobe's own number. y: which side of its cloud the light is on
-    // as the eye sees it, from -1, the left, to 1. z: how high in the sky
-    // this is, as the sine of it.
-    @location(3) more: vec3<f32>,
+    @location(0) uv: vec2<f32>,
+    // The way to the light as the card's picture has it: across it, up it,
+    // and out of it toward the eye.
+    @location(1) light: vec3<f32>,
+    // r, g, b: as the corner was told. a: how high in the sky this is, as
+    // the sine of it.
+    @location(2) told: vec4<f32>,
+    // How nearly the eye looks toward the light here, from 0 to 1.
+    @location(3) through: f32,
 }
 
 @vertex
@@ -109,99 +94,68 @@ fn vertex(in: VertexIn) -> VertexOut {
     var out: VertexOut;
     // Round the sky, a whole number of times an hour: the frame's time goes
     // back to nothing every hour, and the clouds are then where they were.
-    let turn = in.uv.x * globals.time * (6.2831853 / 3600.0);
+    let turn = in.told.a * globals.time * (6.2831853 / 3600.0);
     let c = cos(turn);
     let s = sin(turn);
     let at = vec3<f32>(c * in.position.x - s * in.position.z, in.position.y, s * in.position.x + c * in.position.z);
+    let across = vec3<f32>(c * in.across.x - s * in.across.z, in.across.y, s * in.across.x + c * in.across.z);
+    let up = vec3<f32>(c * in.up.x - s * in.up.z, in.up.y, s * in.up.x + c * in.up.z);
+    let out_of = cross(across, up) * in.up.w;
+    // The way to the light as the picture has it, which is the same all
+    // over a card: across it and up it as they are, and out of it toward
+    // the eye always, more so the more the light is in front of the card
+    // or behind it. (As it is, a cloud between the eye and the sun is a
+    // grey shape with a bright edge, which is how it is and not how a
+    // cloud is painted: a painted one is white on top and shaded under
+    // wherever in the sky it hangs, and leans its light to the sun's side.)
+    let to_light = mix(vec3<f32>(0.0, 1.0, 0.0), clouds.light.xyz, clouds.light.w);
+    out.light = vec3<f32>(dot(to_light, across), dot(to_light, up), FRONT + FRONT_MORE * abs(dot(to_light, out_of)));
+    // (A cloud is never nearer than a long way off: this has a length.)
+    let far_off = max(length(at), 0.001);
+    out.through = max(dot(at, clouds.light.xyz) / far_off, 0.0) * clouds.light.w;
+    out.told = vec4<f32>(in.told.rgb, at.y / far_off);
+    out.uv = in.uv;
     // Round the camera, wherever it is; and behind everything in the world,
     // just in front of the sky itself.
     let clip = view.clip_from_world * vec4<f32>(view.world_position + at, 1.0);
     out.position = vec4<f32>(clip.xy, clip.w * 0.0000002, clip.w);
-    out.lobe = in.lobe;
-    out.told = in.told;
-    out.colour = in.colour;
-    // The light's side: to the eye's right of the way to the cloud, or to
-    // its left. (Divided by its length or a little, the way to it level
-    // with the ground: overhead it has none.)
-    let level = at.xz / max(length(at.xz), 0.001);
-    let side = (level.x * clouds.light.z - level.y * clouds.light.x) * clouds.light.w;
-    out.more = vec3<f32>(in.uv.y, side, at.y / max(length(at), 0.001));
     return out;
-}
-
-// How much of a dot of the screen is over an edge, `over` being how far
-// over it the dot's middle is, in any measure: the edge is a dot wide.
-fn covered(over: f32) -> f32 {
-    return clamp(over / max(fwidth(over), 0.000001) + 0.5, 0.0, 1.0);
-}
-
-// How far out of a round a dot of a lobe is: a round `rounder` times the
-// lobe's size, standing so much higher than the lobe that what of the lobe
-// is left under it is a crescent along its foot, `depth` of its reaches
-// thick in the middle and coming to a point at either end. Over nothing in
-// that crescent. `aside`: how far to one side the round stands.
-fn under_a_round(place: vec2<f32>, depth: f32, rounder: f32, aside: f32) -> f32 {
-    return length(place - vec2<f32>(aside, rounder - 1.0 + depth)) - rounder;
 }
 
 @fragment
 fn fragment(in: VertexOut) -> @location(0) vec4<f32> {
-    let place = in.lobe.xy;
-    let number = in.more.x;
-    let side = in.more.y;
-    let behind = in.told.x;
-    let shine = in.told.y;
-    let under = in.told.z;
-    let rim = in.told.w;
+    // The one reading of the picture.
+    let card = textureSample(cards, cards_sampler, in.uv);
+    // Which way the cloud faces here: across and up as the picture has
+    // them (128 of 255 is square to the eye), and toward the eye what is
+    // left of one long, near enough (its own square root, without one).
+    let fx = (card.r * 2.007874 - 1.007874) * RELIEF;
+    let fy = (card.g * 2.007874 - 1.007874) * RELIEF;
+    let sideways = fx * fx + fy * fy;
+    let fz = max(1.0 - sideways * (0.5 + 0.125 * sideways), 0.0);
 
-    // The round itself, cut out of the lobe's eight corners.
-    let inside = covered(1.0 - length(place));
+    // Lit from the light's side and from above, in a few soft tones.
+    let toward = (fx * in.light.x + fy * in.light.y + fz * in.light.z) * 0.5 + 0.5;
+    let lift = toward * 0.5 + card.b * 0.62 - 0.1;
+    let level = smoothstep(0.1, 0.92, lift) * TONES;
+    let whole = floor(level);
+    let tone = clamp((whole + smoothstep(STEP_FROM, STEP_TO, level - whole)) / TONES, 0.0, 1.0);
+    var colour = mix(clouds.shade.rgb, clouds.lit.rgb, tone) * in.told.r;
+    colour = mix(colour, clouds.low.rgb, in.told.g * clouds.low.a);
+    var light = colour * colour;
 
-    let body = clouds.body.rgb;
-    let dark = clouds.shade.rgb;
-    let between = mix(body, dark, 0.5);
-    let lighter = body + (vec3<f32>(1.0) - body) * SHEEN;
+    // The edge between the eye and the light shines, where the cloud is
+    // thin and where its surface turns away: only near the light, within a
+    // hand or two's breadth of it (wider, every cloud on the sun's side of
+    // the sky has a bright shell).
+    // (Mostly where it turns away, which is a broad soft band: all along
+    // the thin edge, it is a bright line drawn round the cloud.)
+    let thin = 1.0 - smoothstep(0.3, 0.95, card.a);
+    let through_2 = in.through * in.through;
+    let through_4 = through_2 * through_2;
+    light += clouds.rim.rgb * (((1.0 - fz) * 0.9 + thin * 0.18) * through_4 * through_4 * clouds.rim.a);
 
-    // A lobe of the body. Standing in front of another, a thin crescent
-    // along its foot.
-    var colour = body;
-    let crease = covered(under_a_round(place, CREASE * behind, CREASE_ROUND, 0.0)) * step(0.02, behind);
-    colour = mix(colour, between, crease);
-    // A lighter patch high on it, a flat oval, toward the light's side.
-    let sheen_at = vec2<f32>(-0.22 + side * 0.25 + (number - 0.5) * 0.24, 0.5 + (number - 0.5) * 0.1);
-    let sheen_size = vec2<f32>(0.36, 0.13) * max(shine, 0.001);
-    let sheen = covered(1.0 - length((place - sheen_at) / sheen_size)) * step(0.001, shine);
-    colour = mix(colour, lighter, sheen);
-    // The cloud's underside, on a lobe of its foot: the colour between, and
-    // under that the darkest (all of it the darkest where it has no band).
-    let footed = step(0.001, under);
-    let banded = step(0.5, in.colour.b);
-    let low = covered(under_a_round(place, under, UNDER_ROUND, 0.0)) * footed;
-    let deep = covered(under_a_round(place, under * mix(1.0, DEEP, banded), UNDER_ROUND, 0.0)) * footed;
-    colour = mix(colour, between, low);
-    colour = mix(colour, dark, deep);
-    // Across the darkest, a thin wave of the rim's colour, a little to one
-    // side or the other by the lobe's number; and along the very edge of
-    // the lobe a sliver of it.
-    let lean = (number - 0.5) * 0.9;
-    let crest = under * 0.45;
-    let wave = covered(under_a_round(place, crest, UNDER_ROUND, lean))
-        * covered(-under_a_round(place, crest - rim * 1.6, WAVE_ROUND, lean * 1.3))
-        * footed
-        * banded;
-    let sliver = covered(under_a_round(place, rim, SLIVER_ROUND, -side * 0.05)) * step(0.001, rim);
-    colour = mix(colour, clouds.rim.rgb, max(wave, sliver));
-
-    // A tail: the darkest colour, the rim's along its foot, or all of it.
-    let lit_under = max(covered(length(place - vec2<f32>(0.0, rim)) - 1.0) * step(0.001, rim), step(1.5, rim));
-    let tail = mix(dark, clouds.rim.rgb, lit_under);
-    colour = mix(colour, tail, step(0.5, in.lobe.z));
-
-    // The far ones all but one colour; and each cloud a shade of its own.
-    colour = mix(colour, clouds.far.rgb, in.colour.g) * in.colour.r;
-    let light = colour * colour;
-
-    // Thinner down in the haze.
-    let alpha = clamp(inside * in.colour.a * smoothstep(0.008, 0.055, in.more.z), 0.0, 1.0);
+    // As solid as the picture says, and thinner down in the haze.
+    let alpha = clamp(card.a * in.told.b * clouds.lit.a * smoothstep(0.008, 0.055, in.told.a), 0.0, 1.0);
     return vec4<f32>(min(light, vec3<f32>(1.0)) * alpha, alpha);
 }

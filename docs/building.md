@@ -7,6 +7,76 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 82: soft clouds again, each a baked picture on one card; the sky's colours as before the flat clouds; built from a clean copy
+
+2026-12-04, 02:53 here (17:53 UTC on the 3rd), at Hajun's "after ur done
+build apk and push to git". What is in it: the top entry of
+`docs/rendering-and-frame-rate.md`, and nothing else.
+
+- **Another session's work was in the tree, finished but not yet his to
+  ship** (your name alone on its plate, your house's page on your profile,
+  the houses' board, Blend In's tab off, each font compiled in once:
+  fifteen files and its lines of `CLAUDE.md`), and that session asked that
+  none of it be in this APK. So **the library was not built from the
+  working tree** but, as APK 80's was, from a clean copy in a scratch
+  folder: every file of the index as it is on disk, those fifteen as the
+  last commit has them, each in the line endings its working file has,
+  `CLAUDE.md` as it is committed, and the sounds and the cars' pack copied
+  in. The copy was checked against the index file by file before anything
+  was built from it, all 779 the same, and again against the commit: the
+  same but this entry, a paragraph of the one in
+  `docs/rendering-and-frame-rate.md` and a line of the baker's own account
+  of how long it takes, written after, which no library is built from.
+  `cargo ndk` was run there with `CARGO_TARGET_DIR` the repository's
+  `target/` (only `shared/` and the game are compiled again), the library
+  stripped, put into `jniLibs` by hand, the file there removed first, and
+  Gradle run in the repository, whose Android project and `assets/` that
+  session has not touched but for `ui.ron`, which is no part of an APK
+  (it is compiled in, and the copy's is the last commit's).
+- **One build at a time**, the other session told before each and
+  starting none of its own: the PC had 11 to 13 GB free throughout, and
+  nothing was stopped for memory this time.
+- **No deploy**: nothing in `shared/` or `server/` is in it. Protocol 28
+  still: APK 67 to 81 play on.
+- `versionCode` 82, read back with `aapt dump badging`. cargo ndk 2 m 57 s
+  (`release-android`), stripped from 213.3 MB to 118.4 MB
+  (118,435,664 bytes), `GameActivity_onCreate` and the ten `MainActivity`
+  methods in it. **1,968,832 bytes more than APK 81's library, of which
+  the clouds' picture is 1,870,647**: it is in the library whole, once
+  (counted), as are the sky's three shaders and the last commit's
+  `ui.ron`. **The fonts are in it three times each, as in APK 81's**
+  (Inter, 411,640 bytes, and Pretendard, 2,725,828: counted; the other
+  session's `static`s for them are not in this commit, and its measure of
+  what they save begins from this). In it by name "the sky is hung: " and
+  the clouds' new shader (`FRONT_MORE`), with none of the names of the
+  throwaway code the pictures were taken with, none of the flat clouds'
+  shader (`UNDER_ROUND`) and none of the other session's new words
+  (`house_offline`). Gradle 18 s. 149,260,671 bytes, the library's own
+  growth more than APK 81 (it is kept in the APK as it is, not squeezed):
+  1,208 entries, the same names as APK 81's, of which only the library
+  and the manifest differ; 316 of the game's files under `assets/`, each
+  equal byte for byte to the one on disk; the library equal to the
+  stripped one; `assets/`, 632 files, hashed the same before the build and
+  after Gradle.
+- **Before it**: on the clean copy itself, the game's unit tests (723 of
+  `cargo test --lib`, the sky's 30 among them) and the iPhone's
+  type-check; in the working tree, with the other session's work besides,
+  727 of the game's, 345 of `-p roundtown_net` and 171 of `-p
+  roundtown_server`, the iPhone's type-check, and the desktop build run
+  hidden, offline, for the pictures and once more with the throwaway code
+  out (`docs/rendering-and-frame-rate.md` says what was looked at).
+- **For whoever builds in the tree next**: the copy's test binary and its
+  Android library were written into the repository's `target/` under the
+  names the tree's own have. `touch src/lib.rs` before the next `cargo
+  test` or `cargo ndk` there, or cargo may take the copy's for the tree's.
+- Committed and pushed in one commit with this entry: the sky's four
+  files, the picture and its baker, the docs and `build.gradle`, and of
+  `CLAUDE.md` only the lines about the sky and this APK. Nothing of the
+  other session's, whose next APK is 83.
+- **Not installed on a phone from here**: none was attached, and nothing
+  of it has been seen on one. APK 79's fix of the black dotted line is
+  still his to see, in this one.
+
 ## APK 81: out before your teammate, rank before names, titles under names, riding in someone's car; and the server deployed
 
 2026-12-04, 00:34 here (15:34 UTC on the 3rd), at Hajun's "deploy, build,

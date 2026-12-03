@@ -22,15 +22,19 @@ As of 2026-12-04: `PROTOCOL_VERSION` 28 (since 2026-11-30: Bridge Wars'
 anchors mending, their laser and fortifying, the fireball, the computer's
 players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
 placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
-and older are told to update**), **APK 81** (`versionCode`, built
+and older are told to update**), **APK 82** (`versionCode`, built
 2026-12-04, not put on a phone from here, `docs/building.md`), the server
 deployed at 15:25:57 UTC on 2026-12-03 (00:25 on the 4th in Korea) with
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-03`. **All of it committed and pushed, up
-to APK 81**, but
+to APK 82**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
-iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`): **Bridge
+iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`): **soft
+clouds again, each a picture of a whole cloud on one card, baked ahead of
+time, and the sky's colours as they were before the flat ones**
+(`docs/rendering-and-frame-rate.md`, 2026-12-04, APK 82, no deploy, **none
+of it seen on a phone**); **Bridge
 Wars' "You're out!" with Spectate and Exit, "Your team placed 3rd!", and
 a game left paid and rated as your team ends** (`docs/bridge-wars.md`);
 an invitation to a group and someone joining yours said across the screen
@@ -40,12 +44,12 @@ a rated game, and the title you wear on a plate under your name in the
 town, your rank in each game among your titles (`docs/ranks.md`,
 `docs/town.md`); riding in the car someone else drives
 (`docs/vehicles.md`; all of these 2026-12-03, APK 81, deployed, protocol
-28 still with variants at the ends, **none of it seen on a phone**); the
-clouds drawn flat, as a picture's are, and the sunset and the sunrise in
-its violet and pink, the heart and the wisps of high cloud off (Hajun's
+28 still with variants at the ends, **none of it seen on a phone**); for
+a day, in APK 80 and 81, the clouds drawn flat, as a picture's are, and
+the sunset and the sunrise in its violet and pink, the heart off (Hajun's
 `skyclouddesign.jpg`, a stock picture, out of git;
-`docs/rendering-and-frame-rate.md`, APK 80, no deploy, **not seen on a
-phone**); the iPhone,
+`docs/rendering-and-frame-rate.md`; he did not care for those clouds and
+wanted the sky's colours back: both gone since APK 82); the iPhone,
 silent until then, given its sounds and told to play the game whatever its
 switch says (`sound::session`), and an output the device has stopped
 asking let go of (`effects::Pulse`; `docs/town.md`, `IOS.md` "The sounds";
@@ -275,17 +279,24 @@ to try again.
   drawn as that fog, in a thin line (`dome::HAZE_REACH`, three degrees:
   walking about, only the lowest thirteen degrees of the sky are on the
   screen, and Hajun wants them blue, not white); a fog's colour is light,
-  several times brighter than what it shows as (`RENDERING.md`). The
-  **clouds are flat, as the picture Hajun gave is** (since 2026-12-03;
-  `skyclouddesign.jpg`, a stock picture, out of git): round lobes in a few
-  flat colours with edges a dot wide, drawn one over another
-  (`src/sky/clouds.rs`, `clouds.wgsl`), puffs with no foot overhead; a
-  cloud is only ever seen from one side, so which lobe lies behind which
-  is worked out as its mesh is made; a test keeps them covering no more
-  of the sky than the first did. The sunset's and the sunrise's colours
-  are that picture's (a test), the light on the world then a coral and a
-  rose to go with them (mine). The heart and the wisps of high cloud are
-  turned off (`clouds::HEART`, `dome::WISPS`).
+  several times brighter than what it shows as (`RENDERING.md`). **A
+  cloud is one flat card facing the eye with a picture of a whole cloud
+  on it** (since 2026-12-04, Hajun wanting them soft, merged and fluffy
+  as Genshin Impact's are, cheap to draw, and liking the first sky's
+  best; `src/sky/clouds.rs`, `clouds.wgsl`): the picture,
+  `src/sky/clouds.png`, twelve heaps on flat feet and eight puffs for
+  overhead, says at each dot which way the cloud faces, how much light
+  reaches it from above and how solid it is; **it is baked by
+  `src/sky/clouds_bake.py`, run by hand, out of the first sky's own
+  heaps, and nobody else's art goes into it** (the repository is
+  public); the shader reads it once for each dot drawn and shades in
+  three soft tones; a card is eight corners cut close round its cloud;
+  they hang as the first sky's did, with puffs overhead; a test keeps
+  them covering no more of the sky than the first did. **The sky's
+  colours and the low sun's light are APK 79's** (`38c82bf`), which
+  Hajun wants: a day's violet and pink (APK 80 and 81) are gone. The
+  wisps of high cloud are on (`dome::WISPS`); the cloud that was a
+  heart went with the balls it was made of.
 - **Water is drawn before every other see-through thing** (since
   2026-12-02, `sky::DrawnFirst`, `src/sky/first.rs`: the sea and every part
   of a map that is water). Bevy orders the see-through by the middle of

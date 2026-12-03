@@ -7,6 +7,204 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Soft clouds again, each a baked picture on one card; the sky's colours as they were before the flat clouds (2026-12-04)
+
+Hajun, of the flat clouds of the day before: "idk man. the clouds are so
+unaethetic. i think one problem is that u are not connecting some circles
+that should be "merged" in the clouds where it should be merged so it just
+looks like pokadots in some places, and the shape is too weird. and also
+clouds are not that clear edge hape but kind of like smudged(?) with fady
+unsharpp edges. also some part of the cloud is way too thin, some shape is
+way too irregular and fat and ugly. hmm. i think the problem is ur trying
+to design the clouds urself with the tools u got, and i dont think ai is a
+good designer for my taste. i think u should try to research online if
+there is any some kind of code that someone made for cloud, and try to
+find one that is similar to the style i like - like genshin impact style
+of fluffy mushy regular sized natural shape clouds." Then, one after
+another: "also clouds should not take up too much graphic or computing
+power too"; "in fact i actually like the first version of the cloud you
+made during the graphic update with the graphic settings the best out of
+the ones you tried till now."; "and idk if you changed the sky but i liked
+the sky color right before this most recent change so if u changed sth
+about that change it back,"; and "after ur done build apk and push to
+git".
+
+`src/sky/clouds.rs` and `src/sky/clouds.wgsl` (both written again),
+`src/sky/clouds.png` and `src/sky/clouds_bake.py` (new), `src/sky/dome.rs`,
+`src/sky.rs`. The app's own, no deploy. **In APK 82** (`docs/building.md`).
+
+**What was looked for, and what was found.**
+
+- **That game's clouds have no code to be had.** They are painted
+  pictures, each on a flat card that faces the camera, and a shader lights
+  them. There is no program that makes their shapes.
+- **The nearest thing a person has made and given away** is a replica of
+  them, `votizlov/2d_clouds` on GitHub ("Replica of Genshin Impact clouds
+  in URP with Shader Graph", MIT, 2023, Sobolev Vladislav), a Unity
+  project. Its way, read out of its shader graph and the names of its
+  pictures (a cloud, its edge, its "normals", two "toon" ramps): **a
+  picture of a cloud with a soft edge on a card; a second picture that
+  says which way the cloud's surface faces at every dot; and the light
+  choosing between a few soft tones by that**, the edge toward the light
+  shining.
+- **Its pictures are not ours to take.** The licence is the code's, and
+  nothing in the repository says who made the pictures or out of what.
+  Cloud pictures sold or given away in packs are their makers' to license
+  too, and this repository is public. **None of anyone's art is in the
+  game or in git**: what was downloaded to look at stayed in a scratch
+  folder.
+- So **the way is theirs and the pictures are ours**, made by a program of
+  ours out of the shapes he liked best, the first sky's (2026-12-02,
+  APK 76).
+
+**How a cloud's picture is made** (`src/sky/clouds_bake.py`: Python with
+numpy, scipy and Pillow, run by hand, about ten minutes; no build runs it,
+and the game needs only what it writes, `src/sky/clouds.png`).
+
+- **The first sky's heap**: a row of round puffs along a flat foot, bigger
+  toward the peak, more heaped on those, and three to five smaller ones
+  budding out of every one.
+- **All of them run into one another** (a smooth union: no circle stands
+  apart, which is his "pokadots"), pushed about by a slow noise, lumped by
+  a billowing one, frayed along the edge by a fine one, and the foot cut
+  flat and feathered.
+- **Held as a small volume of mist and looked through once**, a heap from
+  the side and a puff from underneath. What comes of that, for every dot
+  of the picture: how solid the cloud is there, which falls away softly
+  round its edge (his "smudged ... fady unsharpp edges"); which way its
+  surface faces, across and up; and how much light reaches it from above
+  through the cloud. Those are the picture's four numbers: red and green
+  the facing (128 of 255 is square to the eye), blue the light from above,
+  alpha the solidity.
+- **Twelve heaps and eight puffs**, in one picture of 2048 by 1024 dots:
+  sixteen slots of 512 by 256, a heap in each of twelve and two puffs in
+  each of four, every cloud with clear room round it in its slot. The
+  heaps are twelve of twenty-eight that were thrown, chosen by eye: none
+  thin, none a tower, none a ball (the seeds are in the file, and tests
+  keep each heap widest low down, wide at its foot and between a fifth and
+  a half as high as it is wide: "regular sized natural shape").
+- 1.9 MB as a PNG, compiled into the library (a `static`); on the GPU,
+  with its three smaller sizes, 11 MB.
+
+**How it is drawn** (`clouds.rs`, `clouds.wgsl`, `dome::Clouds`).
+
+- **A cloud is one card, flat to the eye** (the camera is always in the
+  middle of the sky, and a cloud only goes round it): eight corners cut
+  close round its cloud, worked out from the picture itself as the game
+  starts (`Cards::trim`: half of a slot is empty sky, and every dot of a
+  card costs what a dot of cloud does). **35 clouds are 280 corners and
+  210 faces**, where the flat clouds were 4,968 corners and the balls
+  before them 39,100.
+- **The shader reads the picture once for each dot it draws, and that is
+  all a cloud costs** (a test: one `textureSample`, no loop, nothing read
+  of the sky's noise). From the facing and the way to the light, and the
+  light from above, a dot is one of **three soft tones** between the
+  cloud's colour in shade and its colour lit (`TONES`: a soft step from
+  one to the next, not a smooth run, which is how such a cloud is
+  painted). The far ones take the low sky's colour, and all of them thin
+  away into the haze at the horizon.
+- **A cloud is lit from in front as well as from the light's side**
+  (`FRONT`, `FRONT_MORE`). Lit only as it truly is, a cloud between the
+  eye and the sun was a grey shape with a bright edge, and half the sky's
+  clouds were grey at noon; a painted cloud is white on top and shaded
+  under wherever in the sky it hangs, and only leans its light to the
+  sun's side.
+- **The lumps are shaded at a little over half their strength** (`RELIEF`
+  0.55): at all of it every hollow between two lumps was a dark dimple,
+  and a cloud a cauliflower.
+- **The edge toward the sun or the moon glows**, softly, within a hand or
+  two's breadth of the light, mostly where the cloud turns away and only
+  a little along its thin edge (all along the edge it was a bright line
+  drawn round the cloud).
+- **Nothing in it is raised to a power, made one long or rooted**, and the
+  one thing it divides by is floored (`dome`'s test reads it for that:
+  the black line up the phone's sky of 2026-12-02).
+- **The picture is opened once, as the game starts**: decoded, the cards
+  cut, and its three smaller sizes made here, each dot of a smaller one
+  weighed by how solid the four it is made of are, so that the empty sky
+  beside an edge does not darken the edge (Bevy makes no smaller sizes of
+  a picture itself). No smaller than an eighth: from a sixteenth on, a
+  dot at the edge of one slot would be half its neighbour's.
+- **Where they hang is the first sky's layout, to the number**
+  (`clouds::sky_of_clouds`): nine banks far off along the horizon with
+  their feet in the haze, ten heaps over the lower sky, six smaller ones
+  higher and nearer; and of what he asked for after it, what still
+  stands: every ring drifting twice as fast, and ten puffs high overhead.
+  A puff is a picture of a cloud seen from underneath, pale in its middle
+  and white round its rim, turned any way round: a heap looked straight
+  up at would lie on its side.
+- **What it covers**: all of every card together, 7,371 square degrees of
+  sky as the eye sees it, and 2,356 in the one look of the camera's with
+  the most in it. The first sky's balls covered 7,715 and 2,722, and a
+  test keeps the cards under that; the flat clouds covered 5,898 and
+  1,961. So: fewer corners than either by far, a quarter more dots
+  blended than the flat clouds (whose dots cost no reading of a picture),
+  and less than the first sky, whose balls lay several deep over one
+  another. **Not measured on a phone**, none being attached.
+
+**The sky's colours are as they were before the flat clouds** (APK 79,
+`38c82bf`). `src/sky.rs` is that commit's to the byte, with a note of why:
+every look (the sunset orange round the sun's half of the sky and pink
+away from it under a deep blue, the clouds peach; the dawn; the looks
+either side), the low sun's light the deep orange it was, the fill and
+the ambient light as they were. The wisps of high cloud are on again
+(`dome::WISPS`: I had turned them off with the flat clouds). The clouds'
+own colours at each time of day are that sky's too (`Look::cloud`,
+`cloud_shade`, `cloud_rim`). Kept from the day between: a cloud's light
+leaning to the sun's or the moon's side by how much light there is
+(`dome::LEANS_AT`), so that nothing on a cloud jumps as one light gives
+way to the other.
+
+**The heart** was a shape of the balls and then of the lobes, off since
+the 3rd at his word, and has gone with them: `38c82bf` has it.
+
+**Tried on the way and changed.** In the baker: a heap cut off square by
+the top of its slot (each is fitted into its slot now, with room); puffs
+seen from under that were grey blots with a white fringe (softer, and
+more light let through them); two clouds so near the edge of their slots
+that the edge cut a straight line into them (more room; a test keeps
+every slot's own border empty). In the game: the backlit grey clouds and
+the cauliflower, above; the bright line round a cloud by the moon.
+
+**Checked**, in the desktop build, hidden, offline, the pictures taken by
+throwaway code since taken out: the walking camera's look toward the sun,
+across it and away from it, and looks up at 32 and at 70 degrees, at 300,
+560, 600, 645, 700, 900, 1140 and 1182 seconds of the day (noon, the
+golden hour, the sun going down, the afterglow, nightfall, midnight, the
+hour before dawn, sunrise); clouds enlarged, by day, at sunset, at dawn
+and by the moon. Soft heaps on flat feet with no circle apart and no hard
+edge, white by day, peach at sunset, mauve before dawn, slate blue at
+night; puffs overhead; the sky's colours APK 79's. With the throwaway code
+out, the game built again and run hidden for 45 seconds: its log has "the
+sky is hung: 35 clouds, 884 stars", no warning and nothing from a shader.
+The unit tests pass: 727 of the game's (the sky's 30 among them), 345 of
+`shared/`'s and 171 of the server's, in the working tree, where another
+session's work, not yet shipped, was besides (none of it in the sky's
+files); and on a clean copy of exactly what is committed, which APK 82's
+library was built from, 723 of the game's. The iPhone's type-check
+passes, on the tree and on the copy.
+
+**Not checked.** Any of it on a phone, none being attached: that the
+picture is read there as on the PC (it is plain numbers, 8 bits each,
+with its smaller sizes made by us; nothing of it is a compressed format);
+that nothing is drawn black (the shader has no power, no `normalize` and
+no root, and a test keeps it so); what it costs there. The clouds moving
+(the pictures are stills, the clouds in another place in each). Bridge
+Wars from overhead, where no cloud is seen and the colour under the
+islands is `sky.rs`'s, as it was in APK 79. The iPhone.
+
+**Calls that were mine**: taking the replica's way and making the
+pictures by a program of our own, where no art that could be found was
+ours to put in a public repository; building them out of the first
+sky's heaps and hanging them in its layout, he having said he liked that
+one best; three tones; the light from in front; how strongly the lumps
+are shaded and the edge glows; the puffs overhead seen from under; which
+twelve heaps; the heart gone with what it was made of; the wisps on
+again, and a cloud's light still leaning by how much light there is; a
+picture of 2048 by 1024 (the far banks are a little over one dot of it to
+a dot of the phone's screen). A mock-up drawn outside the game was given
+him on the way; he has not seen the game's own pictures.
+
 ## The clouds flat, as a picture's are; the sunset and the sunrise in its violet and pink; the heart off (2026-12-03)
 
 Hajun: "hm actually i dont like the heart cloud, remove it. also i dont rly

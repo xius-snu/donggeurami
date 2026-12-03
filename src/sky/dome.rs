@@ -9,18 +9,18 @@
 //! - **The sky** ([`Dome`], `dome.wgsl`) is a box round the camera, on the
 //!   far plane, coloured dot by dot by the way each lies from the eye: its
 //!   blue deepening upward, the sun's colours on the sun's side as it sets,
-//!   the Milky Way, the moon and the sun with their glows, and along the
-//!   horizon the haze the far world fades into, which is the world's own
-//!   fog (`sky::haze`) so that the two meet without a seam. (Wisps of high
-//!   cloud too, soft streaks of noise, until 2026-12-03: [`WISPS`].)
-//! - **The clouds** ([`Clouds`], `clouds.wgsl`) are drawn flat, as a
-//!   picture's are, since 2026-12-03 (Hajun's `skyclouddesign.jpg`): round
-//!   lobes with a clean edge in a few flat colours, of six kinds and every
-//!   size, a darker underside along each one's foot with a lit sliver at
-//!   its edge, thin tails, far banks of them all but one colour, and round
-//!   puffs high overhead (`clouds`, which has their shapes), drifting round
-//!   the sky; there or not as the settings' Graphics tab has them
-//!   (`settings::Graphics::clouds`), being the costliest of the three.
+//!   wisps of high cloud, the Milky Way, the moon and the sun with their
+//!   glows, and along the horizon the haze the far world fades into, which
+//!   is the world's own fog (`sky::haze`) so that the two meet without a
+//!   seam.
+//! - **The clouds** ([`Clouds`], `clouds.wgsl`) are each one flat card
+//!   facing the eye with a picture of a whole cloud on it, since 2026-12-04
+//!   (`clouds`, which has the picture, where they hang and why): soft
+//!   heaps on flat feet, their puffs run into one another and their edges
+//!   fading into the sky, shaded in a few soft tones by which way each dot
+//!   of the picture says the cloud faces there, and puffs high overhead,
+//!   drifting round the sky; there or not as the settings' Graphics tab
+//!   has them (`settings::Graphics::clouds`).
 //! - **The stars** ([`Stars`], `stars.wgsl`) are small squares that face the
 //!   camera, each a point of light.
 //!
@@ -77,16 +77,16 @@ const MOON_CLEARS: f32 = 1.5;
 const MOON: [f32; 3] = [0.93, 0.95, 1.0];
 /// Whether there are wisps of high cloud across the sky, soft streaks of
 /// noise sliding over it (`dome.wgsl`, each [`Look`](super::Look)'s
-/// `cirrus` and `wisps`). Off since 2026-12-03, mine: the clouds are drawn
-/// flat since then, a clean edge and a few flat colours, as the picture
-/// Hajun gave is, whose sky is a plain run of colour behind them, and soft
-/// streaks across that were of another picture.
-const WISPS: bool = false;
-/// How strong the sun's or the moon's light has to be, in lux, before the
-/// clouds' lighter patches lean all the way to its side (`clouds.wgsl`):
-/// with less they lean less, and with none not at all, which is how it is
-/// as the light goes over from the sun to the moon and back, so that
-/// nothing on a cloud jumps from one side of it to the other.
+/// `cirrus` and `wisps`). Off for a day, 2026-12-03, mine, while the clouds
+/// were drawn flat with clean edges, and on again with the sky as it was
+/// before that (Hajun, the 4th: "i liked the sky color right before this
+/// most recent change so if u changed sth about that change it back").
+const WISPS: bool = true;
+/// How strong the sun's or the moon's light has to be, in lux, before a
+/// cloud is lit all from its side (`clouds.wgsl`): with less, more from
+/// straight overhead, and with none all from there, which is how it is as
+/// the light goes over from the sun to the moon and back, so that the lit
+/// side of a cloud does not jump from one side of it to the other.
 const LEANS_AT: f32 = 400.0;
 
 /// Where things sit among what is drawn see-through, furthest first: the
@@ -247,33 +247,36 @@ impl Material for Dome {
 
 // ------------------------------------------------------------ the clouds
 
-/// The clouds (`clouds.wgsl`): their few colours and the way to the light,
-/// and nothing else, every edge of them being worked out by their shader.
+/// The clouds (`clouds.wgsl`): their colours and the way to the light, and
+/// the picture every one of them is drawn from (`clouds::Cards`).
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub(super) struct Clouds {
     #[uniform(0)]
     look: CloudLook,
+    #[texture(1)]
+    #[sampler(2)]
+    cards: Handle<Image>,
 }
 
 /// What [`Clouds`] hands its shader, as `clouds.wgsl` has it.
 #[derive(Clone, Copy, Debug, PartialEq, ShaderType)]
 struct CloudLook {
-    body: Vec4,
+    lit: Vec4,
     shade: Vec4,
     rim: Vec4,
-    far: Vec4,
     light: Vec4,
+    low: Vec4,
 }
 
 impl CloudLook {
     fn at(sky: &SkyState) -> Self {
         let look = &sky.look;
         Self {
-            body: seen(look.cloud).extend(0.0),
+            lit: seen(look.cloud).extend(look.cloud_solid),
             shade: seen(look.cloud_shade).extend(0.0),
-            rim: seen(look.cloud_rim).extend(0.0),
-            far: seen(look.cloud_far).extend(0.0),
+            rim: linear(look.cloud_rim).extend(look.cloud_shine),
             light: sky.key_dir.extend((sky.key / LEANS_AT).clamp(0.0, 1.0)),
+            low: seen(look.low).extend(1.0),
         }
     }
 }
@@ -287,9 +290,8 @@ impl Material for Clouds {
         ShaderRef::Handle(CLOUD_SHADER)
     }
 
-    /// Laid over the sky as much as each dot of them is there, which is
-    /// all of it but along an edge and down in the haze: the shader
-    /// multiplies its colour by that.
+    /// Laid over the sky as much as each dot is solid, the shine of an edge
+    /// added besides: the shader multiplies its colour by how solid it is.
     fn alpha_mode(&self) -> AlphaMode {
         AlphaMode::Premultiplied
     }
@@ -304,6 +306,18 @@ impl Material for Clouds {
 
     fn enable_shadows() -> bool {
         false
+    }
+
+    fn specialize(
+        _pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        // A card has no back to leave out, and half of them are their
+        // pictures the other way round.
+        descriptor.primitive.cull_mode = None;
+        Ok(())
     }
 }
 
@@ -397,14 +411,18 @@ fn hang(
         look: DomeLook::at(&state),
         sheets,
     });
+    // The clouds' picture, opened once: where each card is cut is read off
+    // it, and then the GPU has it.
+    let cards = super::clouds::Cards::open();
+    let (cloud_mesh, star_mesh) = (clouds(&cards), stars());
     let cloud = clouds_made.add(Clouds {
         look: CloudLook::at(&state),
+        cards: images.add(cards.picture()),
     });
     let star = stars_made.add(Stars { look: StarLook::at(&state) });
-    let (cloud_mesh, star_mesh) = (clouds(), stars());
     // (Said once, for a phone's log: that the sky was made, and how big.)
     info!(
-        "the sky is hung: clouds of {} lobes, {} stars",
+        "the sky is hung: {} clouds, {} stars",
         cloud_mesh.count_vertices() / 8,
         star_mesh.count_vertices() / 4
     );
@@ -561,20 +579,20 @@ fn shell() -> Mesh {
         .with_inserted_indices(Indices::U32(indices))
 }
 
-/// Every cloud, in one mesh, the furthest cloud first and each from its
-/// foot up (`clouds`, which has their shapes).
-fn clouds() -> Mesh {
-    let built = super::clouds::build();
-    // (Where in its lobe each corner is goes to the shader as the mesh's
-    // normals, and what the lobe is told as its tangents: a flat cloud has
-    // no other use for either, and a mesh has nowhere else to put three
-    // numbers and four.)
+/// Every cloud, in one mesh, the furthest first: a card each, cut close
+/// round its cloud as `cards` has it (`clouds`, which has where they hang).
+fn clouds(cards: &super::clouds::Cards) -> Mesh {
+    let built = super::clouds::build(cards);
+    // (The two ways of a card's picture go to the shader as the mesh's
+    // normals and tangents, and what the cloud is told as its colours: a
+    // card has no other use for any of them, and a mesh has nowhere else
+    // to put three numbers and four.)
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, built.positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, built.lobes)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, built.told)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, built.across)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, built.up)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, built.uvs)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, built.colours)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, built.told)
         .with_inserted_indices(Indices::U32(built.indices))
 }
 
@@ -681,13 +699,14 @@ mod tests {
 
     #[test]
     fn the_clouds_are_one_mesh_with_all_a_corner_is_told() {
-        // (Their shapes, and what each corner is told, are `clouds`' own
-        // tests.)
-        let mesh = clouds();
+        // (Where they hang, and what each corner is told, are `clouds`'
+        // own tests.)
+        let mesh = clouds(&super::super::clouds::Cards::open());
         let corners = mesh.count_vertices();
-        // Eight corners to a lobe, and six faces: an eighth of the corners
-        // the balls had until 2026-12-03 (39,100), and never a quarter.
-        assert!(corners > 3_000 && corners < 9_000 && corners % 8 == 0, "{corners}");
+        // Eight corners to a cloud, and six faces: a few hundred corners,
+        // where the flat clouds of 2026-12-03 had 4,968 and the balls
+        // before them 39,100.
+        assert!(corners > 200 && corners < 400 && corners % 8 == 0, "{corners}");
         for told in [
             Mesh::ATTRIBUTE_POSITION,
             Mesh::ATTRIBUTE_NORMAL,
@@ -764,15 +783,58 @@ mod tests {
         assert!(dome.contains("let down = max(1.0 - h, 0.00001);"));
         assert!(dome.contains("let around = clamp(dot(level, dome.side.xy) * 0.5 + 0.5, 0.00001, 1.0);"));
         assert!(dome.contains("pow(max(dot(way, to_light), 0.00001), fog.directional_light_exponent)"));
-        // The clouds' has neither at all: what it makes one long it divides
-        // by its length or a little.
+        // The clouds' has neither at all: the one thing it makes one long
+        // it divides by its length or a little.
         let clouds = include_str!("clouds.wgsl");
         assert!(!clouds.contains("pow(") && !clouds.contains("normalize(") && !clouds.contains("sqrt("));
-        for one_long in clouds.split("/ max(").skip(1) {
-            let by = one_long.split(';').next().unwrap_or("");
-            assert!(by.contains(", 0.001)") || by.contains(", 0.000001)"), "/ max({by}");
+        assert!(clouds.contains("let far_off = max(length(at), 0.001);"));
+        for divided in clouds.split(" / ").skip(1) {
+            let by = divided.split([';', ')', ',']).next().unwrap_or("");
+            assert!(by == "far_off" || by == "TONES" || by == "3600.0", "/ {by}");
         }
         assert!(!include_str!("stars.wgsl").contains("pow("));
+    }
+
+    #[test]
+    fn a_dot_of_a_cloud_costs_one_reading_of_its_picture() {
+        // Hajun, 2026-12-04: "clouds should not take up too much graphic or
+        // computing power too". One reading for each dot drawn, no loop,
+        // and nothing read of the sky's noise.
+        let clouds = include_str!("clouds.wgsl");
+        assert_eq!(clouds.matches("textureSample").count(), 1);
+        assert!(clouds.contains("let card = textureSample(cards, cards_sampler, in.uv);"));
+        assert!(!clouds.contains("for (") && !clouds.contains("loop") && !clouds.contains("while"));
+        // The picture is numbers, not colours, and has its smaller sizes.
+        let picture = super::super::clouds::Cards::open().picture();
+        assert_eq!(picture.texture_descriptor.format, bevy::render::render_resource::TextureFormat::Rgba8Unorm);
+        assert!(picture.texture_descriptor.mip_level_count > 1);
+        // What the shader is handed is what it says it is handed.
+        for field in ["lit: vec4<f32>,", "shade: vec4<f32>,", "rim: vec4<f32>,", "light: vec4<f32>,", "low: vec4<f32>,"] {
+            assert!(clouds.contains(field), "{field}");
+        }
+        let order: Vec<usize> = ["    lit:", "    shade:", "    rim:", "    light:", "    low:"]
+            .iter()
+            .map(|field| clouds.find(field).expect(field))
+            .collect();
+        assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "{order:?}");
+    }
+
+    #[test]
+    fn a_cloud_is_lit_from_overhead_as_the_light_changes_hands() {
+        // The sun's light by day and the moon's by night lean a cloud's
+        // lit side all the way over; between them, as one goes out and the
+        // other comes on, there is none to lean it.
+        let at = |time: f32| CloudLook::at(&super::super::sky_at(time)).light.w;
+        assert_eq!(at(super::super::DAY_SECS * 0.5), 1.0);
+        let mut least = 1.0f32;
+        let mut time = 0.0;
+        while time < super::super::CYCLE_SECS {
+            let lean = at(time);
+            assert!((0.0..=1.0).contains(&lean), "{lean} at {time}");
+            least = least.min(lean);
+            time += 1.0;
+        }
+        assert!(least < 0.05, "{least}");
     }
 
     #[test]
