@@ -103,10 +103,14 @@ pub(crate) enum Says {
     /// A piggy bank with a coin over its slot: to put coins in and take
     /// them out (`working`, `storage`).
     Piggy,
+    /// A car: someone's, to ride in with them (`passenger`, since
+    /// 2026-12-03).
+    Ride,
 }
 
 impl Says {
-    pub(crate) const ALL: [Says; 7] = [Says::Dots, Says::Sit, Says::Lie, Says::Store, Says::Light, Says::Water, Says::Piggy];
+    pub(crate) const ALL: [Says; 8] =
+        [Says::Dots, Says::Sit, Says::Lie, Says::Store, Says::Light, Says::Water, Says::Piggy, Says::Ride];
 }
 
 /// A bubble in the world: the point of the world its tail's point is on,
@@ -423,6 +427,20 @@ fn mark_distance(says: Says, at: Vec2) -> f32 {
             let coin = at.distance(v(-0.06, 0.52)) - 0.13;
             body.min(snout).min(ear).min(legs).min(tail).max(-eye).max(-slot).min(coin)
         }
+        // A car from the side, facing right: its body, its cabin over it
+        // with the window left white, and two wheels, each in an arch cut
+        // out of the body, with its hub left white.
+        Says::Ride => {
+            let wheels = [v(-0.36, -0.3), v(0.36, -0.3)];
+            let from = |spot: Vec2| at.distance(spot);
+            let body = rounded_box(at - v(0.0, -0.1), v(0.66, 0.17), 0.09);
+            let cabin = rounded_box(at - v(-0.06, 0.2), v(0.36, 0.2), 0.12);
+            let window = rounded_box(at - v(-0.06, 0.21), v(0.25, 0.1), 0.05);
+            let arches = wheels.iter().map(|&wheel| from(wheel) - 0.215).fold(f32::INFINITY, f32::min);
+            let tyres = wheels.iter().map(|&wheel| from(wheel) - 0.16).fold(f32::INFINITY, f32::min);
+            let hubs = wheels.iter().map(|&wheel| from(wheel) - 0.06).fold(f32::INFINITY, f32::min);
+            body.min(cabin).max(-window).max(-arches).min(tyres).max(-hubs)
+        }
     }
 }
 
@@ -546,6 +564,7 @@ mod tests {
                 Says::Light => Vec2::new(0.0, 0.2),
                 Says::Water => Vec2::new(0.1, -0.2),
                 Says::Piggy => Vec2::new(-0.1, -0.12),
+                Says::Ride => Vec2::new(0.0, -0.1),
             };
             assert_eq!(at(&data, on_it.x, on_it.y), (0, 255), "{says:?}");
             // Nothing of a mark reaches the outline.

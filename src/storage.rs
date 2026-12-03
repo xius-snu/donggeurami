@@ -741,7 +741,7 @@ fn shut_when_gone(
         return;
     };
     let away = me.single().is_ok_and(|&venue| !crate::rest::rests_here(venue));
-    if !pieces.contains(piece) || away || driving.on() || customize.on() {
+    if !pieces.contains(piece) || away || driving.in_a_car() || customize.on() {
         shut(&mut chest, &mut up);
     }
 }

@@ -704,8 +704,15 @@
         // number of Hajun's top100.png.
         // After a game, the plate top centre that says what it did to your
         // SR, the change for the better and the worse. And the plate of a
-        // season's title on your profile, by its tier, and a Top 100's (the
-        // dark red of Hajun's profiletabdesign3.png).
+        // title by its tier, on your profile and under a name in the town
+        // (a season's, and your rank in a game, "Gold Bridge Wars"), each
+        // the main colour of that tier's badge (since 2026-12-03, Hajun:
+        // "Gold Bridge Wars should be white text but box color Gold ...
+        // match with the rank image's main color": bronze's brown, silver's
+        // steel, gold's gold, platinum's pale silver-blue, diamond's blue,
+        // master's purple gem, grandmaster's ice-blue diamond; mine to the
+        // number, a little deep so that white words read on them), and a
+        // Top 100's (the dark red of Hajun's profiletabdesign3.png).
         rank: (
             card: "#000000",
             card_lit: "#161616",
@@ -732,13 +739,13 @@
             up: "#7ee08a",
             down: "#ff8a8a",
             plate: "#000000cc",
-            bronze: "#7a4a22",
-            silver: "#5c636b",
-            gold: "#8a6a12",
-            platinum: "#3f6f73",
-            diamond: "#1f4f8a",
-            master: "#5a2f7a",
-            grandmaster: "#9a3f12",
+            bronze: "#9a5b2d",
+            silver: "#6b7079",
+            gold: "#bd8a0c",
+            platinum: "#7691a0",
+            diamond: "#1c72c4",
+            master: "#7a3fb0",
+            grandmaster: "#1791a8",
             top: "#6c0000",
         ),
     ),
@@ -951,6 +958,22 @@
             // dead with its anchor gone (since later on 2026-11-30). Your
             // own going is the panel's to say ("You're out!").
             team_eliminated: "{team} eliminated!",
+            // Out before your teammate (since 2026-12-03): the lines under
+            // "You're out!" ({name} is your teammate; the second only
+            // online, where the game goes on without you and pays you as
+            // your team comes), and the button beside Exit that has you
+            // look on at them; then, along the foot of the screen while you
+            // do, whose view it is.
+            mate_plays_on: "{name} is still fighting.",
+            reward_either_way: "You get your team's reward either way.",
+            spectate: "Spectate",
+            spectating: "Spectating {name}",
+            // Where your team came, once that is known: every one of it
+            // out, or the game over ({place} is one of the places further
+            // down, in "table": 1st, 2nd, 3rd, 4th). The panel's title
+            // then; and on the plate top centre in the town, as a game you
+            // had left ends.
+            placed: "Your team placed {place}!",
             // The headline at the end: how it went for you, over who won
             // (or that the time ran out); and the panel's buttons.
             victory: "Victory!",
@@ -1149,6 +1172,11 @@
             // does not lead it.
             summoned: "Your group is playing {game}",
             only_leader: "Only your group's leader can start a game.",
+            // Across the screen (since 2026-12-03): to you, as a friend
+            // asks you into their group; and to everyone already in a
+            // group, as someone comes into it ({name} is theirs).
+            invited_you: "{name} invited you to join their group.",
+            joined: "{name} joined your group.",
         ),
         // The chat box. What stands in the box you type into until you
         // type; a line someone said; and what Bridge Wars says as a game
@@ -1850,6 +1878,10 @@
             unranked: "Unranked",
             top: "Top 100",
             sr: "{sr} SR",
+            // Under your SR on a card (since 2026-12-03): how much more
+            // ({sr}) the tier over yours ({tier}) wants, "50 more to
+            // Diamond". Nothing at the highest.
+            more_to: "{sr} more to {tier}",
             group: "(Group: {sr} SR)",
             offline: "Not rated offline",
             ends_days: "Season ends in {count} days",
@@ -1873,6 +1905,10 @@
             changed: "{sr} SR ({delta})",
             title_tier: "S{season} {game} {tier}",
             title_top: "S{season} {game} Top {top}",
+            // The title of your rank in a game as it is now, yours once you
+            // have played a game of it this season (since 2026-12-03):
+            // "Gold Bridge Wars".
+            title_rank: "{tier} {game}",
         ),
     ),
     // The car you drive (the face button, or C on desktop): every number of

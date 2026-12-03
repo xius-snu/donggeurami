@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+0000. On 2026-12-03, out before your teammate, you look on at them or leave and are paid as they come; and where your team came is said
 000. On 2026-12-01 the computer's players lean into an anchor they hit, and turn on whoever comes at them there, or keep at it, by who they are
 00. At night on 2026-11-30 a game given up is placed as it stood, and paid
 0. Latest on 2026-11-30 the computer's players take all a pad holds, face the way they run, and stay over whoever a bus has flattened or leave them be; and a team out of the game is said
@@ -77,6 +78,151 @@ deployed with it, the binary before kept on the VM as
 was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
+
+- **On 2026-12-03, out before your teammate, you look on at them or leave
+  and are paid as they come; and where your team came is said** (Hajun:
+  "when ur in a group and u play bridewars and one of u are eliminated
+  first, then the "youre out" popup need to have the option "Spectate" or
+  "Exit". spectate will make it so ur camera just follows your teammate.
+  also at the end of the game, it should also popup like which place you
+  did if ur team got 2nd place or 3rd place etc like "Your team placed
+  3rd!" Also even if u decide to "Exit", you should get the same coin/sr
+  reward as the final place that your teammate did"). The device's half is
+  a module of its own, `src/arena/out.rs`, where the panel that says you
+  are out went; the server's is in `server/src/arena.rs` and
+  `server/src/rank.rs`. Protocol 28 still, with a variant at the end of
+  each of `rank::Ask` and `rank::Tell` (`docs/online.md`, at the top).
+  **Shipped in APK 81, the server's half deployed at 15:25:57 UTC on
+  2026-12-03** (`docs/online.md`, at the top).
+  - **Out before your teammate** (`out::Says::MateOn`) the panel says
+    "You're out!", "{name} is still fighting." and, online, "You get your
+    team's reward either way.", over **Exit**, the red of a no, and
+    **Spectate**, the green of a yes, where Play again was. Whoever the
+    teammate is: a friend of your group, a stranger, or the computer's.
+    The panel is as wide as its widest line and never narrower than it was
+    drawn (`PANEL_WIDTH` 58, its least now), and the line about the reward
+    is a note, smaller than the rest (`PANEL_NOTE` 2.5 for 3.0): it broke
+    onto two lines in the first runs, and with everyone called by their
+    rank (below) "Grandmaster ... is still fighting." is wider than 58.
+  - **No headline is drawn behind the panel** (`hud::HushesHeadlines` on
+    it, `hud::hush_under`): it is see-through, and another team's going,
+    in gold across the middle of the screen, stood across the back of its
+    words in the first runs. While the panel is up every headline goes at
+    once, as the town's welcome does under a window, and one said
+    meanwhile is never seen; what it says is in the chat. Looking on, the
+    panel away, they are across the screen as ever.
+  - **Spectate** (`Ask::Spectate`, `Game::spectating`, `out::look_on`)
+    takes the panel away and puts the camera over your teammate
+    (`crate::Lookout`, which `follow_camera` stands by as if you stood
+    there): across the map to them in half a second (`out::COMES_OVER`),
+    and with them from then on, up at once, down no faster than 2 m a
+    second (`SINKS`), and never under the land's own level (`out::FLOOR`):
+    a fall into the void is not followed down, and looking on at someone
+    already falling begins over the land they left (in a run of two
+    copies it began where they were, 12 m down in the dark, and stayed
+    there once they were out; `out::begin`). A slim window along
+    the foot of the screen says whose view it is, "Spectating {name}", with
+    Exit beside it (`out::Strip`). Another team's going is across the
+    screen again meanwhile, the panel no longer standing where that
+    headline would. All of it is the device's own: the server is told
+    nothing of where a camera is.
+  - **Your team out, or the game over** (`Says::Done`): the panel again,
+    its headline **"Your team placed 3rd!"** (`words.arena.placed`, with
+    the tables' words for a place, `words.table.places`), under "You're
+    out!" while the game goes on and under who won ("Team Red wins!",
+    "Draw") once it is over; Exit and Play again, as ever. Out with a
+    teammate who went on to win, that is "Your team placed 1st!". **The
+    game's result is the panel's to say for whoever is out**: the headline
+    that came up behind the panel as the game ended no longer does, for
+    them (`follow_round`, `play`). Whoever is still standing at the end
+    has the headline as before.
+  - **Where your team came** is how many teams were still in the fight as
+    it went out, teams gone in the same moment sharing a place: what the
+    prizes go by (`rules::places`). The device counts it as it sees its
+    team go (`out::place`, `Game::placed`), so that it is said at once;
+    online the server says it too as the game ends (`rank::Tell::Placed`),
+    which is the last word. A game come back to with the team out already
+    (the app closed and opened again) has no count of its own
+    (`Game::team_seen_in`), and says what the panel said until now, until
+    the server's word.
+  - **Exit pays as staying does** (the server's; Hajun's third ask). Until
+    now a game was done with the moment its last person left it: given up
+    and placed as it stood, their team counted out there (2026-11-30,
+    below), so that Exit with a teammate still in it was that team's place
+    as if it had lost on the spot. **Now a game its people have all left
+    plays on, the computer alone, while a team with a person on it is still
+    in the fight** (`Game::plays_on_for_its_people`, `run`), and is rated
+    and paid as it ends, or as the last such team goes out: the coins and
+    the SR of staying to watch. Nobody is connected to it meanwhile; it is
+    stepped as any game is and is over by 20:00 as any is. With other
+    people still in a game it always went on without you and paid you at
+    its end; that is as it was.
+  - **The app put away comes to the same** (mine). A game nobody is
+    connected to is still given up after a minute (`ABANDONED`), placed as
+    it stood, if someone of it is still in the fight, their body standing
+    in it with nobody to play it, or if there is nothing left to play it
+    on for. With every person of it out of the fight or gone, it plays on:
+    out before your teammate, closing the app is not worse than Exit.
+  - **Whoever has left is out, as the room is told** (`Game::round`,
+    `ArenaRound::out`): a seat left for good counts as out there, where
+    only the dead whose anchor is gone did, so that a teammate's device
+    does not take them to be playing on (it would offer them to be looked
+    on at, and never say the team was out). An app from before reads the
+    same bit and draws such a teammate as out, which they are.
+  - **Of a game you had left**, the server's word of the place
+    (`rank::Placed`, its `left`) is kept for the plate the town shows with
+    what the game did to your rank (`src/rank.rs`, `Ranked::placed`):
+    "Bridge Wars", **"Your team placed 3rd!"**, "1135 SR (+15)", the plate
+    a line taller for it; and the coins fly in with it, as they have for a
+    game left since 2026-11-30 (`coins::game_rated`).
+  - **Offline** the game is the device's own and ends with you: Exit gives
+    it up with nothing paid, as it always has, and the line about the
+    reward is not on the panel there. Spectate plays it out, and it pays
+    as the team comes.
+  - **Everyone is called by their rank in Bridge Wars** from the waiting
+    room on, people as the computer's players are (later that day, Hajun:
+    "make it so that your name, not just the bots name are shown as "Rank
+    + name" in both chat and as ur nametag in the game"; `docs/ranks.md`,
+    at the top, has it all): over heads, in the chat and the game's news,
+    on this panel ("Bronze Dubu is still fighting.", "Spectating Bronze
+    Dubu"), and your own on the plate top left. The server writes it, in
+    `bring_in`, by the tier each went in at.
+  - **Checked**: the unit tests (all 723 of `cargo test --lib`, 345 of
+    `-p roundtown_net`, 171 of `-p roundtown_server`; the server's
+    `a_game_its_people_have_left_plays_on_for_their_teammate_and_pays_them_as_the_team_comes`
+    is the one with a teammate who goes on to come higher). The desktop
+    build, hidden, by a throwaway driver. **Offline**, by day and by
+    night: out with the teammate still in (the panel and its two
+    buttons); Spectate (the camera on the teammate, the strip along the
+    bottom and its Exit); another team out, said with no headline behind
+    the panel; the teammate out, "Your team placed 3rd!"; the end, "Team
+    Green wins!" over it; the prize flying in back in the town. **Two
+    copies against a server on this PC**, a group of two in one game, by
+    day: the one out first is told "Bronze Dubu is still fighting." and
+    "You get your team's reward either way.", looks on for a moment and
+    presses Exit; it is back in the town at once and told nothing; 25 s
+    on, as the other falls and the team is out, both are told the same
+    place and the same change (600 to 630 each, the server's log and
+    each device's), and the plate of each back in the town says "Your
+    team placed 4th!". **Not checked**: a phone; three or four people in
+    a game; a real network.
+  - **My calls**: Spectate offered whoever the teammate is, where he spoke
+    of a group; Spectate in Play again's place, the panel keeping two
+    buttons, and Play again back once the team is out; the place as the
+    panel's headline with how the game stands over it, and the result
+    taken off the screen behind the panel; nothing new across the screen
+    for whoever is still standing at the end ("Victory!" is first place
+    said already, and a draw at 20:00 is first shared); the place said the
+    moment the team is out, not held for the end of the game; the line
+    about the reward, and its words; the slim window and the buttons left
+    as they are while you look on; every number of the camera; a game
+    played on for whoever left with the computer's teammate too, and for
+    someone who left still standing; the app put away treated as Exit; the
+    server's word and its `left`; no new protocol number for either;
+    offline as it was; no headline behind the panel, the panel as wide as
+    its words and the note's size, and the view kept over the land.
+    `bridgewarsgameevent.md` has nothing of fees, places or leaving in it
+    and is as it was.
 
 - **On 2026-12-01 the computer's players lean into an anchor they hit, and
   turn on whoever comes at them there, or keep at it, by who they are**

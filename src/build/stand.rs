@@ -358,7 +358,7 @@ fn hands_off(
     pieces: Query<(Entity, Has<Untappable>), (With<Mine>, Without<Rooms>)>,
     mut commands: Commands,
 ) {
-    let out_of_reach = driving.on() || !customize.moving();
+    let out_of_reach = driving.in_a_car() || !customize.moving();
     for (piece, untappable) in &pieces {
         if out_of_reach && !untappable {
             commands.entity(piece).insert(Untappable);
@@ -1170,7 +1170,7 @@ fn hint_at_edit_mode(
     mut last: Local<Option<f32>>,
     mut commands: Commands,
 ) {
-    if !tapped(&pointer, took.0, dialog.0) || !at_a_loss(&customize, &home, driving.on()) {
+    if !tapped(&pointer, took.0, dialog.0) || !at_a_loss(&customize, &home, driving.in_a_car()) {
         return;
     }
     if !meets_mine(pointer.pos, &cameras, &mine, &children, &mut ray_cast) {

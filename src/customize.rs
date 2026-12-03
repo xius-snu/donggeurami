@@ -622,7 +622,7 @@ fn by_the_plot(here: Option<Venue>, home: &Home, driving: bool) -> bool {
 /// Ends edit mode once you are no longer by your plot ([`by_the_plot`]):
 /// whatever was in your hand is put away (`build::stand::leave`).
 fn keep_to_the_plot(mut customize: ResMut<Customize>, home: Res<Home>, driving: Res<Driving>, me: Query<&Venue, With<Player>>) {
-    if customize.on && !by_the_plot(me.single().ok().copied(), &home, driving.on()) {
+    if customize.on && !by_the_plot(me.single().ok().copied(), &home, driving.in_a_car()) {
         (customize.on, customize.wants) = (false, None);
     }
 }
@@ -685,7 +685,7 @@ fn draw(
     mut chat: ResMut<chat::Aside>,
     mut commands: Commands,
 ) {
-    let now = shown(&customize, &home, me.single().ok().copied(), driving.on());
+    let now = shown(&customize, &home, me.single().ok().copied(), driving.in_a_car());
     if *was == Some(now) && fresh.is_empty() {
         return;
     }

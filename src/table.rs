@@ -1380,8 +1380,9 @@ fn rows(game: Minigame, results: &Results, members: &[Member], me: Option<u8>) -
 }
 
 /// A place as the results say it: the file's first to fourth, and past
-/// them the fifth and on.
-fn place_word(place: u8) -> String {
+/// them the fifth and on. (Bridge Wars' too, of where a team came:
+/// `arena::out`.)
+pub(crate) fn place_word(place: u8) -> String {
     let ui = ui();
     match ui.words.table.places.get(usize::from(place)) {
         Some(word) => word.clone(),

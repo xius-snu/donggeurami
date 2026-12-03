@@ -7,6 +7,20 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Everyone in a game is called by their rank (2026-12-03)
+
+Hajun's ask about every rated game (`docs/ranks.md`, at the top): in Home
+Builders' lobby and on its plots each person is "Bronze Hajun", as the
+computer's builders are "Gold Ddong", over their head, in the visits'
+words and on the leaderboard that pays; written by the server as everyone
+goes into the lobby together (`builder::bring_in`, by the tier each went
+in at), which sends the game's seats again for it (`builder::Seats` went
+out only as their number changed), and their own name again back in the
+town. Nothing else of the game was touched, and `homebuildersgameevent.md`
+is as it was. Checked by a server test alone
+(`someone_searching_for_house_builder_stays_in_the_town_and_goes_into_its_lobby_with_the_computer`,
+which looks at the seat's name now); never in the desktop build.
+
 ## Searched for from the town, and into the lobby together (2026-11-30)
 
 As every game on the selector is since that day (the top entry of

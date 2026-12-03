@@ -45,13 +45,18 @@ use bevy::prelude::*;
 use bevy_replicon::prelude::*;
 use bevy_replicon::shared::backend::connected_client::NetworkId;
 use bevy_replicon_renet::netcode::NetcodeServerTransport;
+use roundtown_net::rank::{self, Worn};
 use roundtown_net::search::Search;
-use roundtown_net::{Ask, Driver, Member, Minigame, Moved, Posed, Pose, Refusal, Seated, Spot, Tell, Venue, arrival_of_a_person, bag, cars, land, profile};
+use roundtown_net::{
+    Ask, Driver, Member, Minigame, Moved, Passenger, Posed, Pose, Refusal, Seated, Spot, Tell, Venue, arrival_of_a_person, bag, cars, land,
+    profile,
+};
 use sha2::{Digest, Sha256};
 
 use crate::accounts::{Bank, Loaded, Record};
 use crate::arena::{Arenas, Return};
 use crate::builder::Games;
+use crate::rank::Ranks;
 use crate::rooms::{ClientRoom, InRoom, NotFor, Room, Towns};
 use crate::social::Social;
 use crate::tables::{self, Tables};
@@ -126,8 +131,12 @@ pub(crate) fn plugin(app: &mut App) {
                 .run_if(in_state(ServerState::Running)),
         )
         // Once everything of the tick that seats anyone or stands them up
-        // has run, the games' own too.
-        .add_systems(PostUpdate, tell_channels.run_if(in_state(ServerState::Running)));
+        // has run, the games' own too; and before replicon sends, as
+        // everything that tells anything here has to be ([`tell`]).
+        .add_systems(
+            PostUpdate,
+            (mind_passengers, tell_channels).chain().before(ServerSystems::Send).run_if(in_state(ServerState::Running)),
+        );
 }
 
 /// A device that has asked to be told of its channel of the town
@@ -146,6 +155,12 @@ pub(crate) struct Posing;
 /// 2026-11-25): one whose app knows the cars there are.
 #[derive(Component)]
 pub(crate) struct Garaging;
+
+/// A device that has asked to be told who in its channel of the town rides
+/// in whose car ([`Ask::Passengers`], since 2026-12-03): one whose app
+/// knows how to draw it.
+#[derive(Component)]
+pub(crate) struct Carpooling;
 
 /// A device that has asked to be told where its search for a game stands
 /// ([`Ask::Searching`], since 2026-11-30): one whose app shows it.
@@ -233,7 +248,32 @@ pub(crate) struct Body {
     /// in the town, the game waiting for people (since 2026-11-30,
     /// `roundtown_net::search`): busy, and not free to go into another.
     pub searching: Option<(Minigame, u32)>,
+    /// The title it wears under its name in the town, as its device last
+    /// said and the server allowed ([`rank::Ask::Wear`], since 2026-12-03;
+    /// `rank::Ranks::may_wear`): Newcomer until it says another. Kept
+    /// nowhere but here, for as long as the body is.
+    pub wears: Worn,
+    /// Riding in the car someone else of its channel of the town drives
+    /// ([`Ask::Ride`], since 2026-12-03; Hajun: "make it so anyone can
+    /// ride the car you are riding with a proximity indicator so u ride
+    /// together for the lobby"): for everyone in the channel to draw it in
+    /// that car. For as long as that one drives and the two are in the
+    /// channel ([`mind_passengers`]).
+    pub rides: Option<Ride>,
+    /// When it last got out of a car someone else drove, or was put out
+    /// of one, in the server's seconds, until the step that took it out
+    /// has been taken ([`steps_out`]).
+    alit: Option<f64>,
     pace: Pace,
+}
+
+/// A seat in a car someone else drives ([`Body::rides`]): the body of
+/// whoever drives it, and when the seat was taken, in the server's seconds,
+/// which is the order a car's passengers are told in.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Ride {
+    pub car: Entity,
+    pub since: f64,
 }
 
 impl Body {
@@ -251,6 +291,9 @@ impl Body {
             car: None,
             pose: None,
             searching: None,
+            wears: Worn::Newcomer,
+            rides: None,
+            alit: None,
             pace: Pace::new(now),
         }
     }
@@ -270,6 +313,9 @@ impl Body {
             car: None,
             pose: None,
             searching: None,
+            wears: Worn::Newcomer,
+            rides: None,
+            alit: None,
             pace: Pace::new(now),
         }
     }
@@ -439,6 +485,21 @@ impl Pace {
 pub(crate) struct Everyone(pub HashMap<Who, Entity>);
 
 /// Everything sent to one device.
+///
+/// **A system that tells anything in `PostUpdate` is ordered
+/// `.before(ServerSystems::Send)`.** replicon reads what has been told
+/// and, a system later, drains it (`send_or_buffer`, then `send_locally`,
+/// which a server runs every frame), and a system of ours with no order of
+/// its own may be run between the two, by whatever order the schedule
+/// happens to come out in: what it tells is then drained unread, and no
+/// device ever hears it, with nothing in any log. It happened on
+/// 2026-12-03: one more system in `PostUpdate` moved [`tell_channels`] and
+/// `rank::rate_games` to between them, and no device was told its channel,
+/// its plots, what anyone wears or what a game did to its rank. replicon's
+/// own log shows it (`RUST_LOG=info,bevy_replicon=debug`: "sending message"
+/// three times and then "writing message locally" twelve). A test reads
+/// the server's source for it
+/// (`whatever_is_added_to_post_update_is_before_replicon_sends`).
 pub(crate) fn tell(tells: &mut MessageWriter<ToClients<Tell>>, client: Entity, tell: Tell) {
     tells.write(ToClients {
         targets: SendTargets::Single(ClientId::Client(client)),
@@ -454,7 +515,7 @@ fn hear(
     mut bodies: Query<(&mut Body, &mut Spot, &mut Venue, &Member)>,
     accounts: Accounts,
     bags: Query<&crate::bag::Holds>,
-    mut towns: ResMut<Towns>,
+    (mut towns, everyone): (ResMut<Towns>, Res<Everyone>),
     bank: Res<Bank>,
     mut social: ResMut<Social>,
     time: Res<Time>,
@@ -653,6 +714,8 @@ fn hear(
                     && body_of.driving != *on
                 {
                     body_of.driving = *on;
+                    // Into its own, it is out of anyone else's.
+                    body_of.rides = None;
                     towns.stir(channel);
                 }
             }
@@ -680,6 +743,64 @@ fn hear(
                     && body_of.pose != *pose
                 {
                     body_of.pose = *pose;
+                    towns.stir(channel);
+                }
+            }
+            // An app that draws who rides in whose car: told from here on
+            // ([`tell_channels`]), and at once if it is in a channel
+            // already.
+            (Ask::Passengers, plays) => {
+                commands.entity(client).insert(Carpooling);
+                if let Some(&Plays(body)) = plays
+                    && let Ok((body_of, ..)) = bodies.get(body)
+                    && let Room::Town(channel) = body_of.room
+                {
+                    towns.stir(channel);
+                }
+            }
+            // Into the car of someone of its channel of the town who is
+            // driving it, or out of the one it rode in (since 2026-12-03):
+            // on its feet, near enough, and a seat left in it
+            // ([`may_ride`]). The channel is told who rides with whom
+            // ([`Tell::Passengers`]), which is how its own device hears
+            // that it is in.
+            (Ask::Ride(with), Some(&Plays(body))) => {
+                let now = time.elapsed_secs_f64();
+                let car = with.and_then(|who| everyone.0.get(&Who(who)).copied()).filter(|&driver| driver != body);
+                // The car asked for: who drives it, where, and how many
+                // ride in it already, the one asking not counted.
+                let asked = car.and_then(|driver| {
+                    let (driver_of, at, ..) = bodies.get(driver).ok()?;
+                    let riders = bodies.iter().filter(|(other, ..)| other.rides.is_some_and(|ride| ride.car == driver)).count();
+                    Some((driver, driver_of.room, driver_of.driving, *at, riders))
+                });
+                let Ok((mut body_of, spot, ..)) = bodies.get_mut(body) else {
+                    continue;
+                };
+                let Room::Town(channel) = body_of.room else {
+                    continue;
+                };
+                let rides = match (with, asked) {
+                    (None, _) => None,
+                    (Some(_), Some((driver, room, driving, at, riders))) => {
+                        // In it already: there it stays.
+                        let in_it = body_of.rides.filter(|ride| ride.car == driver);
+                        let riders = riders - usize::from(in_it.is_some());
+                        if !(room == body_of.room && driving && may_ride(&body_of, &spot, &at, riders)) {
+                            continue;
+                        }
+                        Some(in_it.unwrap_or(Ride { car: driver, since: now }))
+                    }
+                    // Nobody here by that name: as it was.
+                    (Some(_), None) => continue,
+                };
+                if body_of.rides != rides {
+                    if rides.is_none() {
+                        body_of.alit = Some(now);
+                    }
+                    body_of.rides = rides;
+                    // Where it gets out is where the car has taken it.
+                    body_of.pace = Pace::new(now);
                     towns.stir(channel);
                 }
             }
@@ -734,7 +855,10 @@ fn hear(
 /// too ([`Posing`]), who in it sits or lies on something
 /// ([`Tell::Resting`], [`resting_in`]); and each that asked that
 /// ([`Garaging`], since 2026-11-25), which car each driver is in
-/// ([`Tell::Cars`], [`cars_in`]).
+/// ([`Tell::Cars`], [`cars_in`]). And each that said what its own player
+/// wears (`rank::Ask::Wear`, since 2026-12-03), the title everyone in it
+/// wears under their name but Newcomer ([`rank::Tell::Wears`],
+/// `Ranks::wearing`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tell_channels(
     mut towns: ResMut<Towns>,
@@ -743,6 +867,8 @@ pub(crate) fn tell_channels(
     watching: Query<(), With<Watching>>,
     posing: Query<(), With<Posing>>,
     garaging: Query<(), With<Garaging>>,
+    carpooling: Query<(), With<Carpooling>>,
+    ranks: Res<Ranks>,
     mut tells: MessageWriter<ToClients<Tell>>,
 ) {
     // Looked at before it is taken: nothing is written on a tick nothing
@@ -755,8 +881,11 @@ pub(crate) fn tell_channels(
         let (everyone, devices) = channel_of(&seated, |body| bodies.get(body).ok());
         let resting = resting_in(&seated, |body| bodies.get(body).ok());
         let cars = cars_in(&seated, |body| bodies.get(body).ok());
+        let riding = passengers_in(&seated, |body| bodies.get(body).ok());
         let named = |body: Entity| accounts.get(body).ok().map(|account| (account.0.name.clone(), account.0.look.clone()));
         let deeds = towns.deeds(channel, named);
+        // Worked out only if anyone here is to be told it.
+        let mut wears: Option<Vec<rank::Wearing>> = None;
         for device in devices {
             if watching.contains(device) {
                 tell(&mut tells, device, Tell::Channel(everyone.clone()));
@@ -767,6 +896,16 @@ pub(crate) fn tell_channels(
             }
             if garaging.contains(device) {
                 tell(&mut tells, device, Tell::Cars(cars.clone()));
+            }
+            if carpooling.contains(device) {
+                tell(&mut tells, device, Tell::Passengers(riding.clone()));
+            }
+            if ranks.sees_titles(device) {
+                let wears = wears.get_or_insert_with(|| {
+                    let people = seated.iter().filter_map(|&(_, body)| bodies.get(body).ok()).map(|(body, member)| (member.id, body.wears));
+                    ranks.wearing(people, crate::rank::unix_now())
+                });
+                tell(&mut tells, device, Tell::Rank(rank::Tell::Wears(wears.clone())));
             }
         }
     }
@@ -786,6 +925,73 @@ fn cars_in<'a>(seated: &[(u8, Entity)], known: impl Fn(Entity) -> Option<(&'a Bo
             car: body.car.clone().unwrap_or_else(|| bag::CAR.to_string()),
         })
         .collect()
+}
+
+/// Everyone seated in a channel who rides in a car someone else drives,
+/// as they are told of ([`Passenger`]), given each taken seat and the body
+/// in it and what is known of a body: in the order they got in, which is
+/// the order their names stand over the car in. Nobody, most of the time.
+fn passengers_in<'a>(seated: &[(u8, Entity)], known: impl Fn(Entity) -> Option<(&'a Body, &'a Member)>) -> Vec<Passenger> {
+    let mut riding: Vec<(f64, Passenger)> = seated
+        .iter()
+        .filter_map(|&(_, body)| known(body))
+        .filter_map(|(body, member)| {
+            let ride = body.rides?;
+            let (_, driver) = known(ride.car)?;
+            Some((ride.since, Passenger { who: member.id, with: driver.id }))
+        })
+        .collect();
+    riding.sort_by(|a, b| a.0.total_cmp(&b.0));
+    riding.into_iter().map(|(_, passenger)| passenger).collect()
+}
+
+/// Whether `body`, standing at `spot`, may be let into a car whose driver
+/// is at `driver`, with `riders` riding in it already: on its feet, out of
+/// its own car and off anything it sat on, neither of the two on a bus,
+/// whose places are in the bus's own space, and near enough with a seat
+/// left (`cars::may_board`).
+fn may_ride(body: &Body, spot: &Spot, driver: &Spot, riders: usize) -> bool {
+    !body.driving
+        && body.pose.is_none()
+        && spot.aboard.is_none()
+        && driver.aboard.is_none()
+        && cars::may_board(spot.translation(), driver.translation(), riders)
+}
+
+/// Whether `rider` may go on riding in the car of `driver`, whose body it
+/// is if it is still there: for as long as that one drives it, the two of
+/// them in one channel of the town, and the rider neither in a car of its
+/// own nor sat on anything.
+fn still_rides(rider: &Body, driver: Option<&Body>) -> bool {
+    driver.is_some_and(|driver| driver.driving && matches!(rider.room, Room::Town(_)) && driver.room == rider.room)
+        && !rider.driving
+        && rider.pose.is_none()
+}
+
+/// Puts out of a car whoever can no longer be riding in it
+/// ([`still_rides`]): its driver has got out, gone into a game or another
+/// channel, or gone altogether, or the rider has. The channel is told, and
+/// the rider's own device hears it as everyone does. Before the channels
+/// are told ([`tell_channels`]), once everything of the tick that moves
+/// anyone has run. Nothing is written while nobody rides, which is nearly
+/// always.
+fn mind_passengers(mut bodies: Query<(Entity, &mut Body)>, time: Res<Time>, mut towns: ResMut<Towns>) {
+    let out: Vec<Entity> = bodies
+        .iter()
+        .filter(|(_, body)| body.rides.is_some_and(|ride| !still_rides(body, bodies.get(ride.car).ok().map(|(_, driver)| driver))))
+        .map(|(rider, _)| rider)
+        .collect();
+    for rider in out {
+        let Ok((_, mut body)) = bodies.get_mut(rider) else {
+            continue;
+        };
+        body.rides = None;
+        body.alit = Some(time.elapsed_secs_f64());
+        body.pace = Pace::new(time.elapsed_secs_f64());
+        if let Room::Town(channel) = body.room {
+            towns.stir(channel);
+        }
+    }
 }
 
 /// Everyone seated in a channel who sits or lies on something, as they are
@@ -1259,6 +1465,12 @@ fn moves(
         let Ok(&Plays(body)) = clients.get(client) else {
             continue;
         };
+        // Riding in someone's car ([`Body::rides`]): where that car is.
+        let car = bodies
+            .get(body)
+            .ok()
+            .and_then(|(body, _)| body.rides)
+            .map(|ride| bodies.get(ride.car).ok().map(|(_, at)| *at));
         let Ok((mut body, mut spot)) = bodies.get_mut(body) else {
             continue;
         };
@@ -1269,8 +1481,23 @@ fn moves(
         if spot.same(&moved.spot) {
             continue;
         }
+        // A passenger is wherever its device has the car, with no walk to
+        // check: taken while that is anywhere about where the driver is
+        // (`rides_near`), and dropped, not put back, if it is not. What
+        // it has in hand to walk with is counted afresh as it gets out.
+        if let Some(car) = car {
+            if car.is_some_and(|car| rides_near(&car, &moved.spot)) {
+                *spot = moved.spot;
+            }
+            continue;
+        }
         if body.pace.take(&spot, &moved.spot, now) {
             *spot = moved.spot;
+        } else if steps_out(body.alit.take(), now, &spot, &moved.spot) {
+            // Out of a car a moment ago, onto the road beside where its
+            // own device had the car: the one step no walk could make.
+            *spot = moved.spot;
+            body.pace = Pace::new(now);
         } else {
             body.arrival = body.arrival.wrapping_add(1);
             body.pace = Pace::new(now);
@@ -1284,6 +1511,36 @@ fn moves(
             );
         }
     }
+}
+
+/// How long after getting out of a car someone else drove a body may
+/// take the step out of it, in seconds, and how far that step may be, in
+/// metres ([`steps_out`]).
+const OUT_GRACE: f64 = 2.0;
+const OUT_REACH: f32 = 12.0;
+
+/// Whether the move from `from` to `to`, which no walk could have made
+/// (`Pace::take`), is the step out of a car someone else drove, by a body
+/// that got out of it at `alit`: within [`OUT_GRACE`] of that and no
+/// further than [`OUT_REACH`], on the island at both ends. A passenger
+/// gets out beside the car as its own device draws it, up to a car's
+/// length from its middle, and its device may have had the car some
+/// metres on from where it last said it was, a car going as fast as it
+/// does; and whether the server hears first that it is out or where it
+/// stands now is as the two happen to come. One such step, then: the
+/// next that no walk could make puts it back, as ever.
+fn steps_out(alit: Option<f64>, now: f64, from: &Spot, to: &Spot) -> bool {
+    alit.is_some_and(|alit| now - alit <= OUT_GRACE)
+        && from.aboard.is_none()
+        && to.aboard.is_none()
+        && from.translation().distance(to.translation()) <= OUT_REACH
+}
+
+/// Whether a passenger whose device says it is at `said` is about where
+/// the car's driver is, at `car`: within `cars::RIDE_SLACK` of it, or
+/// either of them on a bus, whose places are in the bus's own space.
+fn rides_near(car: &Spot, said: &Spot) -> bool {
+    car.aboard.is_some() || said.aboard.is_some() || car.translation().distance(said.translation()) <= cars::RIDE_SLACK
 }
 
 /// A device has gone. Its body goes with it, unless it is in the middle of a
@@ -1453,6 +1710,41 @@ fn gather(
 
 #[cfg(test)]
 mod tests {
+    /// Every system the server adds to `PostUpdate` is ordered before
+    /// replicon sends ([`tell`]): read off the source, the schedule's own
+    /// order saying nothing until it is wrong.
+    #[test]
+    fn whatever_is_added_to_post_update_is_before_replicon_sends() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_none_or(|kind| kind != "rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            // The code, not its tests (this one names the schedule too).
+            let code = text.split("#[cfg(test)]").next().unwrap();
+            let mut from = 0;
+            while let Some(at) = code[from..].find("PostUpdate,") {
+                let start = from + at;
+                from = start + 1;
+                // Not in a comment.
+                let line = code[..start].rfind('\n').map_or(0, |end| end + 1);
+                if code[line..start].trim_start().starts_with("//") {
+                    continue;
+                }
+                // To the end of what is added there: the statement's, or
+                // the next thing added in the same one.
+                let rest = &code[start..];
+                let end = [rest.find(';'), rest.find("add_systems(")].into_iter().flatten().min().unwrap_or(rest.len());
+                found += 1;
+                assert!(rest[..end].contains("before(ServerSystems::Send)"), "{}: {}", path.display(), &rest[..end]);
+            }
+        }
+        assert!(found >= 4, "{found}");
+    }
+
     use bevy::math::{Quat, Vec3};
 
     use super::*;
@@ -1579,6 +1871,7 @@ mod tests {
         world.init_resource::<Messages<ToClients<Tell>>>();
         world.init_resource::<Everyone>();
         world.init_resource::<Towns>();
+        world.init_resource::<Ranks>();
         world.init_resource::<Time>();
         world.insert_resource(Social::new(crate::accounts::Snapshot::default()));
         world
@@ -1762,6 +2055,143 @@ mod tests {
 
     fn spot(x: f32, y: f32, z: f32) -> Spot {
         Spot::of(Vec3::new(x, y, z), Quat::IDENTITY)
+    }
+
+    #[test]
+    fn a_seat_in_a_car_is_for_someone_on_their_feet_near_it_while_there_is_one() {
+        let entity = |n: u32| Entity::from_raw_u32(n).unwrap();
+        let person = |room: Room| Body::person(entity(11), Who(7), room, 0, Some(0), 0, 0.0);
+        let at = |x: f32| spot(x, 0.0, 0.0);
+        let on_foot = person(Room::Town(0));
+        // Beside the car, and as far off as the server lets it be, the car
+        // having gone on since the device asked; with a seat left.
+        assert!(may_ride(&on_foot, &at(0.0), &at(6.0), 0));
+        assert!(may_ride(&on_foot, &at(0.0), &at(cars::BOARD_REACH - 0.1), cars::PASSENGERS - 1));
+        assert!(!may_ride(&on_foot, &at(0.0), &at(cars::BOARD_REACH + 0.5), 0), "across the town from it");
+        assert!(!may_ride(&on_foot, &at(0.0), &at(6.0), cars::PASSENGERS), "every seat taken");
+        // Not from a car of its own, nor from a chair, nor on a bus, nor
+        // into a car on one.
+        let mut driving = person(Room::Town(0));
+        driving.driving = true;
+        assert!(!may_ride(&driving, &at(0.0), &at(6.0), 0));
+        let mut sat = person(Room::Town(0));
+        sat.pose = Some(Pose::Sit);
+        assert!(!may_ride(&sat, &at(0.0), &at(6.0), 0));
+        assert!(!may_ride(&on_foot, &at(0.0).aboard(Some(1)), &at(6.0), 0));
+        assert!(!may_ride(&on_foot, &at(0.0), &at(6.0).aboard(Some(1)), 0));
+
+        // In it for as long as its driver drives it and the two are in one
+        // channel of the town.
+        let mut driver = person(Room::Town(2));
+        driver.driving = true;
+        let rider = person(Room::Town(2));
+        assert!(still_rides(&rider, Some(&driver)));
+        assert!(!still_rides(&rider, None), "the driver gone altogether");
+        assert!(!still_rides(&person(Room::Town(3)), Some(&driver)), "in another channel");
+        assert!(!still_rides(&person(Room::Arena(0)), Some(&driver)), "gone into a game");
+        let mut parked = person(Room::Town(2));
+        parked.driving = false;
+        assert!(!still_rides(&rider, Some(&parked)), "the driver out of the car");
+        let mut away = person(Room::Arena(0));
+        away.driving = true;
+        assert!(!still_rides(&rider, Some(&away)));
+        assert!(!still_rides(&driving, Some(&driver)), "into a car of its own");
+        let mut sat = person(Room::Town(2));
+        sat.pose = Some(Pose::Lie);
+        assert!(!still_rides(&sat, Some(&driver)));
+
+        // Out of it, the one step onto the road beside it is taken though
+        // no walk could make it: 7 m, beside a car that had gone on 3 m
+        // since its device last said where it was. A walk has 4 m in hand.
+        let mut pace = Pace::new(100.0);
+        assert!(!pace.take(&at(0.0), &at(7.0), 100.0));
+        assert!(steps_out(Some(100.0), 100.0, &at(0.0), &at(7.0)));
+        assert!(steps_out(Some(100.0), 100.0 + OUT_GRACE, &at(0.0), &at(OUT_REACH - 0.1)));
+        // Not across the town, not long after, not by someone who was in
+        // no car, and not onto a bus or off one.
+        assert!(!steps_out(Some(100.0), 100.0, &at(0.0), &at(OUT_REACH + 0.5)));
+        assert!(!steps_out(Some(100.0), 100.5 + OUT_GRACE, &at(0.0), &at(7.0)));
+        assert!(!steps_out(None, 100.0, &at(0.0), &at(7.0)));
+        assert!(!steps_out(Some(100.0), 100.0, &at(0.0), &at(7.0).aboard(Some(1))));
+        assert!(!steps_out(Some(100.0), 100.0, &at(0.0).aboard(Some(1)), &at(7.0)));
+
+        // Where a passenger's device says it is is taken about where the
+        // car is, and not across the town from it.
+        assert!(rides_near(&at(0.0), &at(cars::RIDE_SLACK - 1.0)));
+        assert!(!rides_near(&at(0.0), &at(cars::RIDE_SLACK + 1.0)));
+        assert!(rides_near(&at(0.0).aboard(Some(0)), &at(500.0)));
+    }
+
+    #[test]
+    fn whoever_rides_in_a_car_is_told_of_to_the_channel_in_the_order_they_got_in_and_is_out_as_its_driver_is() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = town();
+        let (driver, driving) = seated(&mut world, 1, None);
+        let (early, first) = seated(&mut world, 2, None);
+        let (late, second) = seated(&mut world, 3, None);
+        let (_, old) = seated(&mut world, 4, None);
+        // Three whose apps draw it, and one from before, which is never told.
+        for device in [driving, first, second] {
+            world.entity_mut(device).insert(Carpooling);
+        }
+        let told = |world: &mut World, device: Entity| {
+            let mut all = world.resource_mut::<Messages<ToClients<Tell>>>();
+            all.drain()
+                .filter(|told| matches!(told.targets, SendTargets::Single(ClientId::Client(to)) if to == device))
+                .filter_map(|told| match told.message {
+                    Tell::Passengers(riding) => Some(riding),
+                    _ => None,
+                })
+                .last()
+        };
+        let tick = |world: &mut World| {
+            world.run_system_once(mind_passengers).unwrap();
+            world.run_system_once(tell_channels).unwrap();
+        };
+        // Nobody rides: the channel is told so as it is told of itself.
+        tick(&mut world);
+        assert_eq!(told(&mut world, first), Some(Vec::new()));
+        // Two get into the first one's car, the later one first by its plot.
+        world.get_mut::<Body>(driver).unwrap().driving = true;
+        world.get_mut::<Body>(late).unwrap().rides = Some(Ride { car: driver, since: 9.0 });
+        world.get_mut::<Body>(early).unwrap().rides = Some(Ride { car: driver, since: 5.0 });
+        world.resource_mut::<Towns>().stir(0);
+        world.run_system_once(mind_passengers).unwrap();
+        world.run_system_once(tell_channels).unwrap();
+        let riding = vec![Passenger { who: 2, with: 1 }, Passenger { who: 3, with: 1 }];
+        {
+            let mut all = world.resource_mut::<Messages<ToClients<Tell>>>();
+            let heard: Vec<(Entity, Vec<Passenger>)> = all
+                .drain()
+                .filter_map(|told| match (told.targets, told.message) {
+                    (SendTargets::Single(ClientId::Client(to)), Tell::Passengers(riding)) => Some((to, riding)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(heard, [(driving, riding.clone()), (first, riding.clone()), (second, riding)]);
+            assert!(heard.iter().all(|(to, _)| *to != old));
+        }
+        // Nothing is said while nothing changes.
+        tick(&mut world);
+        assert_eq!(told(&mut world, first), None);
+        // One of them sits down somewhere: out of the car, by itself.
+        world.get_mut::<Body>(late).unwrap().pose = Some(Pose::Sit);
+        tick(&mut world);
+        assert_eq!(told(&mut world, first), Some(vec![Passenger { who: 2, with: 1 }]));
+        assert_eq!(world.get::<Body>(late).unwrap().rides, None);
+        // The driver gets out: so is whoever rode with them, and the
+        // channel is told with no more than that.
+        world.get_mut::<Body>(driver).unwrap().driving = false;
+        tick(&mut world);
+        assert_eq!(told(&mut world, second), Some(Vec::new()));
+        assert_eq!(world.get::<Body>(early).unwrap().rides, None);
+        // And as the driver goes altogether, their connection gone.
+        world.get_mut::<Body>(driver).unwrap().driving = true;
+        world.get_mut::<Body>(early).unwrap().rides = Some(Ride { car: driver, since: 20.0 });
+        tick(&mut world);
+        world.entity_mut(driver).despawn();
+        tick(&mut world);
+        assert_eq!(world.get::<Body>(early).unwrap().rides, None);
     }
 
     #[test]

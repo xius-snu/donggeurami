@@ -575,7 +575,7 @@ fn hear_your_steps(
         return;
     };
     let landed = (jump.landings, jump.up_for);
-    if steps.heard(time.delta_secs(), walk.phase, walk.speed > 0.04, jump.aloft, landed, driving.on()) {
+    if steps.heard(time.delta_secs(), walk.phase, walk.speed > 0.04, jump.aloft, landed, driving.in_a_car()) {
         play(&STEP);
     }
 }

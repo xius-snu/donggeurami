@@ -403,7 +403,16 @@ fn seat(
 /// Every seat of `game` taken, and its moment of "Game Found!" over: the
 /// people seated while they stood in the town ([`Game::outside`]) go into
 /// its lobby together, each told their seat as ever ([`Tell::Joined`]).
-fn bring_in(commands: &mut Commands, tells: &mut MessageWriter<ToClients<Tell>>, bodies: &mut Bodies, towns: &mut Towns, game: &mut Game, now: f64) {
+#[allow(clippy::too_many_arguments)]
+fn bring_in(
+    commands: &mut Commands,
+    tells: &mut MessageWriter<ToClients<Tell>>,
+    bodies: &mut Bodies,
+    towns: &mut Towns,
+    ranks: &Ranks,
+    game: &mut Game,
+    now: f64,
+) {
     let room = game.room();
     for seat in 0..game.seats.len() {
         if !game.outside[seat] {
@@ -411,9 +420,18 @@ fn bring_in(commands: &mut Commands, tells: &mut MessageWriter<ToClients<Tell>>,
         }
         game.outside[seat] = false;
         let body = game.seats[seat];
-        let Ok((mut body_of, spot, venue, _)) = bodies.get_mut(body) else {
+        let Ok((mut body_of, spot, venue, member)) = bodies.get_mut(body) else {
             continue;
         };
+        // Called by their rank in House Builder from here until they are
+        // out of it, as the computer's players are (since 2026-12-03,
+        // Hajun's; `Ranks::called`): in the game's own list, sent again for
+        // it, and on their body. Who they are now, searching from the
+        // town, is their account's own.
+        let called = ranks.called(member, Minigame::HouseBuilder, unix_now());
+        game.members[seat] = called.clone();
+        game.sent_seats = usize::MAX;
+        commands.entity(body).insert(called);
         body_of.searching = None;
         towns.away(body);
         if let Some(client) = body_of.client {
@@ -855,7 +873,10 @@ pub(crate) fn hear(
             | Ask::Quick(_)
             | Ask::House(_)
             | Ask::Searching
-            | Ask::Rank(_) => {}
+            | Ask::Rank(_)
+            // Who rides in whose car in the town (`players`).
+            | Ask::Passengers
+            | Ask::Ride(_) => {}
         }
     }
 }
@@ -1090,7 +1111,7 @@ pub(crate) fn run_games(
                         let since = since + dt;
                         game.found = Some(since);
                         if since >= FOUND_SECS {
-                            bring_in(&mut commands, &mut tells, &mut bodies, &mut towns, game, now);
+                            bring_in(&mut commands, &mut tells, &mut bodies, &mut towns, &ranks, game, now);
                             game.stage = Stage::Full;
                             game.left = FULL_HOLD;
                             info!("House Builder game {}: everyone goes in", game.id);
@@ -1317,7 +1338,14 @@ fn standings_played(game: &Game, order: &[u8; GAME_SEATS]) -> Played {
     Played {
         game: Minigame::HouseBuilder,
         sides,
+        left: left(game),
     }
+}
+
+/// Whoever of `game`'s people had left it for good, for its ranks
+/// (`rank::Played::left`, since 2026-12-03).
+fn left(game: &Game) -> Vec<u64> {
+    (0..game.seats.len()).filter(|&seat| game.gone[seat] && !game.bot[seat]).map(|seat| game.members[seat].id).collect()
 }
 
 /// A game given up while it was played, for its ranks: every person in it
@@ -1335,6 +1363,7 @@ fn given_up(game: &Game) -> Played {
     Played {
         game: Minigame::HouseBuilder,
         sides,
+        left: left(game),
     }
 }
 

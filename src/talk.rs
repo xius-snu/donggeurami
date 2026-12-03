@@ -218,7 +218,7 @@ fn choose(
     let over = me
         .single()
         .ok()
-        .filter(|&(_, _, resting)| !resting && !up.0 && !close_up.busy() && conversation.with.is_none() && !driving.on())
+        .filter(|&(_, _, resting)| !resting && !up.0 && !close_up.busy() && conversation.with.is_none() && !driving.in_a_car())
         .and_then(|(you, &here, _)| {
             let island = islands.get(here)?;
             let them = speakers
@@ -327,11 +327,7 @@ fn show_bubble(
 /// camera's sight.
 fn over_a_name(camera: &Camera, eye: &GlobalTransform, window: &Window, head: Vec3) -> Option<Vec3> {
     let vmin = window.width().min(window.height()) / 100.0;
-    let foot = camera.world_to_viewport(eye, head).ok()?;
-    let ray = camera.viewport_to_world(eye, foot - Vec2::Y * (tags::TAG_TEXT * 1.5 * vmin)).ok()?;
-    let ahead = eye.forward();
-    let (far, along) = ((head - ray.origin).dot(*ahead), ray.direction.dot(*ahead));
-    (along > 1e-4 && far > 0.0).then(|| ray.origin + *ray.direction * (far / along))
+    tags::up_the_screen(camera, eye, head, tags::TAG_TEXT * 1.5 * vmin)
 }
 
 /// A tap on the bubble, in the world (`bubble::tap`): as E is.

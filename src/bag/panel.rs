@@ -631,7 +631,7 @@ fn act(
         }
     };
     let may = opens_here(here, &home, &building);
-    if std::mem::take(&mut pressed.open) && !panel.open && !up.0 && !close_up.busy() && may && !driving.on() {
+    if std::mem::take(&mut pressed.open) && !panel.open && !up.0 && !close_up.busy() && may && !driving.in_a_car() {
         // On what you own, whichever tab it was shut on: it is your bag
         // that the button opens (mine). Each tab keeps its category.
         panel.open = true;

@@ -18,20 +18,31 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-03: `PROTOCOL_VERSION` 28 (since 2026-11-30: Bridge Wars'
+As of 2026-12-04: `PROTOCOL_VERSION` 28 (since 2026-11-30: Bridge Wars'
 anchors mending, their laser and fortifying, the fireball, the computer's
 players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
 placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
-and older are told to update**), **APK 80** (`versionCode`, built
-2026-12-03, not put on a phone from here, `docs/building.md`), the server
-deployed at 08:51:42 UTC on 2026-12-01 (17:51 in Korea) with everything in
-`server/` and `shared/` (`docs/online.md`), the binary before kept as
-`.prev-2026-12-01`. **All of it committed and pushed, up to APK 80**, but
+and older are told to update**), **APK 81** (`versionCode`, built
+2026-12-04, not put on a phone from here, `docs/building.md`), the server
+deployed at 15:25:57 UTC on 2026-12-03 (00:25 on the 4th in Korea) with
+everything in `server/` and `shared/` (`docs/online.md`), the binary
+before kept as `.prev-2026-12-03`. **All of it committed and pushed, up
+to APK 81**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
-iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`): **the clouds
-drawn flat, as a picture's are, and the sunset and the sunrise in its
-violet and pink**, the heart and the wisps of high cloud off (Hajun's
+iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`): **Bridge
+Wars' "You're out!" with Spectate and Exit, "Your team placed 3rd!", and
+a game left paid and rated as your team ends** (`docs/bridge-wars.md`);
+an invitation to a group and someone joining yours said across the screen
+(`docs/friends.md`); "120 more to Silver" on the selector's cards, the
+plate after a game opening the selector, everyone called by their rank in
+a rated game, and the title you wear on a plate under your name in the
+town, your rank in each game among your titles (`docs/ranks.md`,
+`docs/town.md`); riding in the car someone else drives
+(`docs/vehicles.md`; all of these 2026-12-03, APK 81, deployed, protocol
+28 still with variants at the ends, **none of it seen on a phone**); the
+clouds drawn flat, as a picture's are, and the sunset and the sunrise in
+its violet and pink, the heart and the wisps of high cloud off (Hajun's
 `skyclouddesign.jpg`, a stock picture, out of git;
 `docs/rendering-and-frame-rate.md`, APK 80, no deploy, **not seen on a
 phone**); the iPhone,
@@ -436,6 +447,11 @@ to try again.
   compiled in (`net::SERVERS`). A new VM means a new app.
 - A game ends over two ticks on the server (`close`, then `end`): replicon
   writes a despawn only to a device the entity is still shown to.
+- **Whatever the server adds to `PostUpdate` is `.before(ServerSystems::
+  Send)`** (since 2026-12-03; a test reads the server's source for it):
+  replicon sends in two systems, and one of ours that lands between them
+  has what it tells drained unread, nothing logged on either side
+  (`docs/online.md`, at the top).
 - A phone closes its connection whenever its app leaves the foreground
   (`net::lifecycle`). **A seat in a game of Bridge Wars waits for it**
   (`Arenas::keeps`, `returns`): the body stands in the game, to be hit; an
@@ -539,7 +555,9 @@ to try again.
   in an inbox (a reply sent sees the one it answers off). Whoever comes
   into a group is moved to its leader's channel of the town, or the whole
   group to one with room (`players::gather`). The server reads the
-  database once and goes by its own copy.
+  database once and goes by its own copy. An invitation to a group and
+  someone joining yours are said across the screen (since 2026-12-03,
+  `friends::hear`: the device's own, from what the server says anyway).
 
 ## The lobby, Round Town, as it stands
 
@@ -567,7 +585,15 @@ to try again.
   the town's shape a little each frame (`resident::Search`). Bodies are
   spawned only by `lobby`'s own functions (`spawn_player` and its kin,
   `spawn_resident`). Names over heads (`src/tags.rs`) are everyone's but
-  your own.
+  your own. **Under a person's name in the town is the plate of the
+  title they wear** (since 2026-12-03, Hajun's: Newcomer, or their rank
+  in a game they have played this season, "Gold Bridge Wars" on its
+  badge's colour, `colours.rank`; `profile::Wearers`, `rank::Ask::Wear`
+  at the end; `docs/town.md`), and **in a rated game everyone is called
+  by their rank**, "Gold Hajooon", over heads, in the chat and on your
+  own plate top left (the server writes it into `Member`: whatever of
+  the server's needs a person's own name reads `Account`;
+  `docs/ranks.md`).
 - **The buttons** (`src/hud.rs`, as Hajun sketched them): top left your
   name on a plate (with its tag online; a tap on it opens your profile
   since 2026-11-30, `src/profile.rs`, Hajun's `profiletabdesign1.png` to
@@ -647,14 +673,16 @@ to try again.
   since 2026-11-30** (`minigameselectordesign.png`; `docs/ranks.md`): "Play
   (Season 1)", three black cards, Bridge Wars, Knock Off and Home Builder,
   each your rank in it (tier over its badge and SR, Bronze's 600 before
-  any game since later that day, no placements; your group's average
+  any game since later that day, no placements; how much more the next
+  tier wants, "120 more to Silver", since 2026-12-03; your group's average
   under it) over a band of the
   game's colours, "TAP TO PLAY"; the costs along its bottom (100 to join,
   400 to first, Hajun's of 2026-11-29); its Leaderboard button opens the
   board (`src/leaderboard.rs`), every row of it the Top 100's badge with
   its place, whatever the tier (Hajun's, since later on 2026-11-30;
   `leaderboard::TIER_BADGES`, off), its place white in a black stroke, as
-  a card's Top 100 place is (`rank::stroked_place`).
+  a card's Top 100 place is (`rank::stroked_place`). A tap on the plate
+  that says what a game did to your SR opens it too (since 2026-12-03).
   Blend In's card is off since then (`games::OFF`; his picture has
   three). It opens while you search too, every card blocked out
   ("Searching...", "Already searching"), and goes as the game found is
@@ -810,7 +838,12 @@ to try again.
   what they were, since 2026-11-21), drive a car of your own (`drive.rs`,
   out of your bag, its numbers in `ui.ron`; everyone else in your channel
   sees the car since 2026-11-21, `Ask::Drive`, and which since 2026-11-25,
-  `Ask::Car`, `Tell::Cars`), and be thrown by the fountain's jet. **There
+  `Ask::Car`, `Tell::Cars`), **ride in the car someone else drives**
+  (since 2026-12-03, Hajun's; `src/passenger.rs`, `docs/vehicles.md`: a
+  bubble over the car, over its names, within 2.5 m of its side; three
+  passengers; the door or the jump button gets you out; the server says
+  who rides, `Ask::Ride`, `Tell::Passengers` at the ends; online only),
+  and be thrown by the fountain's jet. **There
   are 23 cars** (`drive::CARS`, since 2026-11-25): `car1.glb`, the
   `italia` of a pack made 1.25 times as big, and the pack's other 22 in
   `assets/cars/` at that size, each as fast as its rarity (`car.speed`,
@@ -897,7 +930,14 @@ and the game is as that file has it. The rules both sides play by are
   come back in 4 s; with it broken, they are out. Left alone 10 s it mends
   to whole over 5 s (`bridge_wars::Wards`, since later on 2026-11-30). The last team with anyone
   in play wins; a team out is said across the screen and in the chat
-  ("Team Green eliminated!", `arena::eliminate`, since later that day). At 14:00 every anchor breaks; from 15:00 zombies come, two
+  ("Team Green eliminated!", `arena::eliminate`, since later that day).
+  **Out before your teammate** (since 2026-12-03, Hajun's;
+  `src/arena/out.rs`), "You're out!" has **Spectate**, the camera
+  following your teammate, and **Exit**; as your team goes out it says
+  "Your team placed 3rd!"; and whoever has left is paid and rated as
+  their team ends, the server playing the game on for them
+  (`Game::plays_on_for_its_people`), the place said on the plate back in
+  the town (`rank::Tell::Placed`). At 14:00 every anchor breaks; from 15:00 zombies come, two
   and then twice as many every 36 s, to fifty, all over the map
   (`zombies_at`, `zombie_spot`); at 19:30 everyone is told the end is
   coming, and at 20:00 it is a draw; the generators quicken on the way

@@ -22,6 +22,7 @@
 //! night. How big, how high, for how long and how near are mine.
 
 use bevy::asset::RenderAssetUsages;
+use bevy::ecs::system::SystemParam;
 use bevy::image::{ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
@@ -163,13 +164,15 @@ fn hang(
     // Where everything is this frame, as the names over heads go by
     // (`tags`): the camera has no parent, nor has a body, so each one's
     // transform is its global one, and has just been set.
-    cameras: Query<&Transform, (With<ThirdPersonCamera>, Without<Speech>)>,
+    cameras: Query<(&Camera, &Transform), (With<ThirdPersonCamera>, Without<Speech>)>,
     me: Query<(&Transform, &Venue), (With<Player>, Without<Speech>)>,
     bodies: Query<(&Transform, &Venue, Option<&crate::rest::Resting>), Without<Speech>>,
-    mut speeches: Query<(Entity, &mut Speech, &mut Transform, &mut Visibility)>,
+    stacks: crate::tags::Stacks,
+    // (No bubble is a body with a name over it, which `stacks` reads.)
+    mut speeches: Query<(Entity, &mut Speech, &mut Transform, &mut Visibility), Without<crate::tags::Tagged>>,
     mut commands: Commands,
 ) {
-    let (Ok(eye), Ok((you, &here))) = (cameras.single(), me.single()) else {
+    let (Ok((camera, eye)), Ok((you, &here))) = (cameras.single(), me.single()) else {
         return;
     };
     let turn = eye.rotation;
@@ -187,8 +190,12 @@ fn hang(
         // Over where the name stands on the head (lower, sat or lying), by
         // as much less as it is made smaller near the camera.
         let head = body.translation + Vec3::Y * (crate::tags::OVER_HEAD - crate::rest::lower(resting));
-        let fit = (eye.translation.distance(head) / FULL_AT).min(1.0);
-        let tip = head + Vec3::Y * (OVER_THE_NAME * fit);
+        let fit = fit(eye.translation, head);
+        // (Higher over a name that stands on its title's plate, `tags`;
+        // and in a car with others, over all the names that stand over
+        // it, `passenger`.)
+        let under = (stacks.named(speech.body), stacks.others(speech.body, eye.translation));
+        let tip = raised(point(head, own(under), fit), under.1, camera, eye);
         let near = venue == here && tip.distance(you.translation) <= HEARD_WITHIN;
         shown.set_if_neq(if near { Visibility::Inherited } else { Visibility::Hidden });
         if !near {
@@ -206,6 +213,88 @@ fn hang(
             *place = now;
         }
     }
+}
+
+/// How much smaller than its own size a bubble over `head` is drawn with
+/// the camera at `eye`: by as much as it is nearer than [`FULL_AT`].
+fn fit(eye: Vec3, head: Vec3) -> f32 {
+    (eye.distance(head) / FULL_AT).min(1.0)
+}
+
+/// How far over the point a name stands on what someone says has its
+/// own point for their own name's sake, in metres seen from [`FULL_AT`]:
+/// over the name's line ([`OVER_THE_NAME`]) and the plate under it
+/// (`named`: `tags::Stacks::named`, none for you, whose name is never
+/// drawn). Over your own head it stands where a name would, as it always
+/// has; but riding in a car with others (`others`: how high their names
+/// stand over it, `tags::Stacks::others`), where there is no name of
+/// yours for it to be over, right over theirs.
+fn own((named, others): (Option<f32>, f32)) -> f32 {
+    match named {
+        Some(plate) => OVER_THE_NAME + plate,
+        None if others > 0.0 => 0.0,
+        None => OVER_THE_NAME,
+    }
+}
+
+/// Where the point of the tail of what is said over `head` is, said by
+/// someone on their feet: `own` over the point their name stands on
+/// ([`own`]), by as much less as the bubble is drawn smaller (`fit`).
+fn point(head: Vec3, own: f32, fit: f32) -> Vec3 {
+    head + Vec3::Y * (own * fit)
+}
+
+/// That point for someone in a car with others in it: `others` of the
+/// window's pixels further up the screen, which is how high the names of
+/// the others stand over that car, one over another (`tags::Stacks::
+/// others`), so that it is over them all from wherever it is looked at.
+/// As it was, for anyone else.
+fn raised(point: Vec3, others: f32, camera: &Camera, eye: &Transform) -> Vec3 {
+    if others <= 0.0 {
+        return point;
+    }
+    crate::tags::up_the_screen(camera, &GlobalTransform::from(*eye), point, others).unwrap_or(point)
+}
+
+/// What is being said over heads just now, for whatever else stands over
+/// a name to stand clear of: the bubble over a car you could get into
+/// (`passenger`).
+#[derive(SystemParam)]
+pub(crate) struct Said<'w, 's> {
+    speeches: Query<'w, 's, &'static Speech>,
+}
+
+impl Said<'_, '_> {
+    /// The place `clear` over the top of the bubble of what `body` is
+    /// saying, up the screen, as [`hang`] has that bubble with the camera
+    /// as it is (`camera`, `eye`): `head` where its name stands, `under`
+    /// what is under the bubble there (`tags::Stacks::named` and
+    /// `others`), and `clear` in metres as seen from [`FULL_AT`], as the
+    /// bubble's own size is. Nowhere, with nothing said.
+    pub(crate) fn over(
+        &self,
+        body: Entity,
+        head: Vec3,
+        under: (Option<f32>, f32),
+        (camera, eye): (&Camera, &Transform),
+        clear: f32,
+    ) -> Option<Vec3> {
+        let high = self
+            .speeches
+            .iter()
+            .filter(|speech| speech.body == body)
+            .map(|speech| speech.high * popped(speech.age))
+            .reduce(f32::max)?;
+        let fit = fit(eye.translation, head);
+        Some(top(raised(point(head, own(under), fit), under.1, camera, eye), eye, (high + clear) * fit))
+    }
+}
+
+/// The place `high` metres up the screen from `point`, with the camera as
+/// `eye` is: where a bubble that tall, its tail's point there, has its
+/// top.
+fn top(point: Vec3, eye: &Transform, high: f32) -> Vec3 {
+    point + eye.rotation * Vec3::Y * high
 }
 
 /// A bubble's picture: how much of each pixel the box covers and how much
@@ -469,6 +558,39 @@ mod tests {
         assert!(lines.len() > 1 && lines.len() <= MOST_LINES, "{lines:?}");
         assert_eq!(super::lines("Hi!", &fonts), ["Hi!"]);
         assert!(balloon("안녕하세요").words.iter().any(|&word| word > 200));
+    }
+
+    #[test]
+    fn what_is_said_stands_over_the_name_and_its_top_is_where_the_sheet_ends() {
+        // Seen from 8 m and further, a bubble is its own size: its point
+        // 0.45 m over where a bare name stands, and higher by whatever
+        // else is under it (a plate, the other names over a car).
+        let head = Vec3::new(3.0, 2.12, -4.0);
+        let far = Transform::from_translation(head + Vec3::Z * 12.0);
+        assert_eq!(fit(far.translation, head), 1.0);
+        // Over a name: over its line, and over the plate under it too.
+        assert_eq!(own((Some(0.0), 0.0)), OVER_THE_NAME);
+        assert_eq!(own((Some(0.28), 0.0)), OVER_THE_NAME + 0.28);
+        assert_eq!(own((Some(0.28), 41.0)), OVER_THE_NAME + 0.28);
+        // Over your own head, where no name is drawn: where one would be,
+        // as it always has; riding with others, right over their names.
+        assert_eq!(own((None, 0.0)), OVER_THE_NAME);
+        assert_eq!(own((None, 41.0)), 0.0);
+        assert_eq!(point(head, OVER_THE_NAME, 1.0), head + Vec3::Y * OVER_THE_NAME);
+        // Its top is its sheet's height over that, up the screen: straight
+        // up, with a camera that looks level.
+        let over = top(point(head, 0.73, 1.0), &far, 0.8);
+        assert!((over - (head + Vec3::Y * (0.73 + 0.8))).length() < 1e-5, "{over}");
+        // From 4 m all of it is half as big, so that it is as big on the
+        // screen: half as far over the name.
+        let near = Transform::from_translation(head + Vec3::Z * 4.0);
+        assert_eq!(fit(near.translation, head), 0.5);
+        assert_eq!(point(head, 0.73, 0.5), head + Vec3::Y * 0.365);
+        // A camera looking down: the sheet goes up the screen, which leans
+        // back from the upright, and its point stays over the name.
+        let down = Transform::from_translation(head + Vec3::new(0.0, 6.0, 8.0)).looking_at(head, Vec3::Y);
+        let leant = top(point(head, 0.45, 1.0), &down, 0.8) - point(head, 0.45, 1.0);
+        assert!((leant.length() - 0.8).abs() < 1e-5 && leant.z < -0.1 && leant.y > 0.5, "{leant}");
     }
 
     #[test]

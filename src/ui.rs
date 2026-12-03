@@ -710,7 +710,8 @@ pub(crate) struct ProfileColours {
 /// on it, and the stroke round each row's place on its badge (since later
 /// on 2026-11-30: black, as round the number of Hajun's `top100.png`); a
 /// change for the better and the worse; the plate that says it after a game; and
-/// each tier's title plate on the profile, and a Top 100's.
+/// each tier's title plate, on the profile and under a name in the town (since
+/// 2026-12-03 the main colour of the tier's badge, Hajun's), and a Top 100's.
 #[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RankColours {
@@ -1738,6 +1739,9 @@ pub(crate) struct RankWords {
     pub unranked: String,
     pub top: String,
     pub sr: String,
+    /// Under the SR on a card (since 2026-12-03): how much more (`{sr}`)
+    /// the tier over yours (`{tier}`) wants.
+    pub more_to: String,
     pub group: String,
     pub offline: String,
     pub ends_days: String,
@@ -1761,6 +1765,9 @@ pub(crate) struct RankWords {
     pub changed: String,
     pub title_tier: String,
     pub title_top: String,
+    /// The title of your rank in a game as it is now (`{tier}`, `{game}`;
+    /// since 2026-12-03): "Gold Bridge Wars".
+    pub title_rank: String,
 }
 
 /// The bar top centre while you search for a game (`search`, since
@@ -2287,6 +2294,11 @@ pub(crate) struct FriendsWords {
     pub said: SaidWords,
     pub summoned: String,
     pub only_leader: String,
+    /// Across the screen as a friend asks you into their group, and as
+    /// someone comes into the group you are in (`{name}`; since
+    /// 2026-12-03, `friends::hear`).
+    pub invited_you: String,
+    pub joined: String,
 }
 
 /// What the friends' panel says of what the server made of something
@@ -2383,6 +2395,18 @@ pub(crate) struct ArenaWords {
     /// A team out of the game (`{team}`; since later on 2026-11-30,
     /// `arena::eliminate`).
     pub team_eliminated: String,
+    /// Out before your teammate (`arena::out`, since 2026-12-03): the lines
+    /// under "You're out!" (`{name}` theirs; the second online only), the
+    /// button that has you look on at them, and whose view it is while you
+    /// do (`{name}`).
+    pub mate_plays_on: String,
+    pub reward_either_way: String,
+    pub spectate: String,
+    pub spectating: String,
+    /// Where your team came (`{place}`, one of `table.places`): the
+    /// panel's title, and a line of the plate after a game you had left
+    /// (`rank`).
+    pub placed: String,
     pub victory: String,
     pub defeat: String,
     pub times_up: String,

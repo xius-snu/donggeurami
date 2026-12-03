@@ -648,7 +648,7 @@ pub(crate) fn plugin(app: &mut App) {
                 release_held,
                 repicture.after(restyle),
                 repaint,
-                (arrive, welcome, hush_welcome, fade_headlines).chain(),
+                (arrive, welcome, hush_welcome, hush_under, fade_headlines).chain(),
             ),
         );
 }
@@ -861,19 +861,25 @@ fn hide_round_the_jump(
 /// others staying where they are. **In your car it is put away too, and
 /// the door out of the car is there instead**, in its place: the bag is
 /// not opened from the car (mine: Hajun asked for the door, and said
-/// nothing of the bag there). Written only as it changes.
+/// nothing of the bag there). **And so in a car someone else drives**
+/// (`passenger`, since 2026-12-03), which the door gets you out of; and
+/// there the fist is put away too, which in your own car backs it and in
+/// someone else's would do nothing (mine).
+/// Written only as it changes.
+#[allow(clippy::type_complexity)]
 fn show_car_buttons(
     me: Query<&Venue, With<Player>>,
     driving: Res<Driving>,
     building: Res<crate::builder::Building>,
     mut bags: Query<&mut Visibility, (With<BagButton>, Without<ExitButton>)>,
     mut doors: Query<&mut Visibility, (With<ExitButton>, Without<BagButton>)>,
+    mut fists: Query<&mut Visibility, (With<PunchButton>, Without<BagButton>, Without<ExitButton>)>,
 ) {
     let Ok(&here) = me.single() else {
         return;
     };
     let shown = |shown: bool| if shown { Visibility::Inherited } else { Visibility::Hidden };
-    let in_the_car = driving.on();
+    let in_the_car = driving.in_a_car();
     // And on your plot in a game of House Builder while its time to build
     // runs (since 2026-11-29): the game's bag, to build out of.
     let building_here = building.0.is_some_and(|plot| here == Venue::Plot(plot));
@@ -882,6 +888,9 @@ fn show_car_buttons(
     }
     for mut door in &mut doors {
         door.set_if_neq(shown(in_the_car));
+    }
+    for mut fist in &mut fists {
+        fist.set_if_neq(shown(driving.lift().is_none()));
     }
 }
 
@@ -1817,21 +1826,85 @@ fn name_rim(corner: Vec2) -> impl Bundle {
 /// it once the server has said what it is ([`YourTag`]): as the app opens,
 /// again when you sign up or change it (`signup`), as the tag comes and
 /// goes with the connection, and on a plate put up afresh ([`restyle`]).
+///
+/// **In a rated game played online your rank in it goes before your name**,
+/// as it does over your head for everyone else there and in the chat
+/// (since 2026-12-03; Hajun: "make it so that your name, not just the bots
+/// name are shown as "Rank + name" in both chat and as ur nametag in the
+/// game, ofc not as the main nametag in the lobby cuz its minigame
+/// specific"; `roundtown_net::rank::game_at`, the server's
+/// `Ranks::called`): "Gold Hajooon", in the words the server calls
+/// everyone by, and with no tag after it there ([`Called::plate`]: the
+/// longest name behind "Grandmaster" and before its tag reached under
+/// what a game has at the top's middle, Knock Off's turn; seen in the
+/// desktop build with a name of sixteen of the widest letters). The tier
+/// is the one you went in at ([`Called`]), as the server's is, whatever
+/// the game does to your rank at its end; and until the server has said
+/// where you stand (the app opened again in a game), your name and tag.
 fn show_name(
-    me: Query<Ref<Name>, With<Player>>,
+    me: Query<(Ref<Name>, Ref<Venue>), With<Player>>,
     tag: Res<YourTag>,
+    (online, ranked): (Res<crate::net::Online>, Res<crate::rank::Ranked>),
+    mut called: Local<Called>,
     // (The name, and the four copies of it that are its stroke.)
     mut plates: Query<&mut Text, Or<(With<NamePlate>, With<NameRim>)>>,
 ) {
-    let Ok(name) = me.single() else {
+    let Ok((name, venue)) = me.single() else {
         return;
     };
+    let was = called.0;
+    called.go(online.is().then(|| roundtown_net::rank::game_at(*venue)).flatten(), |game| {
+        let sr = ranked.standing(game)?.sr;
+        Some(roundtown_net::rank::Tier::of(sr.unwrap_or(roundtown_net::rank::START_SR)))
+    });
+    let stale = name.is_changed() || tag.is_changed() || called.0 != was;
     for mut text in &mut plates {
-        if name.is_changed() || tag.is_changed() || text.is_added() {
-            let shown = on_the_plate(&name, tag.0);
+        if stale || text.is_added() {
+            let shown = called.plate(&name, tag.0);
             if text.0 != shown {
                 text.0 = shown;
             }
+        }
+    }
+}
+
+/// The rated game you are in, online, and the tier you went into it at:
+/// what your name on its plate is called by there ([`show_name`]).
+#[derive(Default, Clone, Copy, PartialEq, Debug)]
+struct Called(Option<(roundtown_net::Minigame, roundtown_net::rank::Tier)>);
+
+impl Called {
+    /// You are in `game` now, or in none: the tier is asked for (`tier`)
+    /// only as you go into one, and kept until you are out of it; asked
+    /// for again each time while it is not known, your name alone until
+    /// it is.
+    fn go(&mut self, game: Option<roundtown_net::Minigame>, tier: impl FnOnce(roundtown_net::Minigame) -> Option<roundtown_net::rank::Tier>) {
+        match (game, self.0) {
+            (Some(game), Some((in_it, _))) if game == in_it => {}
+            (Some(game), _) => self.0 = tier(game).map(|tier| (game, tier)),
+            (None, Some(_)) => self.0 = None,
+            (None, None) => {}
+        }
+    }
+
+    /// What `name` is called: by the tier before it in a game, as the
+    /// server writes it for everyone else (`rank::computer_name`), and
+    /// itself anywhere else.
+    fn name(&self, name: &str) -> String {
+        match self.0 {
+            Some((_, tier)) => roundtown_net::rank::computer_name(tier, name),
+            None => name.to_string(),
+        }
+    }
+
+    /// What the plate says of you, called `name`, your tag `tag` if it is
+    /// known: by your rank in a game that has one, as everyone else there
+    /// sees you, with no tag, which is for the town, where friends are
+    /// made; and anywhere else your name and tag ([`on_the_plate`]).
+    fn plate(&self, name: &str, tag: Option<u16>) -> String {
+        match self.0 {
+            Some(_) => self.name(name),
+            None => on_the_plate(name, tag),
         }
     }
 }
@@ -2070,6 +2143,31 @@ fn hush_welcome(up: Res<DialogUp>, mut welcomes: Query<&mut Headline, With<Welco
         return;
     }
     for mut headline in &mut welcomes {
+        if headline.out == HUSH_SECS {
+            continue;
+        }
+        let solid = headline.solid();
+        headline.out = HUSH_SECS;
+        headline.secs = headline.age + HUSH_SECS * solid;
+    }
+}
+
+/// Something up in the middle of the screen that no headline is drawn
+/// behind (since 2026-12-03): Bridge Wars' panel for whoever is out
+/// (`arena::out`), which is see-through, and had "Team Blue eliminated!"
+/// written across the back of its own words.
+#[derive(Component)]
+pub(crate) struct HushesHeadlines;
+
+/// While anything that hushes headlines is up ([`HushesHeadlines`]), every
+/// headline goes at once, as the welcome does under a window
+/// ([`hush_welcome`]), and one put up meanwhile is never seen: what it
+/// says is in the chat too.
+fn hush_under(panels: Query<(), With<HushesHeadlines>>, mut headlines: Query<&mut Headline>) {
+    if panels.is_empty() {
+        return;
+    }
+    for mut headline in &mut headlines {
         if headline.out == HUSH_SECS {
             continue;
         }
@@ -3173,6 +3271,80 @@ mod tests {
     use super::*;
 
     #[test]
+    fn your_name_s_plate_has_your_rank_before_it_in_a_rated_game_and_the_tier_you_went_in_at() {
+        use roundtown_net::Minigame;
+        use roundtown_net::rank::Tier;
+        // In the town, and in any game with no rank: your name.
+        let mut called = Called::default();
+        called.go(None, |_| unreachable!("no game, no rank asked for"));
+        assert_eq!(called.name("Hajooon"), "Hajooon");
+        assert_eq!(called.plate("Hajooon", Some(5571)), "Hajooon#5571");
+        // Into Bridge Wars at Gold: "Gold Hajooon" on the plate, with no
+        // tag after it there.
+        called.go(Some(Minigame::BridgeWars), |_| Some(Tier::Gold));
+        assert_eq!(called.plate("Hajooon", Some(5571)), "Gold Hajooon");
+        // Whatever the game does to your rank at its end, the tier you went
+        // in at, as the server has it: not asked for again.
+        called.go(Some(Minigame::BridgeWars), |_| unreachable!("still in it"));
+        assert_eq!(called.name("Hajooon"), "Gold Hajooon");
+        // Out of it, your name; and another game, its own rank.
+        called.go(None, |_| unreachable!());
+        assert_eq!(called.name("Hajooon"), "Hajooon");
+        called.go(Some(Minigame::KnockOff), |_| Some(Tier::Bronze));
+        assert_eq!(called.name("Hajooon"), "Bronze Hajooon");
+        called.go(Some(Minigame::HouseBuilder), |game| Some(if game == Minigame::HouseBuilder { Tier::Diamond } else { Tier::Bronze }));
+        assert_eq!(called.name("Hajooon"), "Diamond Hajooon");
+        // The app opened again in a game, the server not yet having said
+        // where you stand: your name alone, and the rank as soon as it has.
+        let mut called = Called::default();
+        called.go(Some(Minigame::BridgeWars), |_| None);
+        assert_eq!(called.name("Hajooon"), "Hajooon");
+        assert_eq!(called.plate("Hajooon", Some(5571)), "Hajooon#5571");
+        called.go(Some(Minigame::BridgeWars), |_| Some(Tier::Platinum));
+        assert_eq!(called.name("Hajooon"), "Platinum Hajooon");
+    }
+
+    #[test]
+    fn no_headline_is_seen_behind_what_hushes_them() {
+        use bevy::ecs::system::RunSystemOnce;
+        use std::time::Duration;
+        let mut world = World::new();
+        world.insert_resource(Time::<()>::default());
+        let step = |world: &mut World, secs: f32| {
+            world.resource_mut::<Time>().advance_by(Duration::from_secs_f32(secs));
+            world.run_system_once(hush_under).expect("hushed");
+            world.run_system_once(fade_headlines).expect("faded");
+        };
+        let say = |world: &mut World| {
+            world
+                .run_system_once(|mut commands: Commands| {
+                    announce(&mut commands, None, "Team Blue eliminated!", HEADLINE, 3.0);
+                })
+                .expect("said");
+        };
+        let up = |world: &mut World| world.query::<&Headline>().iter(world).count();
+        // Nothing in the way: up its seconds, as ever.
+        say(&mut world);
+        step(&mut world, 1.0);
+        assert_eq!(up(&mut world), 1);
+        // The panel comes up: gone within the moment a welcome takes.
+        let panel = world.spawn(HushesHeadlines).id();
+        step(&mut world, 0.05);
+        assert_eq!(up(&mut world), 1, "going");
+        step(&mut world, HUSH_SECS);
+        assert_eq!(up(&mut world), 0);
+        // One said while it is up is never seen.
+        say(&mut world);
+        step(&mut world, 0.01);
+        assert_eq!(up(&mut world), 0);
+        // And with the panel gone, they are back.
+        world.despawn(panel);
+        say(&mut world);
+        step(&mut world, 1.0);
+        assert_eq!(up(&mut world), 1);
+    }
+
+    #[test]
     fn the_welcome_goes_at_once_when_a_window_comes_up_over_it() {
         use bevy::ecs::system::RunSystemOnce;
         use std::time::Duration;
@@ -3254,6 +3426,16 @@ mod tests {
         let you = world.spawn((Player, Venue::Home)).id();
         let bag = world.spawn((BagButton, Visibility::Inherited)).id();
         let door = world.spawn((ExitButton, Visibility::Inherited)).id();
+        let picture: Handle<Image> = Handle::default();
+        let fist = world
+            .spawn((
+                PunchButton {
+                    picture: picture.clone(),
+                    reverse: picture,
+                },
+                Visibility::Inherited,
+            ))
+            .id();
         let shown = |world: &World, button: Entity| world.get::<Visibility>(button) == Some(&Visibility::Inherited);
         // At home, as in House Builder's lobby and plots, under the town's
         // buttons: away, and no door.
@@ -3275,14 +3457,23 @@ mod tests {
         *world.get_mut::<Venue>(you).expect("a venue") = Venue::Town;
         world.run_system_once(show_car_buttons).expect("shown");
         assert!(shown(&world, bag) && !shown(&world, door));
-        // In your car: the door out of it, and the bag away.
+        // In your car: the door out of it, and the bag away; the fist
+        // stays, which backs the car.
         world.insert_resource(Driving::for_tests(true));
         world.run_system_once(show_car_buttons).expect("shown");
-        assert!(!shown(&world, bag) && shown(&world, door));
+        assert!(!shown(&world, bag) && shown(&world, door) && shown(&world, fist));
         // Out again: as it was.
         world.insert_resource(Driving::for_tests(false));
         world.run_system_once(show_car_buttons).expect("shown");
-        assert!(shown(&world, bag) && !shown(&world, door));
+        assert!(shown(&world, bag) && !shown(&world, door) && shown(&world, fist));
+        // In a car someone else drives: the door too, and no fist, which
+        // would do nothing there.
+        world.insert_resource(Driving::riding_for_tests());
+        world.run_system_once(show_car_buttons).expect("shown");
+        assert!(!shown(&world, bag) && shown(&world, door) && !shown(&world, fist));
+        world.insert_resource(Driving::for_tests(false));
+        world.run_system_once(show_car_buttons).expect("shown");
+        assert!(shown(&world, bag) && !shown(&world, door) && shown(&world, fist));
     }
 
     #[test]

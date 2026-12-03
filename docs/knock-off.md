@@ -6,6 +6,7 @@
 
 ## Contents
 
+00. 2026-12-03: everyone at the table is called by their rank (`docs/ranks.md`)
 0. 2026-11-30: the ice breaks most at first and less and less after, and the computer's players are bolder; games over a turn shorter
 1. Later on 2026-11-27: a jump button, and the power column and Ready over it; everyone hops, the computer's players now and then; APK 62, deployed, never seen running
 2. 2026-11-27: every table its own island, thrown as blobmaker.app throws its blobs, and everyone begins where they stood; protocol 26, the server deployed, APK 61
@@ -15,6 +16,18 @@
 6. Later still on 2026-11-18, after a play-test: the camera comes in as the ice breaks, a hit is felt, nothing stands over the play, the ice breaks into pieces, and whoever wins has a moment
 7. Later on 2026-11-18, after a check of it: the last person to leave is paid for their place online too, where you came is the game's own word for it, a device that comes back is held ready if it was, and every slide begins on every device the moment it begins
 8. Since 2026-11-18 Knock Off is a game people play, online and offline: four on a disc of ice in the sea, everyone aiming at once in secret and sliding at once, the ice breaking a metre a turn
+
+## 2026-12-03: everyone at the table is called by their rank
+
+Hajun: "make it so that your name, not just the bots name are shown as
+"Rank + name" in both chat and as ur nametag in the game" (all of it:
+`docs/ranks.md`, at the top). At a table of Knock Off online, each person
+is "Bronze Hajun" as the computer's are "Gold Ddong": over their head, on
+the board, in "X knocked Y into the sea", in the results' rows; written by
+the server as everyone goes to the table (`tables::bring_in`), by the tier
+each went in at, and their own name again the moment they are back in the
+town. Your own is on the plate top left. Nothing of the game changed, and
+`knockoffgameevent.md` is as it was.
 
 ## 2026-11-30: the ice breaks most at first and less and less after, and the computer's players are bolder; games over a turn shorter
 

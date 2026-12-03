@@ -7,6 +7,58 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 81: out before your teammate, rank before names, titles under names, riding in someone's car; and the server deployed
+
+2026-12-04, 00:34 here (15:34 UTC on the 3rd), at Hajun's "deploy, build,
+and push". What is in it: the top entries of `docs/bridge-wars.md`
+("You're out!" with Spectate and Exit, "Your team placed 3rd!", a game
+left paid and rated as your team ends), `docs/friends.md` (an invitation
+and someone joining said across the screen), `docs/ranks.md` ("120 more to
+Silver", the plate after a game opening the selector, everyone called by
+their rank in a rated game, your rank in each game a title),
+`docs/town.md` (the title you wear on a plate under your name) and
+`docs/vehicles.md` (riding in the car someone else drives).
+
+- **The server first** (`docs/online.md`, at the top): deployed at
+  15:25:57 UTC, checked with this PC's own account, and only then the
+  library built, so that no app was ever out with a server behind it.
+  Protocol 28 still: **APK 67 to 80 play on** against the new server,
+  without the new things, and see everyone's rank before their name in a
+  rated game, the names being the server's.
+- **From the working tree**, nobody else at work in it (the other session
+  idle, its work committed, and told). `versionCode` 81, read back with
+  `aapt dump badging`. cargo ndk 2 m 54 s (`release-android`), stripped
+  from 211.7 MB to 116.5 MB, `GameActivity_onCreate` and the ten
+  `MainActivity` methods in it, and in it by name "is still fighting",
+  "invited you to join their group", "more to {tier}" and "Your team
+  placed {place}!", with none of the names of the throwaway code the runs
+  were driven with. Gradle 17 s. 147,291,839 bytes: 316 of the game's
+  files under `assets/`, each equal byte for byte to the one on disk and
+  to the one in APK 80 (none added, gone or changed; of all else in the
+  APK only the library and the manifest differ from 80's), the library
+  equal to the stripped one; `assets/`, 632 files, hashed the same before
+  the build and after Gradle, and `ui.ron` whole in the library as it is
+  on disk.
+- **The library is 2.9 MB smaller than APK 80's with more code in it**,
+  which was looked into before it was trusted: the two fonts are in the
+  library several times over, four of each in APK 80's and three of each
+  in this one. They are compiled in as a `const` (`font::INTER`,
+  `HANGUL`), which the compiler copies in wherever it is used, and how
+  many copies it keeps is its own affair from build to build; one of each
+  less is 3,137,468 bytes, and the code itself is 103 KB more. Both fonts
+  are in it whole, and the three baked maps, counted. **Not done**: a
+  `static` for a `const` there would keep one of each, 6 MB less of a
+  116 MB library; his to ask for.
+- **Before it**: the unit tests (723 of `cargo test --lib`, 345 of `-p
+  roundtown_net`, 171 of `-p roundtown_server`), the iPhone's type-check,
+  and the desktop build run hidden, offline and in one, two and three
+  copies against a server on this PC, by day and by night (each of the
+  entries above says what was looked at). The library compiling at all is
+  the first check there has been of this work for Android.
+- Committed and pushed in one commit with this entry.
+- **Not installed on a phone from here**: none was attached, and nothing
+  of it has been seen on one.
+
 ## APK 80: the clouds flat, as a picture's are; the sunset and the sunrise in its violet and pink; built from a clean copy
 
 2026-12-03, 21:17 here (12:17 UTC). Not asked for in so many words:

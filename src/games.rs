@@ -79,7 +79,12 @@ use crate::{CloseUp, Player};
 /// their corners; on a card, its heading, the badge and the gaps round it,
 /// what is under the badge and a group's line, and the band along its
 /// bottom and its words; and the foot, from the cards to the window's
-/// bottom, and its words.
+/// bottom, and its words. **A card is 2.4 taller than he drew it since
+/// 2026-12-03** (44.5 until then), for the line he asked for under the SR,
+/// "50 more to Diamond" ([`MORE_TEXT`], a little under a group's line's
+/// size, so that the longest there is, "250 more to Grandmaster", is clear
+/// of a card's sides): with a group's line under that too, the two would
+/// not have stood over the band.
 const WIDTH: f32 = 118.4;
 const TITLE_IN: f32 = 6.0;
 const TITLE_DOWN: f32 = 6.2;
@@ -93,7 +98,7 @@ const BUTTON_ROUNDED: f32 = 0.6;
 const CARDS_DOWN: f32 = 11.2;
 const CARDS_IN: f32 = 8.0;
 const CARD_WIDTH: f32 = 31.8;
-const CARD_HEIGHT: f32 = 44.5;
+const CARD_HEIGHT: f32 = 46.9;
 const CARD_GAP: f32 = 3.5;
 const CARD_ROUNDED: f32 = 2.0;
 const HEADING_TEXT: f32 = 3.2;
@@ -102,6 +107,7 @@ const BADGE_ABOVE: f32 = 2.3;
 const BADGE_BELOW: f32 = 1.3;
 const PLACE_TEXT: f32 = 4.0;
 const UNDER_TEXT: f32 = 3.2;
+const MORE_TEXT: f32 = 2.3;
 const GROUP_TEXT: f32 = 2.5;
 const BAND: f32 = 11.7;
 const BAND_TEXT: f32 = 3.3;
@@ -148,6 +154,12 @@ const LOADING_OUT: f32 = 0.3;
 /// The root of the dialog, the dark behind it.
 #[derive(Component)]
 struct GamesDialog;
+
+/// Something on the screen a press on which opens the dialog, as the
+/// gamepad does and only when that would ([`choose`]): the plate that says
+/// what a game did to your rank (`rank`, since 2026-12-03, Hajun's).
+#[derive(Component)]
+pub(crate) struct Opens;
 
 /// What a press on one of the dialog's buttons does: a game's card, the
 /// Leaderboard, or shutting it.
@@ -353,7 +365,7 @@ fn spawn_note(commands: &mut Commands, assets: &AssetServer, row: Entity, note: 
 #[allow(clippy::too_many_arguments)]
 fn choose(
     click: On<Pointer<Click>>,
-    buttons: Query<(), With<GamesButton>>,
+    buttons: Query<(), Or<(With<GamesButton>, With<Opens>)>>,
     choices: Query<&Choice>,
     me: Query<&Venue, With<Player>>,
     close_up: Res<CloseUp>,
@@ -714,6 +726,18 @@ fn spawn_card(commands: &mut Commands, assets: &AssetServer, row: Entity, game: 
         rank::stroked_place(commands, badge, place, PLACE_TEXT, BADGE * 0.12);
     }
     commands.spawn((ChildOf(top), window::words(shown.under.clone(), UNDER_TEXT, colours.words)));
+    // Right under the SR, smaller and fainter: how much more the tier over
+    // yours wants ("50 more to Diamond", Hajun's, 2026-12-03).
+    if let Some(more) = shown.more.clone() {
+        commands.spawn((
+            ChildOf(top),
+            Node {
+                margin: UiRect::top(Val::VMin(0.4)),
+                ..default()
+            },
+            window::words(more, MORE_TEXT, colours.soft),
+        ));
+    }
     if let Some(group) = shown.group.clone() {
         commands.spawn((
             ChildOf(top),
@@ -939,8 +963,11 @@ mod tests {
         let cards = shown().len() as f32;
         let wide = 2.0 * CARDS_IN + cards * CARD_WIDTH + (cards - 1.0) * CARD_GAP;
         assert!((wide - WIDTH).abs() < 0.5, "{wide} in {WIDTH}");
+        // (63.7 as he drew it; a card 2.4 taller since 2026-12-03, for the
+        // line under the SR, and still under the board that opens over it.)
         let tall = CARDS_DOWN + CARD_HEIGHT + FOOT;
-        assert!((tall - 63.7).abs() < 0.5, "{tall}");
+        assert!((tall - 66.1).abs() < 0.5, "{tall}");
+        assert!(tall <= leaderboard::HEIGHT, "{tall}");
         for ratio in [4.0 / 3.0, 16.0 / 9.0, 19.5 / 9.0] {
             assert!(WIDTH <= 100.0 * ratio - 2.0 * hud::EDGE, "{ratio}");
             assert!(tall <= 100.0 - 2.0 * hud::EDGE);
@@ -966,7 +993,10 @@ mod tests {
         assert!(across(&ui.words.rank.grandmaster, HEADING_TEXT) <= inside);
         assert!(across("0/5 Placements", UNDER_TEXT) <= inside);
         assert!(across(&fill(&ui.words.rank.group, &[("sr", "1020")]), GROUP_TEXT) <= inside);
-        let down = HEADING_TEXT * 1.2 + BADGE_ABOVE + BADGE + BADGE_BELOW + UNDER_TEXT * 1.2 + 0.4 + GROUP_TEXT * 1.2;
+        // The longest of "{sr} more to {tier}": 250 short of Grandmaster.
+        let more = fill(&ui.words.rank.more_to, &[("sr", "250"), ("tier", ui.words.rank.grandmaster.as_str())]);
+        assert!(across(&more, MORE_TEXT) <= inside, "{more}");
+        let down = HEADING_TEXT * 1.2 + BADGE_ABOVE + BADGE + BADGE_BELOW + UNDER_TEXT * 1.2 + 0.4 + MORE_TEXT * 1.2 + 0.4 + GROUP_TEXT * 1.2;
         assert!(down <= CARD_HEIGHT - BAND - 1.0, "{down}");
         // Along the foot: what a game costs and what first place is paid,
         // and when the season ends, apart.

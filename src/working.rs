@@ -542,7 +542,7 @@ fn offer(
     let you = me
         .single()
         .ok()
-        .filter(|&(_, &venue, rests)| crate::rest::rests_here(venue) && !rests && !dialog.0 && !close_up.busy() && !driving.on() && !customize.on());
+        .filter(|&(_, &venue, rests)| crate::rest::rests_here(venue) && !rests && !dialog.0 && !close_up.busy() && !driving.in_a_car() && !customize.on());
     let here = me.single().map_or(Venue::Town, |(_, &venue, _)| venue);
     if let (Some((you, ..)), Some(island)) = (you, islands.get(here)) {
         for (piece, of, place, &venue, bounds, shown, mine, theirs, running) in &pieces {

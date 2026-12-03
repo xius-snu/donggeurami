@@ -7,6 +7,49 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Asked into a group, and someone come into yours, said across the screen (2026-12-03)
+
+Hajun: "also this is minor thing, but when u invite your friend to a group
+and they joined, it should give text popup notification that they joined
+your group, and also when u got the invite, it should say that that person
+invited you to join their group."
+
+- **"{name} invited you to join their group."** (`words.friends.
+  invited_you`) is across the screen as a friend asks you into their
+  group: until now the invitation only came into your inbox, the count on
+  the two people's button going up.
+- **"{name} joined your group."** (`words.friends.joined`) as someone comes
+  into the group you are in: to whoever asked them, and to everyone else
+  already in it (mine: he spoke of the one who invites).
+- Both are the line the panel already puts across the screen for what is
+  said to you while it is as likely shut (`toast`, where "Your group is
+  playing ..." and "Only the leader ..." are said): one at a time, the
+  newest.
+- **By the device alone, from what the server says anyway** (`friends::
+  hear`, `newly_invited`, `newly_joined`): the inbox and the group, each
+  told whole whenever it changes, are compared with what they were.
+  Nothing new is sent, `server/src/social.rs` is as it was, and an app
+  with it shows both against the server as it is today. An invitation that
+  still waits and is asked again is the same one and is said once (the
+  server sends nothing for it). Coming into someone else's group, nothing
+  is said to you of yourself; nor of whoever was in the group, or in your
+  inbox, as the app came online (`Friends::greeted`: what the server says
+  as you come is how things stand, not news).
+- **Not said** (mine, left as it is): when someone leaves, is put out, or
+  says no; and to a leader whose whole group is moved to another channel
+  of the town in the moment someone joins, who is told that instead, the
+  one line being the newest.
+
+- **Checked**: the unit tests
+  (`being_asked_into_a_group_and_someone_coming_into_yours_are_said_across_the_screen`;
+  all 723 of `cargo test --lib`). Two copies of the desktop build,
+  hidden, against a server on this PC, by day and by night: "Mochi
+  invited you to join their group." across the screen of the one asked,
+  with the 1 on the two people's button, and "Dubu joined your group."
+  across the screen of the one who asked. **Not checked**: a phone; a
+  group of three or four, where those already in it are told too;
+  against the VM, whose server is as it was.
+
 ## The panel opens on Friends, the House tab on your own house (later on 2026-11-27)
 
 Hajun, after APK 62: "also each time u open the social panel, it should be

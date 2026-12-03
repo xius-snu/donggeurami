@@ -67,6 +67,7 @@ mod net;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod pace;
 mod pass;
+mod passenger;
 mod push;
 mod quick;
 mod range;
@@ -1680,6 +1681,7 @@ pub fn main() {
     // Sitting and lying down on what stands on the town's plots; what there
     // works, is switched and is run; and what keeps things, opened.
     rest::plugin(&mut app);
+    passenger::plugin(&mut app);
     working::plugin(&mut app);
     storage::plugin(&mut app);
     resident::plugin(&mut app);
@@ -3460,11 +3462,21 @@ fn read_player_input(
     (outfit, clock): (Res<arena::Outfit>, Res<arena::FightTime>),
     cameras: Query<&Transform, (With<ThirdPersonCamera>, Without<Player>)>,
     mut players: Query<
-        (&Transform, &Venue, &mut Intent, &mut WalkCycle, Has<Dead>, Has<Drinking>, Has<Squashed>, Has<Frozen>, Has<rest::Resting>),
+        (
+            &Transform,
+            &Venue,
+            &mut Intent,
+            &mut WalkCycle,
+            Has<Dead>,
+            Has<Drinking>,
+            Has<Squashed>,
+            Has<Frozen>,
+            (Has<rest::Resting>, Has<passenger::Aboard>),
+        ),
         With<Player>,
     >,
 ) {
-    let Ok((transform, &venue, mut intent, mut walk, dead, drinking, squashed, frozen, resting)) = players.single_mut() else {
+    let Ok((transform, &venue, mut intent, mut walk, dead, drinking, squashed, frozen, (resting, aboard))) = players.single_mut() else {
         return;
     };
     // A dialog is up: you stand and wait for it to be answered. Dead, you
@@ -3477,8 +3489,9 @@ fn read_player_input(
         return;
     }
     // Sat or lying on something (`rest`), you stay there whatever the stick
-    // says; the jump button alone is read, which gets you up.
-    if resting {
+    // says; the jump button alone is read, which gets you up. And so in a
+    // car someone else drives (`passenger`), which it gets you out of.
+    if resting || aboard {
         *intent = Intent {
             jump: keyboard.just_pressed(KeyCode::Space) || controls.jump_just_pressed,
             ..default()
@@ -3585,10 +3598,11 @@ type Bodies<'w, 's> = Query<
         &'static mut Shove,
         Has<StaysAshore>,
         // Dead, or lying flat where a bus ran it over ([`Squashed`]), or
-        // sat or lying on something (`rest::Resting`): neither moving nor
-        // in anyone's way. Held where a game puts it ([`Frozen`]), not
-        // moved here.
-        (Has<Dead>, Has<Squashed>, Option<&'static Frozen>, Has<rest::Resting>),
+        // sat or lying on something (`rest::Resting`), or riding in a car
+        // someone else drives (`passenger::Aboard`): neither moving nor in
+        // anyone's way. Held where a game puts it ([`Frozen`]), not moved
+        // here.
+        (Has<Dead>, Has<Squashed>, Option<&'static Frozen>, Has<rest::Resting>, Has<passenger::Aboard>),
     ),
 >;
 
@@ -3622,7 +3636,9 @@ pub(crate) fn move_bodies(
     // moved, but stands in the way.
     let movers: Vec<(Entity, Venue)> = bodies
         .iter()
-        .filter(|(.., (dead, flat, frozen, resting))| !dead && !flat && !resting && !frozen.is_some_and(|frozen| frozen.placed))
+        .filter(|(.., (dead, flat, frozen, resting, aboard))| {
+            !dead && !flat && !resting && !aboard && !frozen.is_some_and(|frozen| frozen.placed)
+        })
         .map(|(entity, _, _, venue, ..)| (entity, *venue))
         .collect();
     for (mover, venue) in movers {
@@ -3643,7 +3659,9 @@ pub(crate) fn move_bodies(
         solids.extend(
             bodies
                 .iter()
-                .filter(|(other, _, _, at, .., (dead, flat, _, resting))| *other != mover && **at == venue && !dead && !flat && !resting)
+                .filter(|(other, _, _, at, .., (dead, flat, _, resting, aboard))| {
+                    *other != mover && **at == venue && !dead && !flat && !resting && !aboard
+                })
                 .map(|(_, other, collider, ..)| (other.translation, *collider)),
         );
         let Ok((_, mut body, _, _, intent, mut jump, mut riding, mut shove, stays_ashore, _)) = bodies.get_mut(mover)
@@ -3886,7 +3904,7 @@ fn start_punch(
     // Carrying a plank, your hands are full: no punch (`bridge`; Hajun,
     // 2026-11-09: "dont allow punching").
     let asked = pressed.read().count() > 0 || keyboard.just_pressed(KeyCode::KeyF);
-    if !asked || dialog.0 || driving.on() || bridging.0 {
+    if !asked || dialog.0 || driving.in_a_car() || bridging.0 {
         return;
     }
     let Ok((you, body, &venue, intent, dead, team, drinking, (squashed, frozen, resting, wears))) = me.single() else {
@@ -4143,9 +4161,10 @@ pub(crate) fn follow_camera(
         view = there;
     }
     // Both only written when they change, so that a camera at rest is not
-    // taken for one that moved. In the car, you are the car (`drive`);
-    // dead, you are not there (`arena`).
-    body.set_if_neq(if driving.on() || dead || inside_you(view.translation, player) {
+    // taken for one that moved. In the car, you are the car (`drive`), and
+    // so in one someone else drives (`passenger`); dead, you are not there
+    // (`arena`).
+    body.set_if_neq(if driving.in_a_car() || dead || inside_you(view.translation, player) {
         Visibility::Hidden
     } else {
         Visibility::Inherited

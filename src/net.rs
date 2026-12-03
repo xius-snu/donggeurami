@@ -827,7 +827,9 @@ fn hear(
             | Tell::Search(_)
             | Tell::Rank(_)
             // An anchor's laser has shot someone (`arena::laser`).
-            | Tell::Zapped { .. } => {}
+            | Tell::Zapped { .. }
+            // Who rides in whose car (`passenger`).
+            | Tell::Passengers(_) => {}
         }
     }
 }
@@ -1126,18 +1128,21 @@ fn hear_spots(
 /// not taken for someone who moved. Not anyone a game on this device puts
 /// where they are itself ([`Frozen`] `placed`, since 2026-11-18): as each
 /// device plays a slide of Knock Off out from the same start, by the
-/// town's clock.
+/// town's clock. Nor anyone who rides in a car someone else drives
+/// (`passenger`).
 fn smooth(
     time: Res<Time<Real>>,
     mut clock: ResMut<Clock>,
     cars: car::Cars,
-    mut bodies: Query<(&mut Transform, &Track, &mut Riding, Option<&Frozen>), With<Remote>>,
+    mut bodies: Query<(&mut Transform, &Track, &mut Riding, Option<&Frozen>, Has<crate::passenger::Aboard>), With<Remote>>,
 ) {
     let Some(server) = clock.now(time.elapsed_secs_f64()) else {
         return;
     };
-    for (mut transform, track, mut riding, frozen) in &mut bodies {
-        if frozen.is_some_and(|frozen| frozen.placed) {
+    for (mut transform, track, mut riding, frozen, aboard) in &mut bodies {
+        // Nor anyone riding in a car someone else drives, who is where
+        // that car is drawn here (`passenger::carry`, since 2026-12-03).
+        if frozen.is_some_and(|frozen| frozen.placed) || aboard {
             continue;
         }
         let Some((pose, aboard)) = drawn(&track.updates, server, |car, ago| cars.before(car, ago)) else {

@@ -72,7 +72,9 @@
 //! ([`AnchorBar`]), which a punch of another team's lands on as on a body
 //! ([`hit_anchors`]), `arena.anchor_health` of it, twenty punches; broken,
 //! it is gone from the map ([`break_anchors`]), and its team's dead stay
-//! dead, with Play again and Exit on a panel ([`Panel`]). The last team
+//! dead, with Play again and Exit on a panel ([`out::Panel`]; since
+//! 2026-12-03 Spectate in Play again's place while their teammate is
+//! still in it, and where the team came once it is out, `out`). The last team
 //! with anyone in play wins, or nobody when the time runs out: the result
 //! is up for [`RESULTS_SECS`], with the same buttons, and everyone is back
 //! in the town, the camera as it was. Until 2026-11-12 a bot went for
@@ -154,8 +156,11 @@
 mod laser;
 #[cfg(test)]
 mod nav_bake;
+mod out;
 mod squash;
 mod watch;
+
+pub(crate) use out::placed_line;
 
 use std::collections::HashMap;
 
@@ -181,7 +186,6 @@ use crate::ai;
 use crate::bridge;
 use crate::builder::{self, Fill};
 use crate::chat;
-use crate::window;
 use crate::drive::Driving;
 use crate::dynamite;
 use crate::fire;
@@ -251,13 +255,6 @@ const ALERT_GAP: f32 = 1.0;
 /// ground, clear of what lies on the pad and of what is dropping onto it.
 const GENERATOR_TEXT: f32 = 3.0;
 const GENERATOR_GAP: f32 = 0.55;
-/// The panel that says you are out ([`spawn_panel`]), a window as the
-/// friends' panel is one (`window`): how wide, its headline and the line
-/// under it, and how wide its two buttons are, for "Play again" to fit.
-const PANEL_WIDTH: f32 = 58.0;
-const PANEL_TITLE: f32 = 4.4;
-const PANEL_TEXT: f32 = 3.0;
-const PANEL_BUTTON_WIDTH: f32 = 22.0;
 /// How high over a body's feet its name and bar stand, in metres, how high
 /// over the ground an anchor's bar stands over its pillar (0.65 m over its
 /// top, 3.75 m up since the map of 2026-11-11; 4.6 over a top at 3.96
@@ -308,6 +305,9 @@ pub(crate) enum Ask {
     Again,
     /// Back to the town, from the same panel.
     Exit,
+    /// To look on at your teammate, out before them: from the same panel
+    /// (since 2026-12-03, `out`).
+    Spectate,
 }
 
 /// What a tap on the board or a panel's button asks for.
@@ -732,6 +732,20 @@ struct Game {
     /// paid (`rules::places`, since 2026-11-18, with the fee). Online the
     /// server pays.
     out_at: [Option<f32>; ARENA_TEAMS],
+    /// Out before your teammate, you are looking on at them (since
+    /// 2026-12-03, `out`): the panel away and the camera over them, until
+    /// they are out too or the game is over.
+    spectating: bool,
+    /// Where your team came, from 0, teams that went together sharing a
+    /// place, once that is known (`out::place`): by this device's own
+    /// count as its team goes out or the game ends, and online by the
+    /// server's word after that (`rank::Placed`), which is the last word.
+    placed: Option<u8>,
+    /// Your team has been seen in the fight by this device: only then is
+    /// its going counted here (`out::place`). A game come back to with
+    /// the team out already is not, how many teams it outlasted not being
+    /// known.
+    team_seen_in: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -771,6 +785,12 @@ impl Game {
     /// Your team.
     fn my_team(&self) -> u8 {
         arena_team(self.me)
+    }
+
+    /// Whether you are out of it for good, in a game that is yours to
+    /// play: the panel's to say, and the game's end with it (`out`).
+    fn out_of_it(&self) -> bool {
+        !self.watched && self.out.get(self.me).copied().unwrap_or(false)
     }
 
     /// Whether `seat` is your own to play: yours, in a game that is not
@@ -1348,13 +1368,6 @@ pub(crate) struct DamageNumber {
     healed: bool,
 }
 
-/// The panel in the middle of the screen with Play again and Exit on it,
-/// while you are out. (The end had one too for a day; Hajun found a
-/// "times up popup" in the way and had it taken out, 2026-11-09: the end
-/// is a headline now.)
-#[derive(Component)]
-struct Panel;
-
 /// Bridge Wars' reading of taps and the game they drive: ahead of your own
 /// walking, and of the islands being shown, so that wherever it sends you
 /// is drawn the same frame.
@@ -1392,7 +1405,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(Update, taken_elsewhere.before(crate::table::TableSystems))
         .add_systems(
             Update,
-            (hear, follow_round, cut_off, play, timetable, warn_of_the_anchor, gather, sell, use_things, publish, dress, show_board)
+            (hear, follow_round, cut_off, play, out::place, timetable, warn_of_the_anchor, gather, sell, use_things, publish, dress, show_board)
                 .chain()
                 .in_set(ArenaSystems)
                 .before(crate::read_player_input)
@@ -1415,8 +1428,11 @@ pub(crate) fn plugin(app: &mut App) {
                     .after(crate::move_bodies)
                     .after(fire::fly)
                     .before(crate::follow_camera),
-                (show_death, show_panel, place_tags, place_anchor_bars, float_numbers, write_over_generators)
+                (show_death, out::show, place_tags, place_anchor_bars, float_numbers, write_over_generators)
                     .after(crate::follow_camera),
+                // Out and looking on at your teammate: the camera over
+                // them, once everyone has moved.
+                out::look_on.after(crate::move_bodies).before(crate::follow_camera),
                 (paint_zombies, paint_anchors, fade_alerts, (lose_on_death, take_spoils, tell_metres).chain(), trap_alerts),
                 // What the game has said this frame, into the chat; and the
                 // builders the computer's players have out, where they are.
@@ -1804,6 +1820,21 @@ fn hear(
             Tell::Refused(refusal) => {
                 info!("the server turned that down: {refusal:?}");
             }
+            // Where your team came in the game on your screen, as the
+            // server placed it for its prizes (since 2026-12-03): the last
+            // word, over this device's own count (`out::place`). Of a game
+            // you had left, it is the town's to show (`rank`).
+            Tell::Rank(roundtown_net::rank::Tell::Placed(placed)) => {
+                if let Some(game) = game.as_deref_mut()
+                    && game.online
+                    && placed.game == roundtown_net::Minigame::BridgeWars
+                    && !placed.left
+                    && game.placed != Some(placed.place)
+                {
+                    info!("Bridge Wars: the server says your team came {}", placed.place);
+                    game.placed = Some(placed.place);
+                }
+            }
             _ => {}
         }
     }
@@ -1931,16 +1962,20 @@ fn follow_round(
             hud::announce(&mut commands, Some(&mine), &ui().words.arena.fight, hud::HEADLINE, FIGHT_SECS).insert(InArena);
         }
     }
-    if let Stage::Over { winner, .. } = stage
-        && !matches!(was, Stage::Over { .. })
-    {
-        announce_result(&mut commands, game.my_team(), winner);
-    }
     for (team, anchor) in round.anchors.iter().enumerate() {
         game.anchors[team] = f32::from(*anchor);
     }
     for seat in 0..ARENA_SEATS {
         game.out[seat] = round.is_out(seat);
+    }
+    // (After who is out: out in the very moment that ends the game, its
+    // result is the panel's to say, with where your team came, `out`. The
+    // headline stood behind the panel until 2026-12-03.)
+    if let Stage::Over { winner, .. } = stage
+        && !matches!(was, Stage::Over { .. })
+        && !game.out_of_it()
+    {
+        announce_result(&mut commands, game.my_team(), winner);
     }
     // Everyone's health: yours on your body, everyone else's on theirs,
     // the dead hidden and a number off whoever was hit since last time.
@@ -2129,7 +2164,7 @@ fn play(
         return;
     };
     let mut skip = false;
-    let (mut again, mut exit) = (false, false);
+    let (mut again, mut exit, mut spectate) = (false, false, false);
     for &ask in asks.read() {
         match ask {
             Ask::Enter => {
@@ -2143,6 +2178,7 @@ fn play(
             Ask::Skip => skip = true,
             Ask::Again => again = true,
             Ask::Exit => exit = true,
+            Ask::Spectate => spectate = true,
         }
     }
     let room = room.as_deref().copied();
@@ -2174,6 +2210,13 @@ fn play(
     *asked_in = false;
     let game = &mut *game;
     let free_to_leave = game.over() || game.out.get(game.me).copied().unwrap_or(false);
+    // Out before your teammate, and asked to look on at them (`out`): this
+    // device's own to do, online too, the server having nothing to say of
+    // where your camera is.
+    if spectate && !game.spectating && game.playing() && game.out_of_it() && game.mate_in_play().is_some() {
+        game.spectating = true;
+        info!("Bridge Wars: out, and looking on at seat {}", game.mate());
+    }
     if game.online {
         if skip {
             requests.write(NetAsk::Skip);
@@ -2335,7 +2378,10 @@ fn play(
             game.stage = match winner {
                 Some(winner) => {
                     info!("Bridge Wars: over, team {winner:?} wins");
-                    announce_result(&mut commands, game.my_team(), winner);
+                    // (Out, it is the panel's to say: `out`.)
+                    if !game.out_of_it() {
+                        announce_result(&mut commands, game.my_team(), winner);
+                    }
                     // Your seat paid by how your team came, as the
                     // server pays online (`rules::PRIZES`); a game the
                     // computer plays alone, to be watched, nothing.
@@ -2463,6 +2509,9 @@ fn open(
         shed_at: 0,
         buses: None,
         out_at: [None; ARENA_TEAMS],
+        spectating: false,
+        placed: None,
+        team_seen_in: false,
     }
 }
 
@@ -3307,10 +3356,32 @@ pub(crate) fn alert(commands: &mut Commands, images: &mut Assets<Image>, line: &
         });
 }
 
+/// How strongly an alert is drawn `age` seconds after it went up: coming
+/// in, held, and going.
+fn alert_strength(age: f32) -> f32 {
+    (age / ALERT_IN).min((ALERT_SECS - age) / ALERT_OUT).clamp(0.0, 1.0)
+}
+
+/// How old an alert of `age` is a frame of `dt` seconds on. **`hushed`,
+/// with something up that no line is drawn behind** (`hud::HushesHeadlines`:
+/// the panel for whoever is out, which is see-through and stands where
+/// these lines are written; since 2026-12-03), it is put into its going
+/// from however strong it is and gone in `hud::HUSH_SECS`, as a headline
+/// is (`hud::hush_under`); and one put up meanwhile is never seen.
+fn alert_aged(age: f32, dt: f32, hushed: bool) -> f32 {
+    if !hushed {
+        return age + dt;
+    }
+    let going = ALERT_SECS - ALERT_OUT * alert_strength(age);
+    age.max(going) + dt * ALERT_OUT / hud::HUSH_SECS
+}
+
 /// Brings each alert up, holds it, and takes it away again, its picture
-/// with its words.
+/// with its words; at once, while anything is up that hushes such lines
+/// ([`alert_aged`]).
 fn fade_alerts(
     time: Res<Time>,
+    hushers: Query<(), With<hud::HushesHeadlines>>,
     mut alerts: Query<(Entity, &mut Alert, &Children)>,
     mut lines: Query<(&mut TextColor, &mut TextShadow)>,
     mut pictures: Query<(&AlertPicture, &mut ImageNode)>,
@@ -3318,13 +3389,14 @@ fn fade_alerts(
 ) {
     let colours = ui().colours;
     let (ink, shadow) = (colours.arena.alert, colours.text_shadow);
+    let hushed = !hushers.is_empty();
     for (entity, mut alert, children) in &mut alerts {
-        alert.age += time.delta_secs();
+        alert.age = alert_aged(alert.age, time.delta_secs(), hushed);
         if alert.age >= ALERT_SECS {
             commands.entity(entity).despawn();
             continue;
         }
-        let solid = (alert.age / ALERT_IN).min((ALERT_SECS - alert.age) / ALERT_OUT).clamp(0.0, 1.0);
+        let solid = alert_strength(alert.age);
         for child in children.iter() {
             // Only while it is fading: held, the line is left alone.
             if let Ok((mut colour, mut under)) = lines.get_mut(child) {
@@ -3603,12 +3675,18 @@ fn announce_result(commands: &mut Commands, my_team: u8, winner: Option<u8>) {
         Some(_) => words.defeat.clone(),
         None => words.times_up.clone(),
     };
-    let caption = match winner {
+    let caption = Some(result_line(winner));
+    hud::announce(commands, caption.as_deref(), &title, hud::HEADLINE, RESULT_SECS).insert(InArena);
+}
+
+/// Who won, or that nobody did: the line a game's result is said in, over
+/// the headline, and on the panel of whoever is out (`out`).
+fn result_line(winner: Option<u8>) -> String {
+    let words = &ui().words.arena;
+    match winner {
         Some(team) => fill(&words.team_wins, &[("team", &team_name(team))]),
         None => words.draw.clone(),
-    };
-    let caption = Some(caption);
-    hud::announce(commands, caption.as_deref(), &title, hud::HEADLINE, RESULT_SECS).insert(InArena);
+    }
 }
 
 /// How long the result is across the screen, in seconds.
@@ -4791,7 +4869,8 @@ fn say_notices(time: Res<Time>, game: Option<Res<Game>>, mut said: MessageReader
 /// the team whose going ends the game, its result saying so; nor across the
 /// screen while you are out yourself (your own team's going too, which you
 /// are always out by), the panel saying so standing where the headline
-/// would (mine).
+/// would (mine). Looking on at your teammate, the panel away, it is across
+/// the screen again (since 2026-12-03, `out`).
 fn eliminate(game: Option<ResMut<Game>>, mut notices: MessageWriter<Notice>, mut log: ResMut<chat::Log>) {
     let Some(mut game) = game else {
         return;
@@ -4814,7 +4893,7 @@ fn eliminate(game: Option<ResMut<Game>>, mut notices: MessageWriter<Notice>, mut
         return;
     }
     let ending = game.teams_in_play().len() <= 1;
-    let me_out = game.out.get(game.me).copied().unwrap_or(false) && !game.watched;
+    let me_out = out::says(&game).is_some();
     let file = ui();
     for team in gone {
         if let Some(said) = game.eliminated.as_mut() {
@@ -4965,7 +5044,7 @@ fn your_team(team: u8) -> String {
 /// Puts "You died. Respawning in 4..." across the screen while you are
 /// dead and coming back, counting down in halves, and takes it away as you
 /// stand again ([`DeathWords`]). Out for good, the panel says so instead
-/// ([`show_panel`]).
+/// ([`out::show`]).
 ///
 /// Only in a game of Bridge Wars (since 2026-11-18), the words taken away
 /// once as it goes: until then they were put up over anyone dead with a
@@ -5010,75 +5089,6 @@ fn died_in(words: &str, left: f32) -> String {
         format!("{:.1}", halves / 2.0)
     };
     fill(words, &[("seconds", &seconds)])
-}
-
-/// Keeps the panel in the middle of the screen while you are out for good,
-/// with Play again and Exit on it, and none otherwise.
-fn show_panel(game: Option<Res<Game>>, panels: Query<Entity, With<Panel>>, mut commands: Commands) {
-    // (Watched, nobody is asked anything: the view goes to someone still
-    // in it, `watch`.)
-    let wanted = game.as_deref().is_some_and(|game| !game.watched && game.out.get(game.me).copied().unwrap_or(false));
-    let up = panels.single().ok();
-    match (wanted, up) {
-        (true, None) => spawn_panel(&mut commands),
-        (false, Some(panel)) => commands.entity(panel).despawn(),
-        _ => {}
-    }
-}
-
-/// The panel saying you are out: its title, its line, and Play again and
-/// Exit, in the middle of the screen. Not a dialog: the world goes on
-/// round it, and only a press on it is its own. Drawn as the friends'
-/// panel is, and laid out as one of that panel's questions (`window`,
-/// since 2026-11-14, when Hajun asked for that panel's style everywhere):
-/// white on the windows' dark, Exit the dark red of a no and Play again
-/// the green of a yes. (A black box with a gold headline and round-ended
-/// grey and gold buttons until then.)
-fn spawn_panel(commands: &mut Commands) {
-    let ui = ui();
-    let (colours, words) = (ui.colours.window, &ui.words.arena);
-    commands
-        .spawn((
-            InArena,
-            Panel,
-            window::pane(Node {
-                position_type: PositionType::Absolute,
-                left: Val::Percent(50.0),
-                top: Val::Vh(26.0),
-                width: Val::VMin(PANEL_WIDTH),
-                align_items: AlignItems::Center,
-                row_gap: Val::VMin(1.6),
-                padding: UiRect::all(Val::VMin(window::PAD)),
-                ..default()
-            }),
-            // Half its own width back, so that it is centred.
-            UiTransform::from_translation(Val2::new(Val::Percent(-50.0), Val::ZERO)),
-            GlobalZIndex(builder::DIALOG_LAYER - 1),
-        ))
-        .with_children(|panel| {
-            panel.spawn(builder::label(words.out.clone(), PANEL_TITLE, colours.title));
-            panel.spawn(builder::label(words.anchor_gone.clone(), PANEL_TEXT, colours.status));
-            panel
-                .spawn((
-                    Node {
-                        justify_content: JustifyContent::Center,
-                        column_gap: Val::VMin(3.0),
-                        margin: UiRect::top(Val::VMin(1.0)),
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .with_children(|choices| {
-                    choices.spawn((
-                        AsksFor(Ask::Exit),
-                        window::choice_wide(words.exit.clone(), window::Look::No, PANEL_BUTTON_WIDTH),
-                    ));
-                    choices.spawn((
-                        AsksFor(Ask::Again),
-                        window::choice_wide(words.play_again.clone(), window::Look::Yes, PANEL_BUTTON_WIDTH),
-                    ));
-                });
-        });
 }
 
 /// A name and a health bar over the head of everyone else in the game with
@@ -5853,7 +5863,7 @@ mod tests {
 
     /// A game played offline, under way: you in seat 0 and the computer in
     /// the seven others, every anchor standing.
-    fn a_game() -> Game {
+    pub(super) fn a_game() -> Game {
         Game {
         id: 1,
         seats: (0..ARENA_SEATS)
@@ -5895,6 +5905,9 @@ mod tests {
         shed_at: 0,
         buses: None,
         out_at: [None; ARENA_TEAMS],
+        spectating: false,
+        placed: None,
+        team_seen_in: false,
     }
     }
 
@@ -6187,6 +6200,34 @@ mod tests {
         let line = Line::of_tier("Faster generators: Lvl {level}.", Item::Amethyst, "Amethyst", "II");
         assert_eq!(line, Line::plain("Faster generators: Lvl II."));
         assert_eq!(Line::plain(&words.anchors_broken).picture, None);
+    }
+
+    #[test]
+    fn a_line_of_the_timetable_goes_at_once_behind_what_hushes_it_and_one_put_up_then_is_never_seen() {
+        // Left alone: in, held, out, over its five seconds.
+        assert_eq!(alert_strength(0.0), 0.0);
+        assert_eq!(alert_strength(2.0), 1.0);
+        assert!((alert_strength(ALERT_SECS - ALERT_OUT * 0.5) - 0.5).abs() < 1e-4);
+        assert!((alert_aged(2.0, 0.1, false) - 2.1).abs() < 1e-5);
+        // Hushed while it is held: gone in a quarter of a second, falling
+        // from where it was and never brighter on the way.
+        let (mut age, mut secs, mut last) = (2.0, 0.0, 1.0);
+        while age < ALERT_SECS {
+            age = alert_aged(age, 1.0 / 120.0, true);
+            secs += 1.0 / 120.0;
+            let now = alert_strength(age);
+            assert!(now <= last + 1e-5, "{now} after {last}");
+            last = now;
+        }
+        assert!((0.2..0.3).contains(&secs), "{secs}");
+        // Half gone already, half the time; and coming in, from what it had
+        // come to.
+        let from_half = alert_aged(ALERT_SECS - ALERT_OUT * 0.5, 0.0, true);
+        assert!((alert_strength(from_half) - 0.5).abs() < 1e-4);
+        let coming = alert_aged(ALERT_IN * 0.3, 0.0, true);
+        assert!((alert_strength(coming) - 0.3).abs() < 1e-4, "{}", alert_strength(coming));
+        // Put up under it: over before it is ever drawn.
+        assert!(alert_aged(0.0, 1.0 / 120.0, true) >= ALERT_SECS);
     }
 
     #[test]

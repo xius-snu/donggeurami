@@ -17,7 +17,15 @@
 //! **After a game**, back in the town, a plate top centre says what it did
 //! ([`Toast`]): "Placement 3/5", "Placed in Gold! 1180 SR", "Promoted to
 //! Platinum! 1253 SR", or the SR and how far it moved, "1135 SR (+15)",
-//! with the badge you have now. Five seconds, one game at a time.
+//! with the badge you have now. Five seconds, one game at a time. Of a game
+//! of Bridge Wars you had left before its end (since 2026-12-03), it says
+//! where your team came too, "Your team placed 3rd!", over the SR: the
+//! server's word ([`rank::Tell::Placed`]), the game having gone on without
+//! you (`arena::out`; mine, with what Hajun asked of an Exit). **A tap on
+//! the plate opens the game selector** (since 2026-12-03, Hajun: "the small
+//! notification it shows after a minigame that shows u ur SR loss/gain,
+//! when u tap that it should open the minigame selctor"), as the gamepad
+//! does and when it would (`games::Opens`).
 
 use std::collections::{HashMap, VecDeque};
 use std::f32::consts::TAU;
@@ -29,7 +37,7 @@ use roundtown_net::{Ask, Minigame, Tell};
 
 use crate::Player;
 use crate::games;
-use crate::hud::DialogUp;
+use crate::hud::{DialogUp, TakesPress};
 use crate::island::Venue;
 use crate::net::Online;
 use crate::search::Searching;
@@ -47,6 +55,8 @@ const TOAST_SECS: f32 = 5.0;
 const TOAST_DOWN: f32 = 5.2;
 const TOAST_DOWN_SEARCHING: f32 = 13.6;
 const TOAST_HEIGHT: f32 = 8.0;
+/// (And with where your team came on it, a line more.)
+const TOAST_HEIGHT_PLACED: f32 = 11.6;
 const TOAST_BADGE: f32 = 7.0;
 const TOAST_GAME: f32 = 2.2;
 const TOAST_SAID: f32 = 2.9;
@@ -62,7 +72,14 @@ pub(crate) fn plugin(app: &mut App) {
 pub(crate) struct Ranked {
     pub(crate) standings: Option<Standings>,
     pub(crate) boards: HashMap<Minigame, Board>,
-    news: VecDeque<Change>,
+    /// (With each, where your team came in it, if the server said that of
+    /// a game you had left: [`Ranked::placed`].)
+    news: VecDeque<(Change, Option<u8>)>,
+    /// Where your team came in a game of Bridge Wars you had left before
+    /// its end, as the server has just said ([`rank::Tell::Placed`]): to
+    /// go on the plate with what that game did to your rank, which is the
+    /// next thing it says.
+    placed: Option<rank::Placed>,
     /// How many games of yours the server has said it rated since the app
     /// opened ([`rank::Tell::Changed`]): each one over, a game you left
     /// before its end too, whose prize comes just after (`coins`).
@@ -200,7 +217,11 @@ pub(crate) fn plate_colour(tier: Tier, top: bool) -> Color {
 
 /// What a game's card shows of where you stand in it (`games`): the words
 /// over the badge, the badge (and a Top 100 place to write on it), whether
-/// it is greyed, what is under it, and your group's average under that.
+/// it is greyed, what is under it, how much more SR the tier over yours
+/// wants under that (since 2026-12-03, Hajun: "where it says SR. right
+/// below it i want a smaller greyish text that says ("50 more to Diamond")
+/// so it shows how much more sr u need for the next rank"; none at the
+/// highest, nor offline), and your group's average under that.
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Shown {
     pub(crate) heading: String,
@@ -208,6 +229,7 @@ pub(crate) struct Shown {
     pub(crate) place: Option<u16>,
     pub(crate) greyed: bool,
     pub(crate) under: String,
+    pub(crate) more: Option<String>,
     pub(crate) group: Option<String>,
 }
 
@@ -228,6 +250,7 @@ pub(crate) fn shown(ranked: &Ranked, game: Minigame, online: bool) -> Shown {
             place: None,
             greyed: true,
             under: words.offline.clone(),
+            more: None,
             group: None,
         };
     }
@@ -241,6 +264,7 @@ pub(crate) fn shown(ranked: &Ranked, game: Minigame, online: bool) -> Shown {
         place: top,
         greyed: false,
         under: fill(&words.sr, &[("sr", sr.to_string().as_str())]),
+        more: rank::more_to(sr).map(|(more, next)| fill(&words.more_to, &[("sr", more.to_string().as_str()), ("tier", tier_name(next).as_str())])),
         group,
     }
 }
@@ -296,6 +320,10 @@ fn watch(online: Res<Online>, mut was: Local<bool>, mut ranked: ResMut<Ranked>, 
     *was = now;
     if now {
         asks.write(Ask::Rank(rank::Ask::Watch));
+        // And where your side came in each game rated (since 2026-12-03,
+        // `arena::out`: "Your team placed 3rd!"): a server from before
+        // drops it.
+        asks.write(Ask::Rank(rank::Ask::Places));
     } else if ranked.standings.is_some() || !ranked.boards.is_empty() {
         ranked.standings = None;
         ranked.boards.clear();
@@ -316,12 +344,26 @@ fn hear(mut tells: MessageReader<Tell>, mut ranked: ResMut<Ranked>) {
             }
             rank::Tell::Changed(change) => {
                 info!("{:?} rated: {:?} -> {:?} ({:+})", change.game, change.before, change.after, change.delta);
-                ranked.news.push_back(*change);
+                let place = ranked.placed.take().filter(|placed| placed.game == change.game).map(|placed| placed.place);
+                ranked.news.push_back((*change, place));
                 ranked.rated = ranked.rated.wrapping_add(1);
             }
             rank::Tell::Board(board) => {
                 ranked.boards.insert(board.game, board.clone());
             }
+            // Where your team came in a game of Bridge Wars you had left
+            // before its end: on the plate, with what the game did to your
+            // rank. Of the game on your screen it is the game's own to say
+            // (`arena::out`), and no other game has teams to say it of.
+            rank::Tell::Placed(placed) => {
+                if placed.left && placed.game == Minigame::BridgeWars {
+                    info!("Bridge Wars, left before its end: your team came {}", placed.place);
+                    ranked.placed = Some(*placed);
+                }
+            }
+            // The titles everyone in your channel wears: the name tags'
+            // (`profile::hear`).
+            rank::Tell::Wears(_) => {}
         }
     }
 }
@@ -359,15 +401,16 @@ fn toast(
     if !in_town || up.0 {
         return;
     }
-    let Some(change) = ranked.news.pop_front() else {
+    let Some((change, place)) = ranked.news.pop_front() else {
         return;
     };
-    spawn_toast(&mut commands, &assets, &change, searching.on());
+    spawn_toast(&mut commands, &assets, &change, place, searching.on());
 }
 
 /// The plate that says what `change` did: the badge you have now on its
-/// left, the game's name over what it did.
-fn spawn_toast(commands: &mut Commands, assets: &AssetServer, change: &Change, searching: bool) {
+/// left, the game's name over what it did; and between the two where your
+/// team came (`place`, from 0), of a game you had left before its end.
+fn spawn_toast(commands: &mut Commands, assets: &AssetServer, change: &Change, place: Option<u8>, searching: bool) {
     let ui = ui();
     let colours = ui.colours.rank;
     let (said, better) = said_of(change);
@@ -391,11 +434,16 @@ fn spawn_toast(commands: &mut Commands, assets: &AssetServer, change: &Change, s
             Pickable::IGNORE,
         ))
         .id();
+    // A press on it is its own, and opens the game selector (`games`):
+    // everything on it lets the press through to it.
     let plate = commands
         .spawn((
             ChildOf(row),
+            games::Opens,
+            TakesPress,
+            Button,
             Node {
-                height: Val::VMin(TOAST_HEIGHT),
+                height: Val::VMin(if place.is_some() { TOAST_HEIGHT_PLACED } else { TOAST_HEIGHT }),
                 align_items: AlignItems::Center,
                 column_gap: Val::VMin(1.2),
                 padding: UiRect::new(Val::VMin(1.2), Val::VMin(2.6), Val::ZERO, Val::ZERO),
@@ -403,7 +451,6 @@ fn spawn_toast(commands: &mut Commands, assets: &AssetServer, change: &Change, s
                 ..default()
             },
             BackgroundColor(colours.plate),
-            Pickable::IGNORE,
         ))
         .id();
     commands.spawn((
@@ -425,19 +472,22 @@ fn spawn_toast(commands: &mut Commands, assets: &AssetServer, change: &Change, s
             Pickable::IGNORE,
         )
     };
-    commands.spawn((
-        ChildOf(plate),
-        Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: Val::VMin(0.2),
-            ..default()
-        },
-        Pickable::IGNORE,
-        children![
-            words(games::name_of(change.game), TOAST_GAME, colours.soft),
-            words(said, TOAST_SAID, tint),
-        ],
-    ));
+    let lines = commands
+        .spawn((
+            ChildOf(plate),
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::VMin(0.2),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.spawn((ChildOf(lines), words(games::name_of(change.game), TOAST_GAME, colours.soft)));
+    if let Some(place) = place {
+        commands.spawn((ChildOf(lines), words(crate::arena::placed_line(place), TOAST_SAID, colours.words)));
+    }
+    commands.spawn((ChildOf(lines), words(said, TOAST_SAID, tint)));
 }
 
 #[cfg(test)]
@@ -480,6 +530,15 @@ mod tests {
         let gold = shown(&ranked, Minigame::BridgeWars, true);
         assert_eq!((gold.heading.as_str(), gold.badge, gold.under.as_str()), ("Gold", "badges/gold.png", "1120 SR"));
         assert_eq!(gold.group.as_deref(), Some("(Group: 1020 SR)"));
+        // Under the SR, how much more the tier over yours wants (Hajun,
+        // 2026-12-03: "("50 more to Diamond")"); from the first, before any
+        // game; none at the highest, whatever the Top 100 place, nor
+        // offline.
+        assert_eq!(gold.more.as_deref(), Some("130 more to Platinum"));
+        assert_eq!(new.more.as_deref(), Some("150 more to Silver"));
+        assert_eq!(shown(&ranked, Minigame::KnockOff, true).more.as_deref(), Some("109 more to Master"));
+        assert_eq!(shown(&ranked, Minigame::BlendIn, true).more, None);
+        assert_eq!(offline.more, None);
         let diamond = shown(&ranked, Minigame::KnockOff, true);
         assert_eq!((diamond.heading.as_str(), diamond.under.as_str(), diamond.group), ("Diamond", "1641 SR", None));
         let fresh = shown(&ranked, Minigame::HouseBuilder, true);

@@ -122,6 +122,11 @@ pub(crate) struct Friends {
     group: Option<Group>,
     /// What was last looked for, and who goes by it.
     found: Option<(String, Vec<Found>)>,
+    /// Everything of yours has been said as it stood when this device came
+    /// online, the server's greeting ending with your group: what is said
+    /// of your inbox and your group after it is news, and is told across
+    /// the screen ([`hear`], since 2026-12-03).
+    greeted: bool,
 }
 
 impl Friends {
@@ -326,6 +331,17 @@ pub(crate) fn plugin(app: &mut App) {
 /// for each table, and not again as the table you are at is begun afresh
 /// (your seat at it moved before play, or this device put back in it).
 ///
+/// **Asked into a group, and someone come into yours**, each is said across
+/// the screen (since 2026-12-03; Hajun: "when u invite your friend to a
+/// group and they joined, it should give text popup notification that they
+/// joined your group, and also when u got the invite, it should say that
+/// that person invited you to join their group"): "Mochi invited you to
+/// join their group." as an invitation comes into your inbox
+/// ([`newly_invited`]), and "Mochi joined your group." to everyone already
+/// in it as someone comes ([`newly_joined`]; whoever is in it, not its
+/// leader alone, mine). By this device alone, from what the server says
+/// anyway: not of what stood as it came online ([`Friends::greeted`]).
+///
 /// One line across the screen at a time ([`toast`]): the newest, whatever
 /// was up taken down for it. Two at once were drawn over each other where
 /// they stand, unreadable: as at the end of a game at a table, where both of
@@ -360,8 +376,25 @@ fn hear(
                         *known = card.clone();
                     }
                 }
-                News::Inbox(mail) => friends.inbox.clone_from(mail),
-                News::Group(group) => friends.group.clone_from(group),
+                News::Inbox(mail) => {
+                    if friends.greeted
+                        && let Some(from) = newly_invited(&friends.inbox, mail)
+                    {
+                        said = Some(fill(&words.invited_you, &[("name", &from.name)]));
+                    }
+                    friends.inbox.clone_from(mail);
+                }
+                News::Group(group) => {
+                    if friends.greeted
+                        && let (Some(now), Some(me)) = (group.as_ref(), online.me())
+                        && let Some(came) = newly_joined(friends.group.as_ref(), now, me.id)
+                    {
+                        said = Some(fill(&words.joined, &[("name", &came.name)]));
+                    }
+                    friends.group.clone_from(group);
+                    // The last of what the server says as you come.
+                    friends.greeted = true;
+                }
                 News::Found { sought, people } => friends.found = Some((sought.clone(), people.clone())),
                 // Left behind, the panel is as likely shut: said across the
                 // screen.
@@ -411,6 +444,33 @@ fn hear(
         }
         toast(&mut commands, &said);
     }
+}
+
+/// Who has asked you into their group, if anyone has since your inbox was
+/// `before`: whoever the newest invitation in it `now` is from that was not
+/// there. (One that still waits and is asked again is the same one, and is
+/// said once: the server sends nothing for it.)
+fn newly_invited<'a>(before: &[Mail], now: &'a [Mail]) -> Option<&'a Card> {
+    now.iter()
+        .rev()
+        .find(|mail| mail.what == Post::Invite && before.iter().all(|old| old.id != mail.id))
+        .map(|mail| &mail.from)
+}
+
+/// Who has come into your group, if anyone has since it was `before`: the
+/// last of those in it `now` who were not, you (`me`) apart. Nobody where
+/// it is you who have come into theirs: no group before and someone else
+/// leading this one, or a group none of whose others is in this one.
+fn newly_joined<'a>(before: Option<&Group>, now: &'a Group, me: u64) -> Option<&'a Card> {
+    let was_in = |id: u64| before.is_some_and(|before| before.members.iter().any(|old| old.id == id));
+    let mine_still = match before {
+        None => now.leader == me,
+        Some(_) => now.members.iter().any(|member| member.id != me && was_in(member.id)),
+    };
+    if !mine_still {
+        return None;
+    }
+    now.members.iter().rev().find(|member| member.id != me && !was_in(member.id))
 }
 
 /// A line across the lower middle of the screen for a few seconds, over
@@ -1999,6 +2059,122 @@ mod tests {
         heard(&mut world, true, false);
         world.resource_mut::<Messages<Tell>>().drain().for_each(drop);
         assert_eq!(said(&mut world), [summoned]);
+    }
+
+    #[test]
+    fn being_asked_into_a_group_and_someone_coming_into_yours_are_said_across_the_screen() {
+        use bevy::ecs::system::RunSystemOnce;
+        // (Hajun, 2026-12-03: "when u invite your friend to a group and
+        // they joined, it should give text popup notification that they
+        // joined your group, and also when u got the invite, it should say
+        // that that person invited you to join their group".)
+        let mut world = World::new();
+        world.init_resource::<Messages<Tell>>();
+        world.init_resource::<Messages<table::Entered>>();
+        world.init_resource::<Friends>();
+        world.init_resource::<Notice>();
+        world.init_resource::<NameBox>();
+        world.init_resource::<Panel>();
+        world.insert_resource(DialogUp(false));
+        let me = roundtown_net::Member {
+            id: 1,
+            name: "Hajooon".into(),
+            look: "boy".into(),
+            ai: false,
+        };
+        world.insert_resource(Online::for_tests(me));
+        let (hajooon, mochi, dubu) = (card(1, "Hajooon", HERE), card(4, "Mochi", HERE), card(5, "Dubu", HERE));
+        let mail = |id: u64, from: &Card, what: Post| Mail {
+            id,
+            from: from.clone(),
+            what,
+        };
+        // What is across the screen after the server has said `news`.
+        let said = |world: &mut World, news: Vec<News>| -> Vec<String> {
+            for line in world.query_filtered::<Entity, With<Toast>>().iter(world).collect::<Vec<_>>() {
+                world.despawn(line);
+            }
+            for news in news {
+                world.resource_mut::<Messages<Tell>>().write(Tell::Social(news));
+            }
+            world.run_system_once(hear).expect("heard");
+            world.resource_mut::<Messages<Tell>>().drain().for_each(drop);
+            let mut toasts = world.query_filtered::<&Children, With<Toast>>();
+            let lines: Vec<Entity> = toasts.iter(world).flat_map(|children| children.to_vec()).collect();
+            lines.into_iter().filter_map(|line| world.get::<Text>(line).map(|text| text.0.clone())).collect()
+        };
+        let words = &ui().words.friends;
+        let invited = |name: &str| fill(&words.invited_you, &[("name", name)]);
+        let joined = |name: &str| fill(&words.joined, &[("name", name)]);
+        assert!(invited("Mochi").contains("Mochi") && joined("Mochi").contains("Mochi"));
+        // As the device comes online: an invitation that waited, and the
+        // group you are in. What stood is not news.
+        let waiting = vec![mail(7, &mochi, Post::Invite)];
+        let greeting = vec![
+            News::Me { tag: 1001, level: 1 },
+            News::Friends(vec![mochi.clone(), dubu.clone()]),
+            News::Inbox(waiting.clone()),
+            News::Group(None),
+        ];
+        assert!(said(&mut world, greeting).is_empty());
+        assert!(world.resource::<Friends>().greeted);
+        // A friend asks you into their group: said, once. A request to be
+        // friends and a message are the inbox's count's to say.
+        let mut inbox = waiting.clone();
+        inbox.push(mail(8, &dubu, Post::Request));
+        assert!(said(&mut world, vec![News::Inbox(inbox.clone())]).is_empty());
+        inbox.push(mail(9, &dubu, Post::Invite));
+        assert_eq!(said(&mut world, vec![News::Inbox(inbox.clone())]), [invited("Dubu")]);
+        inbox.push(mail(10, &mochi, Post::Message("hi".into())));
+        assert!(said(&mut world, vec![News::Inbox(inbox.clone())]).is_empty());
+        // One answered, the rest still waiting: nothing new.
+        inbox.remove(0);
+        assert!(said(&mut world, vec![News::Inbox(inbox)]).is_empty());
+        // Whoever you asked says yes: a group of the two of you, yours to
+        // lead, and they have come into it.
+        let two = Group {
+            leader: 1,
+            members: vec![hajooon.clone(), mochi.clone()],
+        };
+        assert_eq!(said(&mut world, vec![News::Group(Some(two.clone()))]), [joined("Mochi")]);
+        // The same group said again, someone in it somewhere else: nothing.
+        assert!(said(&mut world, vec![News::Group(Some(two.clone()))]).is_empty());
+        // Another comes: said of them alone.
+        let three = Group {
+            leader: 1,
+            members: vec![hajooon.clone(), mochi.clone(), dubu.clone()],
+        };
+        assert_eq!(said(&mut world, vec![News::Group(Some(three.clone()))]), [joined("Dubu")]);
+        // One leaves: nothing. The group gone: nothing.
+        assert!(said(&mut world, vec![News::Group(Some(two))]).is_empty());
+        assert!(said(&mut world, vec![News::Group(None)]).is_empty());
+        // You come into someone else's: it is you who joined, and nobody
+        // is said to have joined yours; whoever comes after you is.
+        let theirs = Group {
+            leader: 4,
+            members: vec![mochi.clone(), hajooon.clone()],
+        };
+        assert!(said(&mut world, vec![News::Group(Some(theirs))]).is_empty());
+        let theirs = Group {
+            leader: 4,
+            members: vec![mochi.clone(), hajooon.clone(), dubu.clone()],
+        };
+        assert_eq!(said(&mut world, vec![News::Group(Some(theirs))]), [joined("Dubu")]);
+        // Offline and back: everything is said afresh as it stands, and
+        // none of it across the screen.
+        world.insert_resource(Friends::default());
+        assert!(said(&mut world, vec![News::Inbox(vec![mail(11, &dubu, Post::Invite)]), News::Group(Some(three))]).is_empty());
+        // The pieces by themselves.
+        assert_eq!(newly_invited(&[], &[mail(1, &mochi, Post::Invite), mail(2, &dubu, Post::Invite)]).map(|card| card.id), Some(5));
+        let other = Group {
+            leader: 9,
+            members: vec![card(9, "Bori", HERE), hajooon.clone()],
+        };
+        let was = Group {
+            leader: 1,
+            members: vec![hajooon.clone(), mochi.clone()],
+        };
+        assert_eq!(newly_joined(Some(&was), &other, 1), None, "another group altogether");
     }
 
     #[test]

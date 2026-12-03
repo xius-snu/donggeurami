@@ -1342,8 +1342,13 @@ fn sit(
 /// people seated while they stood in the town ([`Seat::outside`]) go to the
 /// table together, each told so as ever ([`Tell::Entered`]) and stood where
 /// the game has them wait ([`Rules::waiting_spot`]): in Knock Off, on the
-/// ice, to choose where to begin through the countdown.
-fn bring_in(ctx: &mut Ctx, table: &mut Table, rules: &mut dyn Rules, towns: &mut Towns) {
+/// ice, to choose where to begin through the countdown. **At a game whose
+/// people are called by their rank** (`rank::game_at`: Knock Off, of the
+/// four; since 2026-12-03, Hajun's) each is from here until they are out
+/// of it, as the computer's players are: in the table's own seats, which
+/// its room is told, and on their body (`Ranks::called`).
+fn bring_in(ctx: &mut Ctx, table: &mut Table, rules: &mut dyn Rules, towns: &mut Towns, ranks: &Ranks) {
+    let ranked = rank::game_at(table.game.venue());
     for seat in 0..table.seats.len() {
         if !table.seats[seat].outside {
             continue;
@@ -1353,9 +1358,16 @@ fn bring_in(ctx: &mut Ctx, table: &mut Table, rules: &mut dyn Rules, towns: &mut
         let (at, yaw) = rules.waiting_spot(table, seat);
         table.at[seat] = at;
         table.yaw[seat] = yaw;
-        let Ok((mut body_of, spot, venue, _)) = ctx.bodies.get_mut(body) else {
+        let Ok((mut body_of, spot, venue, member)) = ctx.bodies.get_mut(body) else {
             continue;
         };
+        if let Some(game) = ranked {
+            // Who they are now, searching from the town: their account's
+            // own.
+            let called = ranks.called(member, game, unix_now());
+            table.seats[seat].member = called.clone();
+            ctx.commands.entity(body).insert(called);
+        }
         body_of.searching = None;
         towns.away(body);
         if let Some(client) = body_of.client {
@@ -1471,7 +1483,14 @@ fn played(table: &Table) -> Option<Played> {
                 seats: vec![sat(it)],
             })
             .collect(),
+        left: left(table),
     })
+}
+
+/// Whoever of `table`'s people had left it for good, for its ranks
+/// (`rank::Played::left`, since 2026-12-03).
+fn left(table: &Table) -> Vec<u64> {
+    table.seats.iter().filter(|it| it.gone && !it.computer && !it.vacant).map(|it| it.member.id).collect()
 }
 
 /// `table` given up while it was played, for its ranks: every person at it
@@ -1491,6 +1510,7 @@ fn given_up(table: &Table) -> Played {
                 seats: vec![sat(it)],
             })
             .collect(),
+        left: left(table),
     }
 }
 
@@ -1991,7 +2011,7 @@ fn run(
                         info!("{} table {}: too few people left as it was found, and it searches on", name(table.game), table.id);
                         table.told = None;
                     } else {
-                        bring_in(&mut ctx, table, rules, &mut towns);
+                        bring_in(&mut ctx, table, rules, &mut towns, &ranks);
                         info!("{} table {}: everyone goes in, and it counts down", name(table.game), table.id);
                         table.stage = Stage::Countdown {
                             left: table.shape.countdown,
@@ -2755,6 +2775,18 @@ mod tests {
             assert_eq!(server.world.get::<InRoom>(it.body), Some(&InRoom(room)));
             assert_eq!(server.world.get::<Venue>(it.body), Some(&Venue::KnockOff));
         }
+        // And so is the person from here, by their rank in Knock Off
+        // (since 2026-12-03; Hajun: "your name, not just the bots name are
+        // shown as "Rank + name" in both chat and as ur nametag in the
+        // game"): Bronze, with no game of it played. At the table, which
+        // its room is told, and on their body, which is the name over
+        // their head and what they say in the chat; their account as it
+        // was.
+        assert_eq!(table.seats[0].member.name, "Bronze Person 1");
+        assert_eq!(server.world.get::<Member>(body).map(|member| member.name.as_str()), Some("Bronze Person 1"));
+        assert_eq!(server.world.get::<Account>(body).map(|account| account.0.name.as_str()), Some("Person 1"));
+        let sent = server.world.get::<Seats>(shown).expect("the seats are sent");
+        assert_eq!(sent.0[0].name, "Bronze Person 1");
         // Five seconds counted down, and the game.
         let counted = server.until(10.0, |server| server.table(KNOCK_OFF, 0).playing());
         assert!((4.5..=5.5).contains(&counted), "{counted}");
@@ -3507,6 +3539,16 @@ mod tests {
             .map(|(_, member)| member.name.clone())
             .collect();
         assert!(names.len() == roundtown_net::ARENA_SEATS - 2 && names.iter().all(|name| ranked_name(name)), "{names:?}");
+        // And each of the two people by their rank in Bridge Wars (since
+        // 2026-12-03, Hajun's), Bronze with no game of it played: on their
+        // body, and in the game's own list, their accounts as they were.
+        for (body, id) in [(body_a, 1), (body_b, 2)] {
+            let called = format!("Bronze Person {id}");
+            assert_eq!(server.world.get::<Member>(body).map(|member| member.name.clone()), Some(called.clone()));
+            assert_eq!(server.world.get::<Account>(body).map(|account| account.0.name.clone()), Some(format!("Person {id}")));
+            let seated = server.world.resource::<Arenas>().members(Room::Arena(0)).expect("the game");
+            assert!(seated.iter().any(|member| member.id == id && member.name == called), "{seated:?}");
+        }
         // Given up while searching, from another game: the fee back.
         let (c, body_c) = server.person(3, 1000);
         server.ask(c, Ask::Arena);
@@ -3544,6 +3586,11 @@ mod tests {
         // The computer's called by their levels first.
         assert!(seated.iter().filter(|member| member.ai).all(|member| ranked_name(&member.name)), "{seated:?}");
         assert_eq!(seated.iter().filter(|member| member.ai).count(), roundtown_net::GAME_SEATS - 1);
+        // And the person by their rank in it (since 2026-12-03, Hajun's):
+        // in the game's list, sent its room afresh, and on their body.
+        assert_eq!(seated[0].name, "Bronze Person 1");
+        assert_eq!(server.world.get::<Member>(body).map(|member| member.name.as_str()), Some("Bronze Person 1"));
+        assert_eq!(server.world.get::<Account>(body).map(|account| account.0.name.as_str()), Some("Person 1"));
         // And given up while searching: the fee back.
         let (b, body_b) = server.person(2, 1000);
         server.ask(b, Ask::Play);

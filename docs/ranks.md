@@ -10,11 +10,262 @@ the plate after a game), `src/games.rs` (the selector) and
 
 ## Contents
 
+0000. Later on 2026-12-03: how much more SR the next tier wants on each card; the plate after a game opens the selector; everyone called by their rank in a rated game; your rank in each game a title, on its badge's colour, and what you wear seen under your name in the town
+000. On 2026-12-03: where your team came on the plate after a game of Bridge Wars you had left, and such a game rated as it really ends
 00. At night on 2026-11-30: twice the SR a game, and a game given up placed as it stood
 0. Latest on 2026-11-30: the board's places in a black stroke, and the selector's Top 100 place
 1. Later still on 2026-11-30: every row of the board has the Top 100's badge
 2. Later on 2026-11-30: everyone begins at Bronze, and there are no placements
 3. 2026-11-30: ranks, built: SR in every game, the selector and board as Hajun drew them, the computer at every level
+
+## Later on 2026-12-03: how much more SR the next tier wants on each card; the plate after a game opens the selector; everyone called by their rank in a rated game; your rank in each game a title, on its badge's colour, and what you wear seen under your name in the town
+
+Three asks of Hajun's, one after another that day, each in his words
+below. Protocol 28 still: one variant more at the end of each of
+`rank::Ask` and `rank::Tell` (`docs/online.md`, at the top). The server's
+half of the second and third needs a deploy; an app from before plays on
+against it, and sees everyone's rank before their name in a game too, the
+names being the server's. **Shipped in APK 81, the server's half deployed at 15:25:57 UTC on
+2026-12-03** (`docs/online.md`, at the top).
+
+### "50 more to Diamond" under the SR
+
+Hajun: "in the minigame selector, for each minigame, where it says SR.
+right below it i want a smaller greyish text that says ("50 more to
+Diamond") so it shows how much more sr u need for the next rank."
+
+- **Each card says how much more SR the tier over yours wants**, under its
+  SR: "150 more to Silver" (`words.rank.more_to`, "{sr} more to {tier}";
+  `rank::more_to` and `Tier::next` in `shared/src/rank.rs`, `Shown::more`
+  in `src/rank.rs`, drawn by `games::spawn_card`). In the group line's
+  soft white and a little under its size (`colours.rank.soft`;
+  `games::MORE_TEXT` 2.3 for 2.5: at 2.5 the longest there is, "250 more
+  to Grandmaster", came within a hair of a card's sides, which the
+  cards' test said), 0.4 under the SR, the group's average under it when
+  you are in a group.
+- **Nothing at Grandmaster**, which has no tier over it (a Top 100 place is
+  not a tier and wants no SR of its own), **nor offline**, where a card
+  says nothing is rated.
+- **A card is 2.4 taller** (`CARD_HEIGHT` 46.9, 44.5 as he drew it), the
+  window 66.1 for 63.7 and still under the board that opens over it
+  (`leaderboard::HEIGHT` 67.7): with the new line and a group's line both,
+  the two came down onto the band of the game's colours. Mine.
+
+### The plate after a game opens the selector
+
+Hajun: "the small notification it shows after a minigame that shows u ur
+SR loss/gain, when u tap that it should open the minigame selctor."
+
+- **A tap on the plate** (`rank::Toast`, top centre, back in the town)
+  **opens the selector**, as the gamepad does: it carries `games::Opens`,
+  which `games::choose` takes as it takes the gamepad's button, by the same
+  rule (in the town, nothing else up, not while a game found is about to
+  begin). The plate is a button now (`hud::TakesPress`); its words still
+  take no press of their own.
+- The plate stays up its few seconds over the selector's edge and goes as
+  it always did (mine: nothing takes it down early).
+
+### Everyone called by their rank in a rated game
+
+Hajun: "make it so that your name, not just the bots name are shown as
+"Rank + name" in both chat and as ur nametag in the game, ofc not as the
+main nametag in the lobby cuz its minigame specific."
+
+- **It is the server that calls them so**, as it does the computer's
+  players since 2026-11-30 ("Gold Ddong"): everything an app draws of
+  anyone else is the name the server says, so a person's rank goes where
+  the computer's already does, on apps from before too: over their head,
+  in the chat's lines and what they say, in the game's news ("Gold Hajun
+  knocked Silver Ddong off the world."), on a table's board and results.
+  `Ranks::called(own, game, now)` is their account's member with
+  `rank::computer_name(tier, name)` for a name, the tier their card of
+  that game shows (`Ranks::tier`: Bronze before any game of it this
+  season).
+- **Where**: `rank::game_at(venue)`, the games with a rank that are played
+  under your own name: Bridge Wars, Knock Off, and Home Builder's lobby
+  and plots. **Not Blend In**, rated though it is: everyone there passes
+  for one of the town's people under a name they chose, and a rank before
+  it would tell the seekers who is a person (mine). Bridge Race and Last
+  Stand have no rank.
+- **When**: as everyone goes in together, each game's `bring_in` writes the
+  name on its own list of seats, which is what its room is told and its
+  news is written with, and on the body (`server/src/arena.rs`,
+  `tables.rs`, `builder.rs`; House Builder's seats are sent again for it,
+  which went out only as their number changed). **The tier is the one they
+  went in at, the whole game** (mine): nothing renames anyone as the game
+  ends and rates them.
+- **Back in the town they are who their account is**: `rank::call_by_rank`
+  runs each tick before anything is sent, looks only at bodies whose
+  venue, account or member changed, puts the account's own member back on
+  whoever is no longer in a rated game, whatever way they came out, and
+  names by rank whoever is in one with a plain name (a device brought back
+  to its seat after its app was closed; a name changed in a game). Never
+  whoever a game has passing for someone else (`players::Disguised`). What
+  a channel of the town is told of its plots and what a device is welcomed
+  with are the account's, as they were (`Account`): nothing of a rank is
+  written into `profile.json` or onto a sign.
+- **Your own name is your device's**: top left, the plate says "Gold
+  Hajooon#5571" while you are in such a game online (`hud::show_name`,
+  `Called`), by the tier your card showed as you went in, as the server
+  has it; your name alone until the server has said where you stand (the
+  app opened again in a game), and everywhere else. No name of your own is
+  over your own head, as ever.
+- The longest name there is, 16 widths, is 28 behind "Grandmaster": a
+  line of the panel that says you are out is as wide as its words now
+  (`docs/bridge-wars.md`, at the top).
+
+### Your rank in each game is a title, and what you wear is under your name
+
+Hajun: "in the main lobby, make it so your in-map nametag, right below it
+has the same box color as the title box in your profile page, with the
+selected title that is visible to other players. and also make it so u
+automatically have player titles of the minigame's ranks after you atleast
+play 1 game of that like "Bronze Bridge Wars" or "Grandmaster Bridge
+Wars". and for each rank title, the color of that box should be similar to
+the rank, so "Gold Bridge Wars" should be white text but box color Gold.
+its like in a minecraft server, how the premium rank title looks kind of
+vibe." And after: "color should make sense and match with the rank image's
+main color".
+
+- **A title is a `rank::Worn`** on both sides: `Newcomer`, a season's
+  (`Season(Title)`, as before), or **your rank in a game, `Rank { game,
+  tier }`**: "Gold Bridge Wars" (`words.rank.title_rank`, "{tier}
+  {game}"). `rank::rank_title(game, sr, games)` is the one there is to
+  have: from the first game of it this season, at the tier of the SR your
+  card shows.
+- **It moves with you** (mine): one title to a game, worn at the tier you
+  are at now, up and down with it, not one kept for every tier ever
+  reached. A season over, nobody has played a game of the next: it is not
+  yours again until you have, and whoever wore it wears Newcomer until
+  then (their choice kept).
+- **The profile** (`src/profile.rs`, `docs/town-hud.md`): the box that
+  chooses a title has Newcomer, then your rank in each game played, in the
+  selector's order, then the seasons' titles; the plate under your name is
+  the one you wear.
+- **What you chose is kept on the device** (`title.json`, beside
+  `profile.json`) and **said to the server** as the app comes online and
+  as you choose another (`rank::Ask::Wear`). The server keeps it on your
+  body for as long as that is there (`Body::wears`; nothing in the
+  database, mine): only what is yours (`Ranks::may_wear`: a season's title
+  given you; your rank in any rated game, whose tier is never the
+  device's to say), and says what it comes to as it tells it
+  (`Ranks::worn`).
+- **Everyone in your channel of the town is told** (`rank::Tell::Wears`,
+  by `players::tell_channels`, to each device that has said what its own
+  player wears): who wears what, everyone but those in Newcomer, the whole
+  channel each time: as someone comes or goes, chooses another, or a game
+  is rated that moves the rank someone in the town wears (`rate_games`),
+  and every channel as a season closes.
+- **Under names in the town** (`src/tags.rs`, `docs/town.md`): the plate
+  of the profile, right under the name over everyone else's head. Newcomer
+  under whoever has chosen nothing, an app from before among them (mine).
+  Nothing under the computer's people, nor in any game, nor over your own
+  head.
+- **Each tier's plate is the main colour of its badge**
+  (`colours.rank`, `rank::plate_colour`; the words on it white,
+  `colours.profile.title_words`): measured off `assets/ranks/*.png` and
+  taken a little deep, so that white reads on them (mine to the number,
+  his to change in `assets/ui.ron`):
+
+  | tier | colour | of its badge |
+  |---|---|---|
+  | Bronze | `#9a5b2d` | the brown of its drop's rim |
+  | Silver | `#6b7079` | its steel |
+  | Gold | `#bd8a0c` | its gold |
+  | Platinum | `#7691a0` | its pale silver-blue stone and wings |
+  | Diamond | `#1c72c4` | its blue stone |
+  | Master | `#7a3fb0` | its purple stone |
+  | Grandmaster | `#1791a8` | its ice-blue diamond |
+  | Top 100 | `#6c0000` | Hajun's dark red, as it was |
+
+  A season's title is on its tier's colour too (they were darker shades
+  of each tier's metal, chosen with no picture to go by, `#8a6a12` for
+  Gold; nobody has such a title yet, season 1 being still on).
+
+- **Checked**: the unit tests (all 723 of `cargo test --lib`, 345 of `-p
+  roundtown_net`, 171 of `-p roundtown_server`). The desktop build,
+  hidden, by a throwaway driver against a server on this PC. **One
+  copy**, by day:
+  the selector fresh ("150 more to Silver" under 600 SR on each card),
+  at other tiers ("130 more to Platinum", "20 more to Diamond", nothing
+  at Grandmaster) and ten short of the next; the box that chooses a
+  title with a rank's title for each game played, one chosen, and the
+  profile's plate in its tier's colour, tier by tier; a table of Knock
+  Off, everyone called by their rank over their heads and you on your
+  plate. **Two copies**, by day: the plate under the other's name in
+  every tier's colour and a Top 100's, told as it is chosen; a game of
+  Bridge Wars with both called by rank in the waiting room, over heads,
+  in the chat and on the panel; the plate after it tapped, which opens
+  the selector. **By night**: five of the plates under a name, the
+  selector, the profile. With the widest name there can be, sixteen W,
+  your plate at a table of Knock Off ends 14 dots short of the board at
+  Bronze (a window 1,092 across), with no tag after the name in a rated
+  game (`hud::Called`). By the font's own widths such a name would just
+  touch the board at Platinum and Diamond and run 46 dots under it at
+  Grandmaster; a name of sixteen ordinary letters is three quarters as
+  wide there and one of eight Hangul syllables two thirds, so it is left
+  (mine).
+  **Not checked**: a phone; a season's end, and so a season's title won;
+  the Leaderboard with anyone on it but a made-up account.
+
+- **My calls**: the new line's size, colour and place, none at Grandmaster
+  or offline, and the card 2.4 taller for it; the plate staying up its
+  seconds after a tap, and opening the selector only where the gamepad
+  would; the tier in a name the one by SR (a Top 100 player is
+  "Grandmaster ..."), taken as they go in and kept the game through;
+  Blend In's names left as its players chose them; the rank on your own
+  plate top left in a game; titles that move with your tier, one to a game
+  played this season; what you wear kept on the device and in the
+  server's memory, not its database; Newcomer under whoever chose nothing;
+  no title on the computer's people, in a game, or over your own head;
+  every tier's colour; the box that chooses a title showing eleven at the
+  most (it stands higher past seven, and does not scroll yet).
+- **Not done, and seen on the way**: the computer's players at a table may
+  be given the same name twice since 2026-11-30 (`tables::Rules::computer`
+  looks for names taken by what they begin with, and a name called by a
+  level begins with the level); left as it is, unasked.
+
+## On 2026-12-03: where your team came on the plate after a game of Bridge Wars you had left, and such a game rated as it really ends
+
+Part of Hajun's asks of that day for Bridge Wars (`docs/bridge-wars.md`, at
+the top: "even if u decide to "Exit", you should get the same coin/sr
+reward as the final place that your teammate did").
+
+- **A game of Bridge Wars its people have left is rated as it really
+  ends**, not as it stood when the last of them went: it plays on, the
+  computer alone, while a team with a person on it is still in the fight
+  (`Game::plays_on_for_its_people`, `server/src/arena.rs`), and reaches
+  the ranks (`Played`) with the places it ended in. Out before your
+  teammate and Exit pressed with all four teams in was last, -30 or a
+  last's climb; it is now whatever the teammate comes to. A game given up
+  (`given_up_places`, below) is left for a game nobody is connected to
+  while someone of it is still in the fight, and for the frame the last
+  person leaves with no team of theirs in it.
+- **`Played::left`**: the accounts of whoever had left the game for good
+  before it was rated, filled by every game. **`rank::Tell::Placed { game,
+  place, left }`** tells a device that asked (`rank::Ask::Places`) where
+  its side came, just before `Changed` (`rate_games`, `place_of`;
+  `docs/online.md`, at the top).
+- **The plate after a game** (`src/rank.rs`, `spawn_toast`) has a line
+  more for a game of Bridge Wars you had left before its end: the game's
+  name, **"Your team placed 3rd!"** in the plate's own white, and the SR
+  line under it, the plate 11.6 where it is 8 high (`TOAST_HEIGHT_PLACED`,
+  mine). The word waits with the change it came with (`Ranked::placed`,
+  `news`), so it is shown when the plate is: back in the town with nothing
+  else up. Of a game stayed in to its end the place is the panel's to say
+  there, and the plate is as it was.
+
+- **Checked**: the server's unit tests (171:
+  `whoever_s_app_asked_is_told_where_their_side_came_just_before_what_the_game_did_to_their_rank`,
+  `a_game_its_people_have_left_plays_on_for_their_teammate_and_pays_them_as_the_team_comes`).
+  Two copies of the desktop build, hidden, against a server on this PC,
+  a group of two in one game of Bridge Wars: the one who pressed Exit
+  with the other still fighting was told nothing for 25 s, until the
+  team was out, and then both were told the same place and the same
+  change, and the plate of each said "Your team placed 4th!" over "630
+  SR (+30)". Offline, by day and by night, the plate with the line as a
+  server would have it told, the driver saying what a server would.
+  **Not checked**: a phone.
 
 ## At night on 2026-11-30: twice the SR a game, and a game given up placed as it stood
 

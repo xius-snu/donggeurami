@@ -7,6 +7,54 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## A plate under everyone's name in the town, with the title they wear (2026-12-03)
+
+Hajun: "in the main lobby, make it so your in-map nametag, right below it
+has the same box color as the title box in your profile page, with the
+selected title that is visible to other players ... its like in a
+minecraft server, how the premium rank title looks kind of vibe."
+(`docs/ranks.md`, at the top, has the whole ask, what a title is and how
+the server tells who wears what.)
+
+- **A name over a head is two things now, one under the other**
+  (`src/tags.rs`): the name, as it was, and under it **the plate of the
+  title that person wears**, the profile's plate made small: its colour
+  (`profile::colour`: Newcomer's grey, a tier's the colour of its badge, a
+  Top 100's dark red), its words white (`profile::words`), as wide as its
+  words, corners rounded as the profile's are. The tag is a column
+  (`Nametag`) holding the name's words (`TagName`) and the plate
+  (`TitlePlate`), placed and scaled as one: the plate's foot stands on
+  the point over the head where the name's did, the name over it, and the
+  two shrink together with distance.
+- **Whose**: every other person in the town, while you are in the town
+  and online (`tags::title_of`): what the server said they wear
+  (`profile::Wearers`), and **Newcomer for anyone it has said nothing
+  of**. Not the computer's people (a plot's resident, the town's own),
+  not in any game, not offline, and never over your own head, where no
+  name is either (Hajun, 2026-10-31): your own is on your profile.
+- **Sizes** (mine): the plate's words 2.3 where a name's are 3.6
+  (`PLATE_TEXT`), 1 by 0.3 of room round them, 0.3 under the name; so a
+  name stands about a quarter of a metre higher over a head than it did,
+  seen from 8 m (`tags::PLATE_RISE`), and **the speech bubble** stands
+  that much higher over whoever has a plate (`tags::Plated`, a marker on
+  the body, which `speech::hang` reads through `tags::Stacks::named`), so
+  that it points at the name and does not cover it.
+- **Only what has changed is written**: the plate is made again only as
+  the title under it changes (`tags::Titled`), or as `assets/ui.ron`
+  does on desktop; nothing of it is touched from frame to frame but the
+  tag's place, as before.
+
+- **Checked**: the unit tests (`tags`' and `profile`'s, 723 of `cargo
+  test --lib`). Two copies of the desktop build, hidden, against a
+  server on this PC, by day and by night: the plate under the other's
+  name, Newcomer's grey, each tier's colour and a Top 100's dark red,
+  looked at enlarged, white on every one; what the other says over it,
+  the bubble's point just over the name; a title chosen on one seen
+  under its name on the other a moment later. Three copies: two people
+  in one car, their names and plates one over the other
+  (`docs/vehicles.md`, at the top). **Not checked**: a phone; a crowd,
+  whose plates run into each other as their names always have.
+
 ## The iPhone silent: its app had no sounds in it, and the phone was told nothing of the game's sound (2026-12-02)
 
 Hajun: "the sound effects and the music too, they work perfectly on

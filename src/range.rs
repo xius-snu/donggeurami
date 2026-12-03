@@ -229,7 +229,7 @@ fn follow(
         .single()
         .ok()
         .filter(|&(_, &here, dead, drinking, squashed, marked)| {
-            (island::fights(here) || marked) && !driving.on() && !dead && !bridging.0 && !drinking && !squashed
+            (island::fights(here) || marked) && !driving.in_a_car() && !dead && !bridging.0 && !drinking && !squashed
         })
         .map(|(body, ..)| body);
     shown.set_if_neq(if body.is_some() { Visibility::Inherited } else { Visibility::Hidden });

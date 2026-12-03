@@ -3317,7 +3317,7 @@ fn untappable_from_inside(
     mut commands: Commands,
 ) {
     let me = me.single().ok();
-    let driving = driving.on();
+    let driving = driving.in_a_car();
     for (house, venue, place, rooms, bounds, untappable, in_it, mine) in &houses {
         let inside = me.is_some_and(|(me, &on)| {
             let at = place.affine().inverse().transform_point3(me.translation);

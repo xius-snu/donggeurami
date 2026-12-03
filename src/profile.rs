@@ -11,15 +11,34 @@
 //! pencil beside it; and from the left under those, "Balance:" and your
 //! coins. The rest of it is room for what comes (ranks, `assets/ranks`).
 //!
-//! **Titles**: everyone wears Newcomer, on a grey plate, and has no other
-//! yet. The pencil brings up "Choose your title" under it (Hajun's second
-//! picture): every title you have, one to a row with a round button beside
-//! it, the one you wear filled; a tap on another wears it, on its own
-//! plate (his third picture: "S1 Bridge Wars Top 25" on a dark red), and
-//! the box goes; its cross takes it away too. The titles to come are the
-//! seasons' (`assets/ranks/ranksystem.txt`), the server's to give and to
-//! show anyone who opens your profile; until there is one, what you wear is
-//! this device's, and is Newcomer.
+//! **Titles**: everyone wears Newcomer, on a grey plate, until they choose
+//! another. The pencil brings up "Choose your title" under it (Hajun's
+//! second picture): every title you have, one to a row with a round button
+//! beside it, the one you wear filled; a tap on another wears it, on its
+//! own plate (his third picture: "S1 Bridge Wars Top 25" on a dark red),
+//! and the box goes; its cross takes it away too. The seasons' titles are
+//! the server's to give (`assets/ranks/ranksystem.txt`).
+//!
+//! **Your rank in each game is a title too** (since 2026-12-03; Hajun:
+//! "make it so u automatically have player titles of the minigame's ranks
+//! after you atleast play 1 game of that like "Bronze Bridge Wars" or
+//! "Grandmaster Bridge Wars". and for each rank title, the color of that
+//! box should be similar to the rank, so "Gold Bridge Wars" should be white
+//! text but box color Gold. its like in a minecraft server, how the premium
+//! rank title looks kind of vibe"): one for each rated game you have played
+//! a game of this season, **at the tier you are at now**, going up and down
+//! with it (mine: one that moves, not one kept for each tier reached), on a
+//! plate of the main colour of that tier's badge (`colours.rank`).
+//!
+//! **What you wear is seen by everyone in your channel of the town, under
+//! your name over your head** (`tags`; Hajun: "in the main lobby, make it
+//! so your in-map nametag, right below it has the same box color as the
+//! title box in your profile page, with the selected title that is visible
+//! to other players"). Which title you chose is kept on this device
+//! ([`FILE`]; mine: nothing new is kept by the server), said to the server
+//! as the device comes online and as you choose another ([`say`],
+//! `rank::Ask::Wear`), which tells everyone in your channel whose app asks
+//! ([`Wearers`], `rank::Tell::Wears`); whoever says nothing wears Newcomer.
 //!
 //! While it is up it is a dialog ([`DialogUp`]): you stand still, and
 //! presses are its own. Its cross, a tap anywhere off it, or on desktop
@@ -28,7 +47,11 @@
 //! are here, as shares of the short side of the screen, off Hajun's
 //! pictures (874 by 402, so a share is four of their pixels).
 
+use std::collections::HashMap;
+
 use bevy::prelude::*;
+use roundtown_net::rank::Worn;
+use roundtown_net::{Ask, Tell};
 
 use crate::Player;
 use crate::builder::DIALOG_LAYER;
@@ -38,6 +61,9 @@ use crate::net::Online;
 use crate::rank::{self, Ranked};
 use crate::ui::{UiChanged, fill, ui};
 use crate::window;
+
+/// Where the title you chose is kept, beside the profile.
+const FILE: &str = "title.json";
 
 /// Sizes, as shares of the short side of the screen, off Hajun's pictures:
 /// the room over the disc with your picture, the disc; the gap under it and
@@ -90,54 +116,84 @@ const CHOOSE_INDENT: f32 = 1.5;
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Profile>()
-        .init_resource::<Titles>()
+        .insert_resource(Titles {
+            worn: load().unwrap_or_default(),
+            ..default()
+        })
+        .init_resource::<Wearers>()
         .add_observer(choose)
-        .add_systems(Update, (gather, hook, keys, redraw).chain());
+        .add_systems(Update, (gather, hook, keys, redraw).chain())
+        .add_systems(Update, (keep, say, hear));
 }
 
-/// A title worn under your name on your profile. Everyone has Newcomer from
-/// the start (Hajun, 2026-11-30); and a season's for each game placed in
-/// that season, by the best tier reached in it or a Top 100 place at its
-/// end, the server's to give as the season closes (`rank`, since
-/// 2026-11-30): "S1 Bridge Wars Gold", "S1 Bridge Wars Top 25".
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub(crate) enum Title {
-    #[default]
-    Newcomer,
-    Season(roundtown_net::rank::Title),
-}
+/// A title worn under your name, on your profile and over your head in the
+/// town (`roundtown_net::rank::Worn`, the same thing both sides know it
+/// as). Everyone has Newcomer from the start (Hajun, 2026-11-30); a
+/// season's for each game placed in that season, by the best tier reached
+/// in it or a Top 100 place at its end, the server's to give as the season
+/// closes (`rank`, since 2026-11-30): "S1 Bridge Wars Gold", "S1 Bridge
+/// Wars Top 25"; and your rank in each rated game as it is now, once you
+/// have played a game of it this season (since 2026-12-03): "Gold Bridge
+/// Wars".
+pub(crate) type Title = Worn;
 
-impl Title {
-    /// What it says, as the file has it.
-    fn words(self) -> String {
-        let ui = ui();
-        match self {
-            Title::Newcomer => ui.words.profile.newcomer.clone(),
-            Title::Season(title) => {
-                let (season, game) = (title.season.to_string(), crate::games::name_of(title.game));
-                match title.top {
-                    Some(top) => fill(&ui.words.rank.title_top, &[("season", season.as_str()), ("game", game.as_str()), ("top", top.to_string().as_str())]),
-                    None => fill(
-                        &ui.words.rank.title_tier,
-                        &[("season", season.as_str()), ("game", game.as_str()), ("tier", rank::tier_name(title.tier).as_str())],
-                    ),
-                }
+/// What `title` says, as the file has it.
+pub(crate) fn words(title: Title) -> String {
+    let ui = ui();
+    match title {
+        Title::Newcomer => ui.words.profile.newcomer.clone(),
+        Title::Season(title) => {
+            let (season, game) = (title.season.to_string(), crate::games::name_of(title.game));
+            match title.top {
+                Some(top) => fill(&ui.words.rank.title_top, &[("season", season.as_str()), ("game", game.as_str()), ("top", top.to_string().as_str())]),
+                None => fill(
+                    &ui.words.rank.title_tier,
+                    &[("season", season.as_str()), ("game", game.as_str()), ("tier", rank::tier_name(title.tier).as_str())],
+                ),
             }
         }
-    }
-
-    /// The colour of its plate.
-    fn colour(self) -> Color {
-        match self {
-            Title::Newcomer => ui().colours.profile.newcomer,
-            Title::Season(title) => rank::plate_colour(title.tier, title.top.is_some()),
-        }
+        Title::Rank { game, tier } => fill(
+            &ui.words.rank.title_rank,
+            &[("tier", rank::tier_name(tier).as_str()), ("game", crate::games::name_of(game).as_str())],
+        ),
     }
 }
 
-/// The titles you have, as the server says where you stand (`rank`): the
-/// seasons', the newest first, after Newcomer. Offline what you had is
-/// kept.
+/// The colour of `title`'s plate: Newcomer's grey; a tier's, the main
+/// colour of its badge (Hajun, 2026-12-03: "Gold Bridge Wars should be
+/// white text but box color Gold ... match with the rank image's main
+/// color"); a Top 100's dark red.
+pub(crate) fn colour(title: Title) -> Color {
+    match title {
+        Title::Newcomer => ui().colours.profile.newcomer,
+        Title::Season(title) => rank::plate_colour(title.tier, title.top.is_some()),
+        Title::Rank { tier, .. } => rank::plate_colour(tier, false),
+    }
+}
+
+/// Whether two titles are one to wear: your rank in a game is, whatever
+/// tier each has it at, since it is worn at the tier you are at.
+fn same(a: Title, b: Title) -> bool {
+    match (a, b) {
+        (Title::Rank { game: a, .. }, Title::Rank { game: b, .. }) => a == b,
+        _ => a == b,
+    }
+}
+
+/// The titles there are to wear of where someone stands, in the order the
+/// box that chooses one has them: Newcomer; their rank in each rated game
+/// they have played a game of this season, at the tier they are at
+/// (`rank::rank_title`), in the selector's order; and the seasons', the
+/// newest first.
+fn owned(standings: &roundtown_net::rank::Standings) -> Vec<Title> {
+    let ranks = standings.games.iter().filter_map(|standing| roundtown_net::rank::rank_title(standing.game, standing.sr, standing.games));
+    let mut seasons: Vec<_> = standings.titles.clone();
+    seasons.sort_by(|a, b| b.season.cmp(&a.season).then(roundtown_net::rank::number(a.game).cmp(&roundtown_net::rank::number(b.game))));
+    std::iter::once(Title::Newcomer).chain(ranks).chain(seasons.into_iter().map(Title::Season)).collect()
+}
+
+/// The titles you have, as the server says where you stand (`rank`,
+/// [`owned`]). Offline what you had is kept.
 fn gather(ranked: Res<Ranked>, mut titles: ResMut<Titles>) {
     if !ranked.is_changed() {
         return;
@@ -145,15 +201,16 @@ fn gather(ranked: Res<Ranked>, mut titles: ResMut<Titles>) {
     let Some(standings) = &ranked.standings else {
         return;
     };
-    let mut seasons: Vec<_> = standings.titles.clone();
-    seasons.sort_by(|a, b| b.season.cmp(&a.season).then(roundtown_net::rank::number(a.game).cmp(&roundtown_net::rank::number(b.game))));
-    let owned: Vec<Title> = std::iter::once(Title::Newcomer).chain(seasons.into_iter().map(Title::Season)).collect();
+    let owned = owned(standings);
     if titles.owned != owned {
         titles.owned = owned;
     }
 }
 
-/// The titles you have, and the one you wear.
+/// The titles you have, and the one you chose to wear, which is kept on
+/// this device ([`FILE`]) and may be one you have not now (your rank in a
+/// game before your first game of a new season, or before the server has
+/// said where you stand): what you are seen in is [`Titles::wearing`].
 #[derive(Resource)]
 pub(crate) struct Titles {
     pub(crate) owned: Vec<Title>,
@@ -166,6 +223,107 @@ impl Default for Titles {
             owned: vec![Title::Newcomer],
             worn: Title::Newcomer,
         }
+    }
+}
+
+impl Titles {
+    /// The title you are seen in: the one you chose as you have it now,
+    /// your rank in a game at the tier you are at; Newcomer if you have it
+    /// no longer, or not yet.
+    pub(crate) fn wearing(&self) -> Title {
+        self.owned.iter().copied().find(|&owned| same(owned, self.worn)).unwrap_or_default()
+    }
+}
+
+/// The title chosen on this device, as the file has it, if there is one
+/// that reads.
+fn load() -> Option<Title> {
+    let path = crate::map::data_file(FILE)?;
+    let text = std::fs::read_to_string(&path).ok()?;
+    match serde_json::from_str::<Title>(&text) {
+        Ok(title) => Some(title),
+        Err(error) => {
+            warn!("{} does not read ({error}): Newcomer", path.display());
+            None
+        }
+    }
+}
+
+/// Keeps the title you chose for the next run, as you choose another:
+/// written beside the file and renamed over it, as what you chose to hear
+/// is (`sound`).
+fn keep(titles: Res<Titles>, mut kept: Local<Option<Title>>) {
+    if *kept == Some(titles.worn) {
+        return;
+    }
+    // (As the app opens it is what the file had, or nothing chosen.)
+    if kept.replace(titles.worn).is_none() {
+        return;
+    }
+    let Some(path) = crate::map::data_file(FILE) else {
+        return;
+    };
+    let written = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| serde_json::to_string(&titles.worn).map_err(std::io::Error::other))
+        .and_then(|text| {
+            let partial = path.with_extension("json.new");
+            std::fs::write(&partial, text)?;
+            std::fs::rename(&partial, &path)
+        });
+    if let Err(error) = written {
+        warn!("could not keep {}: {error}", path.display());
+    }
+}
+
+/// Says the title you chose to the server, as the device comes online and
+/// as you choose another (`rank::Ask::Wear`): for everyone in your channel
+/// of the town to see under your name, and to be told what they wear
+/// ([`Wearers`]). Whether it is yours to wear, and at which tier your rank
+/// in a game is worn, is the server's to say. A server from before drops
+/// it.
+fn say(online: Res<Online>, titles: Res<Titles>, mut said: Local<Option<Title>>, mut asks: MessageWriter<Ask>) {
+    if !online.is() {
+        if said.is_some() {
+            *said = None;
+        }
+        return;
+    }
+    if *said != Some(titles.worn) {
+        *said = Some(titles.worn);
+        asks.write(Ask::Rank(roundtown_net::rank::Ask::Wear(titles.worn)));
+    }
+}
+
+/// The title each of the people in your channel of the town wears under
+/// their name, by their account, as the server last said
+/// (`rank::Tell::Wears`): whoever is not in it wears Newcomer. Nobody's,
+/// offline.
+#[derive(Resource, Default)]
+pub(crate) struct Wearers(HashMap<u64, Title>);
+
+impl Wearers {
+    /// What the person whose account is `who` wears.
+    pub(crate) fn of(&self, who: u64) -> Title {
+        self.0.get(&who).copied().unwrap_or_default()
+    }
+}
+
+/// What the server says everyone in your channel wears: the whole channel
+/// each time.
+fn hear(mut tells: MessageReader<Tell>, online: Res<Online>, mut wearers: ResMut<Wearers>) {
+    for tell in tells.read() {
+        let Tell::Rank(roundtown_net::rank::Tell::Wears(wears)) = tell else {
+            continue;
+        };
+        let now: HashMap<u64, Title> = wears.iter().map(|wearing| (wearing.who, wearing.title)).collect();
+        if wearers.0 != now {
+            wearers.0 = now;
+        }
+    }
+    if !online.is() && !wearers.0.is_empty() {
+        wearers.0.clear();
     }
 }
 
@@ -254,7 +412,7 @@ fn choose(
         Choice::Titles => profile.choosing = true,
         Choice::Back => profile.choosing = false,
         Choice::Wear(title) => {
-            if titles.owned.contains(&title) && titles.worn != title {
+            if titles.owned.contains(&title) && !same(titles.worn, title) {
                 titles.worn = title;
             }
             profile.choosing = false;
@@ -349,7 +507,7 @@ fn take_down(commands: &mut Commands, dialogs: &Query<Entity, With<ProfileDialog
 /// the window at a tap.
 fn window(commands: &mut Commands, assets: &AssetServer, view: &View) {
     let ui = ui();
-    let (colours, words) = (ui.colours.window, &ui.words.profile);
+    let (colours, said) = (ui.colours.window, &ui.words.profile);
     let root = commands
         .spawn((
             ProfileDialog,
@@ -402,7 +560,7 @@ fn window(commands: &mut Commands, assets: &AssetServer, view: &View) {
             ..default()
         },
     ));
-    let worn = view.titles.worn;
+    let worn = view.titles.wearing();
     let plate = commands
         .spawn((
             ChildOf(middle),
@@ -416,9 +574,9 @@ fn window(commands: &mut Commands, assets: &AssetServer, view: &View) {
                 border_radius: BorderRadius::all(Val::VMin(PLATE_ROUNDED)),
                 ..default()
             },
-            BackgroundColor(worn.colour()),
+            BackgroundColor(colour(worn)),
             Pickable::IGNORE,
-            children![window::words(worn.words(), TITLE, ui.colours.profile.title_words)],
+            children![window::words(words(worn), TITLE, ui.colours.profile.title_words)],
         ))
         .id();
     // The pencil, beside the plate, which stays in the middle.
@@ -451,7 +609,7 @@ fn window(commands: &mut Commands, assets: &AssetServer, view: &View) {
         },
         Pickable::IGNORE,
         children![
-            window::words(words.balance.clone(), BALANCE, colours.name),
+            window::words(said.balance.clone(), BALANCE, colours.name),
             (
                 ImageNode::new(assets.load(hud::COIN_ICON)),
                 Node {
@@ -471,19 +629,36 @@ fn window(commands: &mut Commands, assets: &AssetServer, view: &View) {
     }
 }
 
+/// How far down the window the box that chooses a title comes with `rows`
+/// titles in it, and how many of them it shows: where Hajun drew it
+/// ([`CHOOSE_DOWN`]) with as many as stand in the window from there, seven;
+/// higher with more, so that its foot stays in the window; and no more
+/// than stand in the window at all, eleven (the rest are not to be had
+/// until the box is one that scrolls: nobody has so many before the third
+/// season is over).
+fn chooser_fit(rows: usize) -> (f32, usize) {
+    let fixed = CHOOSE_PAD * 2.4 + CHOOSE_HEADING * 1.2 + 0.6;
+    let room = window::HEIGHT - 2.0 * window::PAD - fixed;
+    let shown = rows.min((room / CHOOSE_ROW) as usize);
+    let tall = fixed + shown as f32 * CHOOSE_ROW;
+    (CHOOSE_DOWN.min(window::HEIGHT - window::PAD - tall).max(window::PAD), shown)
+}
+
 /// The box that chooses a title (Hajun's second picture): "Choose your
 /// title" and its cross along its top, and a row for each title you have,
 /// a round button beside its words, filled for the one you wear. Under the
 /// title's plate, over the window, which is not darkened round it.
 fn chooser(commands: &mut Commands, assets: &AssetServer, panel: Entity, titles: &Titles) {
     let ui = ui();
-    let (colours, words) = (ui.colours.window, &ui.words.profile);
+    let (colours, said) = (ui.colours.window, &ui.words.profile);
+    let (down, shown) = chooser_fit(titles.owned.len());
+    let wearing = titles.wearing();
     let row = commands
         .spawn((
             ChildOf(panel),
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::VMin(CHOOSE_DOWN),
+                top: Val::VMin(down),
                 left: Val::ZERO,
                 right: Val::ZERO,
                 justify_content: JustifyContent::Center,
@@ -508,7 +683,7 @@ fn chooser(commands: &mut Commands, assets: &AssetServer, panel: Entity, titles:
         .id();
     commands.spawn((
         ChildOf(within),
-        window::words(words.choose_title.clone(), CHOOSE_HEADING, colours.name),
+        window::words(said.choose_title.clone(), CHOOSE_HEADING, colours.name),
         Node {
             margin: UiRect::bottom(Val::VMin(0.6)),
             ..default()
@@ -519,8 +694,8 @@ fn chooser(commands: &mut Commands, assets: &AssetServer, panel: Entity, titles:
         window::cross_at(assets.load("icons/close.png"), Choice::Back, CHOOSE_CROSS, CROSS_IN, CROSS_DOWN),
     ));
     let radio = ui.colours.profile.radio;
-    for &title in &titles.owned {
-        let worn = title == titles.worn;
+    for &title in titles.owned.iter().take(shown) {
+        let worn = title == wearing;
         commands.spawn((
             ChildOf(within),
             Choice::Wear(title),
@@ -559,7 +734,7 @@ fn chooser(commands: &mut Commands, assets: &AssetServer, panel: Entity, titles:
                         Pickable::IGNORE,
                     )],
                 ),
-                window::words(title.words(), CHOOSE_WORDS, colours.name),
+                window::words(words(title), CHOOSE_WORDS, colours.name),
             ],
         ));
     }
@@ -573,7 +748,114 @@ mod tests {
     fn everyone_wears_newcomer_to_begin_with_and_has_no_other_title_yet() {
         let titles = Titles::default();
         assert_eq!((titles.owned.as_slice(), titles.worn), (&[Title::Newcomer][..], Title::Newcomer));
-        assert_eq!(Title::Newcomer.words(), "Newcomer");
+        assert_eq!(titles.wearing(), Title::Newcomer);
+        assert_eq!(words(Title::Newcomer), "Newcomer");
+        // Nobody the server has said nothing of wears anything else.
+        assert_eq!(Wearers::default().of(7), Title::Newcomer);
+    }
+
+    #[test]
+    fn your_rank_in_a_game_is_a_title_from_its_first_game_at_the_tier_you_are_at_on_its_badge_s_colour() {
+        use roundtown_net::Minigame;
+        use roundtown_net::rank::{Standing, Standings, Tier, season_at};
+        let standing = |game, sr, games| Standing {
+            game,
+            sr,
+            placing: 0,
+            games,
+            top: None,
+            group: None,
+        };
+        let season = roundtown_net::rank::Title {
+            season: 1,
+            game: Minigame::BridgeWars,
+            tier: Tier::Diamond,
+            top: Some(25),
+        };
+        let mut standings = Standings {
+            season: season_at(1_796_040_000),
+            games: vec![
+                standing(Minigame::BridgeWars, Some(1120), 14),
+                standing(Minigame::KnockOff, None, 0),
+                standing(Minigame::HouseBuilder, Some(630), 1),
+                standing(Minigame::BlendIn, None, 0),
+            ],
+            titles: vec![season],
+        };
+        // Hajun's: "after you atleast play 1 game of that like "Bronze
+        // Bridge Wars"". Newcomer, then the ranks in the selector's order,
+        // then the seasons'; none of a game never played.
+        let gold = Title::Rank {
+            game: Minigame::BridgeWars,
+            tier: Tier::Gold,
+        };
+        let bronze = Title::Rank {
+            game: Minigame::HouseBuilder,
+            tier: Tier::Bronze,
+        };
+        assert_eq!(owned(&standings), [Title::Newcomer, gold, bronze, Title::Season(season)]);
+        let (wars, homes) = (crate::games::name_of(Minigame::BridgeWars), crate::games::name_of(Minigame::HouseBuilder));
+        assert_eq!((words(gold), words(bronze)), (format!("Gold {wars}"), format!("Bronze {homes}")));
+        assert_eq!(words(Title::Season(season)), format!("S1 {wars} Top 25"));
+        // Each on its tier's colour, white words on it; a season's the
+        // same tier's, a Top 100's Hajun's dark red; and no two tiers'
+        // alike, nor any Newcomer's grey.
+        let colours = ui().colours;
+        assert_eq!((colour(gold), colour(bronze)), (colours.rank.gold, colours.rank.bronze));
+        assert_eq!(colour(Title::Season(season)), colours.rank.top);
+        assert_eq!(colours.profile.title_words.to_srgba(), Srgba::WHITE);
+        let tiers: Vec<Color> = Tier::ALL.iter().map(|&tier| rank::plate_colour(tier, false)).collect();
+        for (at, one) in tiers.iter().enumerate() {
+            assert_ne!(*one, colours.profile.newcomer);
+            assert!(tiers.iter().skip(at + 1).all(|other| other != one), "{one:?}");
+        }
+        // What you chose is worn at the tier you are at: chosen at Gold,
+        // and up to Platinum, it is Platinum's.
+        let mut titles = Titles {
+            owned: owned(&standings),
+            worn: gold,
+        };
+        assert_eq!(titles.wearing(), gold);
+        standings.games[0].sr = Some(1260);
+        titles.owned = owned(&standings);
+        let platinum = Title::Rank {
+            game: Minigame::BridgeWars,
+            tier: Tier::Platinum,
+        };
+        assert_eq!((titles.worn, titles.wearing()), (gold, platinum));
+        assert_eq!(words(titles.wearing()), format!("Platinum {wars}"));
+        // A new season, no game of it played yet: Newcomer until there is,
+        // the choice kept.
+        standings.games[0] = standing(Minigame::BridgeWars, None, 0);
+        titles.owned = owned(&standings);
+        assert_eq!((titles.worn, titles.wearing()), (gold, Title::Newcomer));
+        standings.games[0] = standing(Minigame::BridgeWars, Some(630), 1);
+        titles.owned = owned(&standings);
+        assert_eq!(words(titles.wearing()), format!("Bronze {wars}"));
+        // What is kept of the choice reads back as it was written.
+        let kept = serde_json::to_string(&gold).unwrap();
+        assert_eq!(serde_json::from_str::<Title>(&kept).unwrap(), gold);
+    }
+
+    #[test]
+    fn the_box_that_chooses_a_title_stays_in_the_window_however_many_there_are() {
+        let foot = |rows: usize| {
+            let (down, shown) = chooser_fit(rows);
+            (down, shown, down + CHOOSE_PAD * 2.4 + CHOOSE_HEADING * 1.2 + 0.6 + shown as f32 * CHOOSE_ROW)
+        };
+        // Where Hajun drew it with Newcomer and a rank in each of the four
+        // rated games, and two more.
+        for rows in 1..=7 {
+            let (down, shown, foot) = foot(rows);
+            assert_eq!((down, shown), (CHOOSE_DOWN, rows));
+            assert!(foot <= window::HEIGHT - window::PAD + 1e-3, "{rows}: {foot}");
+        }
+        // Higher with more, and never more than stand in the window.
+        for rows in 8..=40 {
+            let (down, shown, foot) = foot(rows);
+            assert!(down < CHOOSE_DOWN && down >= window::PAD, "{rows}: {down}");
+            assert!(shown == rows.min(11) && foot <= window::HEIGHT - window::PAD + 1e-3, "{rows}: {shown}, {foot}");
+        }
     }
 
     #[test]

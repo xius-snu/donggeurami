@@ -132,6 +132,12 @@
 //! `Ask::Drive`) and tells everyone whose app asked (`Ask::Cars`,
 //! `Tell::Cars`, [`TheirCars`]); an app from before says none, and is seen
 //! in the red sports car, as it sees everyone.
+//!
+//! **Anyone can ride in the car you drive** (since 2026-12-03, Hajun:
+//! "make it so anyone can ride the car you are riding with a proximity
+//! indicator so u ride together for the lobby"; `passenger`): whoever
+//! rides in someone else's car is in a car to everything but what drives
+//! one ([`Driving::in_a_car`], [`Lift`]).
 
 use std::f32::consts::TAU;
 
@@ -245,6 +251,61 @@ pub(crate) struct Shape {
     base: f32,
     /// How far behind its origin its back wheels are: it turns about them.
     rear: f32,
+    /// How high its roof is, in its own space.
+    top: f32,
+}
+
+impl Shape {
+    /// Where `at`, a place in the world, is in the space of a car of this
+    /// shape standing as `car` does: how far ahead of its origin, along its
+    /// front, and how far across.
+    fn within(&self, car: &Transform, at: Vec3) -> Vec2 {
+        let local = (car.rotation.inverse() * (at - car.translation)).xz();
+        Vec2::new(local.dot(self.front), local.dot(self.front.perp()))
+    }
+
+    /// Where the place `along` ahead of its origin and `across` it is in
+    /// the world, on the ground the car stands on.
+    fn out_of(&self, car: &Transform, along: f32, across: f32) -> Vec3 {
+        let local = self.front * along + self.front.perp() * across;
+        car.translation + car.rotation * Vec3::new(local.x, self.lowest, local.y)
+    }
+
+    /// How far `at` is from the edge of a car of this shape standing as
+    /// `car` does, along the ground: nothing, over it.
+    pub(crate) fn off_the_edge(&self, car: &Transform, at: Vec3) -> f32 {
+        let place = self.within(car, at);
+        let along = (place.x - self.ahead).max(-self.behind - place.x).max(0.0);
+        let across = (place.y.abs() - self.half_width).max(0.0);
+        along.hypot(across)
+    }
+
+    /// How high in the world the roof of a car of this shape standing as
+    /// `car` does is: what stands over the car stands over that
+    /// (`passenger`).
+    pub(crate) fn roof(&self, car: &Transform) -> f32 {
+        car.translation.y + self.top
+    }
+
+    /// This shape with its roof at another height, as the pack's cars
+    /// have theirs from 1.48 m (`sportrs`) to 2.67 (`tronco`).
+    #[cfg(test)]
+    pub(crate) fn as_high_as(self, top: f32) -> Self {
+        Self { top, ..self }
+    }
+
+    /// The places beside the car to get out of it to, each `clear` of its
+    /// side, on the ground it stands on: by its right side, by its left,
+    /// behind it and ahead of it, in that order (`passenger`).
+    pub(crate) fn beside(&self, car: &Transform, clear: f32) -> [Vec3; 4] {
+        let mid = (self.ahead - self.behind) * 0.5;
+        [
+            self.out_of(car, mid, self.half_width + clear),
+            self.out_of(car, mid, -self.half_width - clear),
+            self.out_of(car, -self.behind - clear, 0.0),
+            self.out_of(car, self.ahead + clear, 0.0),
+        ]
+    }
 }
 
 impl Default for Shape {
@@ -259,6 +320,7 @@ impl Default for Shape {
             half_width: 1.56,
             base: 3.84,
             rear: 1.75,
+            top: 1.67,
         }
     }
 }
@@ -269,7 +331,7 @@ pub(crate) struct MyCar;
 
 /// Which car a car in the world is ([`CARS`]), yours or someone else's.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
-struct CarKind(&'static str);
+pub(crate) struct CarKind(&'static str);
 
 /// The car you are in, or were last in: the one C on desktop gets you into
 /// again. The red sports car until you have got into another.
@@ -291,14 +353,14 @@ struct Garage(Vec<(&'static str, Handle<WorldAsset>)>);
 /// theirs is in, as the server says (`Tell::Cars`): whoever is not here is
 /// in the red sports car. Nobody's offline.
 #[derive(Resource, Default, PartialEq, Debug)]
-struct TheirCars(std::collections::HashMap<u64, &'static str>);
+pub(crate) struct TheirCars(std::collections::HashMap<u64, &'static str>);
 
 /// Someone else's car, in your channel of the town online: the body it
 /// carries, how far it has rolled, for its wheels, and where that body
 /// stood when that was last counted.
 #[derive(Component)]
-struct TheirCar {
-    body: Entity,
+pub(crate) struct TheirCar {
+    pub(crate) body: Entity,
     rolled: f32,
     last: Vec3,
 }
@@ -315,36 +377,99 @@ pub(crate) struct InCar;
 #[derive(Message, Default)]
 pub(crate) struct CarPressed(pub Option<&'static str>);
 
-/// Whether you are in the car, and, in it, how it goes.
+/// Whether you are in the car, and, in it, how it goes; and, since
+/// 2026-12-03, whether you ride in the car someone else drives, and whose
+/// ([`Lift`], `passenger`). Never both.
 #[derive(Resource, Default)]
-pub(crate) struct Driving(Option<Drive>);
+pub(crate) struct Driving(Option<Drive>, Option<Lift>);
+
+/// Riding in the car someone else of your channel of the town drives
+/// (`passenger`, since 2026-12-03): whose, by their `Member::id`; which way
+/// it is heading, for the camera to stand behind; and how the camera was
+/// before, to go back to.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Lift {
+    pub(crate) with: u64,
+    pub(crate) ahead: Vec2,
+    pub(crate) view: Option<View>,
+}
 
 impl Driving {
     /// Forgets how the camera was before the car had it, and says how it
     /// was: for a game of Bridge Wars, which fixes it over you itself and
     /// gives it back after (`arena`), so that getting out of the car there,
-    /// as going there gets you out, does not put it back first.
+    /// as going there gets you out, does not put it back first. Of the car
+    /// you drive, or of the one you ride in.
     pub(crate) fn take_view(&mut self) -> Option<View> {
-        self.0.as_mut().and_then(|drive| drive.view.take())
+        match (self.0.as_mut(), self.1.as_mut()) {
+            (Some(drive), _) => drive.view.take(),
+            (None, Some(lift)) => lift.view.take(),
+            (None, None) => None,
+        }
     }
 }
 
 impl Driving {
+    /// In the car you drive.
     pub(crate) fn on(&self) -> bool {
         self.0.is_some()
     }
 
+    /// In a car: the one you drive, or one someone else drives that you
+    /// ride in ([`Lift`]). What the car puts away or stops, the bag, a
+    /// punch, a seat, the edit mode, your body and your steps, it does for
+    /// either.
+    pub(crate) fn in_a_car(&self) -> bool {
+        self.0.is_some() || self.1.is_some()
+    }
+
+    /// The car you ride in that someone else drives, if you do.
+    pub(crate) fn lift(&self) -> Option<&Lift> {
+        self.1.as_ref()
+    }
+
+    /// Into the car someone else drives, or, with `None`, out of it
+    /// (`passenger`): never while you drive your own.
+    pub(crate) fn ride(&mut self, lift: Option<Lift>) {
+        self.1 = lift.filter(|_| self.0.is_none());
+    }
+
+    /// The way ahead in the car you ride in is `ahead` now: the way it
+    /// faces, followed round as the way ahead in your own is ([`follow`],
+    /// `passenger::carry`). Written only as it turns.
+    pub(crate) fn heading(&mut self, ahead: Vec2) {
+        if let Some(lift) = self.1.as_mut()
+            && lift.ahead != ahead
+        {
+            lift.ahead = ahead;
+        }
+    }
+
     /// Which way is ahead in the car, for the camera to stand behind
-    /// ([`Drive::ahead`]); nothing out of it.
+    /// ([`Drive::ahead`]; the way the car you ride in faces, followed
+    /// round the same); nothing out of it.
     pub(crate) fn ahead(&self) -> Option<Vec2> {
-        self.0.as_ref().map(|drive| drive.ahead)
+        self.0.as_ref().map(|drive| drive.ahead).or(self.1.map(|lift| lift.ahead))
     }
 
     /// In the car, or out of it: for the tests of what is otherwise in it
     /// (`hud`).
     #[cfg(test)]
     pub(crate) fn for_tests(on: bool) -> Self {
-        Self(on.then(|| Drive::facing(Vec2::NEG_Y)))
+        Self(on.then(|| Drive::facing(Vec2::NEG_Y)), None)
+    }
+
+    /// Riding in someone else's car, for the tests of what that puts away.
+    #[cfg(test)]
+    pub(crate) fn riding_for_tests() -> Self {
+        Self(
+            None,
+            Some(Lift {
+                with: 7,
+                ahead: Vec2::NEG_Y,
+                view: None,
+            }),
+        )
     }
 }
 
@@ -529,7 +654,7 @@ fn read_stick(
 /// seconds at `rate` of the angle left a second ([`Drive::ahead`]); there
 /// to the last bit once within a ten-thousandth of a radian of it, so that
 /// a car going straight on writes nothing more.
-fn follow(ahead: Vec2, way: Vec2, rate: f32, dt: f32) -> Vec2 {
+pub(crate) fn follow(ahead: Vec2, way: Vec2, rate: f32, dt: f32) -> Vec2 {
     let left = left_of(ahead, way) * (-rate * dt).exp();
     if left.abs() < 1e-4 { way } else { turn_way(way, -left) }
 }
@@ -853,6 +978,7 @@ fn read_my_car(
         half_width: car::half(low, high).y,
         base,
         rear: base * 0.5 - mid,
+        top: high.y,
     };
     info!(
         "{model}: {} wheels, {:.2} m between the axles, {:.2} m long, {:.2} m wide",
@@ -903,6 +1029,11 @@ fn toggle(
     mut commands: Commands,
 ) {
     let tapped = pressed.read().last().map(|pressed| pressed.0);
+    // Riding in someone else's car, the door and C are the way out of that
+    // one (`passenger::leave`), and nothing here.
+    if driving.1.is_some() {
+        return;
+    }
     let asked = tapped.is_some() || keyboard.just_pressed(KeyCode::KeyC);
     let Ok((body, &venue)) = me.single() else {
         return;
@@ -1042,7 +1173,7 @@ fn in_their_car(everyone: &[Seated], me: Option<u64>, who: u64) -> bool {
 /// not drawn ([`InCar`]). The car goes as they get out, go elsewhere or
 /// leave. Only what has changed is written.
 #[allow(clippy::type_complexity)]
-fn their_cars(
+pub(crate) fn their_cars(
     (online, channel, kinds): (Res<Online>, Res<Channel>, Res<TheirCars>),
     bodies: Query<(Entity, &Member, &Transform, &Venue, Has<InCar>), With<Remote>>,
     mut cars: Query<
@@ -1717,6 +1848,7 @@ mod tests {
             half_width: car::half(low, high).y,
             base,
             rear: base * 0.5 - mid,
+            top: high.y,
         };
         let said = Shape::default();
         for (name, a, b) in [
@@ -1726,6 +1858,7 @@ mod tests {
             ("half_width", read.half_width, said.half_width),
             ("base", read.base, said.base),
             ("rear", read.rear, said.rear),
+            ("top", read.top, said.top),
         ] {
             assert!((a - b).abs() < 0.015, "{name}: the model says {a}, the shape {b}");
         }

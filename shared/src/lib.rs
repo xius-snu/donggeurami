@@ -4204,6 +4204,31 @@ pub mod cars {
     /// going faster to have been put where they are, not to have gone
     /// there (the game's `net::leaps`).
     pub const MOST_SPEED: f32 = DRIVEN_TOP_SPEED * 1.3;
+    /// How many can ride in a car that someone drives, beside its driver
+    /// (the game's `passenger`, since 2026-12-03; Hajun: "make it so
+    /// anyone can ride the car you are riding with a proximity indicator
+    /// so u ride together for the lobby"): a car of four, whichever car
+    /// it is. Mine.
+    pub const PASSENGERS: usize = 3;
+    /// How far from a car's driver, as the server has the two of them,
+    /// someone can be and still be let into the car, in metres: a device
+    /// offers it within a step of the car's side, which of the longest car
+    /// is some 6 m from its middle, and the server has a car that is going
+    /// further on than the device asking saw it, by as far as it goes in
+    /// the third of a second between the two.
+    pub const BOARD_REACH: f32 = 25.0;
+    /// How far from the driver a passenger's device may say its body is, in
+    /// metres, riding: it puts its body where it draws the car, which is
+    /// where the car was a moment ago. Further off than this, what it says
+    /// is not taken.
+    pub const RIDE_SLACK: f32 = 60.0;
+
+    /// Whether someone standing at `at` may be let into a car whose driver
+    /// is at `driver`, `riders` riding in it already: near enough
+    /// ([`BOARD_REACH`]), and a seat left ([`PASSENGERS`]).
+    pub fn may_board(at: bevy::math::Vec3, driver: bevy::math::Vec3, riders: usize) -> bool {
+        riders < PASSENGERS && at.distance(driver) <= BOARD_REACH
+    }
 }
 
 /// A [`Spot`] as it arrives, stamped with the tick of the update it came in.
@@ -6794,6 +6819,28 @@ pub enum Ask {
     /// from before never says it and is never told, and a server from
     /// before drops it.
     Rank(rank::Ask),
+    /// Tell me who in my channel of the town rides in whose car
+    /// ([`Tell::Passengers`]), now and whenever that changes. Said once, on
+    /// coming online, by an app that knows of it (since 2026-12-03). With
+    /// no new protocol, as [`Ask::Channel`] is: an app from before never
+    /// says it and is never told, and a server from before drops it.
+    Passengers,
+    /// Let me into the car of this person of my channel of the town, by
+    /// their [`Member::id`], who is driving it; or, with `None`, I am out
+    /// of the car I rode in. The server says whether I am in
+    /// ([`Tell::Passengers`]): a car has only so many seats
+    /// ([`cars::PASSENGERS`]). Last, since 2026-12-03, as
+    /// [`Ask::Passengers`] is.
+    Ride(Option<u64>),
+}
+
+/// Someone in a channel of the town who rides in a car someone else
+/// drives, as [`Tell::Passengers`] has them: who, and with whom, each by
+/// their [`Member::id`]. In the order they got in.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Passenger {
+    pub who: u64,
+    pub with: u64,
 }
 
 /// Someone in a channel of the town who is in their own car, as
@@ -6965,6 +7012,14 @@ pub enum Tell {
     /// the anchor to them. What it took comes as their health does
     /// ([`ArenaRound`]).
     Zapped { team: u8, seat: u8 },
+    /// Everyone in your channel of the town who rides in a car someone
+    /// else drives, you among them, and with whom ([`Passenger`]): all of
+    /// them, as you come into the channel and whenever any of it changes.
+    /// Whoever it names is in that car, wherever their own device last
+    /// said their body was, and whoever it does not is on their feet. Only
+    /// to an app that asked ([`Ask::Passengers`]). Last, since 2026-12-03,
+    /// with no new protocol.
+    Passengers(Vec<Passenger>),
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -7003,6 +7058,19 @@ pub struct TheTime {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_car_someone_drives_has_three_seats_beside_theirs_for_whoever_is_near() {
+        let at = |x: f32| Vec3::new(x, 0.3, 0.0);
+        assert_eq!(cars::PASSENGERS, 3);
+        assert!(cars::may_board(at(0.0), at(5.0), 0));
+        assert!(cars::may_board(at(0.0), at(5.0), cars::PASSENGERS - 1));
+        assert!(!cars::may_board(at(0.0), at(5.0), cars::PASSENGERS));
+        assert!(!cars::may_board(at(0.0), at(cars::BOARD_REACH + 1.0), 0));
+        // What a passenger's device may say of where it is reaches well
+        // past where it may get in from: the car has been going since.
+        assert!(cars::RIDE_SLACK > cars::BOARD_REACH);
+    }
 
     #[test]
     fn bridge_wars_costs_a_hundred_and_every_team_but_the_last_comes_out_ahead() {
@@ -9843,6 +9911,88 @@ mod tests {
             panic!("a rank came back as something else");
         };
         assert_eq!((back.after, back.delta), (Some(1215), 15));
+    }
+
+    #[test]
+    fn where_a_side_came_goes_over_the_wire_after_everything_an_app_from_before_knows_of_ranks() {
+        // Appended to the ends of the ranks' own two (since 2026-12-03),
+        // inside `Ask::Rank` and `Tell::Rank`, which are where they were: a
+        // variant's number is all postcard writes of which it is, so
+        // nothing an app from before says or is told reads as anything
+        // else, and it is never told this, not having asked.
+        let board = postcard::to_allocvec(&rank::Ask::Board(Minigame::BridgeWars)).unwrap()[0];
+        assert_eq!(postcard::to_allocvec(&rank::Ask::Places).unwrap(), [board + 1]);
+        let watch = postcard::to_allocvec(&Ask::Rank(rank::Ask::Watch)).unwrap();
+        let places = postcard::to_allocvec(&Ask::Rank(rank::Ask::Places)).unwrap();
+        assert_eq!(places, [watch[0], board + 1]);
+        let last = postcard::to_allocvec(&rank::Tell::Board(rank::Board {
+            game: Minigame::BridgeWars,
+            season: 1,
+            rows: Vec::new(),
+            mine: None,
+        }))
+        .unwrap()[0];
+        let placed = rank::Placed {
+            game: Minigame::BridgeWars,
+            place: 2,
+            left: true,
+        };
+        let inside = postcard::to_allocvec(&rank::Tell::Placed(placed)).unwrap();
+        assert_eq!(inside, [last + 1, 0, 2, 1], "after the board, the last an app from before is told: four bytes");
+        let bytes = postcard::to_allocvec(&Tell::Rank(rank::Tell::Placed(placed))).unwrap();
+        assert!(bytes.ends_with(&inside), "inside the ranks' own, as the others are");
+        let Tell::Rank(rank::Tell::Placed(back)) = postcard::from_bytes(&bytes).unwrap() else {
+            panic!("a place came back as something else");
+        };
+        assert_eq!(back, placed);
+    }
+
+    #[test]
+    fn the_title_someone_wears_goes_over_the_wire_after_where_a_side_came() {
+        // Appended after those again (later on 2026-12-03): what an app
+        // says it wears, which asks to be told what everyone in its channel
+        // does; an app from before says neither, and is told nothing.
+        use rank::{Tier, Title, Wearing, Worn};
+        let places = postcard::to_allocvec(&rank::Ask::Places).unwrap()[0];
+        let gold = Worn::Rank {
+            game: Minigame::BridgeWars,
+            tier: Tier::Gold,
+        };
+        let wear = postcard::to_allocvec(&rank::Ask::Wear(gold)).unwrap();
+        assert_eq!(wear[0], places + 1, "after where a side came, the last an app from before today says");
+        let watch = postcard::to_allocvec(&Ask::Rank(rank::Ask::Watch)).unwrap();
+        let asked = postcard::to_allocvec(&Ask::Rank(rank::Ask::Wear(gold))).unwrap();
+        assert_eq!(asked[0], watch[0], "inside the ranks' own, as the others are");
+        let Ask::Rank(rank::Ask::Wear(back)) = postcard::from_bytes(&asked).unwrap() else {
+            panic!("a title came back as something else");
+        };
+        assert_eq!(back, gold);
+        let placed = rank::Placed {
+            game: Minigame::BridgeWars,
+            place: 0,
+            left: false,
+        };
+        let before = postcard::to_allocvec(&rank::Tell::Placed(placed)).unwrap()[0];
+        let season = Worn::Season(Title {
+            season: 1,
+            game: Minigame::KnockOff,
+            tier: Tier::Diamond,
+            top: Some(25),
+        });
+        let wears = vec![Wearing { who: 7, title: gold }, Wearing { who: u64::MAX, title: season }];
+        let inside = postcard::to_allocvec(&rank::Tell::Wears(wears.clone())).unwrap();
+        assert_eq!(inside[0], before + 1, "after where a side came, the last an app from before today is told");
+        let bytes = postcard::to_allocvec(&Tell::Rank(rank::Tell::Wears(wears.clone()))).unwrap();
+        assert!(bytes.ends_with(&inside));
+        let Tell::Rank(rank::Tell::Wears(back)) = postcard::from_bytes(&bytes).unwrap() else {
+            panic!("who wears what came back as something else");
+        };
+        assert_eq!(back, wears);
+        // Newcomer is one byte, and a whole channel of 48 in a season's
+        // title is under a kilobyte.
+        assert_eq!(postcard::to_allocvec(&Worn::Newcomer).unwrap().len(), 1);
+        let all: Vec<Wearing> = (0..48).map(|n| Wearing { who: u64::MAX - n, title: season }).collect();
+        assert!(postcard::to_allocvec(&Tell::Rank(rank::Tell::Wears(all))).unwrap().len() < 1_000);
     }
 
     #[test]

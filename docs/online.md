@@ -7,6 +7,163 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Whatever the server adds to `PostUpdate` runs before replicon sends; who rides in whose car: `Ask::Passengers`, `Ask::Ride`, `Tell::Passengers` at the ends (later on 2026-12-03)
+
+- **A system of the server's in `PostUpdate` that tells anything is
+  `.before(ServerSystems::Send)`. All of them are now, and a test reads
+  the server's source for it**
+  (`whatever_is_added_to_post_update_is_before_replicon_sends`,
+  `server/src/players.rs`). Found that day, before anything of it was
+  deployed: with one more system added to `PostUpdate` (`rank::
+  call_by_rank`, which was ordered before replicon's sending), a device
+  was no longer told its channel, its plots, what anyone wears, or what a
+  game had done to its rank; nothing failed and nothing was logged, on
+  either side. replicon's sending is two systems in its `Send` set:
+  `send_or_buffer` reads what has been told (`ToClients<Tell>`), and
+  `send_locally` drains it, and a server runs both every frame. A system
+  of ours in `PostUpdate` with no order of its own against that set is
+  put wherever the schedule comes out, and adding one system moved
+  `players::tell_channels` and `rank::rate_games` to between the two:
+  what they told was drained unread. It shows in replicon's own log
+  (`RUST_LOG=info,bevy_replicon=debug` on the server: "sending message"
+  three times, then "writing message locally" twelve times, the twelve
+  being what nobody was sent). Until then the order had happened to come
+  out right. Ordered now: `players::mind_passengers` and `tell_channels`
+  (chained), `bag::seat_news` (after `tell_channels`), `rank::rate_games`,
+  `close`, `look_again` (chained) and `call_by_rank`. **Checked** by two
+  copies against a server on this PC, each logging what it was told:
+  `Channel`, `Plots`, `Wears`, `Placed` and `Changed` all arrive.
+- **Who rides in whose car** (what it is for: the top entry of
+  `docs/vehicles.md`). `Ask::Passengers`, said once by the app as it
+  comes online: "I draw who rides in whose car: tell me". `Ask::Ride(
+  Option<u64>)`: into the car of the driver with that `Member::id`, or
+  with `None` out of the one you are in. `Tell::Passengers(Vec<
+  Passenger>)` (`Passenger { who, with }`, two accounts' ids): everyone
+  in the device's channel of the town who rides in someone's car, in the
+  order they got in, the whole list each time it changes
+  (`players::tell_channels`, with `Tell::Channel`), told **only to a
+  device that has said `Passengers`** (`players::Carpooling`). All three
+  at the ends of `Ask` and `Tell`: **protocol 28 still**. An app from
+  before says neither ask and is told nothing; a server from before drops
+  both asks unread and never says `Passengers`, and the app offers no
+  seat. Nothing is kept: who rides is on the bodies in the server's
+  memory (`Body::rides`).
+- **A passenger's place is taken as its device says it**, with no check
+  on how fast it went, while that is within 60 m of the driver
+  (`players::rides_near`, `cars::RIDE_SLACK`): the device carries its own
+  body with the car as it draws the car, and tells the server where that
+  is as it does on foot. And **one step out of the car** that no walk
+  could make is taken within 2 s of getting out or being put out, if it
+  is no further than 12 m (`players::steps_out`): out beside a car that
+  had gone on some metres since the device last said where it was, and
+  whether the server hears first that it is out or where it stands now is
+  as the two happen to come.
+- **Deployed** at 15:25:57 UTC on 2026-12-03 (00:25 on the 4th here), at
+  Hajun's "deploy, build, and push", from a tree not yet committed, with
+  all three of that day's entries here in it. Before: two people had been
+  at a table of Knock Off and had both left by 15:22:23, nobody connected
+  after; the binary running, the one of 08:51 UTC on the 1st, kept as
+  `roundtown-server.prev-2026-12-03` (`8d693377`). After: the VM's binary
+  the same bytes as the build here (`88ce4446`); the service up with its
+  usual lines and no warning (5 accounts kept in the database, pushes
+  going to both kinds of phone, 6 ratings kept); this PC's own account
+  online from the desktop build, hidden ("똥#3690 joined, in Town(0)");
+  and nine minutes on, people with the apps from before at a table of
+  Knock Off on it, called by their rank ("Platinum ..."), nothing wrong
+  in the journal. **Nothing of the database changed**: no table, and no
+  statement of the server's. Then APK 81 (`docs/building.md`).
+
+## What someone wears: `rank::Ask::Wear` and `rank::Tell::Wears` at the ends; a body's name is the server's to write in a rated game (later on 2026-12-03)
+
+What it is for: the top entry of `docs/ranks.md` (your rank in a game a
+title, what you wear under your name in the town, and everyone called by
+their rank in a rated game). **Deployed at 15:25:57 UTC on 2026-12-03**
+(the entry above has the deploy).
+
+- **What is said.** `rank::Ask::Wear(Worn)` (3 inside `Ask::Rank`, after
+  `Places`), said by the app as it comes online and whenever its player
+  chooses another title: "this is what I wear; and tell me what everyone
+  in my channel does". `Worn` is `Newcomer`, `Season(Title)` or `Rank {
+  game, tier }`, two to six bytes. And `rank::Tell::Wears(Vec<Wearing>)`
+  (4 inside `Tell::Rank`, after `Placed`; `Wearing { who, title }`, an
+  account and what it wears), which the server says **only to a device
+  that has said `Wear`** (`Ranks::titled`): everyone in its channel of
+  the town who wears anything but Newcomer, the whole channel each time
+  it changes (`players::tell_channels`, with `Tell::Channel`), 48 at the
+  most (`the_title_someone_wears_goes_over_the_wire_after_where_a_side_
+  came`, `a_channel_s_devices_that_said_what_they_wear_are_told_what_
+  everyone_in_it_wears`).
+- **What the server believes.** Nothing of the tier: `Ranks::may_wear`
+  keeps a season's title only if it was given to that account, and of a
+  rank only which game, a rated one; `Ranks::worn` works out the tier as
+  it tells it, and it is Newcomer until a game of that game has been
+  played this season. Anything else said is Newcomer.
+- **No protocol number of its own**: 28 still. **An app from before**
+  never says `Wear`, is told nothing new, and is seen in Newcomer. **An
+  app with it, against a server from before**: the server drops `Wear`
+  unread, nobody is ever said to wear anything, and the app draws
+  Newcomer under every person's name in the town.
+- **Nothing new is kept**: what someone wears is on their body in the
+  server's memory (`Body::wears`) and gone with it; the device says it
+  again each time it comes online, from `title.json`. No table, no
+  column: the website's privacy policy is as it was.
+- **A body's `Member` is the server's to write in a rated game.** Until
+  now it was the account's own everywhere but in Blend In (`Disguised`).
+  In Bridge Wars, Knock Off and Home Builder (`rank::game_at`) it is the
+  account's with the tier before the name, written as everyone goes in
+  (each game's `bring_in`) and put back by `rank::call_by_rank` (in
+  `PostUpdate`, before replicon sends) the tick they are out of it:
+  nothing new is sent, the component every app already draws names from
+  says more. `Account` is still who they are: what plots, signs,
+  friends and `Tell::Welcome` go by. **Anything on the server that needs
+  a person's own name reads `Account`, not `Member`.**
+
+## Where your side came: `rank::Ask::Places` and `rank::Tell::Placed` at the ends; who has left a game of Bridge Wars is out; a game played on with nobody connected (2026-12-03)
+
+What it is for: the top entry of `docs/bridge-wars.md` ("Your team placed
+3rd!", Spectate, and Exit paid as staying is). **Deployed at 15:25:57
+UTC on 2026-12-03** (the entry at the top has the deploy).
+
+- **What is said.** `rank::Ask::Places` (2 on the wire inside `Ask::Rank`,
+  after `Board`), said once by the app as it comes online, after `Watch`:
+  "tell me too where my side came in each game rated". And
+  `rank::Tell::Placed(Placed { game, place, left })` (3 inside
+  `Tell::Rank`, after `Board`; four bytes), which the server says **only
+  to a device that asked** (`Ranks::placers`), just before the `Changed` of
+  the same game (`rate_games`): `place` from 0, sides that tied sharing
+  one, as the game placed them for its prizes; `left`, whoever is told had
+  left that game for good before its end (`Played::left`, which every game
+  fills: Bridge Wars', the tables', House Builder's), so that the word is
+  of a game they are no longer in, whatever they are in now. A device takes
+  the first for the game on its screen (`arena::hear`) and keeps the second
+  for the plate in the town (`rank::hear`); only Bridge Wars shows either
+  (`where_a_side_came_goes_over_the_wire_after_everything_an_app_from_
+  before_knows_of_ranks`, `whoever_s_app_asked_is_told_where_their_side_
+  came_just_before_what_the_game_did_to_their_rank`).
+- **No protocol number of its own**: 28 still. **An app from before** never
+  asks and is told nothing new. **An app with it, against a server from
+  before**: the server drops `Places` unread; the app says its own count of
+  the place on the panel of the game it is in, and nothing of a place on
+  the town's plate.
+- **One bit means a little more.** `ArenaRound::out` is set for a seat
+  whose person has left the game for good, where it was set only for the
+  dead whose anchor is gone (`Game::round`). No new number for that either
+  (mine): all an app does with the bit is take that seat to be out of the
+  fight, which it is; an app from before draws a teammate who has gone as
+  out, where it drew them as still playing.
+- **A game of Bridge Wars is played on with nobody connected to it**, the
+  computer alone, while a team with a person on it is still in the fight
+  and every person of it is out of the fight or gone
+  (`Game::plays_on_for_its_people`, `run`): to its end at 20:00 at the
+  latest, when it pays and rates them as their team came. Until now a game
+  was closed as its last person left, and after a minute with nobody
+  connected; the minute is still the rule while someone of it is still in
+  the fight with their device gone. So the server may be stepping games
+  nobody sees: each is one game's work, as any is, and it logs the end as
+  any does ("Bridge Wars game N: ... the teams came ...").
+- **Nothing new is kept**: no table, no column, nothing written that was
+  not; the website's privacy policy is as it was.
+
 ## Protocol 28 out, with APK 67; a house's first rating of a season paid (2026-11-30)
 
 - **The server deployed at 07:49:24 UTC** (16:49 in Korea; `docs/building.md`,

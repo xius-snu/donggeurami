@@ -4,10 +4,27 @@
 //! their own, as the houses' are (`house`); every game rated as it is paid
 //! for ([`Played`], which each game writes); each device that asked told
 //! where its player stands ([`rank::Tell::Mine`]), what each game did to it
-//! ([`rank::Tell::Changed`]) and a game's board ([`rank::Tell::Board`]); the
+//! ([`rank::Tell::Changed`]) and a game's board ([`rank::Tell::Board`]), and,
+//! if it asked that too, where its player's side came in each game
+//! ([`rank::Tell::Placed`], since 2026-12-03); the
 //! computer's level at a table thrown about its people's ([`Ranks::average`]);
 //! and a season closed as the next begins ([`close`]): its titles and gems
 //! given, every rating rolled into the next.
+//!
+//! **People are called by their rank in a rated game, there alone** (since
+//! 2026-12-03, Hajun: "make it so that your name, not just the bots name
+//! are shown as "Rank + name" in both chat and as ur nametag in the game,
+//! ofc not as the main nametag in the lobby cuz its minigame specific"):
+//! each game writes it on its own list and on the body as its people go in
+//! ([`Ranks::called`]), which is everything an app draws a name from, an
+//! app from before too; and whatever way anyone comes out of it, their
+//! body is who their account is again ([`call_by_rank`]).
+//!
+//! **The title each wears under their name in the town** (since
+//! 2026-12-03, `rank::Worn`): said by their device ([`rank::Ask::Wear`]),
+//! kept on their body while they are here and nowhere else, and told to
+//! everyone in their channel whose app asked (`players::tell_channels`,
+//! [`Ranks::wearing`]).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -16,11 +33,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use bevy::prelude::*;
 use bevy_replicon::prelude::*;
 use postgres::Client;
-use roundtown_net::rank::{self, Board, Change, Player, Rating, Row, Side, Standing, Standings, Tier, Title};
-use roundtown_net::{Ask, Minigame, Tell};
+use roundtown_net::rank::{self, Board, Change, Player, Rating, Row, Side, Standing, Standings, Tier, Title, Wearing, Worn};
+use roundtown_net::{Ask, Member, Minigame, Tell, Venue};
 
 use crate::bag::Holds;
-use crate::players::{Body, Everyone, Plays, Who, tell};
+use crate::players::{Account, Body, Disguised, Everyone, Plays, Who, tell};
+use crate::rooms::{Room, Towns};
 use crate::social::Social;
 
 /// How often everyone watching is looked at again for what has changed of
@@ -74,6 +92,10 @@ pub(crate) fn unix_now() -> u64 {
 pub(crate) struct Played {
     pub game: Minigame,
     pub sides: Vec<PlayedSide>,
+    /// Whoever of its people had left it for good before it was over, by
+    /// their accounts (since 2026-12-03): told where their side came as of
+    /// a game they are no longer in ([`rank::Placed::left`]).
+    pub left: Vec<u64>,
 }
 
 /// A side of a game: a team or one alone, where it came (from 0, sides that
@@ -104,6 +126,14 @@ pub(crate) struct Ranks {
     /// each was last told of where its player stands.
     watchers: HashSet<Entity>,
     told: HashMap<Entity, Standings>,
+    /// The devices that asked to be told where their player's side came in
+    /// each game rated ([`rank::Ask::Places`], since 2026-12-03): an app
+    /// from before never asks, and is never told what it could not read.
+    placers: HashSet<Entity>,
+    /// The devices that said what their player wears ([`rank::Ask::Wear`],
+    /// since 2026-12-03), which is to ask what everyone in their channel
+    /// of the town does ([`rank::Tell::Wears`]): as the placers are.
+    titled: HashSet<Entity>,
 }
 
 impl Default for Ranks {
@@ -114,6 +144,8 @@ impl Default for Ranks {
             season: rank::season_at(unix_now()).number,
             watchers: HashSet::new(),
             told: HashMap::new(),
+            placers: HashSet::new(),
+            titled: HashSet::new(),
         }
     }
 }
@@ -245,6 +277,78 @@ impl Ranks {
         }
         mmrs.sort_by(f32::total_cmp);
         mmrs[mmrs.len() / 2]
+    }
+
+    /// What `who` is shown of `game` this season: their SR, none before
+    /// their first game of it, and how many games ([`Standing`]'s own).
+    fn shown(&self, who: u64, game: Minigame, now: u64) -> (Option<u16>, u32) {
+        let rating = self.rating(who, game);
+        if rating.season == self.season {
+            (rating.shown(now), rating.games)
+        } else {
+            (None, 0)
+        }
+    }
+
+    /// The tier `who` is at in `game`, as their card of it says: Bronze
+    /// before any game, where everyone begins.
+    pub(crate) fn tier(&self, who: u64, game: Minigame, now: u64) -> Tier {
+        Tier::of(self.shown(who, game, now).0.unwrap_or(rank::START_SR))
+    }
+
+    /// Who `own`, an account's own member, goes into a game of `game` as:
+    /// called by their tier in it and their name, as the computer's players
+    /// are ("Gold Hajun", [`rank::computer_name`]). The tier is theirs as
+    /// they go in, and stays the game through (mine).
+    pub(crate) fn called(&self, own: &Member, game: Minigame, now: u64) -> Member {
+        Member {
+            name: rank::computer_name(self.tier(own.id, game, now), &own.name),
+            ..own.clone()
+        }
+    }
+
+    /// What `who` is kept as wearing, having said `asked`: Newcomer, a
+    /// season's title of theirs, or their rank in a rated game, whose tier
+    /// is never theirs to say ([`Ranks::worn`] says it as it is told);
+    /// Newcomer for anything else.
+    fn may_wear(&self, who: u64, asked: Worn) -> Worn {
+        match asked {
+            Worn::Season(title) if self.titles.get(&who).is_some_and(|titles| titles.contains(&title)) => asked,
+            Worn::Rank { game, .. } if rank::GAMES.contains(&game) => Worn::Rank { game, tier: Tier::Bronze },
+            _ => Worn::Newcomer,
+        }
+    }
+
+    /// What `who`, kept as wearing `kept`, wears now: their rank in a game
+    /// at the tier they are at this moment, once they have played a game of
+    /// it this season ([`rank::rank_title`]), and Newcomer until then.
+    fn worn(&self, who: u64, kept: Worn, now: u64) -> Worn {
+        match kept {
+            Worn::Rank { game, .. } => {
+                let (sr, games) = self.shown(who, game, now);
+                rank::rank_title(game, sr, games).unwrap_or_default()
+            }
+            other => other,
+        }
+    }
+
+    /// Who of `people`, each by their account and what they are kept as
+    /// wearing (`Body::wears`), wears what, as a channel of the town is
+    /// told ([`rank::Tell::Wears`]): everyone but those in Newcomer, which
+    /// is whoever is not named.
+    pub(crate) fn wearing(&self, people: impl Iterator<Item = (u64, Worn)>, now: u64) -> Vec<Wearing> {
+        people
+            .map(|(who, kept)| Wearing {
+                who,
+                title: self.worn(who, kept, now),
+            })
+            .filter(|wearing| wearing.title != Worn::Newcomer)
+            .collect()
+    }
+
+    /// Whether `device` asked what everyone in its channel wears.
+    pub(crate) fn sees_titles(&self, device: Entity) -> bool {
+        self.titled.contains(&device)
     }
 
     /// `who`'s rating in `game`, rolled into this season if it was of one
@@ -492,22 +596,69 @@ pub(crate) fn plugin(app: &mut App, db: Option<String>) {
             PreUpdate,
             hear.after(crate::players::PlayerSystems).run_if(in_state(ServerState::Running)),
         )
-        .add_systems(PostUpdate, (rate_games, close, look_again).chain().run_if(in_state(ServerState::Running)));
+        // (Before replicon sends, as whatever tells anything in
+        // `PostUpdate` has to be: `players::tell`.)
+        .add_systems(
+            PostUpdate,
+            (rate_games, close, look_again).chain().before(ServerSystems::Send).run_if(in_state(ServerState::Running)),
+        )
+        // Before anything of the tick is sent: whoever came out of a game
+        // on it is seen in the town as who they are from the first.
+        .add_systems(PostUpdate, call_by_rank.before(ServerSystems::Send).run_if(in_state(ServerState::Running)));
 }
 
 /// A device has gone: it is told nothing more.
 fn forget(remove: On<Remove, ConnectedClient>, mut ranks: ResMut<Ranks>) {
     ranks.watchers.remove(&remove.entity);
     ranks.told.remove(&remove.entity);
+    ranks.placers.remove(&remove.entity);
+    ranks.titled.remove(&remove.entity);
+}
+
+/// Everyone's body called as it should be where it is: **by their rank and
+/// their name in a rated game** ([`rank::game_at`]), and **who their account
+/// is everywhere else**, the town above all (Hajun: "ofc not as the main
+/// nametag in the lobby cuz its minigame specific"). Each game writes the
+/// name on its people as they go in, with its own list ([`Ranks::called`]),
+/// and that is left as it is, the tier they went in at; this puts the
+/// account's own back whatever way they come out (a game over, Exit, a seat
+/// given up, a device brought back to the town), and names by rank whoever
+/// is in a game with a plain name, as after a name changed there
+/// (`Ask::Profile`). Looked at only as someone's venue, account or member
+/// changes. Never whoever a game has passing for someone else
+/// ([`Disguised`]): that game says who they are.
+fn call_by_rank(
+    ranks: Res<Ranks>,
+    bodies: Query<(Entity, &Venue, &Account, &Member), (Without<Disguised>, Or<(Changed<Venue>, Changed<Account>, Changed<Member>)>)>,
+    mut commands: Commands,
+) {
+    for (body, venue, account, member) in &bodies {
+        let own = &account.0;
+        let wanted = match rank::game_at(*venue) {
+            Some(_) if by_rank(&member.name, &own.name) && member.look == own.look => continue,
+            Some(game) => ranks.called(own, game, unix_now()),
+            None if member == own => continue,
+            None => own.clone(),
+        };
+        commands.entity(body).insert(wanted);
+    }
+}
+
+/// Whether `name` is `plain` called by a tier ("Gold Hajun" of "Hajun").
+fn by_rank(name: &str, plain: &str) -> bool {
+    name.strip_suffix(plain)
+        .and_then(|tier| tier.strip_suffix(' '))
+        .is_some_and(|word| Tier::ALL.iter().any(|&tier| rank::tier_word(tier) == word))
 }
 
 /// What devices ask of ranks.
 fn hear(
     mut asks: MessageReader<FromClient<Ask>>,
     clients: Query<&Plays>,
-    bodies: Query<&Body>,
+    mut bodies: Query<&mut Body>,
     social: Res<Social>,
     mut ranks: ResMut<Ranks>,
+    mut towns: ResMut<Towns>,
     mut tells: MessageWriter<ToClients<Tell>>,
 ) {
     let now = unix_now();
@@ -518,7 +669,7 @@ fn hear(
         let Some(client) = ask.client_id.entity() else {
             continue;
         };
-        let Some(who) = clients.get(client).ok().and_then(|plays| bodies.get(plays.0).ok()).map(|body| body.who.0) else {
+        let Some((body, who)) = clients.get(client).ok().and_then(|plays| Some((plays.0, bodies.get(plays.0).ok()?.who.0))) else {
             continue;
         };
         match asked {
@@ -532,6 +683,26 @@ fn hear(
                 if ranks.watchers.contains(&client) && rank::GAMES.contains(game) {
                     let board = ranks.board(*game, who, &social, now);
                     tell(&mut tells, client, Tell::Rank(rank::Tell::Board(board)));
+                }
+            }
+            rank::Ask::Places => {
+                ranks.placers.insert(client);
+            }
+            // What they wear under their name, if it is theirs to wear:
+            // kept on their body, for as long as that is here; and their
+            // channel of the town is told, they with it, who from here on
+            // are told what everyone in it wears.
+            rank::Ask::Wear(asked) => {
+                ranks.titled.insert(client);
+                let wears = ranks.may_wear(who, *asked);
+                let Ok(mut body_of) = bodies.get_mut(body) else {
+                    continue;
+                };
+                if body_of.wears != wears {
+                    body_of.wears = wears;
+                }
+                if let Room::Town(channel) = body_of.room {
+                    towns.stir(channel);
                 }
             }
         }
@@ -549,6 +720,7 @@ fn rate_games(
     everyone: Res<Everyone>,
     bodies: Query<&Body>,
     social: Res<Social>,
+    mut towns: ResMut<Towns>,
     mut tells: MessageWriter<ToClients<Tell>>,
 ) {
     let now = unix_now();
@@ -559,11 +731,35 @@ fn rate_games(
             let rating = ranks.rating(who, game.game);
             keeper.keep(Job::Rating { who, game: game.game, rating });
             summary.push(format!("{who} {:?}->{:?} ({:+}, placing {})", change.before, change.after, change.delta, change.placing));
-            let Some(client) = everyone.0.get(&Who(who)).and_then(|&body| bodies.get(body).ok()).and_then(|body| body.client) else {
+            let body_of = everyone.0.get(&Who(who)).and_then(|&body| bodies.get(body).ok());
+            // Their rank in this game is what they wear under their name,
+            // and they are in the town (a game they left, rated as it
+            // ends): their channel is told it afresh, a tier it may be, or
+            // the title theirs with this, their first game.
+            if let Some(body_of) = body_of
+                && let Room::Town(channel) = body_of.room
+                && matches!(body_of.wears, Worn::Rank { game: worn, .. } if worn == game.game)
+            {
+                towns.stir(channel);
+            }
+            let Some(client) = body_of.and_then(|body| body.client) else {
                 continue;
             };
             if !ranks.watchers.contains(&client) {
                 continue;
+            }
+            // Where their side came, first, to whoever's app asked for it
+            // (since 2026-12-03): the game's own word, which a device that
+            // left the game before its end has no other way to know.
+            if ranks.placers.contains(&client)
+                && let Some(place) = place_of(game, who)
+            {
+                let placed = rank::Placed {
+                    game: game.game,
+                    place,
+                    left: game.left.contains(&who),
+                };
+                tell(&mut tells, client, Tell::Rank(rank::Tell::Placed(placed)));
             }
             tell(&mut tells, client, Tell::Rank(rank::Tell::Changed(change)));
             let mine = ranks.standings(who, &social, now);
@@ -574,6 +770,11 @@ fn rate_games(
             info!("{:?} rated: {}", game.game, summary.join(", "));
         }
     }
+}
+
+/// Where `who`'s side came in `played`, from 0, if they sat in it.
+pub(crate) fn place_of(played: &Played, who: u64) -> Option<u8> {
+    played.sides.iter().find(|side| side.seats.contains(&Sat::Person(who))).map(|side| side.place)
 }
 
 /// `played` rated in `ranks` at `now`: every person's rating moved, and what
@@ -629,6 +830,7 @@ fn close(
     social: Res<Social>,
     everyone: Res<Everyone>,
     mut holds: Query<&mut Holds>,
+    mut towns: ResMut<Towns>,
     time: Res<Time>,
     mut since: Local<f32>,
 ) {
@@ -645,6 +847,11 @@ fn close(
     let closing = ranks.season;
     let given = close_season(&mut ranks, closing, season, &social, now);
     info!("ranks: season {closing} closed, {} titles given, season {season} begins", given.len());
+    // Nobody has played a game of the new season: whoever wore their rank
+    // in a game wears Newcomer until they have, and every channel is told.
+    for channel in 0..towns.channels() {
+        towns.stir(channel);
+    }
     for one in &given {
         // Whoever is here has the gems at once; the database has them
         // either way.
@@ -759,6 +966,7 @@ mod tests {
         Played {
             game: Minigame::KnockOff,
             sides: seats.into_iter().zip(places).map(|(sat, place)| PlayedSide { place, seats: vec![sat] }).collect(),
+            left: Vec::new(),
         }
     }
 
@@ -789,7 +997,411 @@ mod tests {
         let changes = rate(&mut ranks, &four(&[7], [0, 1, 2, 3], Tier::Gold), now + 20);
         assert!(changes[0].1.delta >= 1);
         // Not rated: Last Stand, and a game of one side.
-        assert!(rate(&mut ranks, &Played { game: Minigame::LastStand, sides: four(&[7], [0, 1, 2, 3], Tier::Gold).sides }, now).is_empty());
+        assert!(rate(&mut ranks, &Played { game: Minigame::LastStand, ..four(&[7], [0, 1, 2, 3], Tier::Gold) }, now).is_empty());
+    }
+
+    #[test]
+    fn whoever_s_app_asked_is_told_where_their_side_came_just_before_what_the_game_did_to_their_rank() {
+        use bevy::ecs::message::Messages;
+
+        use crate::rooms::Room;
+
+        // (Hajun, 2026-12-03, of Bridge Wars: "at the end of the game, it
+        // should also popup like which place you did ... like "Your team
+        // placed 3rd!"".) Two people on the team that came third of four,
+        // and one on a team that shared first.
+        let played = Played {
+            game: Minigame::BridgeWars,
+            sides: vec![
+                PlayedSide { place: 2, seats: vec![Sat::Person(7), Sat::Person(8)] },
+                PlayedSide { place: 0, seats: vec![Sat::Computer(Tier::Gold), Sat::Computer(Tier::Gold)] },
+                PlayedSide { place: 0, seats: vec![Sat::Person(9), Sat::Computer(Tier::Gold)] },
+                PlayedSide { place: 3, seats: vec![Sat::Computer(Tier::Gold), Sat::Computer(Tier::Gold)] },
+            ],
+            // 8 had left it before its end, and 7 played it out.
+            left: vec![8],
+        };
+        assert_eq!([7, 8, 9, 10].map(|who| place_of(&played, who)), [Some(2), Some(2), Some(0), None]);
+        // As the server rates it: 7's app and 8's asked for places, and
+        // 9's is one from before, which asked only to be told of its rank.
+        let mut world = World::new();
+        world.insert_resource(Ranks::default());
+        world.insert_resource(Keeper(None));
+        world.insert_resource(social(&[7, 8, 9, 10]));
+        world.init_resource::<Everyone>();
+        world.init_resource::<Towns>();
+        world.init_resource::<Messages<Played>>();
+        world.init_resource::<Messages<ToClients<Tell>>>();
+        let mut clients = Vec::new();
+        for who in [7, 8, 9] {
+            let client = world.spawn_empty().id();
+            let body = world.spawn(Body::person(client, Who(who), Room::Town(0), 0, Some(0), 0, 0.0)).id();
+            world.resource_mut::<Everyone>().0.insert(Who(who), body);
+            world.resource_mut::<Ranks>().watchers.insert(client);
+            clients.push(client);
+        }
+        world.resource_mut::<Ranks>().placers.extend([clients[0], clients[1]]);
+        world.resource_mut::<Messages<Played>>().write(played);
+        let rate_games = world.register_system(rate_games);
+        world.run_system(rate_games).expect("the ranks' system");
+        let told: Vec<ToClients<Tell>> = world.resource_mut::<Messages<ToClients<Tell>>>().drain().collect();
+        let to = |client: Entity| -> Vec<String> {
+            told.iter()
+                .filter(|tell| matches!(tell.targets, SendTargets::Single(ClientId::Client(to)) if to == client))
+                .map(|tell| match &tell.message {
+                    Tell::Rank(rank::Tell::Placed(placed)) => {
+                        assert_eq!(placed.game, Minigame::BridgeWars);
+                        format!("placed {}{}", placed.place, if placed.left { ", having left" } else { "" })
+                    }
+                    Tell::Rank(rank::Tell::Changed(_)) => "changed".into(),
+                    Tell::Rank(rank::Tell::Mine(_)) => "mine".into(),
+                    _ => "other".into(),
+                })
+                .collect()
+        };
+        assert_eq!(to(clients[0]), ["placed 2", "changed", "mine"]);
+        assert_eq!(to(clients[1]), ["placed 2, having left", "changed", "mine"]);
+        assert_eq!(to(clients[2]), ["changed", "mine"], "an app from before is told nothing it cannot read");
+        assert_eq!(told.len(), 8);
+        // Nobody of them wears their rank in it under their name: no
+        // channel of the town has anything new to be told.
+        assert!(!world.resource::<Towns>().is_stirred());
+    }
+
+    /// `games` firsts of four at `game` for `who`, against the computer at
+    /// Gold: out of Bronze after a few.
+    fn won(ranks: &mut Ranks, who: u64, game: Minigame, games: u64, now: u64) {
+        for at in 0..games {
+            let played = Played {
+                game,
+                ..four(&[who], [0, 1, 2, 3], Tier::Gold)
+            };
+            assert_eq!(rate(ranks, &played, now + at).len(), 1);
+        }
+    }
+
+    #[test]
+    fn people_are_called_by_their_rank_in_a_rated_game_and_are_themselves_again_out_of_it() {
+        // Hajun, 2026-12-03: "make it so that your name, not just the bots
+        // name are shown as "Rank + name" in both chat and as ur nametag in
+        // the game, ofc not as the main nametag in the lobby cuz its
+        // minigame specific".
+        let now = unix_now();
+        let mut ranks = Ranks::default();
+        won(&mut ranks, 7, Minigame::BridgeWars, 3, now);
+        let tier = ranks.tier(7, Minigame::BridgeWars, now);
+        assert_ne!(tier, Tier::Bronze, "three firsts are out of Bronze");
+        // Bronze in a game never played, where everyone begins, and for
+        // someone nothing is known of.
+        assert_eq!((ranks.tier(7, Minigame::KnockOff, now), ranks.tier(8, Minigame::BridgeWars, now)), (Tier::Bronze, Tier::Bronze));
+        let own = Member {
+            id: 7,
+            name: "Hajun".into(),
+            look: "girl".into(),
+            ai: false,
+        };
+        // As the computer's players are: the tier's word, and the name;
+        // nothing else of them another's.
+        let called = ranks.called(&own, Minigame::BridgeWars, now);
+        assert_eq!(
+            called,
+            Member {
+                name: format!("{} Hajun", rank::tier_word(tier)),
+                ..own.clone()
+            }
+        );
+        assert_eq!(called.name, rank::computer_name(tier, "Hajun"));
+        assert_eq!(ranks.called(&own, Minigame::KnockOff, now).name, "Bronze Hajun");
+        // A name called by a tier is told from one that is not, whatever
+        // the name: someone may be called Gold.
+        assert!(by_rank("Gold Hajun", "Hajun") && by_rank("Grandmaster Hajun", "Hajun") && by_rank("Bronze Gold", "Gold"));
+        for plain in ["Hajun", "Golden Hajun", "GoldHajun", "Gold  Hajun", " Hajun", "Gold Hajun2", "gold Hajun"] {
+            assert!(!by_rank(plain, "Hajun"), "{plain}");
+        }
+        assert!(!by_rank("Gold", "Gold") && !by_rank("Gold Gold", "Gold Gold"));
+
+        // As the server keeps it, each tick before anything is sent.
+        let mut world = World::new();
+        world.insert_resource(ranks);
+        let system = world.register_system(call_by_rank);
+        let body = world.spawn((Venue::Town, Account(own.clone()), own.clone())).id();
+        let named = |world: &World, body: Entity| world.get::<Member>(body).expect("a member").name.clone();
+        let written = |world: &World, body: Entity| world.entity(body).get_ref::<Member>().expect("a member").last_changed();
+        world.run_system(system).expect("it runs");
+        assert_eq!(named(&world, body), "Hajun");
+        // In a rated game with their own name on them, however they came
+        // into it (a device back in its seat): by their rank.
+        *world.get_mut::<Venue>(body).unwrap() = Venue::Arena;
+        world.run_system(system).expect("it runs");
+        assert_eq!(named(&world, body), called.name);
+        // Nothing is written while nothing changes.
+        let before = written(&world, body);
+        world.run_system(system).expect("it runs");
+        world.run_system(system).expect("it runs");
+        assert_eq!(written(&world, body), before);
+        // The tier the game wrote on them as they went in stays, whatever
+        // they are at now.
+        let earlier = Member {
+            name: "Silver Hajun".into(),
+            ..own.clone()
+        };
+        world.entity_mut(body).insert(earlier.clone());
+        world.run_system(system).expect("it runs");
+        assert_eq!(world.get::<Member>(body), Some(&earlier));
+        // Another name chosen in the game (`Ask::Profile` writes the
+        // account and the body): called by their rank with it.
+        let renamed = Member {
+            name: "Mochi".into(),
+            ..own.clone()
+        };
+        world.entity_mut(body).insert((Account(renamed.clone()), renamed.clone()));
+        world.run_system(system).expect("it runs");
+        assert_eq!(named(&world, body), rank::computer_name(tier, "Mochi"));
+        // Out to the town, whatever way: who their account is.
+        *world.get_mut::<Venue>(body).unwrap() = Venue::Town;
+        world.run_system(system).expect("it runs");
+        assert_eq!(world.get::<Member>(body), Some(&renamed));
+        // Knock Off, and House Builder's lobby and plots, by rank; the
+        // games with no rank, and home, by name.
+        for (venue, ranked) in [
+            (Venue::KnockOff, true),
+            (Venue::Home, false),
+            (Venue::Lobby, true),
+            (Venue::Plot(3), true),
+            (Venue::BlendIn, false),
+            (Venue::BridgeRace, false),
+            (Venue::LastStand, false),
+        ] {
+            *world.get_mut::<Venue>(body).unwrap() = venue;
+            world.run_system(system).expect("it runs");
+            let name = named(&world, body);
+            assert_eq!((by_rank(&name, "Mochi"), name == "Mochi"), (ranked, !ranked), "{venue:?}: {name}");
+        }
+        // Whoever a game has passing for someone else is who the game
+        // says, in whatever game.
+        let guise = Member {
+            name: "Baker".into(),
+            ..own.clone()
+        };
+        let hidden = world.spawn((Venue::KnockOff, Account(own.clone()), guise.clone(), Disguised)).id();
+        world.run_system(system).expect("it runs");
+        assert_eq!(world.get::<Member>(hidden), Some(&guise));
+    }
+
+    #[test]
+    fn what_someone_says_they_wear_is_kept_if_it_is_theirs_and_their_rank_s_tier_is_the_server_s_to_say() {
+        use bevy::ecs::message::Messages;
+
+        // Hajun, 2026-12-03: "make it so u automatically have player titles
+        // of the minigame's ranks after you atleast play 1 game of that
+        // like "Bronze Bridge Wars" or "Grandmaster Bridge Wars"".
+        let now = unix_now();
+        let mut ranks = Ranks::default();
+        let title = Title {
+            season: 1,
+            game: Minigame::BridgeWars,
+            tier: Tier::Diamond,
+            top: None,
+        };
+        ranks.titles.insert(7, vec![title]);
+        // Newcomer is anyone's; a season's title only whose it is, as it
+        // was given.
+        assert_eq!(ranks.may_wear(7, Worn::Newcomer), Worn::Newcomer);
+        assert_eq!(ranks.may_wear(7, Worn::Season(title)), Worn::Season(title));
+        assert_eq!(ranks.may_wear(8, Worn::Season(title)), Worn::Newcomer, "another's");
+        assert_eq!(ranks.may_wear(7, Worn::Season(Title { top: Some(3), ..title })), Worn::Newcomer, "made up");
+        // Their rank in a rated game, whatever tier the device says: only
+        // which game is kept.
+        let said = Worn::Rank {
+            game: Minigame::KnockOff,
+            tier: Tier::Grandmaster,
+        };
+        let kept = ranks.may_wear(7, said);
+        assert!(matches!(kept, Worn::Rank { game: Minigame::KnockOff, tier: Tier::Bronze }), "{kept:?}");
+        let unrated = Worn::Rank {
+            game: Minigame::LastStand,
+            tier: Tier::Gold,
+        };
+        assert_eq!(ranks.may_wear(7, unrated), Worn::Newcomer);
+        // Worn as Newcomer until a game of it is played, and from then at
+        // the tier they are at.
+        assert_eq!(ranks.worn(7, kept, now), Worn::Newcomer);
+        won(&mut ranks, 7, Minigame::KnockOff, 1, now);
+        assert_eq!(ranks.worn(7, kept, now), rank::rank_title(Minigame::KnockOff, ranks.shown(7, Minigame::KnockOff, now).0, 1).expect("a game played"));
+        won(&mut ranks, 7, Minigame::KnockOff, 2, now + 1);
+        let tier = ranks.tier(7, Minigame::KnockOff, now);
+        assert_ne!(tier, Tier::Bronze);
+        let theirs = Worn::Rank { game: Minigame::KnockOff, tier };
+        assert_eq!(ranks.worn(7, kept, now), theirs);
+        assert_eq!(ranks.worn(7, Worn::Season(title), now), Worn::Season(title));
+        // A channel is told of everyone but those in Newcomer: 8 chose
+        // nothing, and 9 their rank in a game they have not played.
+        let people = [(7, kept), (8, Worn::Newcomer), (9, kept)];
+        assert_eq!(ranks.wearing(people.into_iter(), now), [Wearing { who: 7, title: theirs }]);
+
+        // As the server hears it: kept on their body, their device one
+        // that is told what everyone wears from here on, and their channel
+        // of the town told afresh.
+        let mut world = World::new();
+        world.insert_resource(ranks);
+        world.insert_resource(social(&[7]));
+        world.init_resource::<Towns>();
+        world.init_resource::<Messages<FromClient<Ask>>>();
+        world.init_resource::<Messages<ToClients<Tell>>>();
+        let (client, body) = (world.spawn_empty().id(), world.spawn_empty().id());
+        let (channel, plot) = world.resource_mut::<Towns>().sit(body, 7, None);
+        world.entity_mut(body).insert(Body::person(client, Who(7), Room::Town(channel), plot, Some(channel), 0, 0.0));
+        world.entity_mut(client).insert(Plays(body));
+        world.resource_mut::<Towns>().take_stirred();
+        assert!(!world.resource::<Ranks>().sees_titles(client));
+        let hear = world.register_system(hear);
+        let say = |world: &mut World, worn: Worn| {
+            world.resource_mut::<Messages<FromClient<Ask>>>().write(FromClient {
+                client_id: ClientId::Client(client),
+                message: Ask::Rank(rank::Ask::Wear(worn)),
+            });
+            world.run_system(hear).expect("the ranks hear");
+            (world.get::<Body>(body).expect("their body").wears, world.resource_mut::<Towns>().take_stirred())
+        };
+        assert_eq!(say(&mut world, said), (kept, vec![channel]));
+        assert!(world.resource::<Ranks>().sees_titles(client));
+        assert_eq!(say(&mut world, Worn::Season(Title { season: 9, ..title })), (Worn::Newcomer, vec![channel]));
+        assert_eq!(say(&mut world, Worn::Season(title)), (Worn::Season(title), vec![channel]));
+        // Away in a game, it is kept for when they are back, and no
+        // channel is told: sitting down in one again tells it.
+        world.get_mut::<Body>(body).unwrap().room = Room::Table(Minigame::KnockOff, 0);
+        assert_eq!(say(&mut world, said), (kept, vec![]));
+        // Nothing of it is told the device itself here: its channel is,
+        // by `players::tell_channels`.
+        assert!(world.resource_mut::<Messages<ToClients<Tell>>>().drain().next().is_none());
+
+        // A season over: nobody has played a game of the next, and whoever
+        // wore their rank in a game wears Newcomer until they have.
+        let (mut ranks, social) = (world.remove_resource::<Ranks>().unwrap(), social(&[7]));
+        let closing = ranks.season;
+        close_season(&mut ranks, closing, closing + 1, &social, now);
+        assert_eq!(ranks.worn(7, kept, now), Worn::Newcomer);
+        won(&mut ranks, 7, Minigame::KnockOff, 1, now);
+        assert!(matches!(ranks.worn(7, kept, now), Worn::Rank { game: Minigame::KnockOff, .. }));
+    }
+
+    #[test]
+    fn a_channel_s_devices_that_said_what_they_wear_are_told_what_everyone_in_it_wears() {
+        use bevy::ecs::message::Messages;
+
+        let now = unix_now();
+        let mut ranks = Ranks::default();
+        won(&mut ranks, 2, Minigame::KnockOff, 3, now);
+        let theirs = Worn::Rank {
+            game: Minigame::KnockOff,
+            tier: ranks.tier(2, Minigame::KnockOff, now),
+        };
+        let mut world = World::new();
+        world.init_resource::<Towns>();
+        world.init_resource::<Messages<ToClients<Tell>>>();
+        // Four in a channel of the town: 1 said Newcomer; 2 their rank in
+        // Knock Off, three games of it played; 3's app is one from before,
+        // which says nothing; and 4 their rank in Bridge Wars, with no
+        // game of it played.
+        let knock_off = ranks.may_wear(2, theirs);
+        let bridge_wars = ranks.may_wear(4, Worn::Rank { game: Minigame::BridgeWars, tier: Tier::Master });
+        let mut people = Vec::new();
+        for (who, wears, said) in [(1, Worn::Newcomer, true), (2, knock_off, true), (3, Worn::Newcomer, false), (4, bridge_wars, true)] {
+            let (client, body) = (world.spawn_empty().id(), world.spawn_empty().id());
+            let (channel, plot) = world.resource_mut::<Towns>().sit(body, who, Some(0));
+            assert_eq!(channel, 0);
+            let member = Member {
+                id: who,
+                name: format!("Person {who}"),
+                look: "boy".into(),
+                ai: false,
+            };
+            let mut body_of = Body::person(client, Who(who), Room::Town(channel), plot, Some(channel), 0, 0.0);
+            body_of.wears = wears;
+            world.entity_mut(body).insert((body_of, member.clone(), Account(member)));
+            if said {
+                ranks.titled.insert(client);
+            }
+            people.push((client, body));
+        }
+        world.insert_resource(ranks);
+        let system = world.register_system(crate::players::tell_channels);
+        let told = |world: &mut World| -> Vec<(usize, Vec<Wearing>)> {
+            world.run_system(system).expect("the channels are told");
+            let told: Vec<ToClients<Tell>> = world.resource_mut::<Messages<ToClients<Tell>>>().drain().collect();
+            let mut wears = Vec::new();
+            for told in told {
+                let (SendTargets::Single(ClientId::Client(client)), Tell::Rank(rank::Tell::Wears(wearing))) = (told.targets, told.message) else {
+                    continue;
+                };
+                wears.push((people.iter().position(|&(device, _)| device == client).expect("one of them"), wearing));
+            }
+            wears.sort_by_key(|&(device, _)| device);
+            wears
+        };
+        // Everyone who said is told the one title there is to see, the
+        // wearer with them; the app from before nothing.
+        let seen = vec![Wearing { who: 2, title: theirs }];
+        assert_eq!(told(&mut world), [(0, seen.clone()), (1, seen.clone()), (3, seen.clone())]);
+        // Nothing more while nothing changes.
+        assert!(told(&mut world).is_empty());
+        // 2 off to a game: the channel is told there is nobody in a title
+        // to see, and they are told nothing of the town meanwhile.
+        world.resource_mut::<Towns>().away(people[1].1);
+        assert_eq!(told(&mut world), [(0, vec![]), (3, vec![])]);
+        // Back: told again, at the tier they are at now.
+        world.resource_mut::<Towns>().sit(people[1].1, 2, Some(0));
+        assert_eq!(told(&mut world), [(0, seen.clone()), (1, seen.clone()), (3, seen)]);
+    }
+
+    #[test]
+    fn a_game_rated_tells_the_channel_of_whoever_wears_their_rank_in_it_under_their_name() {
+        use bevy::ecs::message::Messages;
+
+        let mut world = World::new();
+        world.insert_resource(Ranks::default());
+        world.insert_resource(Keeper(None));
+        world.insert_resource(social(&[7, 8, 9, 10]));
+        world.init_resource::<Everyone>();
+        world.init_resource::<Towns>();
+        world.init_resource::<Messages<Played>>();
+        world.init_resource::<Messages<ToClients<Tell>>>();
+        let wars = Worn::Rank {
+            game: Minigame::BridgeWars,
+            tier: Tier::Bronze,
+        };
+        let knock_off = Worn::Rank {
+            game: Minigame::KnockOff,
+            tier: Tier::Bronze,
+        };
+        // Four of a game of Bridge Wars now rated, each as they are when
+        // it is: 7 back in the town in channel 3 wearing their rank in it;
+        // 8 in channel 4 wearing their rank in another game; 9 in channel
+        // 5 in Newcomer; and 10 wearing theirs but still in the game's
+        // room, whose channel is told as they sit down in it again.
+        for (who, wears, room) in [(7, wars, Room::Town(3)), (8, knock_off, Room::Town(4)), (9, Worn::Newcomer, Room::Town(5)), (10, wars, Room::Arena(0))] {
+            let client = world.spawn_empty().id();
+            let mut body_of = Body::person(client, Who(who), room, 0, Some(0), 0, 0.0);
+            body_of.wears = wears;
+            let body = world.spawn(body_of).id();
+            world.resource_mut::<Everyone>().0.insert(Who(who), body);
+        }
+        let side = |place, a, b| PlayedSide {
+            place,
+            seats: vec![Sat::Person(a), Sat::Person(b)],
+        };
+        let computers = |place| PlayedSide {
+            place,
+            seats: vec![Sat::Computer(Tier::Gold), Sat::Computer(Tier::Gold)],
+        };
+        world.resource_mut::<Messages<Played>>().write(Played {
+            game: Minigame::BridgeWars,
+            sides: vec![side(0, 7, 8), side(1, 9, 10), computers(2), computers(3)],
+            left: Vec::new(),
+        });
+        let rate_games = world.register_system(rate_games);
+        world.run_system(rate_games).expect("the ranks' system");
+        assert_eq!(world.resource_mut::<Towns>().take_stirred(), [3]);
     }
 
     #[test]

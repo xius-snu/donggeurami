@@ -353,11 +353,12 @@ pub(crate) fn plugin(app: &mut App) {
                 .run_if(in_state(ServerState::Running)),
         )
         // Once everyone seated this tick is, and the channel has been told
-        // who sits where.
+        // who sits where; and before replicon sends (`players::tell`).
         .add_systems(
             PostUpdate,
             seat_news
                 .after(crate::players::tell_channels)
+                .before(ServerSystems::Send)
                 .run_if(in_state(ServerState::Running)),
         );
 }
@@ -783,12 +784,22 @@ fn others_watching(
         .collect()
 }
 
+/// Who `body` is, for the name on its land: its account's own member, and
+/// `member`, the one it has on, only if it has no account. A game may have
+/// a body called otherwise for as long as it is in it (by their rank, since
+/// 2026-12-03, `rank::call_by_rank`; someone else altogether in Blend In,
+/// `players::Disguised`), and a sign says whose land it is, not that.
+fn own<'a>(accounts: &'a Query<&Account>, body: Entity, member: &'a Member) -> &'a Member {
+    accounts.get(body).map_or(member, |account| &account.0)
+}
+
 /// What devices ask of their bags.
 #[allow(clippy::too_many_arguments)]
 fn hear(
     mut asks: MessageReader<FromClient<Ask>>,
     clients: Query<Option<&Plays>, With<ConnectedClient>>,
     mut bodies: Query<(&mut Body, &mut Holds, &Member)>,
+    accounts: Query<&Account>,
     mut towns: ResMut<Towns>,
     bank: Res<Bank>,
     (time, mut remembered, mut workshop, mut running): (Res<Time>, ResMut<Remembered>, ResMut<Workshop>, ResMut<Running>),
@@ -860,8 +871,9 @@ fn hear(
         );
         if came == Came::Plot {
             // The town knows of it at once, for whoever uses what works
-            // there next (`plot_for`).
-            towns.record(holds.lot(member));
+            // there next (`plot_for`): under who their account is, never
+            // who a game has their body called (`own`).
+            towns.record(holds.lot(own(&accounts, body, member)));
         }
         let plot = (holds.bag.stands.clone(), holds.paints.0.clone());
         let told = (&*watchers, &*colourers, &*workers);
@@ -942,6 +954,7 @@ fn dealt(
     mut dealt: MessageReader<Dealt>,
     everyone: Res<Everyone>,
     mut bodies: Query<(&mut Body, &mut Holds, &Member)>,
+    accounts: Query<&Account>,
     mut towns: ResMut<Towns>,
     bank: Res<Bank>,
     (time, mut remembered, mut workshop, mut running): (Res<Time>, ResMut<Remembered>, ResMut<Workshop>, ResMut<Running>),
@@ -1002,7 +1015,7 @@ fn dealt(
                 &mut tells,
             );
             if one == Came::Plot {
-                towns.record(holds.lot(member));
+                towns.record(holds.lot(own(&accounts, body, member)));
             }
             came.push(one);
         }
@@ -1382,6 +1395,22 @@ mod tests {
         assert!(bag_of(&app, bodies[0]).stands.is_empty());
         let theirs = told(&mut app, devices[1]);
         assert!(matches!(&theirs[0], Tell::Bag(bag::Tell::Theirs { who: 100, stands }) if stands.is_empty()), "{theirs:?}");
+    }
+
+    #[test]
+    fn land_is_recorded_under_who_its_owner_s_account_is_whatever_a_game_calls_them() {
+        let (mut app, bodies, devices) = town(1);
+        // In a rated game a body is called by its rank (`rank::call_by_rank`),
+        // and its account is still who it is.
+        let own = app.world().get::<Member>(bodies[0]).unwrap().clone();
+        let called = Member {
+            name: format!("Gold {}", own.name),
+            ..own.clone()
+        };
+        app.world_mut().entity_mut(bodies[0]).insert((Account(own.clone()), called));
+        ask(&mut app, devices[0], bag::Ask::Put { id: 1, kind: LAMP.into(), at: here() });
+        let towns = app.world().resource::<Towns>();
+        assert_eq!(towns.land_of(100).map(|lot| lot.name.as_str()), Some(own.name.as_str()));
     }
 
     #[test]

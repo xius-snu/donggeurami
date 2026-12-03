@@ -506,7 +506,7 @@ fn offer(
     let you = me
         .single()
         .ok()
-        .filter(|&(_, &venue, rests)| rests_here(venue) && !rests && !dialog.0 && !close_up.busy() && !driving.on() && !customize.on());
+        .filter(|&(_, &venue, rests)| rests_here(venue) && !rests && !dialog.0 && !close_up.busy() && !driving.in_a_car() && !customize.on());
     let here = me.single().map_or(Venue::Town, |(_, &venue, _)| venue);
     if let (Some((you, ..)), Some(island)) = (you, islands.get(here)) {
         let taken: Vec<Vec3> = resting.iter().map(|body| body.translation).collect();
@@ -621,7 +621,7 @@ fn leave(
         return;
     };
     let jumped = intent.jump;
-    let gone = !rests_here(venue) || dead || driving.on() || !still_there(rests.on, body.translation, &pieces);
+    let gone = !rests_here(venue) || dead || driving.in_a_car() || !still_there(rests.on, body.translation, &pieces);
     if !jumped && !gone {
         return;
     }

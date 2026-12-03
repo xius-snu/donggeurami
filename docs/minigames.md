@@ -9,6 +9,7 @@ share. Dated entries, newest first.
 
 ## Contents
 
+0000. 2026-12-03: at a game with a rank, everyone at the table is called by their rank (`docs/ranks.md`)
 000. 2026-11-30, latest: the selector opens while you search, its cards blocked out
 00. 2026-11-30, later still: every row of the results says its coins, the computer's too; the search's Cancel redder; what a game pays flies in back in the town
 0. 2026-11-30, later: ranks, the selector redrawn, Blend In's card off (`docs/ranks.md`)
@@ -19,6 +20,19 @@ share. Dated entries, newest first.
 5. Later on the evening of 2026-11-18: Knock Off's stick anywhere, Bridge Race's grants and dynamite, Last Stand's chests struck open
 6. The evening of 2026-11-18: Bridge Wars costs 50 too, prices drawn with the coin, and twelve asks after a play
 7. Since 2026-11-18 four new games are on the selector, each played at a table
+
+## 2026-12-03: at a game with a rank, everyone at the table is called by their rank
+
+Hajun's ask and all of it: `docs/ranks.md`, at the top. Here: `tables::
+bring_in` writes each person's rank before their name as they go to a
+table of a game that has one and is played under your own name
+(`roundtown_net::rank::game_at`: **Knock Off**, of the four; not Blend In,
+whose people pass for the town's), in the table's seats, which its room
+is told (`Seats`), and on their body; so the names over heads, the board,
+the results' rows and the chat say "Bronze Hajun" as they say "Gold
+Ddong" of the computer's. Nothing of a table's rules, fees or prizes
+changed. The selector's cards have a line more, how much SR the next tier
+wants, and the plate after a game opens the selector (`docs/ranks.md`).
 
 ## 2026-11-30, latest: the selector opens while you search, its cards blocked out
 

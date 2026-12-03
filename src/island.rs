@@ -459,7 +459,8 @@ pub(crate) fn spawn_island(
 
 /// Draws the island you are on, and everything and everyone on it, and hides
 /// the others, and the dead (`arena`), and anyone in their own car, which
-/// is drawn in their place (`drive::InCar`). You yourself are always where
+/// is drawn in their place (`drive::InCar`), or riding in someone else's
+/// (`passenger::Aboard`). You yourself are always where
 /// you are, and drawn unless the camera is inside you, or you are dead
 /// (`follow_camera`). On a venue whose scenery is another's, Blend In's,
 /// that one's [`Scenery`] is drawn too: the town's, its people not.
@@ -474,14 +475,15 @@ pub(crate) fn show_where_i_am(
             Option<&crate::arena::Wears>,
             Option<&crate::Team>,
             Has<Scenery>,
-            Has<crate::drive::InCar>,
+            (Has<crate::drive::InCar>, Has<crate::passenger::Aboard>),
         ),
         Without<Player>,
     >,
 ) {
     let (here, mine) = me.single().map_or((None, None), |(venue, team)| (Some(*venue), team));
     let borrowed = here.map(scenery).filter(|seen| Some(*seen) != here);
-    for (venue, mut visibility, dead, wears, team, setting, in_car) in &mut things {
+    for (venue, mut visibility, dead, wears, team, setting, (driving, riding)) in &mut things {
+        let in_car = driving || riding;
         // Nor anyone who has drunk Bridge Wars' invisibility potion, but
         // one of your own team, whom you see see-through (`gear`); nor
         // anyone in their own car, which is drawn where they are (`drive`).

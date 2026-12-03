@@ -106,8 +106,12 @@
 //! game, and one that was closed and opened again is told to begin the
 //! game afresh ([`Tell::Back`]) so long as the fight is on and someone
 //! else of the people in it is connected. With nobody connected a game
-//! goes on a minute and is given up ([`ABANDONED`]). Before the fight a
-//! seat waits only until it begins, and is the computer's then ([`run`]).
+//! goes on a minute and is given up ([`ABANDONED`]); but, since
+//! 2026-12-03, not one whose people are all out of the fight or gone
+//! while a team of theirs is still in it, which plays on for where that
+//! team comes ([`Game::plays_on_for_its_people`], [`run`]). Before the
+//! fight a seat waits only until it begins, and is the computer's then
+//! ([`run`]).
 //!
 //! **And since 2026-11-15 a stick of dynamite takes the whole bridge
 //! down** ([`Game::dynamites`], [`Game::crumble`], `Nav::cascade`): the
@@ -169,7 +173,8 @@ use crate::tables::Tables;
 /// it is given up: the seats of whoever's devices have gone waiting all
 /// the while ([`Arenas::keeps`]), so that someone playing alone whose app
 /// was put away for less than this finds their game as they come back to
-/// it.
+/// it. (Given up for someone still in the fight, or with nothing left to
+/// play on for: [`run`].)
 const ABANDONED: f32 = 60.0;
 /// The most rungs one seat can lay: far more than a game's worth, so that a
 /// device gone wrong cannot fill the server's memory.
@@ -833,8 +838,24 @@ impl Game {
             .any(|seat| seat < self.seats.len() && !self.bot[seat] && !self.vacant[seat] && self.members[seat].id != 0)
     }
 
+    /// Whether the fight has yet to say where someone who played it comes:
+    /// a team with a person on it is still in play. With every person gone
+    /// for good, that is a team the computer's player of it plays on for
+    /// alone, and the game goes on for it, nobody there to see, until that
+    /// team is out or has won ([`run`]; since 2026-12-03, Hajun, of
+    /// whoever is out before their teammate: "even if u decide to "Exit",
+    /// you should get the same coin/sr reward as the final place that your
+    /// teammate did"; the computer's teammate too, mine). Until then a game
+    /// its last person left was given up there and then, their team
+    /// counted out at that moment ([`Game::given_up_places`]), whatever the
+    /// teammate still in it would have come to.
+    fn plays_on_for_its_people(&self) -> bool {
+        self.playing() && self.teams_in_play().iter().any(|&team| self.has_people(usize::from(team)))
+    }
+
     /// Where each team came in a game given up while it was fought (every
-    /// person in it gone, or nobody watching it a minute): as it stood
+    /// person in it gone and no team of theirs still in play, or nobody
+    /// watching it a minute): as it stood
     /// ([`places`]), every team with a person on it that was still in
     /// counted out at that moment, behind every team still in and ahead of
     /// every team out before it (since later on 2026-11-30, mine). Until
@@ -842,6 +863,12 @@ impl Game {
     /// even those out before it, and was told the game as `1`, which the
     /// ranks read as second of four: SR up for a game lost; and nothing was
     /// paid, even to a team that had come third before its person left.
+    /// Since 2026-12-03 a game its people have left for good is not given
+    /// up while a team of theirs is in play
+    /// ([`Game::plays_on_for_its_people`]), so a team is counted out here
+    /// only in the frame its last player left with it, and in a game
+    /// nobody has been connected to for a minute while someone of it was
+    /// still in the fight ([`ABANDONED`], [`run`]).
     fn given_up_places(&self) -> [u8; ARENA_TEAMS] {
         let mut out_at = self.out_at;
         for (team, out) in out_at.iter_mut().enumerate() {
@@ -1117,13 +1144,18 @@ impl Game {
             },
             health: self.health.iter().map(|health| health.max(0.0).round() as u16).collect(),
             anchors: self.anchors.map(|anchor| anchor.max(0.0).round() as u16),
-            // The players' seats alone: a zombie is never out.
+            // The players' seats alone: a zombie is never out. And whoever
+            // has left the fight for good, still standing as they went
+            // (since 2026-12-03): no more in play than the dead are, which
+            // a device has to know of a teammate, to say that its team is
+            // out and where it came, and not to offer them to be looked on
+            // at. (A seat nobody has taken is both already.)
             out: self
                 .out
                 .iter()
                 .enumerate()
                 .take(ARENA_SEATS)
-                .filter(|&(_, &out)| out)
+                .filter(|&(seat, &out)| out || self.gone[seat])
                 .fold(0u8, |bits, (seat, _)| bits | (1 << seat)),
         }
     }
@@ -2506,6 +2538,16 @@ impl Arenas {
         self.games.get_mut(&id).expect("just found or made")
     }
 
+    /// Who the game in `room` seated, seat by seat: for the tests of the
+    /// games people come here from (`tables`).
+    #[cfg(test)]
+    pub(crate) fn members(&self, room: Room) -> Option<&[Member]> {
+        let Room::Arena(id) = room else {
+            return None;
+        };
+        self.games.get(&id).map(|game| game.members.as_slice())
+    }
+
     /// The game in `room`, and `body`'s seat in it.
     fn of(&mut self, room: Room, body: Entity) -> Option<(&mut Game, usize)> {
         let Room::Arena(id) = room else {
@@ -2684,8 +2726,24 @@ fn seat_together(
 /// its waiting room together, each told their seat as ever
 /// ([`Tell::Seated`], which begins the game on their device) and stood
 /// somewhere about its middle, clear of whoever is there already, as the
-/// computer's players were as they took their seats.
-fn bring_in(commands: &mut Commands, tells: &mut MessageWriter<ToClients<Tell>>, bodies: &mut Bodies, towns: &mut Towns, game: &mut Game, now: f64) {
+/// computer's players were as they took their seats. **Each is called by
+/// their rank in Bridge Wars from here until they are out of it**, as the
+/// computer's players are ("Gold Hajun", since 2026-12-03, Hajun's;
+/// `Ranks::called`): in the game's own list, which is what its room is
+/// told the seats are and so what the chat's news of the game is written
+/// with, and on their body, which is the name over their head and what
+/// they say in the chat. Back in the town they are who their account is
+/// (`rank::call_by_rank`).
+#[allow(clippy::too_many_arguments)]
+fn bring_in(
+    commands: &mut Commands,
+    tells: &mut MessageWriter<ToClients<Tell>>,
+    bodies: &mut Bodies,
+    towns: &mut Towns,
+    ranks: &Ranks,
+    game: &mut Game,
+    now: f64,
+) {
     let room = game.room();
     for seat in 0..game.seats.len().min(ARENA_SEATS) {
         if !game.outside[seat] {
@@ -2693,9 +2751,13 @@ fn bring_in(commands: &mut Commands, tells: &mut MessageWriter<ToClients<Tell>>,
         }
         game.outside[seat] = false;
         let body = game.seats[seat];
-        let Ok((mut body_of, spot, venue, _)) = bodies.get_mut(body) else {
+        let Ok((mut body_of, spot, venue, member)) = bodies.get_mut(body) else {
             continue;
         };
+        // Who they are now, searching from the town: their account's own.
+        let called = ranks.called(member, Minigame::BridgeWars, unix_now());
+        game.members[seat] = called.clone();
+        commands.entity(body).insert(called);
         body_of.searching = None;
         towns.away(body);
         if let Some(client) = body_of.client {
@@ -3329,7 +3391,11 @@ pub(crate) fn run(
                     .get(game.seats[seat])
                     .is_ok_and(|(body, ..)| body.client.is_some() && (body.room == room || game.outside[seat]))
         });
-        game.unwatched = if watched { 0.0 } else { game.unwatched + dt };
+        let everyone_gone = (0..game.seats.len()).all(|seat| game.gone[seat] || game.bot[seat]);
+        // (With every person gone for good there is nobody to wait the
+        // minute for: a game that plays on for them,
+        // `Game::plays_on_for_its_people`, plays on to its end.)
+        game.unwatched = if watched || everyone_gone { 0.0 } else { game.unwatched + dt };
         // The fee back to whoever left before the fight began
         // ([`Game::vacate`]): first, before a game its last person has
         // left is closed.
@@ -3337,7 +3403,6 @@ pub(crate) fn run(
             info!("Bridge Wars game {}: {account} left before the fight, and has the fee back", game.id);
             pay(&bank, &everyone, &mut bodies, &mut tells, account, FEE, "Bridge Wars refund", Some(game.id));
         }
-        let everyone_gone = (0..game.seats.len()).all(|seat| game.gone[seat] || game.bot[seat]);
         if game.closing {
             end(&mut commands, &mut tells, game, &mut bodies, &mut everyone, &mut towns, now);
             ended.push(game.id);
@@ -3347,7 +3412,22 @@ pub(crate) fn run(
         // it is gone from their sight ([`Game::sent_since_anyone_went`],
         // asked every frame).
         let told = game.sent_since_anyone_went(tick.get());
-        if ((game.over() && game.left <= 0.0) || everyone_gone || game.unwatched > ABANDONED) && told {
+        // Its people all gone for good, it is done with once no team of
+        // theirs is still in play: until then it plays on, the computer
+        // alone, for where each of them comes (since 2026-12-03,
+        // [`Game::plays_on_for_its_people`]).
+        let nobody_left = everyone_gone && !game.plays_on_for_its_people();
+        // Nobody connected to it for a minute: given up, if that is for
+        // someone still in the fight, whose body stands in it with nobody
+        // to play it, or if there is nothing left to play it on for. With
+        // every person of it out of the fight or gone, it plays on for
+        // where their teams come (since 2026-12-03, mine: out before your
+        // teammate, the app put away is waited for no more than Exit
+        // pressed, and comes to the same; until then a minute of that was
+        // the game given up as it stood).
+        let waited_for = (0..game.seats.len().min(ARENA_SEATS)).any(|seat| !game.bot[seat] && game.in_play(seat));
+        let abandoned = game.unwatched > ABANDONED && (waited_for || !game.plays_on_for_its_people());
+        if ((game.over() && game.left <= 0.0) || nobody_left || abandoned) && told {
             // Given up in the fight (since 2026-11-30): placed as it stood,
             // a team with a person still in it out at this moment
             // ([`Game::given_up_places`]), so that quitting is never better
@@ -3430,7 +3510,7 @@ pub(crate) fn run(
                         while game.free_seat().is_some() {
                             seat_bot(&mut commands, game, now, false);
                         }
-                        bring_in(&mut commands, &mut tells, &mut bodies, &mut towns, game, now);
+                        bring_in(&mut commands, &mut tells, &mut bodies, &mut towns, &ranks, game, now);
                         game.pad();
                         game.stage = ArenaStage::Countdown;
                         game.left = COUNTDOWN;
@@ -4028,9 +4108,16 @@ fn played_as(game: &Game, places: &[u8]) -> Played {
         })
         .filter(|side| !side.seats.is_empty())
         .collect();
+    // Whoever had left the fight for good before this (`Game::leave`): the
+    // word of where their team came is of a game they are no longer in.
+    let left = (0..game.seats.len().min(ARENA_SEATS))
+        .filter(|&seat| game.gone[seat] && !game.bot[seat] && !game.vacant[seat] && game.members[seat].id != 0)
+        .map(|seat| game.members[seat].id)
+        .collect();
     Played {
         game: Minigame::BridgeWars,
         sides,
+        left,
     }
 }
 
@@ -4564,6 +4651,32 @@ mod tests {
     /// `before` has put teams out: what it was rated as (by how it reached
     /// the ranks), and their coins after, from 1,000.
     fn given_up_by_the_system(before: impl FnOnce(&mut Game)) -> (Played, u32) {
+        let (played, coins, _) = left_by_the_system(before, |_, _| {}, 10).expect("never given up");
+        (played, coins)
+    }
+
+    /// [`given_up_by_the_system`], run up to `runs` times, a tenth of a
+    /// second each, `after` shown the game after each run with how many
+    /// there have been, to put out whoever it will: what the game was
+    /// rated as, their coins after, from 1,000, and after how many runs;
+    /// or none, never rated in so many, the game still being played.
+    fn left_by_the_system(
+        before: impl FnOnce(&mut Game),
+        after: impl FnMut(&mut Game, usize),
+        runs: usize,
+    ) -> Option<(Played, u32, usize)> {
+        run_by_the_system(before, after, runs, true)
+    }
+
+    /// [`left_by_the_system`], and `leaves`, they have left it for good,
+    /// back in the town; or not, their seat is theirs still and nobody is
+    /// connected to the game: their device has gone, the app put away.
+    fn run_by_the_system(
+        before: impl FnOnce(&mut Game),
+        mut after: impl FnMut(&mut Game, usize),
+        runs: usize,
+        leaves: bool,
+    ) -> Option<(Played, u32, usize)> {
         use std::time::Duration;
 
         use bevy::ecs::message::Messages;
@@ -4611,18 +4724,26 @@ mod tests {
         }
         before(&mut game);
         assert!(game.playing(), "not over: {:?}", game.out_at);
-        game.leave(0);
+        if leaves {
+            game.leave(0);
+        }
         world.resource_mut::<Arenas>().games.insert(5, game);
-        for _ in 0..10 {
+        for ran in 1..=runs {
             world.resource_mut::<Time>().advance_by(Duration::from_secs_f32(0.1));
             world.resource_mut::<ServerTick>().increment();
             world.run_system(run).expect("the game's system");
             let played: Vec<Played> = world.resource_mut::<Messages<Played>>().drain().collect();
             if let [played] = played.as_slice() {
-                return (played.clone(), world.get::<Body>(body).expect("their body").coins);
+                return Some((played.clone(), world.get::<Body>(body).expect("their body").coins, ran));
+            }
+            if let Some(game) = world.resource_mut::<Arenas>().games.get_mut(&5) {
+                after(game, ran);
             }
         }
-        panic!("never given up");
+        // Never rated: still being played, by the computer alone.
+        assert!(world.resource::<Arenas>().games.get(&5).is_some_and(|game| game.playing() && !game.closing && !game.paid_out));
+        assert_eq!(world.get::<Body>(body).expect("their body").coins, 1_000);
+        None
     }
 
     #[test]
@@ -4649,10 +4770,171 @@ mod tests {
         });
         assert_eq!((places(&played), coins), (vec![2, 3, 0, 0], 1_150));
         assert_eq!(rated(&played), [(1, 73)]);
-        // Left with every team in: last, nothing paid, a last's climb.
-        let (played, coins) = given_up_by_the_system(|_| {});
+        // Left with every team in, and nobody of their own team left in
+        // play with them gone (the computer's teammate out before them):
+        // last, nothing paid, a last's climb.
+        let (played, coins) = given_up_by_the_system(|game| game.out[4] = true);
         assert_eq!((places(&played), coins), (vec![3, 0, 0, 0], 1_000));
         assert_eq!(rated(&played), [(1, 30)]);
+    }
+
+    #[test]
+    fn a_game_its_people_have_left_plays_on_for_their_teammate_and_pays_them_as_the_team_comes() {
+        // (Hajun, 2026-12-03: "even if u decide to "Exit", you should get
+        // the same coin/sr reward as the final place that your teammate
+        // did".) Out before their teammate, the computer's, and Exit
+        // pressed with every team still in: the game is not given up, and
+        // nothing is rated or paid, for as long as it goes on, well past
+        // the minute a game waits with nobody connected to it.
+        let places = |played: &Played| played.sides.iter().map(|side| side.place).collect::<Vec<_>>();
+        let out_first = |game: &mut Game| game.out[0] = true;
+        assert!(left_by_the_system(out_first, |_, _| {}, 700).is_none());
+        // The teammate goes on to win: first, 400 coins, though they left
+        // with all four teams in, which was last and nothing until now.
+        let won = left_by_the_system(
+            out_first,
+            |game, ran| match ran {
+                20 => [1, 5, 2, 6].into_iter().for_each(|seat| game.out[seat] = true),
+                40 => [3, 7].into_iter().for_each(|seat| game.out[seat] = true),
+                _ => {}
+            },
+            60,
+        );
+        let (played, coins, ran) = won.expect("the game is over");
+        assert_eq!((places(&played), coins), (vec![0, 2, 2, 1], 1_400));
+        // (And it is written down that they had left it: the word of where
+        // their team came is of a game they are no longer in.)
+        assert_eq!(played.left.len(), 1);
+        assert!(played.sides[0].seats.contains(&Sat::Person(played.left[0])));
+        assert!((41..=42).contains(&ran), "rated and paid as it ended, {ran} runs in");
+        // The teammate out third of four, two teams still at it: third,
+        // 150 coins, and the game is done with there and then, what is
+        // left of it being nobody's to wait for.
+        let third = left_by_the_system(
+            |game| {
+                for seat in [1, 5] {
+                    game.out[seat] = true;
+                }
+                game.elapsed = 300.0;
+                game.step(0.05);
+                game.out[0] = true;
+            },
+            |game, ran| {
+                if ran == 20 {
+                    game.out[4] = true;
+                }
+            },
+            60,
+        );
+        let (played, coins, ran) = third.expect("their team is out");
+        assert_eq!((places(&played), coins), (vec![2, 3, 0, 0], 1_150));
+        assert!((21..=24).contains(&ran), "rated and paid as their team went out, {ran} runs in");
+        // Gone while still standing, the same: the team plays on a player
+        // short, and they are paid as it comes.
+        let quit = left_by_the_system(
+            |_| {},
+            |game, ran| {
+                if ran == 20 {
+                    game.out[4] = true;
+                }
+            },
+            60,
+        );
+        let (played, coins, _) = quit.expect("their team is out");
+        assert_eq!((places(&played), coins), (vec![3, 0, 0, 0], 1_000));
+    }
+
+    #[test]
+    fn out_of_the_fight_the_app_put_away_comes_to_what_exit_does_and_still_in_it_the_game_is_given_up() {
+        let places = |played: &Played| played.sides.iter().map(|side| side.place).collect::<Vec<_>>();
+        let out_first = |game: &mut Game| game.out[0] = true;
+        // Out before their teammate, the computer's, and the app put away,
+        // Exit never pressed: nobody is connected to the game, and a minute
+        // of that gave it up as it stood until 2026-12-03, their team
+        // counted out there, last and nothing. Now it plays on for where
+        // the teammate comes, as it does for whoever pressed Exit.
+        assert!(run_by_the_system(out_first, |_, _| {}, 900, false).is_none());
+        // The teammate wins it, well after the minute: first, 400 coins.
+        let won = run_by_the_system(
+            out_first,
+            |game, ran| match ran {
+                700 => [1, 5, 2, 6].into_iter().for_each(|seat| game.out[seat] = true),
+                720 => [3, 7].into_iter().for_each(|seat| game.out[seat] = true),
+                _ => {}
+            },
+            760,
+            false,
+        );
+        let (played, coins, ran) = won.expect("the game is over");
+        assert_eq!((places(&played), coins), (vec![0, 2, 2, 1], 1_400));
+        assert!((721..=722).contains(&ran), "rated and paid as it ended, {ran} runs in");
+        // (They never left it: the word of where their team came is of the
+        // game their app has on its screen, when it is back.)
+        assert!(played.left.is_empty());
+        // The teammate out after the minute, the others still at it: last,
+        // nothing, and the game done with there and then.
+        let lost = run_by_the_system(
+            out_first,
+            |game, ran| {
+                if ran == 700 {
+                    game.out[4] = true;
+                }
+            },
+            760,
+            false,
+        );
+        let (played, coins, ran) = lost.expect("their team is out");
+        assert_eq!((places(&played), coins), (vec![3, 0, 0, 0], 1_000));
+        assert!((701..=704).contains(&ran), "done with as their team went out, {ran} runs in");
+        // Their team out already as the app is put away, others still at
+        // it: the minute, as ever (they may be back to its panel), and then
+        // it is done with, placed as it stood, which is where they came.
+        let waited = run_by_the_system(
+            |game| {
+                for seat in [1, 5] {
+                    game.out[seat] = true;
+                }
+                game.elapsed = 300.0;
+                game.step(0.05);
+                for seat in [0, 4] {
+                    game.out[seat] = true;
+                }
+                game.elapsed = 600.0;
+                game.step(0.05);
+            },
+            |_, _| {},
+            700,
+            false,
+        );
+        let (played, coins, ran) = waited.expect("given up after the minute");
+        assert_eq!((places(&played), coins), (vec![2, 3, 0, 0], 1_150));
+        assert!((599..=604).contains(&ran), "after the minute, {ran} runs in");
+        // Still in the fight and the app put away, nobody else connected:
+        // the minute, and the game is given up as it stood, their team
+        // counted out at that moment, as it has been since 2026-11-30.
+        let idle = run_by_the_system(|_| {}, |_, _| {}, 700, false);
+        let (played, coins, ran) = idle.expect("given up after the minute");
+        assert_eq!((places(&played), coins), (vec![3, 0, 0, 0], 1_000));
+        assert!((599..=604).contains(&ran), "after the minute, {ran} runs in");
+    }
+
+    #[test]
+    fn whoever_has_left_the_fight_is_out_of_it_as_its_room_is_told() {
+        let mut game = full_game();
+        assert_eq!(game.round().out, 0);
+        // Dead with their anchor gone: out, as ever.
+        game.out[5] = true;
+        assert_eq!(game.round().out, 1 << 5);
+        // Gone back to the town still standing: no more in play than the
+        // dead are, and the room is told so, which it was not until
+        // 2026-12-03 (a teammate's device took them to be playing on).
+        game.leave(0);
+        assert!(game.gone[0] && !game.out[0] && !game.in_play(0));
+        assert!(game.round().is_out(0) && game.round().is_out(5));
+        assert_eq!(game.round().out, 1 << 5 | 1);
+        // Whoever's device has only gone, their seat waiting for it, is in.
+        game.away[4] = true;
+        assert!(!game.round().is_out(4));
     }
 
     #[test]

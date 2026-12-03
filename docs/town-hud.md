@@ -7,6 +7,52 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## 2026-12-03: your rank in each game among your titles, what you wear kept and seen by others; your rank before your name in a game
+
+Part of Hajun's asks of that day about ranks, which `docs/ranks.md` has at
+its top with his words and the server's half; this is what changed round
+the screen.
+
+- **The box that chooses a title** (`src/profile.rs`, `chooser`) has
+  Newcomer, then **your rank in each rated game you have played a game of
+  this season** ("Bronze Bridge Wars", "Gold Knock Off": `owned`,
+  `roundtown_net::rank::rank_title`), in the selector's order, then the
+  seasons' titles, the newest first. A title is a
+  `roundtown_net::rank::Worn` now (`profile::Title`), the same thing the
+  server knows it as; what it says and its plate's colour are
+  `profile::words` and `profile::colour`, which the name tags use too
+  (`tags`).
+- **The plate under your name is the title you are seen in**
+  (`Titles::wearing`): the one you chose as you have it now, so your rank
+  in a game at the tier you are at, whatever tier it was chosen at; and
+  Newcomer if it is not yours now (a new season, before your first game
+  of it). The dot in the box is on that one.
+- **What you chose is kept** in `title.json`, beside `profile.json`
+  (`profile::keep`, written beside the file and renamed over it; read as
+  the app opens, `load`); until now it was in memory and forgotten with
+  the app. It is said to the server as the app comes online and as you
+  choose another (`profile::say`), and what everyone else in your channel
+  wears is heard (`profile::hear`, `Wearers`).
+- **The box stands higher with more than seven titles**, its foot kept in
+  the window, and shows eleven at the most (`chooser_fit`; it does not
+  scroll: mine, nobody can have twelve before a third season is over).
+- **Your name's plate, top left, has your rank before your name in a rated
+  game** played online ("Gold Hajooon#5571"; `hud::show_name`,
+  `hud::Called`): Bridge Wars, Knock Off and Home Builder, by the tier
+  your card of it showed as you went in. In the town, in any other game
+  and offline it is your name, as it was.
+
+- **Checked**: the unit tests (723 of `cargo test --lib`: `profile`'s
+  for whose titles are whose, the box's fit, what is worn and kept). The
+  desktop build, hidden, against a server on this PC, by day and by
+  night: one copy (the box with a rank's title for each game played, the
+  dot on the one worn, the profile's plate in its tier's colour) and two
+  (what one chooses seen under its name by the other, `docs/town.md`).
+  Your plate top left in a rated game: "Bronze Mochi" in Bridge Wars and
+  at a table of Knock Off, and with the widest name there can be it ends
+  short of Knock Off's board. **Not checked**: a phone; `title.json` read
+  back by a second run of the app (the unit tests read it back).
+
 ## 2026-12-02: the settings' Graphics tab has Shadows and Clouds
 
 Hajun, asking for the sky's new look (`docs/rendering-and-frame-rate.md`,

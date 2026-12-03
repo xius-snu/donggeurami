@@ -7,6 +7,167 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Riding in the car someone else drives (2026-12-03)
+
+Hajun: "also make it so anyone can ride the car you are riding with a
+proximity indicator so u ride together for the lobby."
+
+`src/passenger.rs` on the device, `server/src/players.rs` (`Ride`,
+`mind_passengers`, `may_ride`) and `roundtown_net::cars` for what both go
+by. Online only, and in the town only, which is where there are cars.
+**Shipped in APK 81, the server's half deployed at 15:25:57 UTC on
+2026-12-03** (`docs/online.md`, at the top).
+
+- **The indicator is a bubble over the car** (`passenger::offer`,
+  `bubble::Says::Ride`: a small car drawn in it, by distance as every
+  bubble's mark is). It is a thing in the world, as the bubble over a seat
+  is, not a button on the screen. It comes up while you stand within 2.5 m
+  of the side of a car that someone of your channel is driving (`REACH`,
+  measured from the nearest edge of the car's outline along the ground,
+  not from its middle, a car being 6.5 m long), and stays until 3.2 m
+  (`KEEP_REACH`), so that it does not flicker at the edge; only while you
+  are on your feet (not in a car, on a bus, sat or lying, in edit mode,
+  under a window or talking to someone), about level with the car, and
+  only while the car has a seat left. **It stands over the names that
+  stand over the car**, as the bubble over someone to talk to stands over
+  theirs: half a name's height over the top one, wherever the camera is
+  (`passenger::tip`, `tags::Stacks`, `tags::up_the_screen`: so many pixels
+  up the screen from where the lowest name stands, found again in the
+  world at that distance), and never lower than a little over the car's
+  roof (the pack's cars are 1.48 to 2.67 m high and a name stands 1.85 m
+  up; each car's own roof is read off its model, `Shape::top`). It stood
+  over the edge of the roof nearest you first, for an hour: the driver's
+  name was drawn across it, seen in the first run.
+- **A tap on it, or E on desktop, asks the server for a seat**
+  (`Ask::Ride(Some(driver))`), and **the server says who rides with whom**
+  (`Tell::Passengers`, the whole channel's list each time it changes, in
+  the order they got in). You are in once it has said so, a moment after
+  the tap; never, if the last seat went to someone else meanwhile. **A car
+  has three seats beside its driver's** (`cars::PASSENGERS`), whatever the
+  car. Nobody is asked: anyone of the channel may get in.
+- **In it, you are the car, as its driver is.** Your body is not drawn and
+  is carried where the driver's is (`passenger::Aboard`, `carry`), the
+  camera stands behind the car and rides round with it as in a car you
+  drive (`drive::Lift`, `Driving::in_a_car`, `ride_the_car`: turned to look
+  about, zoomed, back behind it 1.5 s after, the way ahead followed round
+  at the file's `car.follow` as the driver's is), your bag's button is put
+  away and the door stands in its place, and what your own car stops, it
+  stops: no punch, no seat, no bag, no edit mode, no steps heard. The
+  stick does nothing; the speech bubble still talks.
+- **The door gets you out, or the jump button** (or C, or Space;
+  `passenger::leave`): at once, without waiting for the server, on your
+  feet beside the car, by its right side if there is ground there about
+  level with the road and nothing between it and the car's middle, else
+  its left, else behind it, else ahead of it, else where its middle is
+  (`passenger::out_at`, `Shape::beside`; the town's own shape is asked,
+  `Island::floor` and `sweep`), the camera back as you had it. The server
+  is told (`Ask::Ride(None)`), and what it says of you until it has heard,
+  two seconds at the most, is not gone by (`passenger::Left`). **You are
+  out too as the driver gets out**, goes into a game or another channel,
+  or goes altogether (the server's `mind_passengers`, each tick, before
+  the channel is told), and as you are taken anywhere else yourself (a
+  game found, your group moved).
+- **Everyone in the channel sees it.** Whoever rides is not drawn
+  (`island::show_where_i_am`), and their name stands over the car with its
+  driver's, one over another in the order they got in (`tags::stacked`:
+  each name, with the title's plate under it, over the driver's and over
+  those who got in before, by as much as those are high on the screen).
+  Each device puts a passenger where it draws the car itself, facing as it
+  does, so that nobody trails behind it by the time an update takes
+  (`net::smooth` leaves them be).
+- **What the server believes.** That someone may get in: on their feet,
+  out of their own car and off any seat, neither they nor the driver on a
+  bus, in the driver's channel of the town, the driver driving, within 25
+  m of the driver (`cars::BOARD_REACH`: a car is long, moves, and each
+  device sees the others a moment late, so this is slack, not the
+  bubble's reach), and a seat left (`players::may_ride`,
+  `cars::may_board`). That they still ride: each tick, while the driver
+  drives in the same channel and the rider has neither got into a car of
+  their own nor sat on anything (`still_rides`). **Where a passenger is,
+  it takes as their device says while that is within 60 m of the driver**
+  (`cars::RIDE_SLACK`, `players::rides_near`), without the check on how
+  fast a body may go, which a car's boost would fail on foot; further off
+  it is not taken. Getting in and out starts that check afresh.
+- **No protocol number of its own**: 28 still. `Ask::Passengers` (said
+  once as the app comes online: "tell me who rides in whose car") and
+  `Ask::Ride(Option<u64>)` at the end of `Ask`, `Tell::Passengers(Vec<
+  Passenger>)` at the end of `Tell`, told only to a device that has said
+  `Passengers` (`players::Carpooling`). Nothing is kept: who rides is on
+  the bodies in the server's memory. **An app from before** is told
+  nothing, cannot get in, and sees a passenger as a body going along in
+  the car. **An app with it against a server from before**: the server
+  drops both asks unread, never says who rides, and no bubble is offered.
+- **Nothing offline**: there is nobody else to drive.
+- **Someone in a car who says something** (`speech`) has their bubble
+  over all the names over that car, not over their own alone, which
+  another name would be standing in: further up the screen by as many
+  pixels as the others' names are high there (`tags::Stacks::others`,
+  `speech::raised`; a guess at their height in metres put it a few dots
+  into the top name, seen in a run). Your own, riding, right over the
+  names of the others, there being none of yours for it to be over
+  (`speech::own`). **And the car's bubble stands over what is being
+  said**, while it is (`speech::Said`, `passenger::clear_of_words`): both
+  stand over the names, and the words were drawn across the bubble, seen
+  in the same run.
+- **The fist is put away for a passenger** (`hud::show_car_buttons`): in
+  your own car it backs the car, in someone else's it would do nothing.
+- **My calls**, Hajun having said only that anyone can ride with a
+  proximity indicator: three passengers a car, whatever the car; nobody
+  asked or told, the driver neither (a name over the car is how they
+  know); the bubble a car, over the names; 2.5 m from the car's side; the
+  door and the jump button both getting you out, at once and beside the
+  car; out with the driver, never left sitting in a parked car; a
+  passenger not drawn, as a driver is not (no seats are modelled in the
+  cars, and a body standing in one looked wrong); names one over another
+  in the order they got in; the camera behind the car as when driving;
+  the fist put away; nothing of it offline; the server's 25 m, 60 m, 12 m
+  and 2 s.
+- **Not done**: a passenger's name is not shown to the driver any other
+  way than over the car; nobody can be put out by the driver; a group is
+  not seated together in one tap; the computer's residents do not ride.
+  A car of the pack whose roof is higher than 1.85 m has its names
+  drawn in front of its body, as its driver's alone was before (the
+  bubble stands over its roof).
+- **Checked**: the unit tests (all 723 of `cargo test --lib`, 345 of `-p
+  roundtown_net`, 171 of `-p roundtown_server`: `passenger`'s four, the
+  order of a car's passengers, a seat offered by its side and kept a little
+  further, the bubble over the names and what is said and never under
+  the roof, out beside the car where there is ground and nothing in the
+  way; `tags::the_names_of_a_car_s_passengers_stand_over_its_driver_s_in_the_order_they_got_in`;
+  `speech::what_is_said_stands_over_the_name_and_its_top_is_where_the_sheet_ends`;
+  `hud`'s of the buttons in a car you ride in; the server's
+  `a_seat_in_a_car_is_for_someone_on_their_feet_near_it_while_there_is_one`
+  and `whatever_is_added_to_post_update_is_before_replicon_sends`).
+  **Three copies of the desktop build, hidden, against a server on this
+  PC**, by a throwaway driver that waits on who rides, by day and by
+  night: Mochi in its car on its plot; Dubu walks to its side, the
+  bubble comes up over "Mochi" and its plate, E, and it is in the car
+  within a tenth of a second, its body not drawn and at the driver's
+  place on all three, its camera behind the car where the driver's own is, the
+  door in the bag's place and no fist; Mochi drives 22 m and Dubu is
+  carried there on all three; Kong, looking on, sees "Dubu" and its
+  plate over "Mochi" and its plate over the car; Dubu jumps out (Space)
+  and is on its feet the frame after, on the kerb 2.35 m from the car's
+  middle, by its right side, the bubble offered again; in again, it says
+  "Hi!", which stands over both names on Kong's screen, over the
+  driver's on its own, and over its own name on the driver's; Mochi gets
+  out, and Dubu is on its feet beside where the car was. With Kong by
+  the car while Dubu speaks in it: the names, the words over them and
+  the car's bubble over the words, none on another. Nothing but joins
+  and leaves in the server's log, no warning in any copy's. The build as
+  it is left, the driver out of it, run hidden online and offline with
+  nothing in its log; the iPhone's type-check passes on it
+  (`mobile/ios/check_on_windows.sh`).
+- **Not checked**: a phone, and a finger's tap on the bubble, which the
+  desktop has no way to make in a hidden window (E is a tap on the
+  nearest bubble; a seat's bubble takes the same tap, `bubble::tap`).
+  A real network. Three passengers at once. Any car but the first. An
+  app from before against it (nothing registered with replicon has
+  changed, so it connects as it did, and it is told none of the new
+  things, never having asked). A passenger jumping out of a car going
+  fast (the server's `steps_out` has its unit test only). APK 81 has it
+  and has been on no phone.
+
 ## The camera behind the car, and the stick by the car (2026-11-29)
 
 Hajun: "i dont like how when u ride a car, its top down so u cant see

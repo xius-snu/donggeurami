@@ -49,7 +49,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::Minigame;
+use crate::{Minigame, Venue};
 
 /// The games with a rank, in the selector's order: Blend In last, its card
 /// put away while too few play (`games::OFF`). Bridge Race would be rated
@@ -226,6 +226,23 @@ impl Tier {
     /// "gold (close to silver)", Hajun's feel of them. Offline, every one
     /// is about this.
     pub const BEFORE: f32 = 0.3;
+
+    /// The tier over this one, and none over the highest: what a game's
+    /// card says the SR still wanted for ("150 more to Silver", `games`,
+    /// since 2026-12-03).
+    pub fn next(self) -> Option<Tier> {
+        Tier::ALL.get(self.index() + 1).copied()
+    }
+}
+
+/// How much more SR someone at `sr` wants for the tier over theirs, and
+/// which that is (Hajun, 2026-12-03, of each card of the selector: "where
+/// it says SR. right below it i want a smaller greyish text that says ("50
+/// more to Diamond") so it shows how much more sr u need for the next
+/// rank"); nothing at the highest, where there is no tier over it.
+pub fn more_to(sr: u16) -> Option<(u16, Tier)> {
+    let next = Tier::of(sr).next()?;
+    Some((next.floor().saturating_sub(sr), next))
 }
 
 /// The level of each of the computer's players at a table whose people's
@@ -261,6 +278,26 @@ pub fn pick_tier(average: f32, roll: f32) -> Tier {
 /// Ddalgi"").
 pub fn computer_name(tier: Tier, name: &str) -> String {
     format!("{} {name}", tier_word(tier))
+}
+
+/// The rated game played on `venue`, **whose people are called there by
+/// their rank in it and their name too**, as the computer's players are
+/// ([`computer_name`]; since 2026-12-03, Hajun: "make it so that your name,
+/// not just the bots name are shown as "Rank + name" in both chat and as ur
+/// nametag in the game, ofc not as the main nametag in the lobby cuz its
+/// minigame specific"): Bridge Wars' map, Knock Off's ice, House Builder's
+/// lobby and its plots. Not the town, nor a home; nor Blend In's, where
+/// everyone passes for someone else (mine); nor a game with no rank. The
+/// server writes the name so on everything it sends of someone there
+/// (`server/src/rank.rs`), and a device on its own plate.
+pub fn game_at(venue: Venue) -> Option<Minigame> {
+    let game = match venue {
+        Venue::Arena => Minigame::BridgeWars,
+        Venue::KnockOff => Minigame::KnockOff,
+        Venue::Lobby | Venue::Plot(_) => Minigame::HouseBuilder,
+        Venue::Town | Venue::Home | Venue::BlendIn | Venue::BridgeRace | Venue::LastStand => return None,
+    };
+    GAMES.contains(&game).then_some(game)
 }
 
 /// A tier's name, as the server writes it into the computer's names; the
@@ -661,6 +698,44 @@ pub struct Title {
     pub top: Option<u16>,
 }
 
+/// The title someone wears under their name (since 2026-12-03; Hajun: "in
+/// the main lobby, make it so your in-map nametag, right below it has the
+/// same box color as the title box in your profile page, with the selected
+/// title that is visible to other players. and also make it so u
+/// automatically have player titles of the minigame's ranks after you
+/// atleast play 1 game of that like "Bronze Bridge Wars" or "Grandmaster
+/// Bridge Wars""): Newcomer, everyone's; a season's ([`Title`]); or **their
+/// rank in a game as it is now**, theirs once they have played a game of it
+/// this season ([`rank_title`]), which moves as their rank does. Its words
+/// and its colour are each device's own.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub enum Worn {
+    #[default]
+    Newcomer,
+    Season(Title),
+    /// (The tier is the server's to say: what a device sends as it is not
+    /// read, [`Ask::Wear`].)
+    Rank { game: Minigame, tier: Tier },
+}
+
+/// The title of their rank in `game` that someone shown at `sr` there has,
+/// with `games` of it played this season: none before the first (Hajun:
+/// "after you atleast play 1 game of that"), nor in a game with no rank.
+pub fn rank_title(game: Minigame, sr: Option<u16>, games: u32) -> Option<Worn> {
+    (games >= 1 && GAMES.contains(&game)).then(|| Worn::Rank {
+        game,
+        tier: Tier::of(sr.unwrap_or(START_SR)),
+    })
+}
+
+/// Who wears what, of the people in your channel of the town
+/// ([`Tell::Wears`]): by their [`Member::id`](crate::Member::id).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Wearing {
+    pub who: u64,
+    pub title: Worn,
+}
+
 /// The bracket of the Top 100 place `place` (1 to 100).
 pub fn top_bracket(place: u16) -> u16 {
     [1, 10, 25, 50, 100].into_iter().find(|&bracket| place <= bracket).unwrap_or(100)
@@ -736,6 +811,21 @@ pub enum Ask {
     Watch,
     /// This game's board this season ([`Tell::Board`]).
     Board(Minigame),
+    /// Tell me too where my side came in each game rated
+    /// ([`Tell::Placed`]). Said once, on coming online, after [`Watch`](Self::Watch).
+    /// At the end (since 2026-12-03), with no protocol number of its own:
+    /// an app from before never says it, and is never told.
+    Places,
+    /// The title I wear ([`Worn`]), said on coming online and whenever I
+    /// choose another: for everyone in my channel of the town to see under
+    /// my name, if it is one I have (a season's of mine; my rank in a
+    /// game, with a game of it played this season, at the tier the server
+    /// has me at, whatever is sent). **And tell me what everyone in my
+    /// channel wears** ([`Tell::Wears`]), now and as it changes. At the
+    /// end (later on 2026-12-03), as [`Places`](Self::Places) is: an app
+    /// from before never says it, wears Newcomer for all anyone is told,
+    /// and is never told.
+    Wear(Worn),
 }
 
 /// What the server tells a device that asked of ranks ([`crate::Tell::Rank`]).
@@ -744,6 +834,32 @@ pub enum Tell {
     Mine(Standings),
     Changed(Change),
     Board(Board),
+    /// Where your side came in a game now rated, just before what it did
+    /// to your rank ([`Tell::Changed`]): the game's own word for it (since
+    /// 2026-12-03; Hajun, of Bridge Wars: "at the end of the game, it
+    /// should also popup like which place you did ... like "Your team
+    /// placed 3rd!""), which a device that left the game before its end
+    /// has no other way to know. Only to a device that said
+    /// [`Ask::Places`]. At the end.
+    Placed(Placed),
+    /// What everyone in your channel of the town wears under their name,
+    /// but Newcomer, which is whoever is not named here (later on
+    /// 2026-12-03): the whole channel each time, as anything of it
+    /// changes. Only to a device that said [`Ask::Wear`]. At the end.
+    Wears(Vec<Wearing>),
+}
+
+/// Where a side came in a game now rated ([`Tell::Placed`]): from 0, sides
+/// that tied sharing a place, as the game placed them for its prizes and
+/// its ratings.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Placed {
+    pub game: Minigame,
+    pub place: u8,
+    /// Whoever is told had left the game for good before its end: the game
+    /// meant is one they are no longer in, whatever they are in now, and
+    /// otherwise the one on their screen.
+    pub left: bool,
 }
 
 #[cfg(test)]
@@ -781,6 +897,74 @@ mod tests {
             assert_eq!(Tier::of(sr as u16), tier, "{tier:?} plays at {sr}");
         }
         assert_eq!(computer_name(Tier::Gold, "Ddong"), "Gold Ddong");
+    }
+
+    #[test]
+    fn a_card_says_how_much_more_sr_the_tier_over_yours_wants() {
+        // Hajun's own: 50 short of Diamond.
+        assert_eq!(more_to(1450), Some((50, Tier::Diamond)));
+        // Where everyone begins, and either end of a band.
+        assert_eq!(more_to(START_SR), Some((150, Tier::Silver)));
+        assert_eq!(more_to(749), Some((1, Tier::Silver)));
+        assert_eq!(more_to(750), Some((250, Tier::Gold)));
+        assert_eq!(more_to(1999), Some((1, Tier::Grandmaster)));
+        // Nothing over the highest.
+        assert_eq!((more_to(2000), more_to(SR_MOST)), (None, None));
+        // Every tier's next is the one whose band begins where its own ends.
+        for pair in Tier::ALL.windows(2) {
+            assert_eq!(pair[0].next(), Some(pair[1]));
+            assert_eq!(more_to(pair[1].floor() - 1), Some((1, pair[1])));
+        }
+        assert_eq!(Tier::Grandmaster.next(), None);
+    }
+
+    #[test]
+    fn people_are_called_by_their_rank_only_where_a_rated_game_is_played() {
+        // Hajun: "ofc not as the main nametag in the lobby cuz its minigame
+        // specific".
+        assert_eq!(game_at(Venue::Town), None);
+        assert_eq!(game_at(Venue::Home), None);
+        assert_eq!(game_at(Venue::Arena), Some(Minigame::BridgeWars));
+        assert_eq!(game_at(Venue::KnockOff), Some(Minigame::KnockOff));
+        assert_eq!(game_at(Venue::Lobby), Some(Minigame::HouseBuilder));
+        assert_eq!(game_at(Venue::Plot(3)), Some(Minigame::HouseBuilder));
+        // Blend In's people pass for others, and these two have no rank.
+        assert_eq!(game_at(Venue::BlendIn), None);
+        assert_eq!((game_at(Venue::BridgeRace), game_at(Venue::LastStand)), (None, None));
+        // Every one of them a game with a rank, on the venue it is played on
+        // (House Builder's lobby; its plots are the game's too).
+        for game in GAMES {
+            let there = game_at(game.venue());
+            assert_eq!(there, (game != Minigame::BlendIn).then_some(game), "{game:?}");
+        }
+    }
+
+    #[test]
+    fn the_title_of_your_rank_in_a_game_is_yours_from_its_first_game() {
+        // Hajun: "after you atleast play 1 game of that like "Bronze Bridge
+        // Wars" or "Grandmaster Bridge Wars"".
+        assert_eq!(rank_title(Minigame::BridgeWars, Some(630), 0), None);
+        let bronze = Worn::Rank {
+            game: Minigame::BridgeWars,
+            tier: Tier::Bronze,
+        };
+        assert_eq!(rank_title(Minigame::BridgeWars, Some(630), 1), Some(bronze));
+        let grandmaster = Worn::Rank {
+            game: Minigame::BridgeWars,
+            tier: Tier::Grandmaster,
+        };
+        assert_eq!(rank_title(Minigame::BridgeWars, Some(2140), 37), Some(grandmaster));
+        // Shown nothing yet, as nobody is since Bronze is where everyone
+        // begins: Bronze.
+        let fresh = Worn::Rank {
+            game: Minigame::KnockOff,
+            tier: Tier::Bronze,
+        };
+        assert_eq!(rank_title(Minigame::KnockOff, None, 1), Some(fresh));
+        // No rank, no title of one.
+        assert_eq!(rank_title(Minigame::LastStand, Some(900), 5), None);
+        // Everyone wears Newcomer until they choose another.
+        assert_eq!(Worn::default(), Worn::Newcomer);
     }
 
     #[test]

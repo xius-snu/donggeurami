@@ -50,7 +50,7 @@ use crate::window;
 /// it, the name's column and the SR's, and their words; and the room under
 /// the list.
 const WIDTH: f32 = 92.0;
-const HEIGHT: f32 = 67.7;
+pub(crate) const HEIGHT: f32 = 67.7;
 const SIDE: f32 = 3.5;
 const OVER_TABS: f32 = 1.0;
 const TAB_HEIGHT: f32 = 7.4;
