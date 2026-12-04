@@ -9,7 +9,21 @@
 //! the dot that says you are online, your name with its tag under it, and
 //! under that **your title** on a plate of the title's own colour, with a
 //! pencil beside it; and from the left under those, "Balance:" and your
-//! coins. The rest of it is room for what comes (ranks, `assets/ranks`).
+//! coins.
+//!
+//! **Under your coins is your house** (since 2026-12-04; Hajun: "move the
+//! social->home->personal my house info page from there to under the
+//! balance in your profile page"): "My House:", written as "Balance:" is;
+//! its six stats, a card each in a row (what stands on it is worth, how
+//! many things that is, its visitors ever and in the past week, how many
+//! ratings and their stars on average); and under them "Ratings (n)" and
+//! its ratings, the newest first, in a list that is flicked (`flick`). It
+//! is the page the friends' panel's third tab had until then, drawn with
+//! the same pieces (`friends::house`), that tab being the houses' board
+//! alone since. All of it is the server's: asked for each time the window
+//! opens ([`ask_house`], `house::Ask::Stats`), drawn as it comes
+//! ([`MyHouse`]), what was last said standing there meanwhile; offline, a
+//! line in its place.
 //!
 //! **Titles**: everyone wears Newcomer, on a grey plate, until they choose
 //! another. The pencil brings up "Choose your title" under it (Hajun's
@@ -50,11 +64,14 @@
 use std::collections::HashMap;
 
 use bevy::prelude::*;
+use roundtown_net::house::{Ask as HouseAsk, Stats, Tell as HouseTell};
 use roundtown_net::rank::Worn;
 use roundtown_net::{Ask, Tell};
 
 use crate::Player;
-use crate::builder::DIALOG_LAYER;
+use crate::builder::{DIALOG_LAYER, StarImage};
+use crate::flick;
+use crate::friends::house as page;
 use crate::hud::{self, DialogUp, TakesPress, YourName, YourTag};
 use crate::lobby::Balance;
 use crate::net::Online;
@@ -93,6 +110,19 @@ const BALANCE: f32 = 2.7;
 const COIN: f32 = 2.5;
 const COIN_BEFORE: f32 = 2.4;
 const COIN_AFTER: f32 = 1.4;
+/// Your house, under your coins (mine, to go with what Hajun drew over
+/// it): the gap over "My House:", which is written as "Balance:" is and as
+/// far in; the gap between it and its cards (`friends::house`'s, as tall
+/// as they are there); the gap over the list of its ratings; how tall the
+/// line of "Ratings (n)" at the list's top is; and the gap over the line
+/// that stands for all of it offline or until the server has said, and
+/// that line's words.
+const HOUSE_GAP: f32 = 1.0;
+const CARDS_GAP: f32 = 0.9;
+const RATINGS_GAP: f32 = 0.8;
+const RATINGS_LINE: f32 = 4.6;
+const HOUSE_NOTE_GAP: f32 = 1.2;
+const HOUSE_NOTE: f32 = 2.5;
 /// The box that chooses a title: how far down the window its top is (just
 /// over the bottom of the title's plate, as Hajun drew it), how wide it is,
 /// the room inside it, its heading's words, its cross, a row and its round
@@ -121,9 +151,10 @@ pub(crate) fn plugin(app: &mut App) {
             ..default()
         })
         .init_resource::<Wearers>()
+        .init_resource::<MyHouse>()
         .add_observer(choose)
-        .add_systems(Update, (gather, hook, keys, redraw).chain())
-        .add_systems(Update, (keep, say, hear));
+        .add_systems(Update, (gather, hook, keys, hear_house, redraw).chain())
+        .add_systems(Update, (keep, say, hear, ask_house, remember_scroll));
 }
 
 /// A title worn under your name, on your profile and over your head in the
@@ -329,18 +360,72 @@ fn hear(mut tells: MessageReader<Tell>, online: Res<Online>, mut wearers: ResMut
 
 /// Whether the window is up, whether the box that chooses a title is up over
 /// it, and whether it is to be drawn again ([`redraw`]); the pencil, drawn
-/// once.
+/// once; and how far the list of your house's ratings is scrolled, to draw
+/// it there again.
 #[derive(Resource, Default)]
 struct Profile {
     open: bool,
     choosing: bool,
     dirty: bool,
     pencil: Handle<Image>,
+    scrolled: f32,
 }
 
 /// The root of the window, over the whole screen.
 #[derive(Component)]
 struct ProfileDialog;
+
+/// The list of your house's ratings, which scrolls.
+#[derive(Component)]
+struct Ratings;
+
+/// Your house's stats and ratings, as the server last said them
+/// (`house::Tell::Stats`, to [`ask_house`]'s asking, or to the friends'
+/// panel's of your own row on the houses' board): none offline, nor until
+/// it has said.
+#[derive(Resource, Default)]
+struct MyHouse(Option<Stats>);
+
+/// Asks the server for your house's stats each time the window opens, and
+/// should the connection come while it is up: it says them to whoever asks
+/// and to nobody else, so what stands on the window is as old as its
+/// opening.
+fn ask_house(profile: Res<Profile>, online: Res<Online>, mut showing: Local<bool>, mut asks: MessageWriter<Ask>) {
+    let shows = profile.open && online.is();
+    if std::mem::replace(&mut *showing, shows) || !shows {
+        return;
+    }
+    asks.write(Ask::House(HouseAsk::Stats(None)));
+}
+
+/// Keeps what the server says of your own house, written only as it
+/// differs from what is kept, so that the window is drawn again for news
+/// alone; and lets go of it offline, where nothing of it is known.
+fn hear_house(mut tells: MessageReader<Tell>, online: Res<Online>, mut house: ResMut<MyHouse>) {
+    let me = online.me().map(|me| me.id);
+    for tell in tells.read() {
+        if let Tell::House(HouseTell::Stats(stats)) = tell
+            && Some(stats.who) == me
+            && house.0.as_ref() != Some(stats)
+        {
+            house.0 = Some(stats.clone());
+        }
+    }
+    if me.is_none() && house.0.is_some() {
+        house.0 = None;
+    }
+}
+
+/// Remembers how far the list of your house's ratings is scrolled, for
+/// when the window is drawn again with it up (a title chosen, your coins
+/// changed).
+fn remember_scroll(lists: Query<&ScrollPosition, (With<Ratings>, Changed<ScrollPosition>)>, mut profile: ResMut<Profile>) {
+    for at in &lists {
+        if profile.scrolled != at.y {
+            profile.scrolled = at.y;
+        }
+    }
+}
 
 /// What a press on one of the profile's buttons does.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
@@ -374,6 +459,11 @@ struct View<'a> {
     titles: &'a Titles,
     choosing: bool,
     pencil: Handle<Image>,
+    /// Your house, as the server last said it, the star its ratings are
+    /// drawn with, and how far their list was scrolled.
+    house: Option<&'a Stats>,
+    star: Option<Handle<Image>>,
+    scrolled: f32,
 }
 
 /// Opens the window from your name, and goes on from there as its buttons
@@ -404,6 +494,7 @@ fn choose(
             up.0 = true;
             profile.open = true;
             profile.choosing = false;
+            profile.scrolled = 0.0;
         }
         Choice::Close => {
             close(&mut commands, &mut profile, &mut up, &dialogs);
@@ -442,12 +533,14 @@ fn keys(
 
 /// Draws the window, as it is opened and as anything on it changes: what is
 /// pressed on it, and while it is up, your balance, your tag, the
-/// connection, and on desktop the file's colours and words.
+/// connection, what the server says of your house, and on desktop the
+/// file's colours and words.
 #[allow(clippy::too_many_arguments)]
 fn redraw(
     changed: Res<UiChanged>,
     me: Query<(&Name, Ref<Balance>), With<Player>>,
     (tag, online, assets): (Res<YourTag>, Res<Online>, Res<AssetServer>),
+    (house, star): (Res<MyHouse>, Option<Res<StarImage>>),
     mut images: ResMut<Assets<Image>>,
     titles: Res<Titles>,
     mut profile: ResMut<Profile>,
@@ -464,7 +557,8 @@ fn redraw(
         || balance.is_changed()
         || tag.is_changed()
         || online.is_changed()
-        || titles.is_changed();
+        || titles.is_changed()
+        || house.is_changed();
     if !profile.dirty && !stale {
         return;
     }
@@ -480,6 +574,9 @@ fn redraw(
         titles: &titles,
         choosing: profile.choosing,
         pencil: profile.pencil.clone(),
+        house: house.0.as_ref(),
+        star: star.map(|star| star.0.clone()),
+        scrolled: profile.scrolled,
     };
     take_down(&mut commands, &dialogs);
     window(&mut commands, &assets, &view);
@@ -491,6 +588,7 @@ fn close(commands: &mut Commands, profile: &mut Profile, up: &mut DialogUp, dial
     profile.open = false;
     profile.choosing = false;
     profile.dirty = false;
+    profile.scrolled = 0.0;
     if up.0 {
         up.0 = false;
     }
@@ -624,9 +722,74 @@ fn window(commands: &mut Commands, assets: &AssetServer, view: &View) {
             window::words(hud::money(view.balance), BALANCE, colours.name),
         ],
     ));
+    my_house(commands, assets, panel, view);
     if view.choosing {
         chooser(commands, assets, panel, view.titles);
     }
+}
+
+/// Your house, under your coins (Hajun, 2026-12-04, moving it here from the
+/// friends' panel): "My House:", written as "Balance:" over it is and as
+/// far in; its six stats, a card each (`friends::house::cards`); and what
+/// is left of the window a list of its ratings under "Ratings (n)", the
+/// newest first, flicked as the bag's lists are. Offline, where nothing of
+/// it is known, and until the server has said, a line in their place.
+fn my_house(commands: &mut Commands, assets: &AssetServer, panel: Entity, view: &View) {
+    let ui = ui();
+    let (colours, said) = (ui.colours.window, &ui.words.house);
+    commands.spawn((
+        ChildOf(panel),
+        window::words(said.my_house.clone(), BALANCE, colours.name),
+        Node {
+            margin: UiRect::new(Val::VMin(BALANCE_IN), Val::ZERO, Val::VMin(HOUSE_GAP), Val::ZERO),
+            flex_shrink: 0.0,
+            ..default()
+        },
+    ));
+    let Some(stats) = view.house else {
+        let line = if view.online { said.waiting.clone() } else { ui.words.profile.house_offline.clone() };
+        commands.spawn((
+            ChildOf(panel),
+            window::words(line, HOUSE_NOTE, colours.status),
+            Node {
+                margin: UiRect::new(Val::VMin(BALANCE_IN), Val::ZERO, Val::VMin(HOUSE_NOTE_GAP), Val::ZERO),
+                flex_shrink: 0.0,
+                ..default()
+            },
+        ));
+        return;
+    };
+    page::cards(commands, assets, panel, view.star.as_ref(), stats, CARDS_GAP);
+    let list = commands
+        .spawn((
+            ChildOf(panel),
+            Ratings,
+            Node {
+                flex_grow: 1.0,
+                flex_basis: Val::ZERO,
+                min_height: Val::ZERO,
+                flex_direction: FlexDirection::Column,
+                overflow: Overflow::scroll_y(),
+                margin: UiRect::top(Val::VMin(RATINGS_GAP)),
+                ..default()
+            },
+            ScrollPosition(Vec2::new(0.0, view.scrolled)),
+        ))
+        .id();
+    flick::flicked(&mut commands.entity(list));
+    commands.spawn((
+        ChildOf(list),
+        Node {
+            height: Val::VMin(RATINGS_LINE),
+            align_items: AlignItems::Center,
+            padding: UiRect::left(Val::VMin(BALANCE_IN)),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        Pickable::IGNORE,
+        children![window::words(page::ratings_heading(stats), BALANCE, colours.name)],
+    ));
+    page::rating_rows(commands, assets, list, view.star.as_ref(), stats);
 }
 
 /// How far down the window the box that chooses a title comes with `rows`
@@ -872,5 +1035,97 @@ mod tests {
         assert!(CHOOSE_DOWN < middle, "over the plate's foot, as Hajun drew it");
         // The pencil beside the plate stays in the window, whatever the title.
         assert!(PLATE_WIDTH * 0.5 + PENCIL_GAP + PENCIL < window::WIDTH * 0.5 - window::PAD);
+    }
+
+    #[test]
+    fn your_house_stands_under_your_coins_with_room_for_a_rating_and_more() {
+        // Down the window: the middle and your coins, as Hajun drew them;
+        // then "My House:", its cards, and the list of its ratings in what
+        // is left, which holds its heading, a whole rating and most of the
+        // next, to be seen to go on.
+        let coins = window::PAD + TOP + AVATAR + NAME_GAP + NAME * 1.2 + TITLE_GAP + PLATE_HEIGHT + BALANCE_GAP + BALANCE * 1.2;
+        let cards = coins + HOUSE_GAP + BALANCE * 1.2 + CARDS_GAP + page::CARD_HIGH;
+        let list = window::HEIGHT - window::PAD - (cards + RATINGS_GAP);
+        assert!(list >= RATINGS_LINE + page::ROW_HIGH * 1.75, "{list} of the window left for the ratings");
+        // The line that stands for it all offline is inside the window too.
+        assert!(coins + HOUSE_GAP + BALANCE * 1.2 + HOUSE_NOTE_GAP + HOUSE_NOTE * 1.2 < window::HEIGHT - window::PAD);
+        // The box that chooses a title comes down over it, on a ground of
+        // its own that all but nothing shows through.
+        assert!(CHOOSE_DOWN < cards);
+        assert!(ui().colours.window.popup.alpha() > 0.9, "the cards would show through the box");
+    }
+
+    #[test]
+    fn your_house_is_asked_for_as_the_window_opens_and_kept_as_the_server_says_it() {
+        use bevy::ecs::system::RunSystemOnce;
+        use roundtown_net::Member;
+        let me = Member {
+            id: 7,
+            name: "Hajooon".into(),
+            look: "boy".into(),
+            ai: false,
+        };
+        let stats = |who: u64, count: u32| Stats {
+            who,
+            name: "Hajooon".into(),
+            tag: 5571,
+            worth: 28_200,
+            things: 12,
+            visits: 40,
+            visits_week: 9,
+            count,
+            sum: count * 8,
+            ratings: Vec::new(),
+        };
+        let mut world = World::new();
+        world.init_resource::<Profile>();
+        world.init_resource::<MyHouse>();
+        world.init_resource::<Messages<Ask>>();
+        world.init_resource::<Messages<Tell>>();
+        world.insert_resource(Online::default());
+        // (Kept between its runs, as it is in the game: it asks as the
+        // window comes to be shown, which it remembers.)
+        let asking = world.register_system(ask_house);
+        let asked = |world: &mut World| -> usize {
+            world.run_system(asking).expect("asked");
+            world
+                .resource_mut::<Messages<Ask>>()
+                .drain()
+                .filter(|ask| matches!(ask, Ask::House(HouseAsk::Stats(None))))
+                .count()
+        };
+        // Shut, nothing is asked; nor opened offline.
+        assert_eq!(asked(&mut world), 0);
+        world.resource_mut::<Profile>().open = true;
+        assert_eq!(asked(&mut world), 0);
+        // The connection comes with it up: asked once, and not again while
+        // it stays up.
+        world.insert_resource(Online::for_tests(me));
+        assert_eq!(asked(&mut world), 1);
+        assert_eq!(asked(&mut world), 0);
+        // What the server says of your own house is kept; of someone
+        // else's, looked at on the houses' board, not.
+        let told = |world: &mut World, stats: Stats| {
+            world.resource_mut::<Messages<Tell>>().write(Tell::House(HouseTell::Stats(stats)));
+            world.run_system_once(hear_house).expect("heard");
+            world.resource_mut::<Messages<Tell>>().clear();
+        };
+        told(&mut world, stats(9, 3));
+        assert!(world.resource::<MyHouse>().0.is_none());
+        told(&mut world, stats(7, 3));
+        assert_eq!(world.resource::<MyHouse>().0.as_ref().map(|stats| stats.count), Some(3));
+        // Shut and opened again, it is asked for again, what was said
+        // standing there meanwhile.
+        world.resource_mut::<Profile>().open = false;
+        assert_eq!(asked(&mut world), 0);
+        world.resource_mut::<Profile>().open = true;
+        assert_eq!(asked(&mut world), 1);
+        assert!(world.resource::<MyHouse>().0.is_some());
+        told(&mut world, stats(7, 4));
+        assert_eq!(world.resource::<MyHouse>().0.as_ref().map(|stats| stats.count), Some(4));
+        // Offline nothing of it is known.
+        world.insert_resource(Online::default());
+        world.run_system_once(hear_house).expect("heard");
+        assert!(world.resource::<MyHouse>().0.is_none());
     }
 }

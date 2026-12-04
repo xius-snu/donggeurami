@@ -22,15 +22,21 @@ As of 2026-12-04: `PROTOCOL_VERSION` 28 (since 2026-11-30: Bridge Wars'
 anchors mending, their laser and fortifying, the fireball, the computer's
 players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
 placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
-and older are told to update**), **APK 82** (`versionCode`, built
+and older are told to update**), **APK 83** (`versionCode`, built
 2026-12-04, not put on a phone from here, `docs/building.md`), the server
 deployed at 15:25:57 UTC on 2026-12-03 (00:25 on the 4th in Korea) with
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-03`. **All of it committed and pushed, up
-to APK 82**, but
+to APK 83**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
-iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`): **soft
+iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`): **your name
+alone on its plate top left, your house's page under your coins on your
+profile, and the friends' third tab the houses' board alone**
+(`docs/town-hud.md`, `docs/house.md`), Blend In's tab off the minigames'
+board (`docs/ranks.md`), and each font compiled in once, the APK 6.3 MB
+smaller for it (`docs/chat-and-text.md`; all of these 2026-12-04, APK 83,
+no deploy, **none of it seen on a phone**); **soft
 clouds again, each a picture of a whole cloud on one card, baked ahead of
 time, and the sky's colours as they were before the flat ones**
 (`docs/rendering-and-frame-rate.md`, 2026-12-04, APK 82, no deploy, **none
@@ -536,6 +542,10 @@ to try again.
 - The font is Inter (`src/font.rs`, compiled in), and Pretendard for
   Hangul as a per-script fallback (Bevy 0.19's text is parley and
   fontique). Every text asks for fixed-width digits (`font::sized`).
+  **Each font is a `static`, never a `const`** (since 2026-12-04; a test),
+  and so is anything big compiled in: a `const` of a file's bytes is
+  written into the phone's library again by every part of it that names
+  it, three copies of each font in APKs 81 and 82, one since 83.
 - Common swear words are starred out of chat and messages by the server
   (`text::masked`), and a name with one in it is refused ("Pick another
   name.", `profile::name`, `profile::rude`). A basic filter, by its lists.
@@ -606,9 +616,12 @@ to try again.
   the server's needs a person's own name reads `Account`;
   `docs/ranks.md`).
 - **The buttons** (`src/hud.rs`, as Hajun sketched them): top left your
-  name on a plate (with its tag online; a tap on it opens your profile
+  name on a plate (alone since 2026-12-04, Hajun's, the tag being your
+  profile's: `hud::TAG_ON_THE_PLATE`, off; a tap on it opens your profile
   since 2026-11-30, `src/profile.rs`, Hajun's `profiletabdesign1.png` to
-  `3`: Newcomer, everyone's title, chosen by the pencil), the gear (settings), and your
+  `3`: your name and tag, Newcomer, everyone's title, chosen by the
+  pencil, your coins, and since 2026-12-04 your house's six stats and its
+  ratings under them, `profile::my_house`), the gear (settings), and your
   balance under them; down the right edge two people (friends, with the
   inbox's count in gold) and a gamepad (the game selector). The person
   button that stood by the gear and the gift over the two people (the
@@ -689,7 +702,8 @@ to try again.
   under it) over a band of the
   game's colours, "TAP TO PLAY"; the costs along its bottom (100 to join,
   400 to first, Hajun's of 2026-11-29); its Leaderboard button opens the
-  board (`src/leaderboard.rs`), every row of it the Top 100's badge with
+  board (`src/leaderboard.rs`; three tabs, Blend In's off since
+  2026-12-04, `leaderboard::OFF`), every row of it the Top 100's badge with
   its place, whatever the tier (Hajun's, since later on 2026-11-30;
   `leaderboard::TIER_BADGES`, off), its place white in a black stroke, as
   a card's Top 100 place is (`rank::stroked_place`). A tap on the plate
@@ -839,10 +853,14 @@ to try again.
   **The first rating of each house in a season pays its rater 50 coins**
   (`house::RATE_REWARD`, Hajun's, since 2026-11-30), never again that
   season however it is changed (`house_ratings.rewarded`).
-  The friends' panel's third tab, the house (`src/friends/house.rs`): your
-  house's six stats and its ratings, and the board of the best hundred,
-  your own place under it for you alone. All of it the server's
-  (`server/src/house.rs`, its own tables; pushes `server/src/push.rs`).
+  The friends' panel's third tab (`src/friends/house.rs`) is the board of
+  the best hundred, under the leaderboard's picture, your own place under
+  it for you alone, a row pressed showing that house (the board alone
+  since 2026-12-04, Hajun's; its two tabs of its own off,
+  `friends::house::INNER_TABS`); your own house's six stats and its
+  ratings are on your profile, drawn with the same pieces. All of it the
+  server's (`server/src/house.rs`, its own tables; pushes
+  `server/src/push.rs`).
 - You can talk to any AI (`src/talk.rs`), ride the four buses that go
   round the roads by the clock (`car.rs`, `roads.rs`: the way is read off
   the road's paint; 5.25 m/s, 10.5 on the open road, three quarters of

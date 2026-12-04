@@ -7,6 +7,56 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 83: your name alone on its plate, your house on your profile, the houses' board, Blend In's tab off; each font in the library once, 6.3 MB less
+
+2026-12-04, 10:46 here (01:46 UTC), at Hajun's "build apk and push". What
+is in it over APK 82: the top entries of `docs/town-hud.md`,
+`docs/house.md`, `docs/ranks.md` and `docs/chat-and-text.md`, the work
+APK 82 was built without.
+
+- **Built from the working tree**, which was the last commit and that
+  work's sixteen files, the clouds' session having finished and starting
+  nothing meanwhile. `src/lib.rs` and `shared/src/lib.rs` were touched
+  first, as APK 82's entry asks, and cargo compiled `shared/` and the
+  game again, so nothing the clean copy left in `target/` was taken for
+  the tree's. One build at a time: 12.6 GB free before it, and nothing
+  was stopped for memory.
+- **No deploy**: nothing in `shared/` or `server/` is changed. Protocol 28
+  still: APK 67 to 82 play on.
+- `versionCode` 83, read back with `aapt dump badging`; `apksigner
+  verify` passes it. cargo ndk 2 m 56 s (`release-android`), stripped
+  from 207.6 MB to 112.2 MB (112,170,192 bytes), `GameActivity_onCreate`
+  and the ten `MainActivity` methods in it.
+- **Each font is in the library once** (counted whole: Inter, 411,640
+  bytes, and Pretendard, 2,725,828), where APK 81's and 82's had each
+  three times. **The library is 6,265,472 bytes smaller than APK 82's**:
+  two sets of the fonts, 6,274,936, less 9,464 that the rest of the work
+  comes to in the same build. Once each too, counted: the clouds'
+  picture, the sky's three shaders and the fountain's, the three baked
+  maps of the computer's players, and `ui.ron` as the tree has it
+  (`house_offline: "Online only"` in it by name; the file hashed the same
+  before the build and after). None of the names of the throwaway driver
+  the pictures were taken with (`fakehouse`, `fakeboard`, `tapfriends`).
+- Gradle 18 s. **142,995,199 bytes, 6,265,472 fewer than APK 82**, the
+  library's own (it is kept in the APK as it is, not squeezed): 1,208
+  entries, the same names as APK 82's, of which only the library and the
+  manifest differ; 316 of the game's files under `assets/`, each equal
+  byte for byte to the one on disk; the library equal to the stripped
+  one; `assets/`, 632 files, hashed the same before the build and after
+  Gradle.
+- **After it, on the same tree** (the library was built first, the APK
+  being what was asked for and the PC having stopped a build for memory
+  the night before; the tests had passed there that night, before the
+  clouds' last changes): the game's unit tests, 727 of `cargo test
+  --lib`, 345 of `-p roundtown_net` and 171 of `-p roundtown_server`; the
+  iPhone's type-check; and the desktop program built and run hidden,
+  offline, 35 s with nothing wrong in its log. Each font counted once in
+  the desktop program and in the tests' too.
+- Committed and pushed in one commit with this entry: the sixteen files,
+  this one and `build.gradle`.
+- **Not installed on a phone from here**: none was attached, and nothing
+  of it has been seen on one.
+
 ## APK 82: soft clouds again, each a baked picture on one card; the sky's colours as before the flat clouds; built from a clean copy
 
 2026-12-04, 02:53 here (17:53 UTC on the 3rd), at Hajun's "after ur done

@@ -7,6 +7,68 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Each font in the program once (2026-12-04)
+
+Found building APK 81: its library came out 2.9 MB smaller than APK 80's
+with more code in it, and counting what is compiled into each showed why:
+every byte of both fonts (Inter 411,640, Pretendard 2,725,828) stood in
+APK 80's library four times and in APK 81's three. Told of it, Hajun:
+"and ye if two fonts are compiled multiple times then clean it as u think
+fit".
+
+- **Why**: each was a `const` (`font::INTER`, `HANGUL`), and a `const` is
+  no place in the program but a value, written out again wherever it is
+  named. The compiler builds the phone's library in eight parts
+  (`codegen-units = 8`, the `release-android` profile, no LTO), and each
+  part in which a font is named got its bytes: the fonts' own code, and
+  wherever a use of them was built into another part (the signs' words
+  read them through `font::files`). How many parts that is changes from
+  build to build, which is why the library's size moved by a set of fonts
+  with nothing of the fonts touched. It is the compiler's and the
+  linker's to say in each kind of build: the desktop program had each
+  once all along, and the tests' program twice.
+- **Now each is a `static`**: one place, which every part points at. No
+  other line changed; `Blob::new(Arc::new(HANGUL))` still holds the bytes
+  built in without copying them, and `Font::from_bytes(INTER.to_vec())`
+  copies Inter once as the app starts, as before. A test reads the file
+  for it and holds `font::files` to the same bytes.
+- **Nothing else of ours is in the library twice.** Every 32 KiB of APK
+  81's library's data was looked for in the whole of it (a script, kept
+  out of the repository), which finds any stretch of 33 KiB or more that
+  has a copy: the fonts, and 60 KB of a table of some crate's, twice;
+  what else it met by chance is a few hundred bytes at a time of the
+  compiler's own words, and 7 KB of some crate's list of scripts four
+  times (a `const` of theirs, the same way). `assets/ui.ron`
+  (`ui::BUILT_IN`, 108 KB) is a `const` too, named in one place outside
+  the tests, and is there once: left as it is. The three baked maps of the
+  computer's players (`arena.nav`, `race.nav`, `town.nav`) are read where
+  they are named and are there once each. Each of these counted whole in
+  the library.
+- **What it saved, measured in APK 83** (`docs/building.md`), the first
+  built with it: each font is in its stripped library once (counted), and
+  that library is 112,170,192 bytes for the 118,435,664 of APK 82's, the
+  clouds', which was built from a copy of the tree without this and had
+  each three times (counted). **6,265,472 bytes less, a twentieth of the
+  library**: two sets of the fonts, 6,274,936, less 9,464 that the rest
+  of that day's work comes to in the same build. **The APK is smaller by
+  the very same 6,265,472** (142,995,199 for 149,260,671), keeping the
+  library as it is, not deflated. Of any later library whose size moves:
+  count each font in it, once, before taking the size for anything.
+
+**Anything big compiled in is to be a `static`** from here on (`CLAUDE.md`,
+by the fonts).
+
+Checked: the game's unit tests (727 pass; the new one holds each font a
+`static` and `font::files` to the very same bytes). Counted, each font
+whole, in the programs there are: three times in APK 81's library (four in
+APK 80's, counted as 81 was built); twice in the tests' program built on
+2026-12-01 and once in the one built of this tree; once in the desktop
+program before and after. The desktop build of this tree, run hidden,
+draws its words as it did, Korean and Vietnamese among them (the
+profile's and the boards' pictures of that day, `docs/town-hud.md`).
+**The phone's library**: each three times in APK 82's and once in APK
+83's, as above. Nothing seen on a phone.
+
 ## Quick chat only, a bubble over the head (2026-11-27)
 
 In APK 62, and on the server deployed at 13:40:57 UTC that day (protocol

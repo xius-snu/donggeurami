@@ -7,6 +7,17 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The third tab is the houses' board, and your tag is your profile's (2026-12-04)
+
+Hajun's, that day (`docs/house.md` and `docs/town-hud.md`, at their tops,
+have his words and what was checked): the panel's third tab is the
+houses' board alone, under the leaderboard's picture where the house's
+was, your own house's page being on your profile; and your tag is no
+longer after your name on its plate top left, as the entry of 2026-11-13
+below has it, but under your picture on your profile. Nothing else of the
+panel changed: "My ID" in Add Friend's box still has your name and tag
+and copies them. In APK 83 (`docs/building.md`).
+
 ## Asked into a group, and someone come into yours, said across the screen (2026-12-03)
 
 Hajun: "also this is minor thing, but when u invite your friend to a group

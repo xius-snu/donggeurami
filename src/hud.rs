@@ -1822,10 +1822,14 @@ fn name_rim(corner: Vec2) -> impl Bundle {
     )
 }
 
-/// Shows your name on its plate, as you are called now, with your tag after
-/// it once the server has said what it is ([`YourTag`]): as the app opens,
-/// again when you sign up or change it (`signup`), as the tag comes and
-/// goes with the connection, and on a plate put up afresh ([`restyle`]).
+/// Shows your name on its plate, as you are called now: as the app opens,
+/// again when you sign up or change it (`signup`), and on a plate put up
+/// afresh ([`restyle`]). **Your name alone, with no tag after it** (since
+/// 2026-12-04; Hajun: "i think in the top left corner nametag should not be
+/// name#3333 but just name, so just the profile page has that #3333"): the
+/// tag ([`YourTag`]) is on your profile, a tap on the plate away
+/// (`profile`), and beside "My ID" where a friend is added (`friends`). It
+/// stood after your name here from 2026-11-13 ([`TAG_ON_THE_PLATE`], off).
 ///
 /// **In a rated game played online your rank in it goes before your name**,
 /// as it does over your head for everyone else there and in the chat
@@ -1834,13 +1838,13 @@ fn name_rim(corner: Vec2) -> impl Bundle {
 /// game, ofc not as the main nametag in the lobby cuz its minigame
 /// specific"; `roundtown_net::rank::game_at`, the server's
 /// `Ranks::called`): "Gold Hajooon", in the words the server calls
-/// everyone by, and with no tag after it there ([`Called::plate`]: the
+/// everyone by ([`Called::plate`]; never with a tag after it there: the
 /// longest name behind "Grandmaster" and before its tag reached under
 /// what a game has at the top's middle, Knock Off's turn; seen in the
 /// desktop build with a name of sixteen of the widest letters). The tier
 /// is the one you went in at ([`Called`]), as the server's is, whatever
 /// the game does to your rank at its end; and until the server has said
-/// where you stand (the app opened again in a game), your name and tag.
+/// where you stand (the app opened again in a game), your name alone.
 fn show_name(
     me: Query<(Ref<Name>, Ref<Venue>), With<Player>>,
     tag: Res<YourTag>,
@@ -1867,6 +1871,13 @@ fn show_name(
         }
     }
 }
+
+/// Whether your tag is after your name on its plate top left,
+/// "Hajooon#5571", as it was from 2026-11-13 (Hajun then, of the tag that
+/// stood in the friends' panel: "just put that number in the main Ui top
+/// left corner name tag"). Off since 2026-12-04, his: the plate is your
+/// name alone, and the tag is your profile's ([`show_name`]).
+const TAG_ON_THE_PLATE: bool = false;
 
 /// The rated game you are in, online, and the tier you went into it at:
 /// what your name on its plate is called by there ([`show_name`]).
@@ -1899,12 +1910,13 @@ impl Called {
 
     /// What the plate says of you, called `name`, your tag `tag` if it is
     /// known: by your rank in a game that has one, as everyone else there
-    /// sees you, with no tag, which is for the town, where friends are
-    /// made; and anywhere else your name and tag ([`on_the_plate`]).
+    /// sees you; and anywhere else your name alone, or with
+    /// [`TAG_ON_THE_PLATE`] your name and tag ([`on_the_plate`]).
     fn plate(&self, name: &str, tag: Option<u16>) -> String {
         match self.0 {
             Some(_) => self.name(name),
-            None => on_the_plate(name, tag),
+            None if TAG_ON_THE_PLATE => on_the_plate(name, tag),
+            None => name.to_string(),
         }
     }
 }
@@ -1954,8 +1966,10 @@ fn colour_name(
     }
 }
 
-/// What the plate says of someone called `name` whose tag is `tag`, if it
-/// is known: `Hajooon#5571`, or `Hajooon` alone.
+/// Someone called `name` with their tag `tag` after it, if it is known:
+/// `Hajooon#5571`, or `Hajooon` alone. Under your picture on your profile
+/// (`profile`), and until 2026-12-04 on your name's plate top left, which
+/// it is named for ([`TAG_ON_THE_PLATE`]).
 pub(crate) fn on_the_plate(name: &str, tag: Option<u16>) -> String {
     match tag {
         Some(tag) => roundtown_net::social::handle(name, tag),
@@ -3274,11 +3288,19 @@ mod tests {
     fn your_name_s_plate_has_your_rank_before_it_in_a_rated_game_and_the_tier_you_went_in_at() {
         use roundtown_net::Minigame;
         use roundtown_net::rank::Tier;
-        // In the town, and in any game with no rank: your name.
+        // In the town, and in any game with no rank: your name, and on the
+        // plate nothing after it, the tag being your profile's (Hajun,
+        // 2026-12-04: "should not be name#3333 but just name, so just the
+        // profile page has that #3333").
+        let plain = if TAG_ON_THE_PLATE { "Hajooon#5571" } else { "Hajooon" };
+        assert_eq!(plain, "Hajooon", "the tag is off the plate");
+        assert_eq!(on_the_plate("Hajooon", Some(5571)), "Hajooon#5571", "as your profile has it");
+        assert_eq!(on_the_plate("Hajooon", None), "Hajooon");
         let mut called = Called::default();
         called.go(None, |_| unreachable!("no game, no rank asked for"));
         assert_eq!(called.name("Hajooon"), "Hajooon");
-        assert_eq!(called.plate("Hajooon", Some(5571)), "Hajooon#5571");
+        assert_eq!(called.plate("Hajooon", Some(5571)), plain);
+        assert_eq!(called.plate("Hajooon", None), "Hajooon");
         // Into Bridge Wars at Gold: "Gold Hajooon" on the plate, with no
         // tag after it there.
         called.go(Some(Minigame::BridgeWars), |_| Some(Tier::Gold));
@@ -3299,7 +3321,7 @@ mod tests {
         let mut called = Called::default();
         called.go(Some(Minigame::BridgeWars), |_| None);
         assert_eq!(called.name("Hajooon"), "Hajooon");
-        assert_eq!(called.plate("Hajooon", Some(5571)), "Hajooon#5571");
+        assert_eq!(called.plate("Hajooon", Some(5571)), plain);
         called.go(Some(Minigame::BridgeWars), |_| Some(Tier::Platinum));
         assert_eq!(called.name("Hajooon"), "Platinum Hajooon");
     }

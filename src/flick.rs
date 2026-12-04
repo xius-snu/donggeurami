@@ -35,9 +35,18 @@
 //! stretches or bounces there). Whoever owns the list takes `Coasting` off
 //! it when a finger is put on it. The bag's window is the one that does
 //! (`bag::panel`); the other lists stop where they are let go, as they did.
+//!
+//! **A list with nothing else to it** is one that is [`Flicked`] (since
+//! 2026-12-04, for the ratings of your house on your profile): it follows
+//! the finger, is thrown as it is let go, and on desktop is scrolled by
+//! the mouse's wheel, with nothing for its owner to keep ([`flicked`]
+//! hangs it all on a list). The bag's lists and a game's board are older
+//! than it and do the same by hand, a tab's swipe and a tap going by the
+//! same press there.
 
 use std::collections::VecDeque;
 
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 
 /// How far a press has to go before it is a drag and no longer a touch:
@@ -61,7 +70,7 @@ const HORIZON: f64 = 0.1;
 const STOPPED: f64 = 0.04;
 
 pub(crate) fn plugin(app: &mut App) {
-    app.add_systems(Update, coast);
+    app.add_systems(Update, (turn, coast).chain());
 }
 
 /// Which way a press that has moved is going.
@@ -278,6 +287,91 @@ impl Coasting {
     /// Thrown at `now`, in seconds.
     pub(crate) fn new(throw: Throw, now: f64) -> Self {
         Self { throw, began: now, gone: 0.0 }
+    }
+}
+
+/// A list that follows the finger put on it and goes on as it is thrown,
+/// with nothing kept for it but here: where it was as the press went down
+/// on it, and where the press has been since. Hung on a list by
+/// [`flicked`].
+#[derive(Component, Default, Debug)]
+pub(crate) struct Flicked {
+    from: f32,
+    track: Track,
+}
+
+/// How far a notch of the mouse's wheel scrolls a [`Flicked`] list, in
+/// logical pixels: Android's 64 dp to a notch.
+const NOTCH: f32 = 64.0;
+
+/// Makes `list` one that is flicked: a node that scrolls down
+/// (`Overflow::scroll_y()`, with its `ScrollPosition`), which from here on
+/// follows a finger or the mouse held down and dragged along it, goes on
+/// by itself let go at speed ([`coast`]), stops under a finger put on it,
+/// and is scrolled by the mouse's wheel ([`turn`]).
+pub(crate) fn flicked(list: &mut EntityCommands) {
+    list.insert(Flicked::default()).observe(begin).observe(follow).observe(let_go);
+}
+
+/// A press goes down on a [`Flicked`] list: it stops if it was going on by
+/// itself.
+fn begin(start: On<Pointer<DragStart>>, time: Res<Time<Real>>, mut lists: Query<(&ScrollPosition, &mut Flicked)>, mut commands: Commands) {
+    let Ok((scroll, mut flicked)) = lists.get_mut(start.entity) else {
+        return;
+    };
+    commands.entity(start.entity).try_remove::<Coasting>();
+    flicked.from = scroll.y;
+    flicked.track.begin(time.elapsed_secs_f64());
+}
+
+/// A [`Flicked`] list follows the press dragged along it.
+fn follow(drag: On<Pointer<Drag>>, time: Res<Time<Real>>, mut lists: Query<(&ComputedNode, &mut ScrollPosition, &mut Flicked)>) {
+    let Ok((node, mut scroll, mut flicked)) = lists.get_mut(drag.entity) else {
+        return;
+    };
+    flicked.track.moved(time.elapsed_secs_f64(), time.delta_secs_f64(), drag.distance);
+    let to = (flicked.from - drag.distance.y).clamp(0.0, room(node));
+    if scroll.y != to {
+        scroll.y = to;
+    }
+}
+
+/// A [`Flicked`] list let go: thrown, if the press was moving, and left
+/// where it is if it had stopped.
+fn let_go(end: On<Pointer<DragEnd>>, time: Res<Time<Real>>, lists: Query<(&ComputedNode, &Flicked)>, mut commands: Commands) {
+    let Ok((node, flicked)) = lists.get(end.entity) else {
+        return;
+    };
+    if room(node) <= 0.0 {
+        return;
+    }
+    let now = time.elapsed_secs_f64();
+    let speed = -flicked.track.speed(now, time.delta_secs_f64()).y;
+    if let Some(throw) = Throw::at(speed) {
+        commands.entity(end.entity).insert(Coasting::new(throw, now));
+    }
+}
+
+/// On desktop, the mouse's wheel scrolls every [`Flicked`] list that is
+/// up, [`NOTCH`] to a notch, and stops one that was going on by itself.
+/// Does nothing while the wheel is still.
+fn turn(mut wheels: MessageReader<MouseWheel>, mut lists: Query<(Entity, &ComputedNode, &mut ScrollPosition), With<Flicked>>, mut commands: Commands) {
+    let turned: f32 = wheels
+        .read()
+        .map(|wheel| match wheel.unit {
+            MouseScrollUnit::Line => wheel.y,
+            MouseScrollUnit::Pixel => wheel.y / MouseScrollUnit::SCROLL_UNIT_CONVERSION_FACTOR,
+        })
+        .sum();
+    if turned == 0.0 {
+        return;
+    }
+    for (list, node, mut scroll) in &mut lists {
+        commands.entity(list).try_remove::<Coasting>();
+        let to = (scroll.y - turned * NOTCH).clamp(0.0, room(node));
+        if scroll.y != to {
+            scroll.y = to;
+        }
     }
 }
 

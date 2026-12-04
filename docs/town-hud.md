@@ -7,6 +7,91 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## 2026-12-04: your name alone on its plate top left; your house under your coins on your profile
+
+Hajun, with APK 81 out: "i think in the top left corner nametag should not
+be name#3333 but just name, so just the profile page has that #3333. also,
+move the social->home->personal my house info page from there to under the
+balance in your profile page and in the social->home, instead of home, put
+the leaderboard directly with no separate 2 innertab just house leaderboard
+right away and make that icon the leaderboard icon instead of house icon."
+The friends' panel's half of it is at the top of `docs/house.md`. **In APK
+83** (`docs/building.md`), at his "build apk and push"; not in 82, the
+clouds', which was built from a copy of the tree without any of this.
+**Nothing for the server and nothing new sent: protocol 28, no deploy.**
+
+- **The plate top left is your name alone** (`hud::show_name`,
+  `Called::plate`): "Hajooon", where it was "Hajooon#5571" online since
+  2026-11-13 (his then, of the tag that stood in the friends' panel: "just
+  put that number in the main Ui top left corner name tag"). Turned off
+  behind `hud::TAG_ON_THE_PLATE`, not taken out. In a rated game it is your
+  rank and name as before, "Gold Hajooon", never with a tag. **The tag is
+  under your picture on your profile**, a tap on the plate away
+  (`hud::on_the_plate`, which the profile alone writes with now), and
+  beside "My ID" in Add Friend's box, with its copy button, which I left
+  (mine: it is where a tag is handed to a friend; say if that should go
+  too).
+- **Your house is on your profile, under your coins** (`profile::my_house`):
+  "My House:", written as "Balance:" over it is and as far in
+  (`words.house.my_house`, his of 2026-11-27); its six cards in a row, the
+  friends' panel's own (`friends::house::cards`: net worth with the coin,
+  objects, visitors, past 7 days, ratings, average with the star); and in
+  what is left of the window, a fifth of the screen's short side, "Ratings
+  (n)" and its ratings, the newest first (`friends::house::rating_rows`:
+  who, their words under their name, five small stars and the number), a
+  whole one and most of the next in sight, the rest scrolled to. The top
+  of the window is as Hajun drew it (`profiletabdesign1.png`); the room his
+  picture left under the coins is what the house fills.
+- **Its list is flicked as the bag's lists are** (`flick::Flicked`, new: a
+  list that follows the finger, goes on by itself let go at speed, stops
+  under a finger, and on desktop is scrolled by the wheel, 64 to a notch,
+  with nothing for its owner to keep; `flick::flicked` hangs it on a list).
+  The bag's lists and a game's board do the same by hand and are left as
+  they were. Where it was scrolled to is kept while the window is drawn
+  again (a title chosen, your coins changed: `Profile::scrolled`), and it
+  opens at its top.
+- **It is asked for each time the window opens** (`profile::ask_house`,
+  `house::Ask::Stats(None)`, the ask the friends' tab made), and should
+  the connection come with the window up; what the server last said stands
+  there meanwhile, and the window is drawn again only for news
+  (`profile::MyHouse`, `hear_house`). **Offline**, where nothing of it is
+  known, "Online only" under "My House:" (`words.profile.house_offline`,
+  new); online before the first answer, "Loading..."
+  (`words.house.waiting`).
+- **The box that chooses a title comes down over the cards** as it did
+  over the bare window: on its own ground, 97 parts in a hundred solid,
+  nothing of the cards read through it.
+
+Calls that were mine: "My House:" written as "Balance:" is, not as the
+friends' panel's headings are (two labels of one page); the cards standing
+and only the ratings scrolling, as the page was laid out in the friends'
+panel; the list flicked; asked for at every opening and never kept
+offline; "Online only"; the tag left beside "My ID".
+
+Checked: the game's unit tests on the tree as it stands (727 pass; with
+them `shared/`'s 345 and the server's 171, nothing of either changed; new
+ones for the plate, for the room the house has on the window, and for
+asking and keeping what the server says); the desktop build, hidden, one copy against a server on this
+PC, by day and by night, and one offline: the plate "Mochi" where it was
+"Mochi#9898", the profile with that tag; the server's own answer for a new
+account (every card nought, "No ratings yet."); and a house of twelve
+ratings written into the device's messages by a throwaway driver, as the
+server would say it, names in Korean and Vietnamese and one of sixteen
+of the widest letters among them: the wheel two notches scrolled it 128
+dots; a finger dragged 64 dots up and let go moving carried it 46 further
+and it stopped; dragged back 40 and held before letting go, it stayed
+where it was let go; drawn again for the box that chooses a title, it was
+where it had been. Offline: "Online only". **Not checked**: a phone, or a
+real finger (the touches were the desktop's, made up); ratings given by a
+second copy shown here (the server's half is as it was, and its answer is
+the same message the friends' tab drew); more titles than one in the box
+over the cards. **With the throwaway driver out of the tree**, as it is
+committed (what the pictures above were taken of had it in): the phone's
+library, built for APK 83; the unit tests again, 727, 345 and 171; the
+iPhone's type-check; and the desktop program built and run hidden,
+offline, 35 s with nothing wrong in its log, which is a look at none of
+the above.
+
 ## 2026-12-03: your rank in each game among your titles, what you wear kept and seen by others; your rank before your name in a game
 
 Part of Hajun's asks of that day about ranks, which `docs/ranks.md` has at

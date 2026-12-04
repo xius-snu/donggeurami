@@ -69,9 +69,10 @@ use crate::window::{
     SMALL_BUTTON, STATUS, TAB_ICON, TITLE as POPUP_TITLE, WIDTH, avatar, picture, words,
 };
 
-// The third tab, the house (since 2026-11-27): your house's stats and
-// ratings, and the board of the best.
-mod house;
+// The third tab, the houses' board (since 2026-11-27; the board alone
+// since 2026-12-04, your own house's stats and ratings being on your
+// profile, which draws them with what is here).
+pub(crate) mod house;
 
 // The panel's own look is every window's now (`window`, since 2026-11-14,
 // when Hajun asked for it everywhere): its size and padding, its tabs, its
@@ -170,7 +171,8 @@ enum Tab {
     #[default]
     Friends,
     Mail,
-    /// The house (`house`, since 2026-11-27).
+    /// The houses' board (`house`, since 2026-11-27; with your own house's
+    /// page over it until 2026-12-04, which is your profile's since).
     House,
 }
 
@@ -688,13 +690,14 @@ fn act(
             panel.open = true;
             panel.over = None;
             // Always on Friends, its lists at their tops, and the House
-            // tab on your own house when it is gone to (Hajun, 2026-11-27:
-            // "each time u open the social panel, it should be the friends
-            // tab not the last tab u opened, and same for the tab in the
-            // house tab should be reset each time u go to the house tab").
+            // tab on what it opens on when it is gone to, the board
+            // (Hajun, 2026-11-27: "each time u open the social panel, it
+            // should be the friends tab not the last tab u opened, and
+            // same for the tab in the house tab should be reset each time
+            // u go to the house tab").
             panel.tab = Tab::Friends;
             *scrolled = Scrolled::default();
-            house.tap(house::HouseTap::Show(house::Sub::Mine));
+            house.reset();
             up.0 = true;
         }
     }
@@ -724,10 +727,10 @@ fn act(
             Tap::Close => shut(&mut panel, &mut up, &mut name_box),
             Tap::Back => panel.over = None,
             Tap::Show(tab) => {
-                // The House tab gone to is on your own house, from its top,
-                // every time (Hajun's, as above).
+                // The House tab gone to is the board, from its top, looking
+                // at nobody's house, every time (Hajun's, as above).
                 if tab == Tab::House {
-                    house.tap(house::HouseTap::Show(house::Sub::Mine));
+                    house.reset();
                     scrolled.house = 0.0;
                     scrolled.board = 0.0;
                 }
@@ -1169,14 +1172,17 @@ fn draw(commands: &mut Commands, assets: &AssetServer, view: &View) -> Entity {
     root
 }
 
-/// The panel's top: its two tabs, and the cross.
+/// The panel's top: its three tabs, and the cross. The third is the
+/// houses' board, under the leaderboard's picture (Hajun, 2026-12-04:
+/// "make that icon the leaderboard icon instead of house icon"; the house
+/// until then, and with `house::INNER_TABS`).
 fn header(commands: &mut Commands, assets: &AssetServer, panel: Entity, view: &View) {
     // Clear of the cross on the corner.
     let row = commands.spawn((ChildOf(panel), window::header())).id();
     for (tab, image, waiting) in [
         (Tab::Friends, "friends", 0),
         (Tab::Mail, "mail", view.friends.inbox.len()),
-        (Tab::House, "home", 0),
+        (Tab::House, if house::INNER_TABS { "home" } else { "leaderboard" }, 0),
     ] {
         let shown = view.panel.tab == tab;
         let button = commands.spawn((ChildOf(row), Tap::Show(tab), window::tab(shown))).id();
@@ -1200,9 +1206,10 @@ fn header(commands: &mut Commands, assets: &AssetServer, panel: Entity, view: &V
             commands.spawn((ChildOf(mark), badge(waiting, ())));
         }
     }
-    // Nothing of your own beside the cross: your tag is after your name on
-    // its plate, top left (`hud::YourTag`), and your own level is shown
-    // nowhere for now (Hajun, 2026-11-13; both stood here for an evening).
+    // Nothing of your own beside the cross: your tag is on your profile
+    // (`profile`; after your name on its plate top left until 2026-12-04,
+    // `hud::YourTag`), and your own level is shown nowhere for now (Hajun,
+    // 2026-11-13; both stood here for an evening).
     commands.spawn((ChildOf(panel), window::cross(assets.load("icons/close.png"), Tap::Close)));
 }
 
@@ -2219,7 +2226,7 @@ mod tests {
     }
 
     #[test]
-    fn the_panel_opens_on_friends_and_the_house_tab_on_your_own_house() {
+    fn the_panel_opens_on_friends_and_the_house_tab_on_the_board() {
         use bevy::ecs::system::RunSystemOnce;
         let mut world = World::new();
         world.init_resource::<Pressed>();
@@ -2245,29 +2252,34 @@ mod tests {
             ..default()
         });
         world.resource_mut::<house::HouseView>().tap(house::HouseTap::Look(7));
-        // Opened again: on Friends, at the top, the house on your own.
+        // Opened again: on Friends, at the top, the house tab on what it
+        // opens on, the board (Hajun, 2026-12-04: "put the leaderboard
+        // directly with no separate 2 innertab"), looking at nobody's.
         world.resource_mut::<Pressed>().open = true;
         world.run_system_once(act).expect("acted");
         assert!(world.resource::<Panel>().open);
         assert_eq!(world.resource::<Panel>().tab, Tab::Friends);
         assert_eq!((world.resource::<Scrolled>().friends, world.resource::<Scrolled>().board), (0.0, 0.0));
         let view = world.resource::<house::HouseView>();
-        assert_eq!((view.sub, view.looking), (house::Sub::Mine, None));
-        // To the house, the board, someone's; to the envelope and back to
-        // the house: your own again.
-        for tap in [
-            Tap::Show(Tab::House),
-            Tap::House(house::HouseTap::Show(house::Sub::Board)),
-            Tap::House(house::HouseTap::Look(9)),
-            Tap::Show(Tab::Mail),
-            Tap::Show(Tab::House),
-        ] {
+        assert_eq!((view.sub, view.looking), (house::Sub::Board, None));
+        assert!(!house::INNER_TABS);
+        // To the board, someone's house on it; to the envelope and back to
+        // the board: looking at nobody's again, from the top.
+        for tap in [Tap::Show(Tab::House), Tap::House(house::HouseTap::Look(9))] {
+            world.resource_mut::<Pressed>().taps.push((tap, Vec2::ZERO));
+        }
+        world.run_system_once(act).expect("acted");
+        let view = world.resource::<house::HouseView>();
+        assert_eq!((view.sub, view.looking), (house::Sub::Board, Some(9)));
+        world.resource_mut::<Scrolled>().board = 40.0;
+        for tap in [Tap::Show(Tab::Mail), Tap::Show(Tab::House)] {
             world.resource_mut::<Pressed>().taps.push((tap, Vec2::ZERO));
         }
         world.run_system_once(act).expect("acted");
         assert_eq!(world.resource::<Panel>().tab, Tab::House);
         let view = world.resource::<house::HouseView>();
-        assert_eq!((view.sub, view.looking), (house::Sub::Mine, None));
+        assert_eq!((view.sub, view.looking), (house::Sub::Board, None));
+        assert_eq!(world.resource::<Scrolled>().board, 0.0);
     }
 
     #[test]

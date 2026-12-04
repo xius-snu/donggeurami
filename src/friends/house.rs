@@ -17,21 +17,34 @@
 //! each one and u can see the stat & rating of that persons house, similar
 //! to how u see your own stat").
 //!
+//! **Since 2026-12-04 the tab is the houses' board, and your own house's
+//! page is on your profile** (Hajun: "move the social->home->personal my
+//! house info page from there to under the balance in your profile page
+//! and in the social->home, instead of home, put the leaderboard directly
+//! with no separate 2 innertab just house leaderboard right away and make
+//! that icon the leaderboard icon instead of house icon"): the tab's
+//! picture along the panel's top is the leaderboard's, it opens on the
+//! board, and the two tabs it had under the panel's own are turned off
+//! ([`INNER_TABS`]). What a house's page is drawn of, its cards and its
+//! ratings, is here still, for the board's rows pressed and for the
+//! profile ([`cards`], [`rating_rows`]; `profile`).
+//!
 //! Everything in it is the server's (`roundtown_net::house`,
 //! `server/src/house.rs`), asked for as it is shown ([`ask`]) and drawn as
-//! it comes ([`HouseView`]): nothing offline. Along its top, under the
-//! panel's own tabs, two more, a person and a leaderboard ([`Sub`]).
-//! **The person**: your house's stats, six cards in a row ([`cards`]):
+//! it comes ([`HouseView`]): nothing offline. **The board**: the best
+//! houses, a hundred at the most, each its place, whose, its stars on
+//! average and how many ratings, your own lit; a press on one shows that
+//! house, with a chevron back: its stats, six cards in a row ([`cards`]):
 //! what stands on it is worth, at the shop's prices, how many things that
 //! is, its visitors ever and in the past week, how many ratings and their
 //! stars on average; and under them its ratings, the newest first, each
-//! who gave it, its stars and its words. **The leaderboard**: the best
-//! houses, a hundred at the most, each its place, whose, its stars on
-//! average and how many ratings, your own lit; a press on one shows that
-//! house as yours is shown, with a chevron back. Further down than the
-//! hundred, your own place is on a row of its own under them, for you
-//! alone. The look is the panel's (`window`); the sizes and the words in a
-//! row of cards are mine.
+//! who gave it, its stars and its words. Further down than the hundred,
+//! your own place is on a row of its own under the board, for you alone.
+//! With [`INNER_TABS`] on, as it was from 2026-11-27: along the tab's top,
+//! under the panel's own tabs, two more, a person and a leaderboard
+//! ([`Sub`]), the person your own house's page under "My House:". The look
+//! is the panel's (`window`); the sizes and the words in a row of cards
+//! are mine.
 
 use bevy::prelude::*;
 use roundtown_net::house::{self, Ask as HouseAsk, Board, Ranked, Rating, Stats, Tell as HouseTell};
@@ -45,27 +58,43 @@ use crate::net::Online;
 use crate::ui::{fill, ui};
 use crate::window::{self, HEADING, NAME, PAD, STATUS, picture, words};
 
+/// Whether the tab has two tabs of its own under the panel's, the person
+/// (your own house's page) and the leaderboard, opening on the person, as
+/// it had from 2026-11-27. Off since 2026-12-04 (Hajun's, above): the tab
+/// is the board and nothing else, its picture the leaderboard's, and your
+/// own house's page is on your profile (`profile`), where it stays with
+/// this on.
+pub(super) const INNER_TABS: bool = false;
+
 /// The two tabs under the panel's own: how tall.
 const SUB_HIGH: f32 = 6.6;
 const SUB_ICON: f32 = 4.4;
 /// The stats' cards: how tall, the room between them, and the size of
 /// their numbers.
-const CARD_HIGH: f32 = 9.6;
+pub(crate) const CARD_HIGH: f32 = 9.6;
 const CARD_GAP: f32 = 1.2;
 const CARD_NUMBER: f32 = 3.4;
 /// A row of a rating or of the board: how tall, its disc, its place, and
 /// the small stars along it.
-const ROW_HIGH: f32 = 8.8;
+pub(crate) const ROW_HIGH: f32 = 8.8;
 const DISC: f32 = 6.2;
 const PLACE_WIDE: f32 = 9.0;
 const SMALL_STAR: f32 = 2.9;
 
-/// Which of the House tab's two is shown: your house, or the board.
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+/// Which of the House tab's two is shown: your house, or the board. The
+/// board alone since 2026-12-04, but with [`INNER_TABS`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Sub {
-    #[default]
     Mine,
     Board,
+}
+
+impl Default for Sub {
+    /// What the tab opens on: the board, or with [`INNER_TABS`] your own
+    /// house.
+    fn default() -> Self {
+        if INNER_TABS { Self::Mine } else { Self::Board }
+    }
 }
 
 /// What a press on something of the House tab's does.
@@ -91,6 +120,12 @@ pub(super) struct HouseView {
 }
 
 impl HouseView {
+    /// The tab as it is gone to, every time: on what it opens on, looking
+    /// at nobody's house.
+    pub(super) fn reset(&mut self) {
+        self.tap(HouseTap::Show(Sub::default()));
+    }
+
     /// What a press does to it.
     pub(super) fn tap(&mut self, tap: HouseTap) {
         match tap {
@@ -199,12 +234,15 @@ fn stars(count: u32, sum: u32) -> String {
     if count == 0 { "-".into() } else { format!("{:.1}", house::average(count, sum)) }
 }
 
-/// The House tab, under the panel's own tabs.
+/// The House tab, under the panel's own tabs: the board, and a house of
+/// it pressed; with [`INNER_TABS`], its two tabs over them.
 pub(super) fn tab(commands: &mut Commands, assets: &AssetServer, panel: Entity, view: &View) {
     let ui = ui();
     let said = &ui.words.friends;
     let house = view.house;
-    sub_tabs(commands, assets, panel, house.sub);
+    if INNER_TABS {
+        sub_tabs(commands, assets, panel, house.sub);
+    }
     let Some((me, _)) = view.me else {
         let list = list(commands, panel, List::House, 0.0);
         note(commands, list, &said.not_online);
@@ -304,20 +342,33 @@ fn stats_page(commands: &mut Commands, assets: &AssetServer, panel: Entity, view
         note(commands, list, &said.waiting);
         return;
     };
-    cards(commands, assets, panel, view, stats, if from_the_board { 1.4 } else { 0.2 });
+    cards(commands, assets, panel, view.star.as_ref(), stats, if from_the_board { 1.4 } else { 0.2 });
     let list = list(commands, panel, List::House, view.scrolled.house);
-    heading(commands, list, fill(&said.ratings_heading, &[("count", &stats.count.to_string())]));
+    heading(commands, list, ratings_heading(stats));
+    rating_rows(commands, assets, list, view.star.as_ref(), stats);
+}
+
+/// What stands over a house's ratings: "Ratings (12)".
+pub(crate) fn ratings_heading(stats: &Stats) -> String {
+    fill(&ui().words.house.ratings_heading, &[("count", &stats.count.to_string())])
+}
+
+/// A house's ratings under `list`, the newest first, each a row
+/// ([`rating_row`]); or that it has none. `star` is the picture their stars
+/// are drawn with.
+pub(crate) fn rating_rows(commands: &mut Commands, assets: &AssetServer, list: Entity, star: Option<&Handle<Image>>, stats: &Stats) {
     if stats.ratings.is_empty() {
-        note(commands, list, &said.no_ratings);
+        note(commands, list, &ui().words.house.no_ratings);
     }
     for rating in &stats.ratings {
-        rating_row(commands, assets, list, view, rating);
+        rating_row(commands, assets, list, star, rating);
     }
 }
 
-/// A house's six stats, each a card of its own in a row: a number over what
-/// it is.
-fn cards(commands: &mut Commands, assets: &AssetServer, panel: Entity, view: &View, stats: &Stats, above: f32) {
+/// A house's six stats, each a card of its own in a row under `panel`,
+/// `above` under what is over it: a number over what it is. `star` is the
+/// picture of the star on the last of them.
+pub(crate) fn cards(commands: &mut Commands, assets: &AssetServer, panel: Entity, star: Option<&Handle<Image>>, stats: &Stats, above: f32) {
     let ui = ui();
     let (colours, said) = (ui.colours.window, &ui.words.house);
     let row = commands
@@ -333,7 +384,7 @@ fn cards(commands: &mut Commands, assets: &AssetServer, panel: Entity, view: &Vi
         ))
         .id();
     let coin = assets.load(COIN_ICON);
-    let star = view.star.clone();
+    let star = star.cloned();
     let shown: [(Option<Handle<Image>>, String, &str); 6] = [
         (Some(coin), worth(stats.worth), &said.worth),
         (None, counted(stats.things), &said.things),
@@ -402,9 +453,10 @@ fn disc(assets: &AssetServer, size: f32) -> impl Bundle {
     )
 }
 
-/// Five small stars, `halves` of them given, under `parent`.
-fn small_stars(commands: &mut Commands, parent: Entity, view: &View, halves: u8) {
-    let Some(star) = &view.star else {
+/// Five small stars, `halves` of them given, under `parent`, drawn with
+/// the picture `star`.
+fn small_stars(commands: &mut Commands, parent: Entity, star: Option<&Handle<Image>>, halves: u8) {
+    let Some(star) = star else {
         return;
     };
     let row = commands
@@ -425,7 +477,7 @@ fn small_stars(commands: &mut Commands, parent: Entity, view: &View, halves: u8)
 
 /// One rating, as a house's list has it: who gave it, its words under their
 /// name, and its stars.
-fn rating_row(commands: &mut Commands, assets: &AssetServer, list: Entity, view: &View, rating: &Rating) {
+fn rating_row(commands: &mut Commands, assets: &AssetServer, list: Entity, star: Option<&Handle<Image>>, rating: &Rating) {
     let ui = ui();
     let colours = ui.colours.window;
     let adjectives: Vec<&str> = rating
@@ -466,7 +518,7 @@ fn rating_row(commands: &mut Commands, assets: &AssetServer, list: Entity, view:
             ],
         ))
         .id();
-    small_stars(commands, row, view, rating.halves);
+    small_stars(commands, row, star, rating.halves);
     commands.spawn((
         ChildOf(row),
         Node {
@@ -587,7 +639,7 @@ fn board_row(commands: &mut Commands, assets: &AssetServer, list: Entity, view: 
         .id();
     // Its stars, by halves to the nearest, and the average and how many.
     let halves = if ranked.count == 0 { 0 } else { ((ranked.sum as f32 / ranked.count as f32).round() as u8).min(house::HALVES_MOST) };
-    small_stars(commands, row, view, halves);
+    small_stars(commands, row, view.star.as_ref(), halves);
     commands.spawn((
         ChildOf(row),
         Node {
@@ -635,13 +687,20 @@ mod tests {
 
     #[test]
     fn a_house_on_the_board_is_looked_at_and_back_is_the_board() {
+        // The tab is the board from the first (Hajun, 2026-12-04: "put the
+        // leaderboard directly with no separate 2 innertab").
         let mut view = HouseView::default();
-        assert_eq!(view.sub, Sub::Mine);
-        view.tap(HouseTap::Show(Sub::Board));
+        assert_eq!(view.sub, if INNER_TABS { Sub::Mine } else { Sub::Board });
+        assert_eq!(view.sub, Sub::Board, "the two tabs under the panel's own are off");
         view.tap(HouseTap::Look(7));
         assert_eq!((view.sub, view.looking), (Sub::Board, Some(7)));
         view.tap(HouseTap::Back);
         assert_eq!((view.sub, view.looking), (Sub::Board, None));
+        // Gone to again, it is the board, looking at nobody's.
+        view.tap(HouseTap::Look(8));
+        view.reset();
+        assert_eq!((view.sub, view.looking), (Sub::default(), None));
+        // With its own two tabs, the person shows your own.
         view.tap(HouseTap::Look(8));
         view.tap(HouseTap::Show(Sub::Mine));
         assert_eq!((view.sub, view.looking), (Sub::Mine, None), "the person shows your own");

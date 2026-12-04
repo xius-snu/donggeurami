@@ -1707,13 +1707,16 @@ pub(crate) struct Words {
 }
 
 /// Your profile (`profile`, since 2026-11-30): the words before your coins,
-/// the heading of the box that chooses a title, and the titles there are.
+/// the heading of the box that chooses a title, and the titles there are;
+/// and what stands under "My House:" offline (since 2026-12-04, your
+/// house's page being there: its other words are [`HouseWords`]).
 #[derive(Deserialize, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ProfileWords {
     pub balance: String,
     pub choose_title: String,
     pub newcomer: String,
+    pub house_offline: String,
 }
 
 /// Ranks' words (`rank`, `games`, `leaderboard`, since 2026-11-30): the

@@ -1777,8 +1777,10 @@
         // them, and the window's two buttons. Said across the screen: your
         // rating is kept, someone ({name}) visits your house (the push to
         // a phone says the same, and is the server's to say), someone has
-        // rated it. The House tab of the friends' panel: a house's title
-        // ({name}), the heading over your own house's stats, its stats,
+        // rated it. A house's page (your own on your profile, under your
+        // coins, since 2026-12-04; anyone's from the houses' board, the
+        // friends' panel's third tab): a house's title ({name}), the
+        // heading over your own house's stats, its stats,
         // the heading over its ratings ({count}), a
         // house with none, the board's heading ({count}), an empty board,
         // your own place on its last row, a house of yours not rated yet,
@@ -1844,11 +1846,15 @@
         ),
         // Your profile, a tap on your name top left (since 2026-11-30):
         // before your coins, the heading of the box that chooses a title,
-        // and the titles there are, Newcomer everyone's to begin with.
+        // and the titles there are, Newcomer everyone's to begin with; and
+        // under "My House:" (houses' my_house) while you are offline, your
+        // house's visitors and ratings being the server's (since
+        // 2026-12-04).
         profile: (
             balance: "Balance:",
             choose_title: "Choose your title",
             newcomer: "Newcomer",
+            house_offline: "Online only",
         ),
         // Ranks (since 2026-11-30; assets/ranks/ranksystem.txt). The game
         // selector (Hajun's minigameselectordesign.png): its title,

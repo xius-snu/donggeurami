@@ -13,7 +13,12 @@
 //! frame, the opening's cover included, with nothing loaded later to swap
 //! in. The files are compiled in ([`INTER`], [`HANGUL`]), as
 //! `assets/ui.ron` is: a phone needs nothing packaged for it (the APK
-//! leaves the files themselves out).
+//! leaves the files themselves out). **Each is in the program once**
+//! (since 2026-12-04): a `static`, where until then each was a `const`,
+//! which the compiler writes out again in every part of the library that
+//! names it, three or four times over in the phone's (Hajun, told of it:
+//! "if two fonts are compiled multiple times then clean it as u think
+//! fit").
 //!
 //! Inter is 4.1's static Regular (`extras/ttf/Inter-Regular.ttf` of
 //! <https://github.com/rsms/inter/releases/tag/v4.1>), under the SIL Open
@@ -51,9 +56,19 @@ use bevy::text::{FontCx, FontFeatureTag, FontFeatures, load_font_assets_into_fon
 use fontique::{Blob, FallbackKey, Script};
 
 /// Inter Regular, as built into the game.
-const INTER: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
-/// Pretendard Regular, as built into the game: Hangul's letters.
-const HANGUL: &[u8] = include_bytes!("../assets/fonts/Pretendard-Regular.ttf");
+///
+/// **A `static`, and never a `const`**: a `const` is no place in the
+/// program but a value, written out afresh wherever it is named, and the
+/// compiler does that once for each of the parts it builds the library in
+/// (`codegen-units`, eight for the phone's) that names it: the phone's
+/// library had every byte of both fonts three times in APK 81 and four in
+/// APK 80, 3.1 MB a set (found counting them, the library having come out
+/// smaller with more code in it). A `static` is one place, which every
+/// part points at. A test reads this file for it.
+static INTER: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
+/// Pretendard Regular, as built into the game: Hangul's letters. A
+/// `static`, as [`INTER`] is and for the same reason.
+static HANGUL: &[u8] = include_bytes!("../assets/fonts/Pretendard-Regular.ttf");
 /// The game's fonts as their files are, Inter and then Hangul's, for whoever
 /// draws letters without the screen's text: the words on a plot's sign
 /// (`land`), drawn into a picture. A letter the first has not is the
@@ -172,6 +187,22 @@ mod tests {
             let words = std::fs::read_to_string(root.join("assets/fonts").join(licence)).expect("a licence");
             assert!(words.contains("SIL OPEN FONT LICENSE Version 1.1"), "{licence}");
         }
+    }
+
+    #[test]
+    fn each_font_is_in_the_program_once() {
+        // A place in the program, not a value written out wherever it is
+        // named: three or four copies of each font were in the phone's
+        // library while these were `const`.
+        let source = include_str!("font.rs");
+        for name in ["INTER", "HANGUL"] {
+            assert!(source.contains(&format!("
+static {name}: &[u8] = include_bytes!(")), "{name} is not a static");
+            assert!(!source.contains(&format!("const {name}:")), "{name} is a const again");
+        }
+        // Whoever asks for the files is given those same bytes, not others.
+        let [inter, hangul] = files();
+        assert!(std::ptr::eq(inter, INTER) && std::ptr::eq(hangul, HANGUL));
     }
 
     #[test]

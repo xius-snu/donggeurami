@@ -6,6 +6,57 @@
 > how things stand; the quick chat's half of the same day is in
 > `docs/chat-and-text.md`.
 
+## Your own house's page on your profile; the friends' third tab the board alone (2026-12-04)
+
+Hajun: "move the social->home->personal my house info page from there to
+under the balance in your profile page and in the social->home, instead of
+home, put the leaderboard directly with no separate 2 innertab just house
+leaderboard right away and make that icon the leaderboard icon instead of
+house icon." **In APK 83 (`docs/building.md`). Nothing for the server:
+every ask and answer is one there was, and nothing was deployed.**
+
+- **The friends' panel's third tab is the houses' board**
+  (`src/friends/house.rs`): its picture along the panel's top is the
+  leaderboard's (`icons/leaderboard.png`, the one its own second tab had),
+  it opens on "Top 100 houses" at once, and the two tabs it had under the
+  panel's own, the person and the leaderboard, are gone from it. Behind a
+  switch, `friends::house::INNER_TABS`, off: with it on the tab is as it
+  was from 2026-11-27, the house's picture and the person's page first.
+- **The board is as it was**: a row to a house, its place, whose, its stars
+  and how many ratings, yours lit with "(You)"; further down than the
+  hundred, your own row under the list for you alone, or "Your house has
+  not been rated yet."; and **a row pressed still shows that house**, its
+  name over its cards and ratings and a chevron back (his of 2026-11-27:
+  "u can scroll and click each one and u can see the stat & rating of that
+  persons house"), your own row too. Gone to again, the tab is the board
+  from its top, looking at nobody's (`HouseView::reset`).
+- **Your own house's page is on your profile**, under your coins: "My
+  House:", the six cards, "Ratings (n)" and the ratings
+  (`profile::my_house`; `docs/town-hud.md`, at the top, has it). It is
+  drawn with this file's own pieces, which the profile is given
+  (`friends::house::cards`, `rating_rows`, `ratings_heading`, each told
+  which star to draw with, where they read the friends' panel's view
+  before), so a card or a rating changed here is changed in both.
+
+Mine: a house on the board still opened by a press, yours among them; the
+tab's two tabs kept behind a switch; the tab still called `Tab::House` in
+the code.
+
+Checked: the game's unit tests (727 pass: the tab opening on the board,
+and back on it from its top each time it is gone to; `friends`,
+`friends::house`); the
+desktop build, hidden, against a server on this PC by day and by night:
+the tab under the leaderboard's picture, the server's own empty board
+("No house has been rated yet.", "Your house has not been rated yet."
+under it), and boards written into the device's messages by a throwaway
+driver as the server would say them: thirty rows with your own third and
+lit, a hundred with your own, the 152nd, under them past the line; your
+own row pressed, the server's own answer for it ("Mochi's house", every
+card nought) and a made-up one of five ratings, and the chevron back to
+the board. Offline, "You are offline. Friends need a connection." under
+the three tabs. **Not checked**: a phone; a board of real ratings (the
+server's half is untouched).
+
 ## +50 coins for the first rating of each house in a season (2026-11-30)
 
 Hajun: "i also want +50 coin for the first time you rate a person's house,

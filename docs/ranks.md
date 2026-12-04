@@ -10,6 +10,7 @@ the plate after a game), `src/games.rs` (the selector) and
 
 ## Contents
 
+00000. On 2026-12-04: Blend In's tab off the board
 0000. Later on 2026-12-03: how much more SR the next tier wants on each card; the plate after a game opens the selector; everyone called by their rank in a rated game; your rank in each game a title, on its badge's colour, and what you wear seen under your name in the town
 000. On 2026-12-03: where your team came on the plate after a game of Bridge Wars you had left, and such a game rated as it really ends
 00. At night on 2026-11-30: twice the SR a game, and a game given up placed as it stood
@@ -17,6 +18,32 @@ the plate after a game), `src/games.rs` (the selector) and
 1. Later still on 2026-11-30: every row of the board has the Top 100's badge
 2. Later on 2026-11-30: everyone begins at Bronze, and there are no placements
 3. 2026-11-30: ranks, built: SR in every game, the selector and board as Hajun drew them, the computer at every level
+
+## On 2026-12-04: Blend In's tab off the board
+
+Hajun: "also the minigame leaderboard, remove Blend In."
+
+- **The board has three tabs**, Bridge Wars, Knock Off and Home Builder
+  (`src/leaderboard.rs`): Blend In's, the fourth of his picture
+  (`minigameselectordesign_leaderboard.png`), is turned off, its card
+  having been off the selector since 2026-11-30. A list of its own,
+  `leaderboard::OFF`, as the selector has `games::OFF`: taken out of it,
+  the tab stands again. Asked for on a tab it has not, the board opens on
+  its first (`leaderboard::tab_for`).
+- **Only the tab.** The server keeps Blend In's board and everyone's SR in
+  it as it did, an app from before still shows it, and a title of Blend
+  In's that someone has is theirs still (`profile`).
+
+Mine: a switch of the board's own rather than the selector's (the two were
+decided apart: his picture of the selector left Blend In out and his
+picture of the board had it); the titles left alone.
+
+Checked: the game's unit tests (727 pass: three tabs and which; the board
+opening on its first for a game with none; every card on the selector has
+its tab);
+the desktop build, hidden, against a server on this PC and offline: the
+board over the selector with three tabs. In APK 83 (`docs/building.md`);
+nothing for the server. Not seen on a phone.
 
 ## Later on 2026-12-03: how much more SR the next tier wants on each card; the plate after a game opens the selector; everyone called by their rank in a rated game; your rank in each game a title, on its badge's colour, and what you wear seen under your name in the town
 

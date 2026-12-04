@@ -4,9 +4,11 @@
 //! drew it.
 //!
 //! **As he drew it**: a window as the friends' panel is one (`window`), the
-//! games along its top as tabs, Bridge Wars, Knock Off, Home Builder and
-//! Blend In, the one shown white with its line under it, and the bare white
-//! cross in its corner; "Leaderboard" under them from the left; and a row
+//! games along its top as tabs, Bridge Wars, Knock Off and Home Builder
+//! (and Blend In, as he drew it, until 2026-12-04, when he had its tab
+//! taken off: [`OFF`]), the one shown white with its line under it, and the
+//! bare white cross in its corner; "Leaderboard" under them from the left;
+//! and a row
 //! for everyone placed in that game this season, the highest SR first: a
 //! badge with the place written on it, the name, the SR, and how many
 //! games of it they have played. A hundred at the most, scrolled as the
@@ -71,8 +73,25 @@ const ROW_TEXT: f32 = 3.1;
 const BOTTOM: f32 = 2.4;
 /// How far a turn of the mouse's wheel scrolls the list, in rows.
 const WHEEL_ROWS: f32 = 1.5;
-/// The games the board has a tab for, in Hajun's order.
-const TABS: [Minigame; 4] = [Minigame::BridgeWars, Minigame::KnockOff, Minigame::HouseBuilder, Minigame::BlendIn];
+/// The games the board may have a tab for, in the order Hajun drew them.
+const GAMES: [Minigame; 4] = [Minigame::BridgeWars, Minigame::KnockOff, Minigame::HouseBuilder, Minigame::BlendIn];
+/// Those of them whose tab is turned off: Blend In's since 2026-12-04
+/// (Hajun: "also the minigame leaderboard, remove Blend In"), its card
+/// being off the selector since 2026-11-30 (`games::OFF`). Only the tab:
+/// the server keeps its board as it did, and an app from before still shows
+/// it. Taken out of here, the tab stands again, the fourth.
+const OFF: &[Minigame] = &[Minigame::BlendIn];
+
+/// The games the board has a tab for: [`GAMES`] that are not [`OFF`].
+fn tabbed() -> impl Iterator<Item = Minigame> {
+    GAMES.into_iter().filter(|game| !OFF.contains(game))
+}
+
+/// The tab the board opens on when `game`'s is asked for: its own, or the
+/// first there is if it has none.
+fn tab_for(game: Minigame) -> Minigame {
+    tabbed().find(|&tab| tab == game).or_else(|| tabbed().next()).unwrap_or(game)
+}
 /// Whether a row of someone not in the Top 100 has their tier's badge with
 /// the place on it, as it did until later on 2026-11-30 (mine). Off, every
 /// row has the Top 100's (Hajun's: "the leaderboard should only have that
@@ -130,6 +149,7 @@ enum Choice {
 /// The board shown, on the tab asked for, its board asked of the server.
 fn show(mut shows: MessageReader<Show>, mut up: ResMut<BoardUp>, mut shown: ResMut<Shown>, online: Res<Online>, mut asks: MessageWriter<Ask>) {
     for &Show(game) in shows.read() {
+        let game = tab_for(game);
         up.0 = true;
         shown.game = Some(game);
         shown.dirty = true;
@@ -308,7 +328,7 @@ fn spawn(commands: &mut Commands, assets: &AssetServer, game: Minigame, ranked: 
             Pickable::IGNORE,
         ))
         .id();
-    for tab in TABS {
+    for tab in tabbed() {
         let on = tab == game;
         commands.spawn((
             ChildOf(tabs),
@@ -518,10 +538,11 @@ mod tests {
 
     #[test]
     fn the_tabs_and_a_row_fit_the_window_as_hajun_drew_it() {
-        // The four tabs' words, a letter of Inter about half as wide as it is
-        // tall, with the gaps between them, clear of the cross.
-        let tabs: f32 = TABS.iter().map(|&game| games::name_of(game).chars().count() as f32 * TAB_TEXT * 0.52).sum::<f32>()
-            + TAB_GAP * (TABS.len() - 1) as f32;
+        // The tabs' words, all four that Hajun drew, a letter of Inter about
+        // half as wide as it is tall, with the gaps between them, clear of
+        // the cross.
+        let tabs: f32 = GAMES.iter().map(|&game| games::name_of(game).chars().count() as f32 * TAB_TEXT * 0.52).sum::<f32>()
+            + TAB_GAP * (GAMES.len() - 1) as f32;
         assert!(tabs <= WIDTH - SIDE - (CROSS_IN + window::CLOSE * 0.5), "{tabs}");
         // A row: the badge, the name's column and the SR's, and "152 Games
         // Played" after them.
@@ -533,8 +554,23 @@ mod tests {
         // The window stands on any screen lying on its side.
         assert!(HEIGHT <= 100.0 - 2.0 * crate::hud::EDGE);
         // Every tab is a game that is rated.
-        for game in TABS {
+        for game in GAMES {
             assert!(rank::GAMES.contains(&game), "{game:?}");
+        }
+    }
+
+    #[test]
+    fn blend_in_has_no_tab_and_the_board_opens_on_one_it_has() {
+        // Hajun, 2026-12-04: "the minigame leaderboard, remove Blend In".
+        let shown: Vec<Minigame> = tabbed().collect();
+        assert_eq!(shown, [Minigame::BridgeWars, Minigame::KnockOff, Minigame::HouseBuilder]);
+        // Asked for on a tab it has, that one; on Blend In's, the first.
+        assert_eq!(tab_for(Minigame::KnockOff), Minigame::KnockOff);
+        assert_eq!(tab_for(Minigame::HouseBuilder), Minigame::HouseBuilder);
+        assert_eq!(tab_for(Minigame::BlendIn), Minigame::BridgeWars);
+        // Every card on the selector has its tab.
+        for game in games::shown() {
+            assert!(shown.contains(&game), "{game:?} has a card and no tab");
         }
     }
 

@@ -137,7 +137,8 @@ const CARDS: [Minigame; 6] = [
 /// and unexciting, and bridgerace not sure but its not that fun rn", and
 /// then: "first turn off last stand and bridge race"), and Blend In since
 /// 2026-11-30, his picture of the selector having three cards and not it
-/// (its board is still on the Leaderboard, as he drew that). Only their
+/// (its tab stood on the Leaderboard, as he drew that, until he had it
+/// taken off too on 2026-12-04: `leaderboard::OFF`). Only their
 /// cards: the games, their tables on the server and their maps are as they
 /// were, and an app built before this still shows and plays them. Taken
 /// out of here, a card stands again, the cards narrowing to fit.
@@ -211,7 +212,7 @@ pub(crate) fn plugin(app: &mut App) {
 
 /// The cards as they stand on the selector, in a row: the games of
 /// [`CARDS`] that are not [`OFF`].
-fn shown() -> Vec<Minigame> {
+pub(crate) fn shown() -> Vec<Minigame> {
     CARDS.iter().copied().filter(|game| !OFF.contains(game)).collect()
 }
 
