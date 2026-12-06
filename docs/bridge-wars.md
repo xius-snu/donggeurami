@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+0000000. On 2026-12-07 the trap's two models are in git, being Hajun's own; and the computer's players keep no further off a trap they cannot see
 000000. Later on 2026-12-06 the trap costs one amethyst, is as big as Hajun made it, is plain to its team in the air and lying, and the computer's players of other teams know nothing of it; the blindness trap says "Someone walked into your blind trap!"; nothing to join, and the places pay 300, 100, 50 and -100
 00000. On 2026-12-06 there is a trap to throw, which holds whoever of another team steps on it ten seconds where they stand; and the computer's players lay it
 0000. On 2026-12-03, out before your teammate, you look on at them or leave and are paid as they come; and where your team came is said
@@ -81,6 +82,24 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **On 2026-12-07 the trap's two models are in git, being Hajun's own**
+  (Hajun, asked where they came from: "the trap models are mine, i made
+  them in blender"): `assets/trap_hold.glb` and `trap_active.glb`, the
+  bytes APK 85 has, with the `.blend`s they are exported from, as every
+  other model of his is kept; an iPhone build, made from git, has them
+  from its next tag. His files as he left them on 2026-12-05 stay beside
+  them as `*.original.*`, out of git and of the APK as copies
+  (`.gitignore`, `assets-left-out.txt`). And, as he asked "wait but why
+  are AI's keeping 0.6m more from traps if they cannot see them?": they
+  do not. Of the two numbers grown with the trap the evening before, one
+  is how far apart the computer's players lay their own team's traps
+  (`bots::SNARE_APART`: a person sees their own team's, and so does a
+  bot, which throws no trap onto ground one of them already covers); the
+  other, how near they let a trap they know of come (`SNARE_SHY`), is
+  never used while they know of none of another team's (`SEES_SNARES`,
+  off: `Squad::mind_snares` has nothing to go by), and was grown only to
+  match the trap should the switch be turned on again. The entry below
+  said they kept further off their own; it is put right.
 - **Later on 2026-12-06 the trap costs one amethyst, is as big as Hajun
   made it, is plain to its team in the air and lying, and the computer's
   players of other teams know nothing of it; the blindness trap says
@@ -106,9 +125,11 @@ holds for the arena now.
     (mine, then); the jaws reach 1.25 m from its middle (`SNARE_REACH`,
     0.65 that morning) and a foot's 0.2 more, so a body is held from 1.45
     m of it. The ring drawn as it is aimed grows with it. The computer's
-    players keep that much further off their own and lay theirs that much
-    further apart (`bots::SNARE_SHY`, `SNARE_APART`, 0.6 m more each). The
-    models stay out of git, as before.
+    players lay theirs that much further from their team's others
+    (`bots::SNARE_APART`, 0.6 m more); `SNARE_SHY`, how near they let a
+    trap they know of come, is 0.6 m more too, and unused while they know
+    of none (put right on 2026-12-07, above). The models stayed out of
+    git, as before (in git since 2026-12-07, above).
   - **Plain to its team**: the server sends a trap to its thrower's team's
     devices wherever they are, as it did, and two copies on one team
     against a server on this PC both drew it, in the air and lying armed.

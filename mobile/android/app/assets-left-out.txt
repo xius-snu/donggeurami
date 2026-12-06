@@ -107,7 +107,7 @@ car1.png
 # car is drawn from car1.glb (drive::CARS), and nothing loads this one.
 italia.glb
 # Hajun's own models of Bridge Wars' trap as he left them (2026-12-05),
-# kept beside the game's, which are scaled to it (.gitignore says why
-# neither is in git).
+# kept beside the game's, which are exported from them at their own size:
+# copies, out of git too (.gitignore).
 trap_hold.original.*
 trap_active.original.*

@@ -30,9 +30,7 @@ before it (`/var/backups/roundtown/before-30-2026-12-06.dump`). **All of
 it committed and pushed, up to APK 85**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
-iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`) and the trap's
-two models (`assets/trap_hold.*`, `trap_active.*`: in the APK, out of git
-until Hajun says where they came from, so not in an iPhone's build):
+iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
 **the five small asks of that evening** (APK 85, deployed, **none of it
 seen on a phone**): the trap at 1 amethyst, 2.5 m across as his models
 are, plainer to its team and unknown to the other teams' computer
@@ -1096,10 +1094,9 @@ and the game is as that file has it. The rules both sides play by are
   of yours lie at most (`bridge_wars::Snares`); the computer's players
   carry it by persona and, since that evening, know of no other team's
   (`bots::SEES_SNARES`, off).
-  **Its two models are out of git** (`.gitignore`): in the APK, but kept
-  out of the public repository until Hajun says where they came from and
-  under what licence; an iPhone build, made from git, has none, so settle
-  it before the next `ios-` tag.
+  **Its two models are Hajun's own**, made in Blender (his word,
+  2026-12-07): in git with their `.blend`s since then, so the next
+  iPhone build has them too.
 - **Buttons** (`hud::Layout::Arena`): the sword where the jump button was,
   jump beside it, the plank (building on and off), a small speech bubble
   where the chat's keyboard was (since 2026-11-27, `hud::chat_spot`), and
