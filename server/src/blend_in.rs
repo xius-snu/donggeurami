@@ -1020,7 +1020,7 @@ mod tests {
         scores[seeker] = 2;
         assert_eq!(results.scores, scores);
         assert_eq!((results.places[seeker], results.places[hider]), (0, 1));
-        assert_eq!((results.prizes[seeker], results.prizes[hider]), (400, 0));
+        assert_eq!((results.prizes[seeker], results.prizes[hider]), (300, -100));
         assert_eq!(server.stage(), BlendStage::Over);
         // Every crowd body sent as standing still, nothing to move it.
         assert!(crowd.iter().all(|&body| server.world.get::<Spot>(body).unwrap().still));
@@ -1180,9 +1180,9 @@ mod tests {
         server.frame();
         assert!(server.harness().table.over());
         let results = server.harness().table.results.clone().expect("how it came out");
-        let (mut places, mut prizes) = (vec![0, 0], vec![0, 0]);
+        let (mut places, mut prizes) = (vec![0, 0], vec![-100, -100]);
         places[hider] = 1;
-        prizes[1 - hider] = 400;
+        prizes[1 - hider] = 300;
         assert_eq!((results.scores, results.places, results.prizes), (vec![0, 0], places, prizes));
     }
 

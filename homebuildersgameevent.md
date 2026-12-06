@@ -1,6 +1,6 @@
 @Game time, Event
 
-Before   Join for 100 coins, and search from the town: "Searching (1/8)" top centre, Cancel gives the 100 back. 2 to 8 builders, people only (no bots since 2026-12-06). It never starts with 1. With 2 searching, it starts 15 s after the last time anyone joined or left; with 3 to 7, 10 s after; with 8, at once. Then "Game Found! (n/n)" for the n players (Cancel does nothing from then on), and 1.5 s later everyone arrives in the lobby together. "n/n Players" shows for 2 s, then everyone goes to their own plot
+Before   Join for nothing (since 2026-12-06; 100 coins until then), and search from the town: "Searching (1/8)" top centre, and Cancel. 2 to 8 builders, people only (no bots since 2026-12-06). It never starts with 1. With 2 searching, it starts 15 s after the last time anyone joined or left; with 3 to 7, 10 s after; with 8, at once. Then "Game Found! (n/n)" for the n players (Cancel does nothing from then on), and 1.5 s later everyone arrives in the lobby together. "n/n Players" shows for 2 s, then everyone goes to their own plot
 
 Spam: each player restarts the wait at most once by joining and once by leaving, until the game starts or nobody is searching. Joining and leaving again does not restart it (the count of players still goes up and down, and so does which wait applies)
 
@@ -10,15 +10,15 @@ Spam: each player restarts the wait at most once by joining and once by leaving,
 
 5:30-7:00   Results, after the last visit (5:30 with 2 builders, 7:00 with 8): a leaderboard by total stars (ties decided by a random draw). Everyone stands at the winner's house
 
-Leaving in the lobby, before the build starts (the back button's Leave): you get the 100 back if the game still has 2 or more players. If your leaving leaves only 1, the game is called off: that player gets the 100 back and you do not
+Leaving in the lobby, before the build starts (the back button's Leave): nothing lost if the game still has 2 or more players. If your leaving leaves only 1, the game is called off: you lose 100 (what last place does), that player nothing
 
-Leaving after the build starts (the back button's Leave): you come after everyone who stayed and get no prize, and your house is not visited (a visit to it ends as you leave). If only 1 player is left, they build on to the end of the 5 minutes (or the visit under way runs out), and the results come then, with no more visits
+Leaving after the build starts (the back button's Leave): you come after everyone who stayed and lose 100, as last place does, and your house is not visited (a visit to it ends as you leave). If only 1 player is left, they build on to the end of the 5 minutes (or the visit under way runs out), and the results come then, with no more visits
 
 A phone whose connection drops keeps its seat while it is away, and is placed and paid as usual if the game ends first; if its app is opened again while the game is still going, it has left the game (it is in the town, as before)
 
-If fewer than 2 arrive in the lobby, the game is called off and the 100 is given back to whoever arrived and to whoever's phone dropped as the game was found
+If fewer than 2 arrive in the lobby, the game is called off, and nobody gains or loses anything
 
-5:45-7:15   Back to Round Town, 15 s after the results, unless you press Play again (another 100 coins)
+5:45-7:15   Back to Round Town, 15 s after the results, unless you press Play again
 
 
 
@@ -76,16 +76,16 @@ They rate each house by what they see: no house, about 1 star; a house with a do
 
 ###### Coins:
 
-Entry: 100
+Entry: free (since 2026-12-06; 100 until then, and every place paid 100 more: everyone comes away with what they did)
 
-By how many builders started the game (the last place always 0):
+By how many builders started the game (the last place always -100; a loss takes no balance below 0):
 
-2: 400 | 0
-3: 400 | 300 | 0
-4: 400 | 300 | 200 | 0
-5: 400 | 300 | 200 | 150 | 0
-6: 400 | 300 | 200 | 150 | 100 | 0
-7: 400 | 300 | 200 | 150 | 100 | 50 | 0
-8: 400 | 300 | 200 | 150 | 100 | 50 | 25 | 0
+2: +300 | -100
+3: +300 | +200 | -100
+4: +300 | +200 | +100 | -100
+5: +300 | +200 | +100 | +50 | -100
+6: +300 | +200 | +100 | +50 | 0 | -100
+7: +300 | +200 | +100 | +50 | 0 | -50 | -100
+8: +300 | +200 | +100 | +50 | 0 | -50 | -75 | -100
 
-(the first places of the 8-player list, as many as there are players but one, and 0 for the last: the top 3 always make a profit; with 8, the top 4 make a profit and 5th breaks even. Whoever left after the build started gets 0)
+(the first places of the 8-player list, as many as there are players but one, and -100 for the last: the top 3 always come away with something; with 8, the top 4 do and 5th breaks even. Whoever left after the build started loses 100)

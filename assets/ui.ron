@@ -261,7 +261,7 @@
             dynamite_fuse: "#8a5a2b",
             blast_outline: "#ff4a3ad9",
             blast_fill: "#ff3b3040",
-            // The trap that is thrown (2 amethyst at the item shop): its
+            // The trap that is thrown (1 amethyst at the item shop): its
             // picture on its card and its button; and the seconds left
             // written over whoever one holds, you among them: "10s" down
             // to "1s". (The trap itself is its model's own brown.)
@@ -918,12 +918,17 @@
             // "(coin_icon) 50""; and 2026-11-29: "put "Entrance fee:
             // coin_icon + 100""). Every card's, Bridge Wars' and Home
             // Builders' too. "free" is for a game that costs nothing, which
-            // none does now. Under it, what first place is paid (Hajun,
-            // 2026-11-29: "under it put "1st Place Reward: coin_icon +
-            // 400"").
+            // every game does since 2026-12-06. Under it, what first place
+            // is paid (Hajun, 2026-11-29: "under it put "1st Place Reward:
+            // coin_icon + 400""). Neither is on the selector since
+            // 2026-12-06: along its foot instead, "earn" (Hajun: "in the
+            // minigame selector where it says the entrance fee and 1st place
+            // reward coin, remove that and just put "Play minigames to earn
+            // coins!"").
             price: "Entrance fee: {coins}",
             needs_coins: "Entrance fee: {coins}",
             reward: "1st Place Reward: {coins}",
+            earn: "Play minigames to earn coins!",
             // On Blend In's card offline: it needs people to play with.
             online_only: "Online only",
             // Across the screen when the server turns a game down: you have
@@ -1015,9 +1020,12 @@
             generator: "{item} Generator Lvl {level}",
             generator_next: "Next {item} in {seconds}sec...",
             // A blindness trap going off: said to whoever it has blinded,
-            // and to the team whose island it was on.
+            // and to the team whose island it was on (since 2026-12-06 in
+            // Hajun's words, the thrown trap's being so like it: "change
+            // the blind trap activation notification message to be
+            // "Someone walked into your blind trap!"").
             blinded: "A trap has blinded you!",
-            trap_sprung: "An enemy walked into your trap!",
+            trap_sprung: "Someone walked into your blind trap!",
             // The trap that is thrown, shutting on someone: said across
             // the screen to whoever threw it, and to whoever it holds.
             snare_sprung: "Someone stepped on your trap!",
@@ -1585,23 +1593,43 @@
         ),
 
         // The land's: what the sign of a plot says, {name} being whose it
-        // is. A \n begins a new line on the board; the words are drawn as
-        // big as fit it. And the name over the computer's person who walks
-        // the land of someone real who is not here, {name} being theirs.
+        // is and {place} the word for it they chose (one of places, below:
+        // "land" until they choose another). A \n begins a new line on the
+        // board; the words are drawn as big as fit it. And the name over
+        // the computer's person who walks the land of someone real who is
+        // not here, {name} being theirs.
         land: (
-            sign: "{name}'s\nland",
+            sign: "{name}'s\n{place}",
             bot: "{name}'s bot",
-            // The box your own sign's words are typed into (a tap on the
-            // pencil over your sign): its title; what it says under the
-            // words when they have a swear word in them, when they do not
-            // fit on the sign, and when Save had no answer from the
-            // server; and its two buttons.
+            // The words that may follow a name on a sign, as the box your
+            // sign is changed in drops them down (Hajun's nine).
+            places: (
+                land: "land",
+                house: "house",
+                shop: "shop",
+                wonderland: "wonderland",
+                island: "island",
+                apartment: "apartment",
+                building: "building",
+                lounge: "lounge",
+                property: "property",
+            ),
+            // The box your sign is changed in (a tap on the pencil over
+            // your sign): its title; the box with your name in it that
+            // nothing is typed into, {name} being yours, beside the word
+            // dropped down; what it says under them when Confirm had no
+            // answer from the server; and its two buttons. Then what the
+            // box words of your own were typed into said under them, when
+            // they had a swear word in them and when they did not fit on
+            // the sign (that box off since later on 2026-12-06: Hajun, "i
+            // actually dont want free text cuz thats a bit risky").
             sign_title: "Edit Sign",
-            sign_refused: "Pick other words.",
-            sign_long: "Too long for the sign.",
+            sign_whose: "{name}'s",
             sign_unsaved: "Not saved. Try again.",
             cancel: "Cancel",
-            save: "Save",
+            confirm: "Confirm",
+            sign_refused: "Pick other words.",
+            sign_long: "Too long for the sign.",
         ),
 
         // The bag: your inventory and the shop, behind the bag button.

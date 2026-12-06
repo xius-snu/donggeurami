@@ -208,7 +208,7 @@ pub(crate) fn words_of(quick: Quick) -> Option<String> {
 /// each letter from the first that has it (`font::files`), as far apart as
 /// the font says: a plate's words, measured before they are laid out, for
 /// every plate of a column to be as wide as its widest.
-fn em_width(words: &str) -> f32 {
+pub(crate) fn em_width(words: &str) -> f32 {
     let fonts: Vec<swash::FontRef> = crate::font::files()
         .iter()
         .filter_map(|file| swash::FontRef::from_index(file, 0))

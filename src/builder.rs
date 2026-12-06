@@ -1170,7 +1170,9 @@ fn play(
                         .get(plot)
                         .and_then(|&body| balances.get_mut(body).ok())
                     {
-                        balance.0 += prize(place, game.bodies.len());
+                        // Last place less than nothing, never below it
+                        // (since 2026-12-06).
+                        balance.0 = roundtown_net::table::after(balance.0, prize(place, game.bodies.len()));
                     }
                 }
                 game.stage = Stage::Over {
@@ -1674,7 +1676,7 @@ fn spawn_results(
                             None => "",
                         };
                         let stars = game.stars[plot];
-                        let paid = if left_it(quit, plot) { 0 } else { prize(place, seats) };
+                        let paid = if left_it(quit, plot) { roundtown_net::table::LAST } else { prize(place, seats) };
                         standing(rows, place, name, stars, paid, yours, star, &coin, vmin);
                     }
                 });
@@ -1697,16 +1699,17 @@ fn spawn_results(
 
 /// One row of the results: the `place`, 0 for first, who came there, their
 /// stars and what they were paid (`prize`: what the place pays in a game of
-/// as many builders, or nothing to whoever left before the end, since
-/// 2026-12-06). The first three places are on medals, gold,
-/// silver and bronze, in bold. Yours is lit up.
+/// as many builders, or to whoever left before the end what last place
+/// loses, since later on 2026-12-06, when nothing is paid to join and last
+/// place loses 100; nothing earlier that day). The first three places are
+/// on medals, gold, silver and bronze, in bold. Yours is lit up.
 #[allow(clippy::too_many_arguments)]
 fn standing(
     rows: &mut ChildSpawnerCommands,
     place: usize,
     name: &str,
     stars: u32,
-    prize: u32,
+    prize: i32,
     yours: bool,
     star: &StarImage,
     coin: &Handle<Image>,
@@ -1786,7 +1789,7 @@ fn standing(
             (colours.house_builder.no_prize, colours.house_builder.no_prize)
         };
         row.spawn(column(PRIZE_COLUMN)).with_children(|column| {
-            column.spawn(cell(format!("+{}", hud::money(prize)), ROW_TEXT, ink));
+            column.spawn(cell(hud::gained(prize), ROW_TEXT, ink));
             column.spawn(icon(coin.clone(), tint));
         });
     });
@@ -1895,7 +1898,8 @@ fn again_button(able: bool) -> impl Bundle {
 
 /// How Play again looks — its fill, its name's colour, and the line under it,
 /// in its colour — when you can pay for it, gold, and when you cannot, greyed
-/// out, saying what it needs in the colour of a warning.
+/// out, saying what it needs in the colour of a warning. Free, it says so
+/// (since 2026-12-06, when no game costs anything to join: `words.games.free`).
 fn again_look(able: bool) -> (Fill, Color, Color, String) {
     let ui = ui();
     let (colours, words) = (ui.colours, &ui.words.house_builder);
@@ -1905,7 +1909,7 @@ fn again_look(able: bool) -> (Fill, Color, Color, String) {
             idle: colours.gold,
             lit: colours.gold_lit,
         };
-        let price = fill(&words.price, &[("coins", &coins)]);
+        let price = if ENTRY == 0 { ui.words.games.free.clone() } else { fill(&words.price, &[("coins", &coins)]) };
         (button, colours.on_gold, colours.on_gold, price)
     } else {
         let button = Fill {

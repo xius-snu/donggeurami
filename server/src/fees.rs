@@ -11,13 +11,40 @@
 //! answered. Prizes and fees given back are credits, whichever game pays
 //! them, and every one of them leaves its account with what it says
 //! ([`credited`]).
+//!
+//! **Since 2026-12-06 no game has a fee** (`roundtown_net::table`'s
+//! account; Hajun: "no entrance fees, but instead, the last place is -100
+//! coin, but ur balance cannot become less than 0"): what a game's end comes
+//! to may be less than nothing, taken as far as an account goes and no
+//! further ([`settle`]), and its answer leaves the account with what it says
+//! as a credit's does. A fee that is not 0 is still taken as above.
+
+use std::cmp::Ordering;
 
 use bevy::prelude::*;
 use bevy_replicon::prelude::*;
 use roundtown_net::{Minigame, Tell};
 
-use crate::accounts::Credited;
+use crate::accounts::{Bank, Credited};
 use crate::players::{Body, Everyone, Who, tell};
+
+/// What a game's end comes to for `account`, `coins`, asked of the
+/// database: given, or, if less than nothing (since 2026-12-06: last place,
+/// `roundtown_net::table::LAST`), taken as far as the account goes and no
+/// further ([`Bank::lose`]), saying `why`; the answer tells their device
+/// ([`credited`]). False with no database to ask, for the caller to pay it
+/// onto their body if they are here, by `roundtown_net::table::after`.
+pub(crate) fn settle(bank: &Bank, account: u64, coins: i32, why: &'static str, game: Option<u32>) -> bool {
+    if !bank.kept() {
+        return false;
+    }
+    match coins.cmp(&0) {
+        Ordering::Greater => bank.credit(account, coins.unsigned_abs(), why, game),
+        Ordering::Less => bank.lose(account, coins.unsigned_abs(), why, game),
+        Ordering::Equal => {}
+    }
+    true
+}
 
 pub(crate) fn plugin(app: &mut App) {
     // A prize is always asked for before a fee for the next game, and the
@@ -46,9 +73,10 @@ pub(crate) struct Paying {
     pub into: Option<u32>,
 }
 
-/// A prize, or a fee given back, paid into the database: whoever it was for,
-/// if they are still here, has that much to spend now, and their device is
-/// told so. (House Builder's own until 2026-11-18, `builder::credited`.)
+/// A prize, or a fee given back, paid into the database, or a loss taken
+/// out of it (since 2026-12-06, [`settle`]): whoever it was for, if they are
+/// still here, has that much to spend now, and their device is told so.
+/// (House Builder's own until 2026-11-18, `builder::credited`.)
 pub(crate) fn credited(
     mut credited: MessageReader<Credited>,
     everyone: Res<Everyone>,

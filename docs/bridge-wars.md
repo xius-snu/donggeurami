@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+000000. Later on 2026-12-06 the trap costs one amethyst, is as big as Hajun made it, is plain to its team in the air and lying, and the computer's players of other teams know nothing of it; the blindness trap says "Someone walked into your blind trap!"; nothing to join, and the places pay 300, 100, 50 and -100
 00000. On 2026-12-06 there is a trap to throw, which holds whoever of another team steps on it ten seconds where they stand; and the computer's players lay it
 0000. On 2026-12-03, out before your teammate, you look on at them or leave and are paid as they come; and where your team came is said
 000. On 2026-12-01 the computer's players lean into an anchor they hit, and turn on whoever comes at them there, or keep at it, by who they are
@@ -79,6 +80,75 @@ deployed with it, the binary before kept on the VM as
 was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
+
+- **Later on 2026-12-06 the trap costs one amethyst, is as big as Hajun
+  made it, is plain to its team in the air and lying, and the computer's
+  players of other teams know nothing of it; the blindness trap says
+  "Someone walked into your blind trap!"; nothing to join, and the places
+  pay 300, 100, 50 and -100** (Hajun, with APK 84 out:
+  "for the trap item, make the cost 1 amethyst. also, right now, your
+  teammate cannot see the trap; ur team should be able to see ur trap both
+  during launch and landing. also, idk why u changed the size of the trap.
+  i think it was 2.5 before but u changed it to 1.5. i want it to be 2.5 so
+  that the trap trigger radius and area is larger like the original trap
+  blend file. also the notification for the blind trap is now too similar
+  as this trap. so change the blind trap activation notification message
+  to be "Someone walked into your blind trap!" also i think the enemy ai
+  can see my trap and jump over it? that doesnt make sense cuz trap should
+  be invisible to the enemy after 0.5s of landing"; and of every game,
+  `docs/minigames.md`). Protocol 30 (`docs/online.md`).
+  - **One amethyst** (`Use::price`; the shop's card, the computer's
+    players buying it once they hold one; `bridgewarsgameevent.md`).
+  - **2.5 m across, as his models are**: both exported again from his
+    `.blend`s at their own size by `blender/size_traps.py` with a scale
+    of 1 (the open trap 2.55 m across and 2.42 deep, the shut one 2.45
+    long, 1.07 across and 1.24 high), where that morning had halved them
+    (mine, then); the jaws reach 1.25 m from its middle (`SNARE_REACH`,
+    0.65 that morning) and a foot's 0.2 more, so a body is held from 1.45
+    m of it. The ring drawn as it is aimed grows with it. The computer's
+    players keep that much further off their own and lay theirs that much
+    further apart (`bots::SNARE_SHY`, `SNARE_APART`, 0.6 m more each). The
+    models stay out of git, as before.
+  - **Plain to its team**: the server sends a trap to its thrower's team's
+    devices wherever they are, as it did, and two copies on one team
+    against a server on this PC both drew it, in the air and lying armed.
+    But armed it was drawn at 45% of itself, half the size it is now, a
+    pale beige on the pad's grey that had to be enlarged to be found from
+    the camera overhead: what Hajun saw, most likely. Now at 70%
+    (`snare::FAINT`, mine), a little see-through still, to say that
+    everyone else's screen has none, and plain from 15.5 m up; in the air
+    it is drawn whole, as before.
+  - **The computer's players of other teams know nothing of a trap**
+    (`bots::SEES_SNARES`, off): until now one that saw a trap come down,
+    from 18 to 40 m off by who it was, knew of it from then on and went
+    round it, jumped it or stepped off it, which is what Hajun saw. Now
+    they walk onto one as a person who did not look would, and one that
+    comes down where they stand shuts on them as it arms. They still lay
+    theirs and never mind their own team's. A person of another team near
+    enough still sees one fly and land, and it is gone from their screen
+    as it arms, as before.
+  - **The blindness trap's notice**, to the team whose island it was on,
+    is "Someone walked into your blind trap!" (`words.arena.trap_sprung`;
+    "An enemy walked into your trap!" until now). The thrown trap's is
+    "Someone stepped on your trap!" still (`snare_sprung`).
+  - **Nothing to join, and the places pay 300, 100, 50 and -100**
+    (`bridge_wars::FEE` 0, `PRIZES`; 100 to join and 400, 200, 150 and 0
+    until now; `docs/minigames.md`): a loss taken as far as the account
+    goes (`Bank::lose`, "Bridge Wars loss") and no further, whoever has
+    left included, as their team ends; offline `table::after`. No window
+    says "-100" (mine): the coins top left go down, and the plate says the
+    place as before.
+  - Checked: `roundtown_net`'s tests (the price; a foot within the
+    reach; a bot stepped as a game steps it learning of no trap of another
+    team's coming down beside it, where with the switch on it would have
+    known of both, `stepped_as_a_game_steps_it_a_bot_learns_of_no_trap_of_another_team_s`;
+    what one does with a trap it knows of, kept behind the switch), the
+    server's, the shop's; run hidden on the desktop against a server
+    on this PC with two copies on one team and 30 of everything in the
+    purses: one bought a trap for one amethyst (29 left) and threw it, and
+    the other's device drew it in the air and lying armed, before and after
+    the change to 70%, the pictures enlarged. The computer's players
+    walking onto one by the tests alone; seen on no phone.
 
 - **On 2026-12-06 there is a trap to throw, which holds whoever of
   another team steps on it ten seconds where they stand; and the

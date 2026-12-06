@@ -50,6 +50,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 use postgres::{Client, NoTls};
 use roundtown_net::Minigame;
+use roundtown_net::land::{Place, Sign};
 use roundtown_net::rules::STARTING_BALANCE;
 use roundtown_net::social::{TAG_FIRST, TAG_LAST};
 
@@ -110,6 +111,7 @@ ALTER TABLE players ADD COLUMN IF NOT EXISTS bag TEXT;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS workings TEXT;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS banked TEXT;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS sign TEXT;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS place TEXT;
 ";
 
 /// What is made once every account has its tag ([`give_tags`]): no two
@@ -178,7 +180,7 @@ pub(crate) fn set_up(db: &mut Client) -> Result<Snapshot, postgres::Error> {
     crate::bag::settle_houses(db)?;
     let snapshot = Snapshot::read(db)?;
     info!(
-        "{} accounts, {} friendships, {} requests and {} messages waiting, {} bags kept, {} signs written",
+        "{} accounts, {} friendships, {} requests and {} messages waiting, {} bags kept, {} signs changed",
         snapshot.people.len(),
         snapshot.friends.len(),
         snapshot.requests.len(),
@@ -249,12 +251,16 @@ pub(crate) struct Snapshot {
     /// with when their owners are not there (`rooms::Towns`, since
     /// 2026-11-23).
     pub lands: Vec<Land>,
-    /// What every account that has written its own plot's sign has on it
-    /// (`players.sign`, since 2026-12-06): by account, the words as they
-    /// are kept, a new line between two lines. An account with none has
-    /// the sign every plot begins with, and is not here. Whether or not it
-    /// keeps a bag: a sign stands on the plot of whoever is in the town.
-    pub signs: Vec<(u64, String)>,
+    /// What the sign of every account that has changed its own says, by
+    /// account: the word after its name that it chose (`players.place`,
+    /// since later on 2026-12-06, its `land::Place::key`), or words of its
+    /// own (`players.sign`, from the morning of that day: a new line
+    /// between two lines; what is read of an account that has both). An
+    /// account with neither has the sign every plot begins with, "land",
+    /// and is not here, nor is one whose word is none there is. Whether or
+    /// not it keeps a bag: a sign stands on the plot of whoever is in the
+    /// town.
+    pub signs: Vec<(u64, Sign)>,
 }
 
 /// One account's land as it is kept: who, what they go by and how they
@@ -349,9 +355,16 @@ impl Snapshot {
             })
             .collect();
         let signs = db
-            .query("SELECT id, sign FROM players WHERE sign IS NOT NULL ORDER BY id", &[])?
+            .query("SELECT id, sign, place FROM players WHERE sign IS NOT NULL OR place IS NOT NULL ORDER BY id", &[])?
             .iter()
-            .map(|row| (account(row.get(0)), row.get(1)))
+            .filter_map(|row| {
+                let (words, place): (Option<String>, Option<String>) = (row.get(1), row.get(2));
+                let sign = match (words, place) {
+                    (Some(words), _) => Sign::Words(words),
+                    (None, place) => Sign::Says(Place::from_key(&place?)?),
+                };
+                Some((account(row.get(0)), sign))
+            })
             .collect();
         Ok(Self {
             people,
@@ -442,6 +455,24 @@ impl Bank {
         }
     }
 
+    /// Takes `amount` from the account `id`, or as much of it as it has,
+    /// never leaving it below nothing, saying why: what last place in a game
+    /// loses (since 2026-12-06; Hajun: "the last place is -100 coin, but ur
+    /// balance cannot become less than 0, so u can still play when u have 50
+    /// coin, but if ur last place, ur balance would become 0"). Its line in
+    /// `coin_changes` says what was taken. The answer comes as [`Credited`],
+    /// as a credit's does, with what is left.
+    pub(crate) fn lose(&self, id: u64, amount: u32, why: &'static str, game: Option<u32>) {
+        if let Self::Database { jobs, .. } = self {
+            let _ = jobs.send(Job::Lose {
+                id,
+                amount,
+                why,
+                game,
+            });
+        }
+    }
+
     /// Keeps the name and the look the account `id`'s owner chose
     /// (`Ask::Profile`), both checked already, and the tag that goes with
     /// the name, which `social` has seen is nobody else's of that name.
@@ -516,13 +547,14 @@ impl Bank {
         }
     }
 
-    /// Keeps what the account `id` has written on its plot's sign, `sign`,
-    /// checked already (`roundtown_net::land::sign`), or that it has
-    /// nothing of its own on it (`None`: `players.sign`, since 2026-12-06,
-    /// empty for every account until it first writes one). The game's loop
+    /// Keeps what the sign on the account `id`'s plot says, `sign`: the word
+    /// after its name that it chose (`players.place`, since later on
+    /// 2026-12-06; nothing for "land", as every sign begins), or words of
+    /// its own, checked already (`roundtown_net::land::sign`; `players.sign`,
+    /// from that morning), either one the other's going. The game's loop
     /// has gone by it already (`rooms::Towns`), and reads it again only as
     /// the server next starts. Nothing comes back.
-    pub(crate) fn keep_sign(&self, id: u64, sign: Option<String>) {
+    pub(crate) fn keep_sign(&self, id: u64, sign: Sign) {
         if let Self::Database { jobs, .. } = self {
             let _ = jobs.send(Job::Sign { id, sign });
         }
@@ -614,6 +646,12 @@ pub(crate) enum Job {
         why: &'static str,
         game: Option<u32>,
     },
+    Lose {
+        id: u64,
+        amount: u32,
+        why: &'static str,
+        game: Option<u32>,
+    },
     Profile {
         id: u64,
         name: String,
@@ -646,7 +684,7 @@ pub(crate) enum Job {
     },
     Sign {
         id: u64,
-        sign: Option<String>,
+        sign: Sign,
     },
 }
 
@@ -741,7 +779,7 @@ fn work(url: &str, jobs: &Receiver<Job>, done: &Sender<Done>) {
                     game,
                     into,
                 })),
-                Job::Credit { id, .. } => Some(Done::Credited(Credited { id, left: None })),
+                Job::Credit { id, .. } | Job::Lose { id, .. } => Some(Done::Credited(Credited { id, left: None })),
                 Job::Profile { id, name, .. } => {
                     error!("could not keep {id}'s name, {name}");
                     None
@@ -893,7 +931,15 @@ fn run(db: &mut Client, job: &Job) -> Result<Option<Done>, postgres::Error> {
             Ok(None)
         }
         Job::Sign { id, ref sign } => {
-            db.execute("UPDATE players SET sign = $2 WHERE id = $1", &[&(id as i64), sign])?;
+            match sign {
+                Sign::Says(place) => {
+                    let place = (*place != Place::Land).then(|| place.key());
+                    db.execute("UPDATE players SET place = $2, sign = NULL WHERE id = $1", &[&(id as i64), &place])?;
+                }
+                Sign::Words(words) => {
+                    db.execute("UPDATE players SET sign = $2, place = NULL WHERE id = $1", &[&(id as i64), words])?;
+                }
+            }
             Ok(None)
         }
         Job::Workings {
@@ -974,6 +1020,36 @@ fn run(db: &mut Client, job: &Job) -> Result<Option<Done>, postgres::Error> {
             Ok(Some(Done::Credited(Credited {
                 id,
                 left: Some(now.get::<_, i64>(0).clamp(0, i64::from(u32::MAX)) as u32),
+            })))
+        }
+        Job::Lose {
+            id,
+            amount,
+            why,
+            game,
+        } => {
+            // As much of it as there is: the row held while it is read and
+            // written, the coins and the line saying how many went changing
+            // together, and no line where none went.
+            let mut transaction = db.transaction()?;
+            let had = transaction.query_opt("SELECT coins FROM players WHERE id = $1 FOR UPDATE", &[&(id as i64)])?;
+            let Some(had) = had else {
+                return Ok(Some(Done::Credited(Credited { id, left: None })));
+            };
+            let had: i64 = had.get(0);
+            let taken = i64::from(amount).min(had).max(0);
+            let left = had - taken;
+            if taken > 0 {
+                transaction.execute("UPDATE players SET coins = $2 WHERE id = $1", &[&(id as i64), &left])?;
+                transaction.execute(
+                    "INSERT INTO coin_changes (player, amount, reason, game) VALUES ($1, $2, $3, $4)",
+                    &[&(id as i64), &-taken, &why, &game.map(i64::from)],
+                )?;
+            }
+            transaction.commit()?;
+            Ok(Some(Done::Credited(Credited {
+                id,
+                left: Some(left.clamp(0, i64::from(u32::MAX)) as u32),
             })))
         }
     }
@@ -1236,20 +1312,56 @@ mod tests {
         assert_eq!(lines(&mut db, c), vec![(-25, "put coins in a piggy bank".to_string())]);
         // A deal for an account that is not there changes nothing.
         assert!(matches!(done(&mut db, Job::Deal { id: 999_999, amount: 5, gems: 0, why: "sold a thing", bag: "{}".into() }), Some(Done::Dealt(Dealt { left: None, .. }))));
-        // What a sign says (`players.sign`, since 2026-12-06): nobody's
-        // until it is written; kept as written, a new line and Hangul with
-        // it, and read back as the server starts, whether or not the
-        // account keeps a bag; another's beside it; taken off again; and
-        // nothing kept for an account that is not there.
+        // What last place loses (since 2026-12-06, `Job::Lose`; Hajun: "ur
+        // balance cannot become less than 0, so u can still play when u have
+        // 50 coin, but if ur last place, ur balance would become 0"): as much
+        // as there is and no more, its line saying how much went; no line
+        // where nothing went; and nothing for an account that is not there.
+        let lose = |db: &mut Client, id: u64| match done(db, Job::Lose { id, amount: 100, why: "Knock Off loss", game: Some(7) }) {
+            Some(Done::Credited(credited)) => credited.left,
+            _ => panic!("no credit's answer"),
+        };
+        let lost = |db: &mut Client, id: u64| -> Vec<i64> {
+            db.query("SELECT amount FROM coin_changes WHERE player = $1 AND reason = 'Knock Off loss' ORDER BY id", &[&(id as i64)])
+                .expect("the lines")
+                .iter()
+                .map(|row| row.get(0))
+                .collect()
+        };
+        db.execute("UPDATE players SET coins = 50 WHERE id = $1", &[&(b as i64)]).expect("fifty coins");
+        assert_eq!(lose(&mut db, b), Some(0));
+        assert_eq!((coins_of(&mut db, b), lost(&mut db, b)), (0, vec![-50]));
+        assert_eq!(lose(&mut db, b), Some(0));
+        assert_eq!((coins_of(&mut db, b), lost(&mut db, b)), (0, vec![-50]));
+        db.execute("UPDATE players SET coins = 250 WHERE id = $1", &[&(b as i64)]).expect("coins");
+        assert_eq!(lose(&mut db, b), Some(150));
+        assert_eq!((coins_of(&mut db, b), lost(&mut db, b)), (150, vec![-50, -100]));
+        assert_eq!(lose(&mut db, 999_999), None);
+        // What a sign says (`players.place`, since later on 2026-12-06, and
+        // `players.sign`, that morning's words): "land" for everyone until
+        // it is changed; the word chosen kept, and read back as the server
+        // starts, whether or not the account keeps a bag; words, a new
+        // line and Hangul with them, beside it; one for the other, either
+        // way; "land" again, which is nothing kept; and nothing kept for an
+        // account that is not there.
+        let words = || Sign::Words("Hajun\n\u{AC00}\u{AC8C}".into());
         assert!(Snapshot::read(&mut db).expect("read back").signs.is_empty());
-        done(&mut db, Job::Sign { id: c, sign: Some("Hajun\n\u{AC00}\u{AC8C}".into()) });
-        done(&mut db, Job::Sign { id: b, sign: Some("Mochi Shop".into()) });
-        done(&mut db, Job::Sign { id: 999_999, sign: Some("Nobody's".into()) });
-        assert_eq!(Snapshot::read(&mut db).expect("read back").signs, [(b, "Mochi Shop".to_string()), (c, "Hajun\n\u{AC00}\u{AC8C}".to_string())]);
-        done(&mut db, Job::Sign { id: b, sign: None });
-        assert_eq!(Snapshot::read(&mut db).expect("read back").signs, [(c, "Hajun\n\u{AC00}\u{AC8C}".to_string())]);
+        done(&mut db, Job::Sign { id: c, sign: words() });
+        done(&mut db, Job::Sign { id: b, sign: Sign::Says(Place::Wonderland) });
+        done(&mut db, Job::Sign { id: 999_999, sign: Sign::Says(Place::Shop) });
+        assert_eq!(Snapshot::read(&mut db).expect("read back").signs, [(b, Sign::Says(Place::Wonderland)), (c, words())]);
+        done(&mut db, Job::Sign { id: b, sign: words() });
+        done(&mut db, Job::Sign { id: c, sign: Sign::Says(Place::Lounge) });
+        assert_eq!(Snapshot::read(&mut db).expect("read back").signs, [(b, words()), (c, Sign::Says(Place::Lounge))]);
+        done(&mut db, Job::Sign { id: b, sign: Sign::default() });
+        assert_eq!(Snapshot::read(&mut db).expect("read back").signs, [(c, Sign::Says(Place::Lounge))]);
+        // A word kept that is none there is, which no server writes: read
+        // as nothing, "land".
+        db.execute("UPDATE players SET place = 'castle' WHERE id = $1", &[&(b as i64)]).expect("a word there is not");
+        assert_eq!(Snapshot::read(&mut db).expect("read back").signs, [(c, Sign::Says(Place::Lounge))]);
+        db.execute("UPDATE players SET place = NULL WHERE id = $1", &[&(b as i64)]).expect("nothing again");
         // Starting again leaves it as it is.
-        assert_eq!(set_up(&mut db).expect("set up again").signs, [(c, "Hajun\n\u{AC00}\u{AC8C}".to_string())]);
+        assert_eq!(set_up(&mut db).expect("set up again").signs, [(c, Sign::Says(Place::Lounge))]);
         // An account deleted takes its friends, what it asked and what was
         // written to and by it with it.
         db.execute("DELETE FROM players WHERE id = $1", &[&(c as i64)]).expect("delete");

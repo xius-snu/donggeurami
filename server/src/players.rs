@@ -624,26 +624,39 @@ fn hear(
                 }
                 tell(&mut tells, client, Tell::Welcome { me: member });
             }
-            // What the sign on their plot is to say (`land::Ask::Sign`,
-            // since 2026-12-06): their own and nobody else's, there being
-            // no other to name; held to the rule here whatever their
+            // What the sign on their plot is to say: their name and the word
+            // they chose (`land::Ask::Place`, since later on 2026-12-06), or
+            // words of their own (`land::Ask::Sign`, that morning), only
+            // while signs may be written on (`land::WORDS`, off since):
+            // otherwise nothing is done and nothing answered, as with a
+            // line of chat typed; held to the rule here whatever their
             // device's box let through (`land::sign`: cleaned, measured,
-            // refused with a swear word in it); kept with the account, and
-            // the channel their plot is in told at once, as of anything
+            // refused with a swear word in it). Their own and nobody
+            // else's, there being no other to name; kept with the account,
+            // and the channel their plot is in told at once, as of anything
             // else about whose a plot is ([`tell_channels`]). Answered
             // either way, for the box to go or to say why not; and within
             // a second of the last change let be ([`SIGN_AGAIN`]), answered
             // with what the sign says.
-            (Ask::Land(roundtown_net::land::Ask::Sign(words)), Some(&Plays(body))) => {
+            (Ask::Land(asked), Some(&Plays(body))) => {
+                use roundtown_net::land::{self, Sign};
+                let asked_for = match asked {
+                    land::Ask::Place(place) => Ok(Sign::Says(*place)),
+                    land::Ask::Sign(words) if land::WORDS => land::sign(words).map(|words| words.map_or_else(Sign::default, Sign::Words)),
+                    land::Ask::Sign(_) => {
+                        debug!("{client:?} asked for words of its own on its sign, which may not be written");
+                        continue;
+                    }
+                };
                 let Ok((body_of, ..)) = bodies.get(body) else {
                     continue;
                 };
                 let who = body_of.who.0;
                 let now = time.elapsed_secs_f64();
-                let written = match roundtown_net::land::sign(words) {
+                let written = match asked_for {
                     Ok(_) if signed.get(&who).is_some_and(|&then| now - then < SIGN_AGAIN) => {
                         debug!("{who}'s sign asked again too soon, and let be");
-                        Ok(towns.sign_of(who).map(str::to_string))
+                        Ok(towns.sign_of(who))
                     }
                     Ok(sign) => {
                         if towns.write(who, sign.clone()) {
@@ -662,7 +675,7 @@ fn hear(
                         Err(why)
                     }
                 };
-                tell(&mut tells, client, Tell::Land(roundtown_net::land::Tell::Signed(written)));
+                tell(&mut tells, client, Tell::Land(land::Tell::Signed(written)));
             }
             // Fallen off the town into the void: back where its seat
             // arrives, as a fresh arrival, so that the leap back is not a
@@ -2100,9 +2113,9 @@ mod tests {
     }
 
     #[test]
-    fn a_sign_says_what_its_owner_asks_if_the_rule_lets_it_and_the_channel_is_told_at_once() {
+    fn a_sign_says_what_its_owner_chooses_and_the_channel_is_told_at_once_but_never_words_of_their_own() {
         use bevy::ecs::system::RunSystemOnce;
-        use roundtown_net::land::{self, Unwritten};
+        use roundtown_net::land::{self, Place, Sign, Unwritten};
         let mut world = town();
         world.init_resource::<Messages<FromClient<Ask>>>();
         world.insert_resource(Bank::Memory);
@@ -2113,18 +2126,19 @@ mod tests {
         world.run_system_once(tell_channels).unwrap();
         world.resource_mut::<Messages<ToClients<Tell>>>().clear();
         let hear = world.register_system(hear);
-        // What the asker is answered, and what each device of the channel
-        // is told the two signs say, if it is told of the plots at all.
-        let ask = |world: &mut World, words: &str| {
+        // What the asker is answered, if anything, and what each device of
+        // the channel is told the two signs say, if it is told of the plots
+        // at all.
+        let ask = |world: &mut World, asked: land::Ask| {
             world.resource_mut::<Messages<FromClient<Ask>>>().write(FromClient {
                 client_id: ClientId::Client(asker),
-                message: Ask::Land(land::Ask::Sign(words.into())),
+                message: Ask::Land(asked.clone()),
             });
             world.run_system(hear).expect("the ask is heard");
             world.run_system_once(tell_channels).unwrap();
             let told: Vec<ToClients<Tell>> = world.resource_mut::<Messages<ToClients<Tell>>>().drain().collect();
             let to = |device: Entity| move |told: &&ToClients<Tell>| matches!(told.targets, SendTargets::Single(ClientId::Client(target)) if target == device);
-            let answers: Vec<Result<Option<String>, Unwritten>> = told
+            let answers: Vec<Result<Sign, Unwritten>> = told
                 .iter()
                 .filter(to(asker))
                 .filter_map(|told| match &told.message {
@@ -2132,7 +2146,7 @@ mod tests {
                     _ => None,
                 })
                 .collect();
-            assert_eq!(answers.len(), 1, "answered once, and the asker alone: {words:?}");
+            assert!(answers.len() <= 1, "answered once at most, and the asker alone: {asked:?}");
             assert!(!told.iter().filter(to(other)).any(|told| matches!(told.message, Tell::Land(_))));
             let plots = |device: Entity| {
                 told.iter().filter(to(device)).find_map(|told| match &told.message {
@@ -2140,36 +2154,39 @@ mod tests {
                     _ => None,
                 })
             };
-            (answers[0].clone(), plots(asker), plots(other))
+            (answers.first().cloned(), plots(asker), plots(other))
         };
-        // Written: cleaned, kept, and both devices told of it at once, on
-        // the asker's own deed and no other.
-        let said = |sign: &str| Some(vec![(1, Some(sign.to_string())), (2, None)]);
-        assert_eq!(ask(&mut world, "  Hajun \n Shop  "), (Ok(Some("Hajun\nShop".into())), said("Hajun\nShop"), said("Hajun\nShop")));
-        assert_eq!(world.resource::<Towns>().sign_of(1), Some("Hajun\nShop"));
+        // Chosen: kept, and both devices told of it at once, on the asker's
+        // own deed and no other.
+        let shop = Sign::Says(Place::Shop);
+        let said = |sign: &Sign| Some(vec![(1, sign.clone()), (2, Sign::default())]);
+        assert_eq!(ask(&mut world, land::Ask::Place(Place::Shop)), (Some(Ok(shop.clone())), said(&shop), said(&shop)));
+        assert_eq!(world.resource::<Towns>().sign_of(1), shop);
         // The same again: answered, and nobody told anything, nothing
         // having changed.
-        assert_eq!(ask(&mut world, "Hajun\nShop"), (Ok(Some("Hajun\nShop".into())), None, None));
-        // Refused, whatever the device's box let through, and the sign
-        // says what it said: too long, three lines, a swear word.
-        for (words, why) in [("WWWWWWWWWWWWWWWWWWW", Unwritten::Long), ("a\nb\nc", Unwritten::Long), ("Hajun's\nshitty shop", Unwritten::Rude)] {
-            assert_eq!(ask(&mut world, words), (Err(why), None, None), "{words:?}");
-            assert_eq!(world.resource::<Towns>().sign_of(1), Some("Hajun\nShop"));
+        assert_eq!(ask(&mut world, land::Ask::Place(Place::Shop)), (Some(Ok(shop.clone())), None, None));
+        // Words of their own (Hajun, later on 2026-12-06: "i actually dont
+        // want free text cuz thats a bit risky"): nothing done and nothing
+        // answered, whatever they are, as with a line of chat typed
+        // (`land::WORDS`, off).
+        assert!(!land::WORDS);
+        for words in ["Hajun Shop", " \n ", "Hajun's\nshitty shop"] {
+            assert_eq!(ask(&mut world, land::Ask::Sign(words.into())), (None, None, None), "{words:?}");
+            assert_eq!(world.resource::<Towns>().sign_of(1), shop);
         }
-        // Nothing, or nothing the game writes: whose land it is again (a
-        // second on, [`SIGN_AGAIN`]).
+        // Land again (a second on, [`SIGN_AGAIN`]): as every sign begins.
         world.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f64(SIGN_AGAIN));
-        let plain = Some(vec![(1, None), (2, None)]);
-        assert_eq!(ask(&mut world, " \n "), (Ok(None), plain.clone(), plain));
-        assert_eq!(world.resource::<Towns>().sign_of(1), None);
-        // The other's sign was never the asker's to write.
-        assert_eq!(world.resource::<Towns>().sign_of(2), None);
+        let plain = said(&Sign::default());
+        assert_eq!(ask(&mut world, land::Ask::Place(Place::Land)), (Some(Ok(Sign::default())), plain.clone(), plain));
+        assert_eq!(world.resource::<Towns>().sign_of(1), Sign::default());
+        // The other's sign was never the asker's to change.
+        assert_eq!(world.resource::<Towns>().sign_of(2), Sign::default());
     }
 
     #[test]
     fn a_sign_changed_again_within_a_second_of_the_last_change_is_let_be_and_answered_with_what_it_says() {
         use bevy::ecs::system::RunSystemOnce;
-        use roundtown_net::land::{self, Unwritten};
+        use roundtown_net::land::{self, Place, Sign, Unwritten};
         let mut world = town();
         world.init_resource::<Messages<FromClient<Ask>>>();
         world.insert_resource(Bank::Memory);
@@ -2180,38 +2197,36 @@ mod tests {
         let hear = world.register_system(hear);
         // The answer, and whether the channel was told of the plots again,
         // `after` seconds on.
-        let ask = |world: &mut World, after: f64, words: &str| {
+        let ask = |world: &mut World, after: f64, place: Place| {
             world.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f64(after));
             world.resource_mut::<Messages<FromClient<Ask>>>().write(FromClient {
                 client_id: ClientId::Client(asker),
-                message: Ask::Land(land::Ask::Sign(words.into())),
+                message: Ask::Land(land::Ask::Place(place)),
             });
             world.run_system(hear).expect("the ask is heard");
             world.run_system_once(tell_channels).unwrap();
             let told: Vec<ToClients<Tell>> = world.resource_mut::<Messages<ToClients<Tell>>>().drain().collect();
-            let answers: Vec<Result<Option<String>, Unwritten>> = (told.iter())
+            let answers: Vec<Result<Sign, Unwritten>> = (told.iter())
                 .filter_map(|told| match &told.message {
                     Tell::Land(land::Tell::Signed(answer)) => Some(answer.clone()),
                     _ => None,
                 })
                 .collect();
-            assert_eq!(answers.len(), 1, "answered once: {words:?}");
+            assert_eq!(answers.len(), 1, "answered once: {place:?}");
             let stirred = told.iter().any(|told| matches!(told.message, Tell::Plots(_)));
-            (answers[0].clone(), stirred, world.resource::<Towns>().sign_of(1).map(str::to_string))
+            (answers[0].clone(), stirred, world.resource::<Towns>().sign_of(1))
         };
-        let says = |sign: &str| Some(sign.to_string());
-        assert_eq!(ask(&mut world, 5.0, "Hajun"), (Ok(says("Hajun")), true, says("Hajun")));
+        let says = Sign::Says;
+        assert_eq!(ask(&mut world, 5.0, Place::Shop), (Ok(says(Place::Shop)), true, says(Place::Shop)));
         // Half a second on: let be, answered with what the sign says, and
         // nobody told anything.
-        assert_eq!(ask(&mut world, 0.5, "Mochi"), (Ok(says("Hajun")), false, says("Hajun")));
-        // Words the rule refuses are answered as ever.
-        assert_eq!(ask(&mut world, 0.1, "a\nb\nc"), (Err(Unwritten::Long), false, says("Hajun")));
-        // A second after the change, not after what was let be: written.
-        assert_eq!(ask(&mut world, 0.4, "Mochi"), (Ok(says("Mochi")), true, says("Mochi")));
-        assert_eq!(ask(&mut world, 0.9, "Dubu"), (Ok(says("Mochi")), false, says("Mochi")));
-        assert_eq!(ask(&mut world, 0.1, "Dubu"), (Ok(says("Dubu")), true, says("Dubu")));
-        // The same words again soon after: nothing changes either way.
-        assert_eq!(ask(&mut world, 0.1, "Dubu"), (Ok(says("Dubu")), false, says("Dubu")));
+        assert_eq!(ask(&mut world, 0.5, Place::Lounge), (Ok(says(Place::Shop)), false, says(Place::Shop)));
+        // A second after the change, not after what was let be: kept.
+        assert_eq!(ask(&mut world, 0.5, Place::Lounge), (Ok(says(Place::Lounge)), true, says(Place::Lounge)));
+        assert_eq!(ask(&mut world, 0.9, Place::Island), (Ok(says(Place::Lounge)), false, says(Place::Lounge)));
+        assert_eq!(ask(&mut world, 0.1, Place::Island), (Ok(says(Place::Island)), true, says(Place::Island)));
+        // The same again soon after: nothing changes either way.
+        assert_eq!(ask(&mut world, 0.1, Place::Island), (Ok(says(Place::Island)), false, says(Place::Island)));
     }
 
     #[test]

@@ -320,7 +320,17 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// bag's `floors`); and the plot the server last stood a device by
 /// (`Ask::Hello`'s `plot`), and the words on a sign (`land::Ask::Sign`,
 /// `land::Tell::Signed`, a `Deed`'s `sign`).
-pub const PROTOCOL_VERSION: u32 = 29;
+///
+/// 30 since later that day (Hajun's five small changes after APK 84): the
+/// games free to join and a last place losing coins (Hajun: "no entrance
+/// fees, but instead, the last place is -100 coin"), a table's prizes
+/// signed ([`table::Results`]'s `prizes`), which an app from before would
+/// read as other numbers, and whose own sums would charge to join; Bridge
+/// Wars' trap a single amethyst, and twice as far across; and a sign that
+/// says its owner's name and a word they choose from nine
+/// ([`land::Place`], [`land::Ask::Place`], [`land::Sign`] on a `Deed` and
+/// in [`land::Tell::Signed`]), where it could say words of their own.
+pub const PROTOCOL_VERSION: u32 = 30;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -1371,22 +1381,31 @@ pub mod bridge_wars {
     /// still there is sent back to the town.
     pub const RESULTS_SECS: f32 = 6.0;
     /// What a seat in a game costs, in coins, taken as you go in and given
-    /// back to whoever leaves before the fight begins: 100 since 2026-11-29
+    /// back to whoever leaves before the fight begins: nothing since
+    /// 2026-12-06 (Hajun: "rn minigame has an entrance fee. i want it so it
+    /// has no entrance fees, but instead, the last place is -100 coin";
+    /// [`PRIZES`]), which takes and gives back nothing; 100 from 2026-11-29
     /// (Hajun: "make every minigame entrance fee to be 100 right now"); 50
     /// from 2026-11-18 (Hajun: "make the cost of bridgewars to be 50 coins
     /// as well"); free until then.
-    pub const FEE: u32 = 100;
+    pub const FEE: u32 = 0;
     /// What each person in a game is paid at its end, in coins, by how
     /// their team came, first to fourth: the team left standing first, and
     /// the rest by the order they went out, the last out second. Since
-    /// 2026-11-29 (Hajun: "1st reward is 400 and also 3rd,2nd, 1st should
-    /// all make a positive return, whereas last place will be just maybe 0
-    /// so u lose all 100"): 400, 200, 150 and nothing, net +300, +100, +50
-    /// and -100, as Knock Off's four places (the 200 and 150 mine); 130, 60,
-    /// 10 and nothing for a fee of 50 until then. Teams that share a place,
-    /// out in the same moment or still in at the draw, share what the
-    /// places they take up pay ([`prizes`]); the computer is paid nothing.
-    pub const PRIZES: [u32; ARENA_TEAMS] = [400, 200, 150, 0];
+    /// 2026-12-06, with nothing to join (Hajun: "the last place is -100
+    /// coin, but ur balance cannot become less than 0 ... and adjust the 1st
+    /// 2nd 3rd price accordingly so its 100 less than what it was before"):
+    /// 300, 100, 50 and -100 ([`crate::table::LAST`], taken no further than
+    /// a balance goes, [`crate::table::after`]), as Knock Off's four places,
+    /// which each came away with from 2026-11-29, when it was 100 to join
+    /// and 400, 200, 150 and nothing (Hajun then: "1st reward is 400 and
+    /// also 3rd,2nd, 1st should all make a positive return, whereas last
+    /// place will be just maybe 0 so u lose all 100"; the 200 and 150 mine);
+    /// 130, 60, 10 and nothing for a fee of 50 until then. Teams that share
+    /// a place, out in the same moment or still in at the draw, share what
+    /// the places they take up pay ([`prizes`]); the computer is paid
+    /// nothing.
+    pub const PRIZES: [i32; ARENA_TEAMS] = [300, 100, 50, crate::table::LAST];
 
     /// Where each team came in a game that is over, from how far into the
     /// fight each had nobody left in play, `out_at[team]` (none: still in at
@@ -1406,7 +1425,7 @@ pub mod bridge_wars {
     /// paid nothing). A team's place pays each of its people
     /// ([`PRIZES`], shared by the teams tied there, as the tables share
     /// theirs, [`crate::table::split`]).
-    pub fn prizes(places: &[u8; ARENA_TEAMS], people: &[bool]) -> Vec<u32> {
+    pub fn prizes(places: &[u8; ARENA_TEAMS], people: &[bool]) -> Vec<i32> {
         let by_team = crate::table::split(&PRIZES, places);
         (0..people.len())
             .map(|seat| if people[seat] { by_team[usize::from(arena_team(seat))] } else { 0 })
@@ -2610,8 +2629,10 @@ pub mod bridge_wars {
                     // then.
                     Utility::Dynamite => (Item::Amethyst, 1),
                     Utility::Leap => (Item::Amethyst, 1),
-                    // Hajun, 2026-12-05: "trap item - 2 amethyst".
-                    Utility::Snare => (Item::Amethyst, 2),
+                    // 1 since 2026-12-06 (Hajun: "for the trap item,
+                    // make the cost 1 amethyst"); 2 on the day it came
+                    // (Hajun, 2026-12-05: "trap item - 2 amethyst").
+                    Utility::Snare => (Item::Amethyst, 1),
                 })
             }
             Ware::Forge => step(&[2, 4, 6, 8], team.forge),
@@ -3125,12 +3146,16 @@ pub mod bridge_wars {
     /// How long a trap holds whoever stepped on it, in seconds (Hajun:
     /// "the person trapped is stuck there for 10seconds").
     pub const SNARE_HOLDS: f32 = 10.0;
-    /// How far from its middle a trap's jaws reach, in metres: it is drawn
-    /// 1.3 m across (Hajun's model, made that size), under a body 0.9 m
-    /// across. And how far out from that the feet of whoever steps on it
-    /// may be: half a foot's length or so, so that someone who is seen from
-    /// over them to have a foot on it is held. Mine, both.
-    pub const SNARE_REACH: f32 = 0.65;
+    /// How far from its middle a trap's jaws reach, in metres: half its
+    /// 2.5 m across (since 2026-12-06; Hajun: "i want it to be 2.5 so that
+    /// the trap trigger radius and area is larger like the original trap
+    /// blend file"), his model at the size he made it, 2.55 m by 2.42,
+    /// under a body 0.9 m across. 0.65 on the day it came, the model made
+    /// 1.3 m across (mine, then). And how far out from that the feet of
+    /// whoever steps on it may be: half a foot's length or so, so that
+    /// someone who is seen from over them to have a foot on it is held.
+    /// Mine.
+    pub const SNARE_REACH: f32 = 1.25;
     pub const SNARE_FOOT: f32 = 0.2;
     /// How high over a trap someone's feet may be and still be stepping on
     /// it, in metres: a step's height. Whoever jumps goes over it. Mine.
@@ -4662,8 +4687,10 @@ fn deserialize_spot(ctx: &mut WriteCtx, message: &mut Bytes) -> Result<Spot> {
 pub mod rules {
     /// What every player starts with, in coins.
     pub const STARTING_BALANCE: u32 = 1000;
-    /// What a game costs to join, in coins.
-    pub const ENTRY: u32 = 100;
+    /// What a game costs to join, in coins: nothing since 2026-12-06 (Hajun:
+    /// "i want it so it has no entrance fees, but instead, the last place is
+    /// -100 coin"; [`PRIZES`]); 100 until then.
+    pub const ENTRY: u32 = 0;
     /// How long the lobby waits for people before the computer starts taking
     /// the empty seats, in seconds: online only (Hajun's choice, 2026-10-08).
     /// Offline there is nobody to wait for. With people alone (since
@@ -4685,14 +4712,20 @@ pub mod rules {
     /// The most stars a house can be given.
     pub const MOST_STARS: u8 = 5;
     /// What each place pays in a game of eight builders, in coins, first to
-    /// last ([`prize`] for fewer): Hajun's of 2026-10-08 (500, 400, 300,
-    /// 200, 100, 50, 25, nothing) with its top brought down to 400 since
-    /// 2026-11-29 (Hajun: "1st reward is 400 and also 3rd,2nd, 1st should
-    /// all make a positive return, whereas last place will be just maybe
-    /// 0"): the four places that come out ahead still do, the fifth still
-    /// has its fee back, and the bottom three are as he had them (the 300,
-    /// 200 and 150 mine).
-    pub const PRIZES: [u32; super::GAME_SEATS] = [400, 300, 200, 150, 100, 50, 25, 0];
+    /// last ([`prize`] for fewer): since 2026-12-06, with nothing to join,
+    /// each 100 less than it was (Hajun: "the last place is -100 coin ...
+    /// and adjust the 1st 2nd 3rd price accordingly so its 100 less than
+    /// what it was before"), the last -100 ([`crate::table::LAST`]), so that
+    /// every place comes away with what it did when it cost 100 to join;
+    /// what a place pays less than nothing is taken no further than a
+    /// balance goes ([`crate::table::after`]). Until then Hajun's of
+    /// 2026-10-08 (500, 400, 300, 200, 100, 50, 25, nothing) with its top
+    /// brought down to 400 from 2026-11-29 (Hajun then: "1st reward is 400
+    /// and also 3rd,2nd, 1st should all make a positive return, whereas
+    /// last place will be just maybe 0"): the four places that came out
+    /// ahead still did, the fifth had its fee back, and the bottom three
+    /// were as he had them (the 300, 200 and 150 mine).
+    pub const PRIZES: [i32; super::GAME_SEATS] = [300, 200, 100, 50, 0, -50, -75, crate::table::LAST];
     /// How long the results are up, in seconds, before everyone who has not
     /// asked to play again is sent back to the town.
     pub const RESULTS_SECS: f32 = 15.0;
@@ -4716,15 +4749,19 @@ pub mod rules {
 
     /// What `place` (0 first) pays in a game of `seats` builders (since
     /// 2026-12-06, when a game is two to eight people): [`PRIZES`]' first
-    /// places, as many as there are builders but one, and the last nothing,
-    /// by Hajun's rule of 2026-11-29 ("1st reward is 400 and also 3rd,2nd,
-    /// 1st should all make a positive return, whereas last place will be
-    /// just maybe 0"): of two 400 and nothing, of three 400, 300 and
-    /// nothing, of four 400, 300, 200 and nothing, of eight [`PRIZES`] as
-    /// it was. A place past the seats pays nothing.
-    pub fn prize(place: usize, seats: usize) -> u32 {
-        if place + 1 >= seats {
+    /// places, as many as there are builders but one, and the last -100
+    /// ([`crate::table::LAST`]), by Hajun's rule of 2026-11-29 ("1st reward
+    /// is 400 and also 3rd,2nd, 1st should all make a positive return,
+    /// whereas last place will be just maybe 0") with each 100 less since
+    /// later on 2026-12-06, nothing being paid to join: of two 300 and -100,
+    /// of three 300, 200 and -100, of four 300, 200, 100 and -100, of eight
+    /// [`PRIZES`]. A place past the seats pays nothing.
+    pub fn prize(place: usize, seats: usize) -> i32 {
+        if place >= seats {
             return 0;
+        }
+        if place + 1 == seats {
+            return crate::table::LAST;
         }
         PRIZES.get(place).copied().unwrap_or(0)
     }
@@ -8918,28 +8955,31 @@ mod tests {
     }
 
     #[test]
-    fn bridge_wars_costs_a_hundred_and_every_team_but_the_last_comes_out_ahead() {
+    fn bridge_wars_costs_nothing_and_every_team_but_the_last_comes_out_ahead() {
         use bridge_wars::{FEE, PRIZES, prizes};
-        assert_eq!(FEE, 100);
-        // Hajun's rule since 2026-11-29: first pays 400, second and third
-        // more than the fee, the last nothing.
-        assert_eq!(PRIZES[0], 400);
-        assert!(PRIZES[1] > FEE && PRIZES[2] > FEE && PRIZES[3] == 0);
+        // Hajun's rule since 2026-12-06: nothing to join, and every place
+        // 100 less than from 2026-11-29 (when first paid 400, second and
+        // third more than the fee of 100, the last nothing): first 300,
+        // second and third something, the last -100.
+        assert_eq!(FEE, 0);
+        assert_eq!(PRIZES, [300, 100, 50, crate::table::LAST]);
+        assert_eq!(crate::table::LAST, -100);
+        assert!(PRIZES[1] > 0 && PRIZES[2] > 0);
         assert!(PRIZES.windows(2).all(|pair| pair[0] > pair[1]));
         // By seat: seats 0 and 4 are team 0, 1 and 5 team 1, and so on; the
-        // computer's seats (here 4 to 7) are paid nothing.
+        // computer's seats (here 4 to 7) are paid nothing, nor take anything.
         let people = [true, true, true, true, false, false, false, false];
-        assert_eq!(prizes(&[0, 1, 2, 3], &people), vec![400, 200, 150, 0, 0, 0, 0, 0]);
-        assert_eq!(prizes(&[3, 0, 2, 1], &people), vec![0, 400, 150, 200, 0, 0, 0, 0]);
+        assert_eq!(prizes(&[0, 1, 2, 3], &people), vec![300, 100, 50, -100, 0, 0, 0, 0]);
+        assert_eq!(prizes(&[3, 0, 2, 1], &people), vec![-100, 300, 50, 100, 0, 0, 0, 0]);
         // Two people on the winning team: each is paid.
         let two = [true, false, false, false, true, false, false, false];
-        assert_eq!(prizes(&[0, 1, 2, 3], &two), vec![400, 0, 0, 0, 400, 0, 0, 0]);
+        assert_eq!(prizes(&[0, 1, 2, 3], &two), vec![300, 0, 0, 0, 300, 0, 0, 0]);
         // Out in the same moment, or both still in at the draw: the places
         // they take up, shared; all four in at the draw, a quarter of them
-        // all each.
-        assert_eq!(prizes(&[0, 0, 2, 3], &people)[..4], [300, 300, 150, 0]);
-        assert_eq!(prizes(&[0, 0, 0, 0], &people)[..4], [187, 187, 187, 187]);
-        assert_eq!(prizes(&[0, 1, 2, 2], &people)[..4], [400, 200, 75, 75]);
+        // all each. Each 100 less than it was with a fee of 100.
+        assert_eq!(prizes(&[0, 0, 2, 3], &people)[..4], [200, 200, 50, -100]);
+        assert_eq!(prizes(&[0, 0, 0, 0], &people)[..4], [87, 87, 87, 87]);
+        assert_eq!(prizes(&[0, 1, 2, 2], &people)[..4], [300, 100, -25, -25]);
         // Places by how long each team lasted: the one left in first, the
         // last out second; out together, together; all still in, all first.
         use bridge_wars::places;
@@ -9501,25 +9541,29 @@ mod tests {
     }
 
     #[test]
-    fn house_builder_pays_its_first_places_and_its_last_nothing_however_many_build() {
+    fn house_builder_pays_its_first_places_and_takes_from_its_last_however_many_build() {
         use rules::{PRIZES, prize};
         let paid = |seats: usize| (0..seats).map(|place| prize(place, seats)).collect::<Vec<_>>();
-        assert_eq!(paid(2), [400, 0]);
-        assert_eq!(paid(3), [400, 300, 0]);
-        assert_eq!(paid(4), [400, 300, 200, 0]);
-        assert_eq!(paid(5), [400, 300, 200, 150, 0]);
-        assert_eq!(paid(6), [400, 300, 200, 150, 100, 0]);
-        assert_eq!(paid(7), [400, 300, 200, 150, 100, 50, 0]);
-        assert_eq!(paid(GAME_SEATS), [400, 300, 200, 150, 100, 50, 25, 0]);
+        // Since 2026-12-06 nothing to join and each place 100 less than it
+        // was (Hajun: "the last place is -100 coin ... adjust the 1st 2nd 3rd
+        // price accordingly so its 100 less than what it was before").
+        assert_eq!(rules::ENTRY, 0);
+        assert_eq!(paid(2), [300, -100]);
+        assert_eq!(paid(3), [300, 200, -100]);
+        assert_eq!(paid(4), [300, 200, 100, -100]);
+        assert_eq!(paid(5), [300, 200, 100, 50, -100]);
+        assert_eq!(paid(6), [300, 200, 100, 50, 0, -100]);
+        assert_eq!(paid(7), [300, 200, 100, 50, 0, -50, -100]);
+        assert_eq!(paid(GAME_SEATS), [300, 200, 100, 50, 0, -50, -75, -100]);
         assert_eq!(paid(GAME_SEATS), PRIZES);
-        // The first three always come out ahead of the fee (his "3rd,2nd,
-        // 1st"), each place pays less than the one before, the last
-        // nothing, and first what the card says.
+        // The first three always come out ahead (his "3rd,2nd, 1st"), each
+        // place pays less than the one before, the last -100, and first
+        // 300.
         for seats in 2..=GAME_SEATS {
-            assert_eq!(prize(0, seats), 400);
-            assert!((0..seats.min(4) - 1).all(|place| prize(place, seats) > rules::ENTRY), "{seats}");
-            assert!((1..seats - 1).all(|place| prize(place, seats) < prize(place - 1, seats)), "{seats}");
-            assert_eq!(prize(seats - 1, seats), 0);
+            assert_eq!(prize(0, seats), 300);
+            assert!((0..seats.min(4) - 1).all(|place| prize(place, seats) > 0), "{seats}");
+            assert!((1..seats).all(|place| prize(place, seats) < prize(place - 1, seats)), "{seats}");
+            assert_eq!(prize(seats - 1, seats), crate::table::LAST);
             assert_eq!(prize(seats, seats), 0);
         }
     }
@@ -9903,10 +9947,11 @@ mod tests {
         use bridge_wars::{Shop, buy, price, sold_at};
         let (bare, none) = (Kit::default(), Upgrades::default());
         // The item shop: the bridge, three swords, three shields and the
-        // things for the buttons, the trap among them at two amethyst
-        // (Hajun, 2026-12-05: "trap item - 2 amethyst").
+        // things for the buttons, the trap among them at one amethyst
+        // (Hajun, 2026-12-06: "make the cost 1 amethyst"; two the day
+        // before).
         for (ware, cost) in [
-            (Ware::Utility(Utility::Snare), (Item::Amethyst, 2)),
+            (Ware::Utility(Utility::Snare), (Item::Amethyst, 1)),
             (Ware::Utility(Utility::Dynamite), (Item::Amethyst, 1)),
             (Ware::Bridge, (Item::Silver, 4)),
             (Ware::Sword(1), (Item::Silver, 10)),

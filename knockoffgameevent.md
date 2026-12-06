@@ -1,6 +1,6 @@
 @Turn, Event
 
-Before   Join for 100 coins, and search from the town: "Searching (1/4)" top centre, Cancel gives the 100 back. 10 s after the last player joins, bots take every empty seat at once ("Game Found! (4/4)"), and 1.5 s later everyone arrives on the ice together. Every table gets its own island: a random blob thrown for it (blobmaker.app, both sliders all the way right), as much ice as a circle 20m across. Then a 5 s countdown, to walk about on it and choose where you begin: nobody walks through anybody (1.2m apart), and walking into the sea stands you back on the nearest ice
+Before   Join for nothing (since 2026-12-06; 100 coins until then), and search from the town: "Searching (1/4)" top centre, and Cancel. 10 s after the last player joins, bots take every empty seat at once ("Game Found! (4/4)"), and 1.5 s later everyone arrives on the ice together. Every table gets its own island: a random blob thrown for it (blobmaker.app, both sliders all the way right), as much ice as a circle 20m across. Then a 5 s countdown, to walk about on it and choose where you begin: nobody walks through anybody (1.2m apart), and walking into the sea stands you back on the nearest ice
 
 Start   Everyone starts where they stand as the countdown ends (in the sea: on the nearest ice)
 
@@ -60,11 +60,11 @@ Knock offs (the results' score): everyone you were the last to hit in a slide, g
 
 ###### Coins:
 
-Entry: 100
+Entry: free (since 2026-12-06; 100 until then, and 400 | 200 | 150 | 0 by place: everyone comes away with what they did)
 
-1st: 400 (+300) | 2nd: 200 (+100) | 3rd: 150 (+50) | 4th: 0 (-100)
+1st: +300 | 2nd: +100 | 3rd: +50 | 4th: -100 (a loss takes no balance below 0: with 50 coins, last place leaves you 0)
 
-Out at the same moment = the places they take up, shared (all four at once: 187 each)
+Out at the same moment = the places they take up, shared (all four at once: +87 each)
 
 
 

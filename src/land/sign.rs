@@ -1,52 +1,66 @@
-//! The words on the sign of your own plot, as you write them (since
-//! 2026-12-06; Hajun, 2026-12-05: "ur plot's sign, the one with the
-//! "username's land" thing should have a proximity thing as well with a
-//! pencil/edit icon. and when u press it, it gives a small popup where it
-//! has the current name "username's land" in a textbox and u can edit the
-//! whole thing and cancel/save buttons. so if u edit it to like "Hajun
-//! Shop" it will just say Hajun Shop in the sign without the 's land. the
-//! textbox should allow pressing enter to give newline (max 2 lines) and
-//! also should go to the next line automatically when u reach the character
-//! length limit for that line depending on the sign size.").
+//! The sign of your own plot, as you change it (since 2026-12-06).
+//!
+//! **It says your name and a word for your plot that you choose** (since
+//! later on 2026-12-06; Hajun: "for the plot sign, i actually dont want free
+//! text cuz thats a bit risky, so instead the popup will be a uneditable
+//! textbox with just "username's " and the next part is a dropdown that is
+//! default selected as "land", and u can press the dropdown to change it
+//! from "land" to "house" or "shop" or "wonderland" or "island" or
+//! "apartment" or "building" or "lounge" or "property" and then a
+//! cancel/confirm button, (confirm button greyed out if unchanged, and
+//! become green if changed)."): "Hajun's shop" (`roundtown_net::land::Place`).
 //!
 //! **A bubble with a pencil in it** stands over your own sign while you
 //! stand within [`REACH`] of it ([`offer`]; a thing in the world, as every
 //! bubble is, `bubble`): in the town, on your feet, out of your car and out
 //! of edit mode, with nothing else up. Nobody else's sign has one. A tap on
-//! it, or E on desktop, opens **the box** ([`spawn_box`]): "Edit Sign", what
-//! the sign says now on its two lines (for a sign never written on, whose
-//! land it is, with your name in it), and Cancel in dark red on the left and
-//! Save in green on the right. It is typed into as every box is
-//! (`signup::NameBox`), and kept to the board ([`follow`]): two lines of
-//! [`SIGN_LINE`] widths (`roundtown_net::land::sign`, the rule the server
-//! goes by too). Enter begins the second line, once; typing past what the
-//! first holds goes on to the second by itself, the word that would not
-//! fit taken down whole; with the second full, nothing more goes in. With
-//! a common swear word in it Save is grey and the box says so, as a name
-//! with one is refused (`profile::rude`).
+//! it, or E on desktop, opens **the box** ([`spawn_chooser`]): "Edit Sign";
+//! a box with your name in it as the sign says it, "Hajun's", that nothing
+//! is typed into, and beside it the word the sign says now, which a press
+//! drops the nine down under, the one it says ticked, a press on one
+//! choosing it; and Cancel in dark red on the left and Confirm on the
+//! right, grey until another word is chosen than the sign says, and green
+//! then. With the list down, a press anywhere else, or Escape (the phone's
+//! back button, which `back` lends it), puts it away; with it away, either
+//! is Cancel.
 //!
 //! **What it says is yours** ([`Own`]): online the account's, kept by the
-//! server with it (`players.sign`), which says what is on the sign of
-//! everyone in your channel (`Deed::sign`) and answers Save (`land::Tell::
-//! Signed`): the box goes once it says yes, and says why not if it says no.
-//! Offline the device's own, in [`FILE`] beside `profile.json`. Saved empty,
-//! or with nothing but the words every sign begins with, the sign says whose
-//! land it is again, under whatever name you go by then.
+//! server with it (`players.place`), which says what is on the sign of
+//! everyone in your channel (`Deed::sign`) and answers Confirm
+//! (`land::Tell::Signed`): the box goes once it says yes, and says it was
+//! not saved if no answer comes. Offline the device's own, in [`FILE`]
+//! beside `profile.json`. A sign says its owner's name as they go by it
+//! then.
 //!
-//! **On a phone** (never run on one): Android's keyboard keeps what is typed
-//! as one line of its own and sends its Enter as an action, not a letter
-//! (`signup::android_text`, `imeAction`), so the box keeps what is typed
-//! flat, as the keyboard has it, and where the first line ends on this side
-//! ([`Typing::cut`]): set by Enter and by the wrap, moved with the words by
-//! a change inside the first line, wherever the keyboard's caret was, or
-//! worked out again ([`follow`]), gone when what is typed is deleted back
-//! past it; and what does not fit is taken back out of the keyboard's own
-//! text, as the box is opened again with what does (`NameBox::open_for`).
-//! An iPhone's keyboard sends keys, as a desktop's. The phone's back button
-//! over the box is Cancel, as Escape is (`back`, which lends it the key).
+//! **From that morning until then a sign said words of your own**, typed
+//! into the box (Hajun, 2026-12-05: "ur plot's sign, the one with the
+//! "username's land" thing should have a proximity thing as well with a
+//! pencil/edit icon. and when u press it, it gives a small popup where it
+//! has the current name "username's land" in a textbox and u can edit the
+//! whole thing and cancel/save buttons"). That box is kept, behind the
+//! switch both sides go by (`roundtown_net::land::WORDS`, off), and is put
+//! up in place of the other with it on ([`spawn_box`]): what the sign says
+//! on its two lines, typed into as every box is (`signup::NameBox`), and
+//! kept to the board ([`follow`]): two lines of [`SIGN_LINE`] widths
+//! (`roundtown_net::land::sign`, the rule the server goes by too). Enter
+//! begins the second line, once; typing past what the first holds goes on
+//! to the second by itself, the word that would not fit taken down whole;
+//! with the second full, nothing more goes in. With a common swear word in
+//! it Confirm is grey and the box says so, as a name with one is refused
+//! (`profile::rude`). On a phone (never run on one): Android's keyboard
+//! keeps what is typed as one line of its own and sends its Enter as an
+//! action, not a letter (`signup::android_text`, `imeAction`), so the box
+//! keeps what is typed flat, as the keyboard has it, and where the first
+//! line ends on this side ([`Editing::cut`]): set by Enter and by the wrap,
+//! moved with the words by a change inside the first line, wherever the
+//! keyboard's caret was, or worked out again ([`follow`]), gone when what
+//! is typed is deleted back past it; and what does not fit is taken back
+//! out of the keyboard's own text, as the box is opened again with what
+//! does (`NameBox::open_for`). An iPhone's keyboard sends keys, as a
+//! desktop's.
 
 use bevy::prelude::*;
-use roundtown_net::land::{self as rule, SIGN_LINE, Unwritten};
+use roundtown_net::land::{self as rule, Place, SIGN_LINE, Unwritten};
 use roundtown_net::text;
 use roundtown_net::{Ask, Tell};
 use serde::{Deserialize, Serialize};
@@ -66,10 +80,12 @@ use crate::ui::{fill, ui};
 use crate::window::{self, Look};
 use crate::{CloseUp, Dead, Player, Riding};
 
-/// The file this device keeps your sign's words in, for the town with no
-/// server, beside `profile.json`; and the number of its shape.
+/// The file this device keeps what your sign says in, for the town with
+/// no server, beside `profile.json`; and the number of its shape: 2 since
+/// later on 2026-12-06, the word chosen (`place`) beside words of your own
+/// (`sign`), which were all a file of 1 had.
 const FILE: &str = "sign.json";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// How near your sign you stand for its bubble to come up, in metres from
 /// the nearest edge of it along the ground, and how near to keep it up, so
 /// that it does not flicker at the edge of that; and how far over or under
@@ -94,46 +110,73 @@ const FIELD_PAD: f32 = 2.4;
 /// server's answer before the box says it was not saved, in seconds.
 const BLINK_SECS: f32 = 0.5;
 const ANSWER_SECS: f32 = 6.0;
+/// The box your sign's word is chosen in ([`spawn_chooser`]): how far down
+/// the screen its top is, so that the nine words the list drops down fit
+/// under it on a phone lying on its side, its foot about nine tenths of the
+/// way down; the room between the box with your name in it and the one the
+/// word is dropped down from; how tall each word of the list is, as tall as
+/// a button with words on it, for a finger; and how big the arrow on it is.
+/// As shares of the short side of the screen. Mine; a test holds the list
+/// to the screen and the widest word to its box.
+const CHOOSER_DOWN: f32 = 14.0;
+const ROW_GAP: f32 = 1.6;
+const PICK_ROW: f32 = window::CHOICE_HEIGHT;
+const ARROW_TEXT: f32 = 2.0;
+/// The arrow on the box the word is dropped down from, down while the list
+/// is away and up while it is down, and the tick by the word the sign says
+/// in the list: pictures drawn with letters the game's font has.
+const DOWN: &str = "\u{25BC}";
+const UP: &str = "\u{25B2}";
+const TICK: &str = "\u{2713}";
 
-/// What your own sign says, if you have written it yourself (`None`: whose
-/// land it is, by your name): online as the server last said (`told`, your
-/// deed among your channel's, or its answer to Save), offline as this device
-/// keeps it (`kept`, [`FILE`]); and of the two, the one that goes now
-/// (`now`), which the sign is drawn with (`keep_signs`) and the box opens
-/// on. Written only as it changes.
+/// What your own sign says: online as the server last said (`told`, your
+/// deed among your channel's, or its answer to Confirm), offline as this
+/// device keeps it (`kept`, [`FILE`]); and of the two, the one that goes
+/// now (`now`), which the sign is drawn with (`keep_signs`) and the box
+/// opens on. "land" until you choose another (`land::Sign`'s default).
+/// Written only as it changes.
 #[derive(Resource, Default, PartialEq, Debug)]
 pub(crate) struct Own {
-    kept: Option<String>,
-    told: Option<String>,
-    now: Option<String>,
+    kept: rule::Sign,
+    told: rule::Sign,
+    now: rule::Sign,
 }
 
-/// [`FILE`] as it is written.
+/// [`FILE`] as it is written: the word chosen, by its key (nothing for
+/// "land"), or words of your own (all a file of version 1 had).
 #[derive(Serialize, Deserialize)]
 struct Saved {
     version: u32,
+    #[serde(default)]
     sign: Option<String>,
+    #[serde(default)]
+    place: Option<String>,
 }
 
 impl Own {
-    /// What your sign says now, if you wrote it.
-    pub(crate) fn now(&self) -> Option<&str> {
-        self.now.as_deref()
+    /// What your sign says now.
+    pub(crate) fn now(&self) -> &rule::Sign {
+        &self.now
     }
 
-    /// What this device kept from its last run, held to the rule again
-    /// (`roundtown_net::land::sign`): nothing, if it is not there, not
-    /// whole, or no longer passes.
+    /// What this device kept from its last run, as it may be said now
+    /// (`land::Sign::as_kept`: words of your own, from a file of version 1,
+    /// say whose land it is); "land", if it is not there or not whole.
     fn load() -> Self {
         let kept = crate::map::data_file(FILE)
             .and_then(|path| std::fs::read_to_string(path).ok())
             .and_then(|text| serde_json::from_str::<Saved>(&text).ok())
-            .filter(|saved| saved.version == VERSION)
-            .and_then(|saved| rule::sign(saved.sign.as_deref()?).ok().flatten());
+            .filter(|saved| (1..=VERSION).contains(&saved.version))
+            .map(|saved| match (saved.sign, saved.place) {
+                (Some(words), _) => rule::Sign::Words(words),
+                (None, place) => rule::Sign::Says(place.as_deref().and_then(Place::from_key).unwrap_or_default()),
+            })
+            .unwrap_or_default()
+            .as_kept();
         Self {
             now: kept.clone(),
             kept,
-            told: None,
+            told: rule::Sign::default(),
         }
     }
 
@@ -144,9 +187,14 @@ impl Own {
             warn!("nowhere to keep what your sign says");
             return;
         };
+        let (sign, place) = match &self.kept {
+            rule::Sign::Words(words) => (Some(words.clone()), None),
+            rule::Sign::Says(place) => (None, (*place != Place::Land).then(|| place.key().to_string())),
+        };
         let saved = Saved {
             version: VERSION,
-            sign: self.kept.clone(),
+            sign,
+            place,
         };
         let written = path
             .parent()
@@ -163,25 +211,33 @@ impl Own {
     }
 }
 
-/// The box, while it is up ([`open`]): where its first line ends in what is
-/// typed, in letters, if it has a second (`cut`, [`follow`]), and what was
-/// typed as the frame before saw it; whether it came up online, the words
-/// going to the server then and to this device otherwise; how long Save has
-/// waited for the server's answer, while it does; what the box says of the
-/// answer if it was no, or never came; and how long the caret has blinked.
+/// The box, while it is up ([`open`]): whether words are typed into it
+/// (the box of the morning of 2026-12-06, `land::WORDS`) or a word chosen;
+/// whether it came up online, what is chosen going to the server then and
+/// to this device otherwise; how long Confirm has waited for the server's
+/// answer, while it does; and what the box says of the answer if it was
+/// no, or never came. Choosing: the word the sign said as it came up, the
+/// one chosen, and whether the list of them is down. Typing: where the
+/// first line ends in what is typed, in letters, if there is a second
+/// (`cut`, [`follow`]), what was typed as the frame before saw it, and how
+/// long the caret has blinked.
 #[derive(Resource, Default)]
-struct Typing {
+struct Editing {
     up: bool,
-    cut: Option<usize>,
-    before: String,
+    typed: bool,
     online: bool,
     waiting: Option<f32>,
     said: Option<Said>,
+    was: Place,
+    chosen: Place,
+    dropped: bool,
+    cut: Option<usize>,
+    before: String,
     blink: f32,
 }
 
-/// What the box says of Save, the words being what they are: the server
-/// would not have them, or never answered.
+/// What the box says of Confirm: the server would not have it, or never
+/// answered.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Said {
     No(Unwritten),
@@ -192,22 +248,30 @@ enum Said {
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 struct Pencil(usize);
 
-/// What a press on something of the box does: the screen round it and
-/// Cancel take it away, Save saves, and the field asks a phone for its
-/// keyboard again.
+/// What a press on something of the box does: Cancel, and the screen round
+/// the box words are typed into, take it away; the screen round the box a
+/// word is chosen in puts its list away, if it is down, and takes the box
+/// away if not; Confirm keeps what is chosen or typed; the box the word is
+/// dropped down from drops the list down or puts it away, a word of the
+/// list is chosen, and a press anywhere else in the box puts the list away;
+/// and the field words are typed into asks a phone for its keyboard again.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum SignTap {
     Cancel,
+    Round,
     Save,
     Field,
+    Drop,
+    Pick(Place),
+    Shut,
 }
 
 /// The presses on the box since [`act`] last looked.
 #[derive(Resource, Default)]
 struct Taps(Vec<SignTap>);
 
-/// The box, over everything; the words in its field, the line under it,
-/// and its Save.
+/// The box, over everything; the words in the field they are typed into,
+/// the line under it, and Confirm.
 #[derive(Component)]
 struct SignBox;
 #[derive(Component)]
@@ -216,10 +280,20 @@ pub(crate) struct SignWords;
 pub(crate) struct SignNotice;
 #[derive(Component)]
 struct SignSave;
+/// The word the sign is to say, on the box it is dropped down from; the
+/// arrow beside it; the list dropped down; and the tick by a word of it.
+#[derive(Component)]
+pub(crate) struct SignChoice;
+#[derive(Component)]
+struct SignArrow;
+#[derive(Component)]
+pub(crate) struct SignList;
+#[derive(Component)]
+struct SignTick(Place);
 
 pub(super) fn plugin(app: &mut App) {
     app.insert_resource(Own::load())
-        .init_resource::<Typing>()
+        .init_resource::<Editing>()
         .init_resource::<Taps>()
         .add_observer(press)
         .add_systems(
@@ -230,21 +304,30 @@ pub(super) fn plugin(app: &mut App) {
                 // After the keys of the frame are typed into whatever box was
                 // up already, so that the E that opens this one is not typed
                 // into it (`signup::Typed`).
-                (open, type_in, act, show).chain().after(bubble::Taps).after(signup::Typed),
+                (open, type_in, act, show_typed, show_choice).chain().after(bubble::Taps).after(signup::Typed),
             ),
         );
 }
 
-/// The words every sign begins with, for someone who goes by `name`: whose
-/// land it is (`words.land.sign`).
-fn default_words(name: &str) -> String {
-    fill(&ui().words.land.sign, &[("name", name)])
+/// What a sign says, `sign` being what its owner chose for it and `name`
+/// the name they go by: "Hajun's\nshop" (`words.land.sign`, with a word of
+/// `words.land.places`); or, while signs may be written on (`land::WORDS`),
+/// their own words. For every sign there is (`keep_signs`), and the box
+/// your own is changed in.
+pub(crate) fn words_for(name: &str, sign: &rule::Sign) -> String {
+    let said = &ui().words.land;
+    let place = match sign {
+        rule::Sign::Words(words) if rule::WORDS => return words.clone(),
+        rule::Sign::Says(place) => *place,
+        rule::Sign::Words(_) => Place::Land,
+    };
+    fill(&said.sign, &[("name", name), ("place", said.places.of(place))])
 }
 
 /// Keeps [`Own`]: what the server says your sign says, on your deed among
-/// your channel's (`Tell::Plots`) and in its answer to Save; and which of
-/// that and this device's own goes now: the server's online, this device's
-/// offline.
+/// your channel's (`Tell::Plots`) and in its answer to Confirm; and which
+/// of that and this device's own goes now: the server's online, this
+/// device's offline.
 fn hear(mut tells: MessageReader<Tell>, online: Res<Online>, mut own: ResMut<Own>) {
     let me = online.me().map(|me| me.id);
     let mut told = None;
@@ -264,8 +347,8 @@ fn hear(mut tells: MessageReader<Tell>, online: Res<Online>, mut own: ResMut<Own
     {
         own.told = told;
     }
-    if !online.is() && own.told.is_some() {
-        own.told = None;
+    if !online.is() && own.told != rule::Sign::default() {
+        own.told = rule::Sign::default();
     }
     let now = if online.is() { own.told.clone() } else { own.kept.clone() };
     if own.now != now {
@@ -370,40 +453,57 @@ fn flattened(words: &str) -> (String, Option<usize>) {
 }
 
 /// A tap on the bubble over your sign, or E on desktop with it the nearest
-/// bubble (`bubble::tap`): the box comes up, with what the sign says now in
-/// it, to go on from.
+/// bubble (`bubble::tap`): the box comes up, on what the sign says now: the
+/// word it says chosen ([`spawn_chooser`]), or, while signs may be written
+/// on (`land::WORDS`), its words, to go on from ([`spawn_box`]).
 #[allow(clippy::too_many_arguments)]
 fn open(
     mut tapped: MessageReader<Tapped>,
     pencils: Query<(), With<Pencil>>,
     me: Query<&Name, With<Player>>,
     (own, online): (Res<Own>, Res<Online>),
-    mut typing: ResMut<Typing>,
+    mut editing: ResMut<Editing>,
     mut name_box: ResMut<NameBox>,
     mut up: ResMut<DialogUp>,
     mut commands: Commands,
 ) {
     for &Tapped(bubble) in tapped.read() {
-        if !pencils.contains(bubble) || typing.up || up.0 || name_box.up() {
+        if !pencils.contains(bubble) || editing.up || up.0 || name_box.up() {
             continue;
         }
         let Ok(name) = me.single() else {
             continue;
         };
-        let words = own.now.clone().unwrap_or_else(|| default_words(name.as_str()));
-        let (flat, cut) = flattened(&words);
-        let (cut, back) = follow(&flat, &flat, cut, false);
-        let flat = back.unwrap_or(flat);
-        name_box.open_for(&flat, MOST);
-        *typing = Typing {
-            up: true,
-            cut,
-            online: online.is(),
-            ..default()
-        };
-        let (first, second) = lines(&flat, &flat, cut);
-        spawn_box(&mut commands, &shown(&first, second.as_deref(), true));
-        typing.before = flat;
+        if rule::WORDS {
+            let words = words_for(name.as_str(), own.now());
+            let (flat, cut) = flattened(&words);
+            let (cut, back) = follow(&flat, &flat, cut, false);
+            let flat = back.unwrap_or(flat);
+            name_box.open_for(&flat, MOST);
+            *editing = Editing {
+                up: true,
+                typed: true,
+                cut,
+                online: online.is(),
+                ..default()
+            };
+            let (first, second) = lines(&flat, &flat, cut);
+            spawn_box(&mut commands, &shown(&first, second.as_deref(), true));
+            editing.before = flat;
+        } else {
+            let was = match own.now() {
+                rule::Sign::Says(place) => *place,
+                rule::Sign::Words(_) => Place::Land,
+            };
+            *editing = Editing {
+                up: true,
+                online: online.is(),
+                was,
+                chosen: was,
+                ..default()
+            };
+            spawn_chooser(&mut commands, name.as_str(), was);
+        }
         up.0 = true;
     }
 }
@@ -578,43 +678,47 @@ fn shown(first: &str, second: Option<&str>, caret: bool) -> String {
 
 /// Takes what was typed into the box this frame (`NameBox`, as everything
 /// is typed into) onto the sign's two lines ([`follow`]): what does not fit
-/// is taken back out of the box, as it is opened again with what does.
-fn type_in(keyboard: Res<ButtonInput<KeyCode>>, mut typing: ResMut<Typing>, mut name_box: ResMut<NameBox>) {
-    if !typing.up || !name_box.up() {
+/// is taken back out of the box, as it is opened again with what does. Only
+/// while words are typed into it (`land::WORDS`).
+fn type_in(keyboard: Res<ButtonInput<KeyCode>>, mut editing: ResMut<Editing>, mut name_box: ResMut<NameBox>) {
+    if !editing.up || !editing.typed || !name_box.up() {
         return;
     }
     // Enter, as a desktop's key, or as a phone's keyboard says it.
     let entered = name_box.entered() | keyboard.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]);
     let typed = name_box.text().to_string();
-    if typed == typing.before && !entered {
+    if typed == editing.before && !entered {
         return;
     }
-    let (cut, back) = follow(&typing.before, &typed, typing.cut, entered);
+    let (cut, back) = follow(&editing.before, &typed, editing.cut, entered);
     if let Some(back) = &back {
         name_box.open_for(back, MOST);
     }
-    typing.cut = cut;
-    typing.before = back.unwrap_or(typed);
+    editing.cut = cut;
+    editing.before = back.unwrap_or(typed);
     // The caret shown where it has gone, and what the server said of what
     // was there before let be.
-    typing.blink = 0.0;
-    typing.said = None;
+    editing.blink = 0.0;
+    editing.said = None;
 }
 
 /// Does what was pressed on the box: Cancel, or the screen round it, takes
 /// it away, as do Escape on desktop, the connection coming or going, and
-/// leaving the town; Save, the words being ones a sign may say, sends them
-/// to the server online, which answers ([`hear`] keeps what it says), and
-/// keeps them on this device offline. The words every sign begins with,
-/// unchanged, are no words of your own: the sign goes on saying whose land
-/// it is under whatever name you go by.
+/// leaving the town; but with the list of words down, the screen round the
+/// box and Escape put the list away first. The list drops down and is put
+/// away, and a word of it is chosen. Confirm, another word being chosen
+/// than the sign says (or words a sign may say being typed), sends it to
+/// the server online, which answers ([`hear`] keeps what it says), and
+/// keeps it on this device offline. Words typed that are the words every
+/// sign begins with are no words of your own: the sign goes on saying
+/// whose land it is under whatever name you go by.
 #[allow(clippy::too_many_arguments)]
 fn act(
     mut taps: ResMut<Taps>,
     mut tells: MessageReader<Tell>,
     (keyboard, time, online): (Res<ButtonInput<KeyCode>>, Res<Time>, Res<Online>),
     me: Query<(&Name, &Venue), With<Player>>,
-    mut typing: ResMut<Typing>,
+    mut editing: ResMut<Editing>,
     mut name_box: ResMut<NameBox>,
     mut own: ResMut<Own>,
     mut up: ResMut<DialogUp>,
@@ -630,33 +734,52 @@ fn act(
             _ => None,
         })
         .last();
-    if !typing.up {
+    if !editing.up {
         return;
     }
     let me = me.single().ok();
     let name = me.map_or(String::new(), |(name, _)| name.as_str().to_string());
-    let mut close = keyboard.just_pressed(KeyCode::Escape) || online.is() != typing.online || me.is_none_or(|(_, &venue)| venue != Venue::Town);
+    let mut close = online.is() != editing.online || me.is_none_or(|(_, &venue)| venue != Venue::Town);
+    let mut round = keyboard.just_pressed(KeyCode::Escape);
     for tap in taps {
         match tap {
             SignTap::Cancel => close = true,
+            SignTap::Round => round = true,
             SignTap::Field => name_box.ask_for_the_keyboard_again(),
-            SignTap::Save if typing.waiting.is_none() => {
-                // Grey, the words being none a sign may say: the box says
-                // why ([`show`]).
-                let Ok(sign) = rule::sign(&words_of(&name_box, typing.cut)) else {
-                    continue;
+            SignTap::Drop => editing.dropped = !editing.dropped,
+            SignTap::Shut => editing.dropped = false,
+            SignTap::Pick(place) => {
+                editing.chosen = place;
+                editing.dropped = false;
+                editing.said = None;
+            }
+            SignTap::Save if editing.waiting.is_none() => {
+                // Grey, nothing chosen that the sign does not say already,
+                // or the words typed none a sign may say: the box says why
+                // ([`show_typed`]).
+                let (sign, asked) = if editing.typed {
+                    let Ok(sign) = rule::sign(&words_of(&name_box, editing.cut)) else {
+                        continue;
+                    };
+                    let plain = rule::sign(&words_for(&name, &rule::Sign::default())).ok().flatten();
+                    let sign = sign.filter(|sign| Some(sign) != plain.as_ref());
+                    let asked = rule::Ask::Sign(sign.clone().unwrap_or_default());
+                    (sign.map_or_else(rule::Sign::default, rule::Sign::Words), asked)
+                } else {
+                    if editing.chosen == editing.was {
+                        continue;
+                    }
+                    (rule::Sign::Says(editing.chosen), rule::Ask::Place(editing.chosen))
                 };
-                let plain = rule::sign(&default_words(&name)).ok().flatten();
-                let sign = sign.filter(|sign| Some(sign) != plain.as_ref());
-                if typing.online {
-                    asks.write(Ask::Land(rule::Ask::Sign(sign.unwrap_or_default())));
-                    typing.waiting = Some(0.0);
-                    typing.said = None;
+                if editing.online {
+                    asks.write(Ask::Land(asked));
+                    editing.waiting = Some(0.0);
+                    editing.said = None;
                 } else {
                     if own.kept != sign {
-                        own.kept.clone_from(&sign);
+                        own.kept = sign;
                         own.save();
-                        info!("your sign says {sign:?}, on this device");
+                        info!("your sign says {:?}, on this device", own.kept);
                     }
                     close = true;
                 }
@@ -664,24 +787,33 @@ fn act(
             SignTap::Save => {}
         }
     }
-    if let Some(waited) = typing.waiting {
-        typing.waiting = Some(waited + time.delta_secs());
+    if round {
+        if editing.dropped {
+            editing.dropped = false;
+        } else {
+            close = true;
+        }
+    }
+    if let Some(waited) = editing.waiting {
+        editing.waiting = Some(waited + time.delta_secs());
         match answer {
             Some(Ok(_)) => close = true,
             Some(Err(why)) => {
-                typing.waiting = None;
-                typing.said = Some(Said::No(why));
+                editing.waiting = None;
+                editing.said = Some(Said::No(why));
             }
             None if waited > ANSWER_SECS => {
-                typing.waiting = None;
-                typing.said = Some(Said::Unanswered);
+                editing.waiting = None;
+                editing.said = Some(Said::Unanswered);
             }
             None => {}
         }
     }
     if close {
-        name_box.close();
-        *typing = Typing::default();
+        if editing.typed {
+            name_box.close();
+        }
+        *editing = Editing::default();
         up.0 = false;
         for entity in &boxes {
             commands.entity(entity).despawn();
@@ -689,26 +821,26 @@ fn act(
     }
 }
 
-/// Keeps the box showing what is typed on its two lines, the caret blinking
-/// after it; under it why Save cannot be pressed, or why what was saved
-/// was not; and Save grey while it cannot be pressed. Written only as it
-/// changes.
+/// Keeps the box words are typed into showing what is typed on its two
+/// lines, the caret blinking after it; under it why Confirm cannot be
+/// pressed, or why what was confirmed was not kept; and Confirm grey while
+/// it cannot be pressed. Written only as it changes.
 #[allow(clippy::type_complexity)]
-fn show(
+fn show_typed(
     time: Res<Time>,
     name_box: Res<NameBox>,
-    mut typing: ResMut<Typing>,
+    mut editing: ResMut<Editing>,
     mut words: Query<&mut Text, (With<SignWords>, Without<SignNotice>)>,
     mut notices: Query<&mut Text, (With<SignNotice>, Without<SignWords>)>,
     mut saves: Query<(&mut Fill, &mut BackgroundColor, &Children), With<SignSave>>,
     mut labels: Query<&mut TextColor>,
 ) {
-    if !typing.up {
+    if !editing.up || !editing.typed {
         return;
     }
-    typing.blink += time.delta_secs();
-    let caret = (typing.blink / BLINK_SECS) as u32 % 2 == 0;
-    let (first, second) = lines(name_box.text(), &name_box.shown(), typing.cut);
+    editing.blink += time.delta_secs();
+    let caret = (editing.blink / BLINK_SECS) as u32 % 2 == 0;
+    let (first, second) = lines(name_box.text(), &name_box.shown(), editing.cut);
     let now = shown(&first, second.as_deref(), caret);
     for mut text in &mut words {
         if text.0 != now {
@@ -717,8 +849,8 @@ fn show(
     }
     let ui = ui();
     let said = &ui.words.land;
-    let checked = rule::sign(&words_of(&name_box, typing.cut));
-    let notice = match (typing.said, &checked) {
+    let checked = rule::sign(&words_of(&name_box, editing.cut));
+    let notice = match (editing.said, &checked) {
         (Some(Said::No(Unwritten::Rude)), _) | (None, Err(Unwritten::Rude)) => said.sign_refused.as_str(),
         (Some(Said::No(Unwritten::Long)), _) | (None, Err(Unwritten::Long)) => said.sign_long.as_str(),
         (Some(Said::Unanswered), _) => said.sign_unsaved.as_str(),
@@ -729,9 +861,71 @@ fn show(
             notice.clone_into(&mut text.0);
         }
     }
-    let able = typing.waiting.is_none() && checked.is_ok();
+    let able = editing.waiting.is_none() && checked.is_ok();
+    paint_save(able, &mut saves, &mut labels);
+}
+
+/// Keeps the box a word is chosen in showing what is chosen: the word on
+/// the box it is dropped down from, its arrow down or up, the list down or
+/// away, the tick by the word chosen; under them that Confirm was not
+/// answered, if it was not; and Confirm green once another word is chosen
+/// than the sign says, and grey while none is or the server's answer is
+/// waited for. Written only as it changes.
+#[allow(clippy::type_complexity)]
+fn show_choice(
+    editing: Res<Editing>,
+    mut texts: ParamSet<(
+        Query<&mut Text, With<SignChoice>>,
+        Query<&mut Text, With<SignArrow>>,
+        Query<&mut Text, With<SignNotice>>,
+    )>,
+    mut lists: Query<&mut Node, With<SignList>>,
+    mut ticks: Query<(&SignTick, &mut Visibility)>,
+    mut saves: Query<(&mut Fill, &mut BackgroundColor, &Children), With<SignSave>>,
+    mut labels: Query<&mut TextColor>,
+) {
+    if !editing.up || editing.typed {
+        return;
+    }
+    let ui = ui();
+    let said = &ui.words.land;
+    let word = said.places.of(editing.chosen);
+    for mut text in texts.p0().iter_mut() {
+        if text.0 != word {
+            word.clone_into(&mut text.0);
+        }
+    }
+    let arrow = if editing.dropped { UP } else { DOWN };
+    for mut text in texts.p1().iter_mut() {
+        if text.0 != arrow {
+            arrow.clone_into(&mut text.0);
+        }
+    }
+    let notice = if editing.said.is_some() { said.sign_unsaved.as_str() } else { "" };
+    for mut text in texts.p2().iter_mut() {
+        if text.0 != notice {
+            notice.clone_into(&mut text.0);
+        }
+    }
+    let display = if editing.dropped { Display::Flex } else { Display::None };
+    for mut node in &mut lists {
+        if node.display != display {
+            node.display = display;
+        }
+    }
+    for (tick, mut shown) in &mut ticks {
+        shown.set_if_neq(if tick.0 == editing.chosen { Visibility::Inherited } else { Visibility::Hidden });
+    }
+    let able = editing.waiting.is_none() && editing.chosen != editing.was;
+    paint_save(able, &mut saves, &mut labels);
+}
+
+/// Confirm green while it is `able` to be pressed, and grey while not, its
+/// words with it: written only as that changes.
+#[allow(clippy::type_complexity)]
+fn paint_save(able: bool, saves: &mut Query<(&mut Fill, &mut BackgroundColor, &Children), With<SignSave>>, labels: &mut Query<&mut TextColor>) {
     let (fill, ink) = (if able { Look::Yes } else { Look::Greyed }).colours();
-    for (mut was, mut colour, children) in &mut saves {
+    for (mut was, mut colour, children) in saves {
         if was.idle == fill.idle {
             continue;
         }
@@ -825,9 +1019,210 @@ fn spawn_box(commands: &mut Commands, words: &str) {
         window::choices(),
         children![
             (SignTap::Cancel, window::choice(said.cancel.clone(), Look::No)),
-            (SignTap::Save, SignSave, window::choice(said.save.clone(), Look::Yes)),
+            (SignTap::Save, SignSave, window::choice(said.confirm.clone(), Look::Yes)),
         ],
     ));
+}
+
+/// Puts the box your sign's word is chosen in up over everything: "Edit
+/// Sign"; the box with your name in it as the sign says it, "Hajun's",
+/// which nothing is typed into, and beside it the box `chosen` is dropped
+/// down from, the list of all nine under it, away until it is pressed and
+/// over everything else of the box; the line under them that says Confirm
+/// was not answered; and Cancel and Confirm, Confirm grey until another
+/// word is chosen. As the rating's window is (`rating`): a window's pane
+/// over the world, nothing dimmed round it, a press on the screen round it
+/// Cancel (with the list away); but high enough on the screen for the list
+/// to drop down under the word ([`CHOOSER_DOWN`]).
+fn spawn_chooser(commands: &mut Commands, name: &str, chosen: Place) {
+    let ui = ui();
+    let (colours, said) = (&ui.colours.window, &ui.words.land);
+    let root = commands
+        .spawn((
+            SignBox,
+            SignTap::Round,
+            TakesPress,
+            Button,
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::FlexStart,
+                padding: UiRect::top(Val::VMin(CHOOSER_DOWN)),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+            GlobalZIndex(DIALOG_LAYER),
+        ))
+        .id();
+    let pane = commands
+        .spawn((
+            ChildOf(root),
+            SignTap::Shut,
+            window::pane(Node {
+                width: Val::VMin(BOX_WIDE),
+                padding: UiRect::all(Val::VMin(window::PAD)),
+                row_gap: Val::VMin(2.0),
+                ..default()
+            }),
+        ))
+        .id();
+    commands.spawn((ChildOf(pane), window::words(said.sign_title.clone(), window::TITLE, colours.title)));
+    let row = commands
+        .spawn((
+            ChildOf(pane),
+            Node {
+                height: Val::VMin(window::FIELD_HEIGHT),
+                column_gap: Val::VMin(ROW_GAP),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    // Your name as the sign says it, in a box like one that is typed into,
+    // which nothing is: as big as a field's words, or smaller for a name
+    // too long for them.
+    let whose = fill(&said.sign_whose, &[("name", name)]);
+    let size = fitted_size(&whose, whose_room());
+    commands.spawn((
+        ChildOf(row),
+        Node {
+            flex_grow: 1.0,
+            min_width: Val::ZERO,
+            padding: UiRect::horizontal(Val::VMin(FIELD_PAD)),
+            align_items: AlignItems::Center,
+            border_radius: BorderRadius::all(Val::VMin(0.8)),
+            overflow: Overflow::clip(),
+            ..default()
+        },
+        BackgroundColor(colours.field),
+        Pickable::IGNORE,
+        children![window::words(whose, size, colours.name)],
+    ));
+    // The word, dropped down from here.
+    let wide = drop_wide();
+    let drop = commands
+        .spawn((
+            ChildOf(row),
+            SignTap::Drop,
+            TakesPress,
+            Button,
+            Node {
+                width: Val::VMin(wide),
+                flex_shrink: 0.0,
+                padding: UiRect::horizontal(Val::VMin(FIELD_PAD)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                border_radius: BorderRadius::all(Val::VMin(0.8)),
+                ..default()
+            },
+            BackgroundColor(colours.field),
+            Fill {
+                idle: colours.field,
+                lit: colours.button_lit,
+            },
+            children![
+                (SignChoice, window::words(said.places.of(chosen).to_string(), window::FIELD_TEXT, colours.name)),
+                (SignArrow, window::words(DOWN, ARROW_TEXT, colours.status)),
+            ],
+        ))
+        .id();
+    // The list it drops down: the nine, in Hajun's order, drawn as the
+    // gear's menu beside a friend is (`friends::menu`), under it and over
+    // everything else of the box.
+    let list = commands
+        .spawn((
+            ChildOf(drop),
+            SignList,
+            Node {
+                display: Display::None,
+                position_type: PositionType::Absolute,
+                top: Val::Percent(100.0),
+                left: Val::ZERO,
+                width: Val::Percent(100.0),
+                margin: UiRect::top(Val::VMin(0.6)),
+                flex_direction: FlexDirection::Column,
+                border: UiRect::all(Val::Px(1.0)),
+                ..default()
+            },
+            BackgroundColor(colours.menu),
+            BorderColor::all(colours.menu_rim),
+            GlobalZIndex(DIALOG_LAYER + 1),
+            Pickable::IGNORE,
+        ))
+        .id();
+    for place in Place::ALL {
+        let ticked = if place == chosen { Visibility::Inherited } else { Visibility::Hidden };
+        commands.spawn((
+            ChildOf(list),
+            SignTap::Pick(place),
+            TakesPress,
+            Button,
+            Node {
+                height: Val::VMin(PICK_ROW),
+                flex_shrink: 0.0,
+                padding: UiRect::horizontal(Val::VMin(FIELD_PAD)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::SpaceBetween,
+                ..default()
+            },
+            BackgroundColor(colours.menu),
+            Fill {
+                idle: colours.menu,
+                lit: colours.menu_lit,
+            },
+            children![
+                window::words(said.places.of(place).to_string(), window::FIELD_TEXT, colours.name),
+                (SignTick(place), window::words(TICK, window::FIELD_TEXT, colours.name), ticked),
+            ],
+        ));
+    }
+    // That Confirm was not answered, in the colour of a warning, from the
+    // left under them; a line tall with nothing to say, so that nothing
+    // moves as it speaks.
+    commands.spawn((
+        ChildOf(pane),
+        SignNotice,
+        window::words("", window::NOTICE_TEXT, ui.colours.warn),
+        Node {
+            min_height: Val::VMin(window::NOTICE_TEXT * 1.2),
+            ..default()
+        },
+    ));
+    commands.spawn((
+        ChildOf(pane),
+        window::choices(),
+        children![
+            (SignTap::Cancel, window::choice(said.cancel.clone(), Look::No)),
+            (SignTap::Save, SignSave, window::choice(said.confirm.clone(), Look::Greyed)),
+        ],
+    ));
+}
+
+/// How wide the box the word is dropped down from is, and its list: the
+/// widest of the nine words as this device has them (`words.land.places`),
+/// and beside it the arrow or the tick, whichever is wider, with room either
+/// side.
+fn drop_wide() -> f32 {
+    let places = &ui().words.land.places;
+    let widest = Place::ALL.into_iter().map(|place| crate::quick::em_width(places.of(place))).fold(0.0, f32::max);
+    let mark = (crate::quick::em_width(DOWN) * ARROW_TEXT).max(crate::quick::em_width(TICK) * window::FIELD_TEXT);
+    widest * window::FIELD_TEXT + 1.2 + mark + 2.0 * FIELD_PAD
+}
+
+/// How much room the words in the box with your name in it have across,
+/// beside the box the word is dropped down from.
+fn whose_room() -> f32 {
+    BOX_WIDE - 2.0 * window::PAD - ROW_GAP - drop_wide() - 2.0 * FIELD_PAD
+}
+
+/// How big `words` are written in the box with your name in it, `room`
+/// across: as big as a field's words, or as much smaller as a long name
+/// needs to fit on its line.
+fn fitted_size(words: &str, room: f32) -> f32 {
+    let wide = crate::quick::em_width(words);
+    if wide * window::FIELD_TEXT <= room { window::FIELD_TEXT } else { room / wide }
 }
 
 #[cfg(test)]
@@ -1031,6 +1426,49 @@ mod tests {
         assert!(!near_enough(&plot, Vec3::new(9.0, 3.0, 10.5 + 1.0), false));
         // Its point over the middle of the sign's top.
         assert_eq!(tip_of(&plot), Vec3::new(9.0, 0.3 + SIGN_HIGH + OVER_THE_TOP, 10.5));
+    }
+
+    #[test]
+    fn a_sign_says_your_name_and_the_word_you_chose() {
+        assert_eq!(words_for("Hajooon", &rule::Sign::default()), "Hajooon's\nland");
+        assert_eq!(words_for("Hajooon", &rule::Sign::Says(Place::Wonderland)), "Hajooon's\nwonderland");
+        // Words of anyone's own, kept from the morning they could be
+        // written: whose land it is (`land::WORDS`, off).
+        assert!(!rule::WORDS);
+        assert_eq!(words_for("Hajooon", &rule::Sign::Words("Hajun Shop".into())), "Hajooon's\nland");
+        // Each of the nine fits on the board, under the longest name there
+        // is, by the rule the board's words were held to (`land::sign`).
+        let longest = "W".repeat(roundtown_net::profile::LONGEST);
+        for place in Place::ALL {
+            assert!(rule::sign(&words_for(&longest, &rule::Sign::Says(place))).is_ok(), "{place:?}");
+        }
+    }
+
+    #[test]
+    fn the_box_has_room_for_every_word_and_your_name_and_its_list_drops_down_on_the_screen() {
+        // The box the word is dropped down from, and its list, as wide as
+        // the widest word and its tick.
+        let places = &ui().words.land.places;
+        for place in Place::ALL {
+            let wide = (ems(places.of(place)) + 0.3 + ems(TICK)) * window::FIELD_TEXT + 2.0 * FIELD_PAD;
+            assert!(wide <= drop_wide(), "{place:?}: {wide} of {}", drop_wide());
+        }
+        // And no wider than it needs: the name beside it has the rest.
+        assert!(drop_wide() < 0.45 * (BOX_WIDE - 2.0 * window::PAD), "{}", drop_wide());
+        // Your name beside it: a name as most are, as big as a field's
+        // words; the longest there is, smaller, and still big enough to
+        // read.
+        assert_eq!(fitted_size("Hajooon's", whose_room()), window::FIELD_TEXT);
+        let longest = format!("{}'s", "W".repeat(roundtown_net::profile::LONGEST));
+        let size = fitted_size(&longest, whose_room());
+        assert!(size < window::FIELD_TEXT && size > 1.6, "{size}");
+        assert!(ems(&longest) * size <= whose_room() + 1e-3);
+        // The list's foot on the screen of a phone lying on its side, under
+        // the box's title and the word, each word as tall as a button with
+        // words on it, for a finger.
+        let foot = CHOOSER_DOWN + window::PAD + window::TITLE * 1.25 + 2.0 + window::FIELD_HEIGHT + 0.6 + Place::ALL.len() as f32 * PICK_ROW;
+        assert!(foot < 95.0, "{foot}");
+        assert!(PICK_ROW >= window::CHOICE_HEIGHT);
     }
 
     /// How wide `line` is in ems, set in the game's own fonts, each letter

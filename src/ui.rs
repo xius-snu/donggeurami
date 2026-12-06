@@ -1978,26 +1978,67 @@ pub(crate) struct StorageWords {
 
 /// The land's words (`land`, since 2026-11-20): what the sign of a plot
 /// says, `{name}` being whose it is (Hajun: "the plotsign should just say
-/// "hajun's land""). A `\n` in it begins a new line on the board. And
-/// what someone of the computer's goes by who walks the land of a real
-/// person who is not here (`resident`, since 2026-11-24; Hajun: "if the
-/// npc is named after a real person, it should say like "bunnihihi's
-/// bot""), `{name}` being that person. And the box your own sign's words
-/// are typed into (`land::sign`, since 2026-12-06): its title, what it
-/// says under them when they have a common swear word in them, when they
-/// do not fit on the board, and when the server has not answered Save, and
-/// its two buttons.
+/// "hajun's land"") and, since later on 2026-12-06, `{place}` the word for
+/// it they chose ([`PlaceWords`]). A `\n` in it begins a new line on the
+/// board. And what someone of the computer's goes by who walks the land of
+/// a real person who is not here (`resident`, since 2026-11-24; Hajun: "if
+/// the npc is named after a real person, it should say like "bunnihihi's
+/// bot""), `{name}` being that person. And the box your sign is changed in
+/// (`land::sign`, since 2026-12-06): its title, the box with your name in
+/// it beside the word dropped down (`{name}`, since later that day), what
+/// it says when the server has not answered Confirm, and its two buttons;
+/// and what the box words of your own were typed into said under them
+/// when they had a common swear word in them and when they did not fit on
+/// the board (that box off since later that day,
+/// `roundtown_net::land::WORDS`).
 #[derive(Deserialize, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LandWords {
     pub sign: String,
     pub bot: String,
+    pub places: PlaceWords,
     pub sign_title: String,
-    pub sign_refused: String,
-    pub sign_long: String,
+    pub sign_whose: String,
     pub sign_unsaved: String,
     pub cancel: String,
-    pub save: String,
+    pub confirm: String,
+    pub sign_refused: String,
+    pub sign_long: String,
+}
+
+/// The words that may follow a name on a plot's sign
+/// (`roundtown_net::land::Place`, since later on 2026-12-06), one for each
+/// of Hajun's nine, as the box your sign is changed in drops them down.
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PlaceWords {
+    pub land: String,
+    pub house: String,
+    pub shop: String,
+    pub wonderland: String,
+    pub island: String,
+    pub apartment: String,
+    pub building: String,
+    pub lounge: String,
+    pub property: String,
+}
+
+impl PlaceWords {
+    /// The words for `place`.
+    pub(crate) fn of(&self, place: roundtown_net::land::Place) -> &str {
+        use roundtown_net::land::Place;
+        match place {
+            Place::Land => &self.land,
+            Place::House => &self.house,
+            Place::Shop => &self.shop,
+            Place::Wonderland => &self.wonderland,
+            Place::Island => &self.island,
+            Place::Apartment => &self.apartment,
+            Place::Building => &self.building,
+            Place::Lounge => &self.lounge,
+            Place::Property => &self.property,
+        }
+    }
 }
 
 /// The tables the four games of 2026-11-18 are played at (`table`): what
@@ -2437,6 +2478,9 @@ pub(crate) struct GamesWords {
     /// What first place is paid, under the price on each card (since
     /// 2026-11-29), `{coins}` the coin's picture and how many.
     pub reward: String,
+    /// Along the selector's foot where the price and the reward stood (since
+    /// 2026-12-06, `games::COSTS_IN_THE_FOOT`).
+    pub earn: String,
     pub online_only: String,
     pub refused_coins: String,
     pub refused_busy: String,

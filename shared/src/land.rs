@@ -94,24 +94,27 @@
 //! which their group's being elsewhere can make of them. A made-up lot
 //! may be in every channel.
 //!
-//! **A plot's sign says whose land it is, or what its owner wrote on it**
-//! (since 2026-12-06; Hajun: "ur plot's sign, the one with the "username's
-//! land" thing should have a proximity thing as well with a pencil/edit
-//! icon. and when u press it, it gives a small popup where it has the
-//! current name "username's land" in a textbox and u can edit the whole
-//! thing and cancel/save buttons. so if u edit it to like "Hajun Shop" it
-//! will just say Hajun Shop in the sign without the 's land. the textbox
-//! should allow pressing enter to give newline (max 2 lines) and also
-//! should go to the next line automatically when u reach the character
-//! length limit for that line depending on the sign size."). What may be
-//! written is one rule for the device's box and the server ([`sign`]): at
-//! most [`SIGN_LINES`] lines of [`SIGN_LINE`] widths, of what the game
-//! writes ([`crate::text`]), with no common swear word. The owner asks
-//! ([`Ask::Sign`]), the server keeps it with the account and answers
+//! **A plot's sign says whose land it is: its owner's name, and the word
+//! for it they chose** (since later on 2026-12-06; Hajun: "for the plot
+//! sign, i actually dont want free text cuz thats a bit risky, so instead
+//! the popup will be a uneditable textbox with just "username's " and the
+//! next part is a dropdown that is default selected as "land", and u can
+//! press the dropdown to change it from "land" to "house" or "shop" or
+//! "wonderland" or "island" or "apartment" or "building" or "lounge" or
+//! "property""): "Hajun's shop" ([`Place`], [`Sign`]). The owner asks
+//! ([`Ask::Place`]), the server keeps it with the account and answers
 //! ([`Tell::Signed`]), and it goes to everyone as the rest of a plot does
-//! ([`Deed::sign`]): nothing of its own, for nearly every sign, which then
-//! says whose land it is in each device's own words, under whatever name
-//! its owner goes by now.
+//! ([`Deed::sign`]), each device saying it in its own words, under
+//! whatever name its owner goes by now.
+//!
+//! From the morning of that day until then a sign could say words of its
+//! owner's own instead (Hajun, 2026-12-05: "ur plot's sign ... when u press
+//! it, it gives a small popup where it has the current name "username's
+//! land" in a textbox and u can edit the whole thing"), held to one rule
+//! on both sides ([`sign`]: at most [`SIGN_LINES`] lines of [`SIGN_LINE`]
+//! widths, of what the game writes, [`crate::text`], with no common swear
+//! word). That is turned off on both sides, as typed chat is ([`WORDS`],
+//! `chat::TYPED`), and kept behind the switch.
 
 use bevy::math::{Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
@@ -316,26 +319,128 @@ pub fn sign(words: &str) -> Result<Option<String>, Unwritten> {
     Ok(Some(lines.join("\n")))
 }
 
+/// Whether a sign may say words of its owner's own ([`sign`], [`Ask::Sign`],
+/// [`Sign::Words`]): from the morning of 2026-12-06, and not since later
+/// that day (Hajun: "for the plot sign, i actually dont want free text cuz
+/// thats a bit risky"). Off on both sides, as typed chat is
+/// (`chat::TYPED`): the server lets no words through and has a sign say
+/// none it kept, and the device's box for them is not put up; what does
+/// all that is kept behind it.
+pub const WORDS: bool = false;
+
+/// The word after its owner's name on a plot's sign (since later on
+/// 2026-12-06), "Hajun's shop": Hajun's nine, in his order, which the box
+/// your sign is changed in drops down ("default selected as "land"").
+/// Each device says it in its own words (`words.land.places`); what goes
+/// between them is which it is, and what is kept, by the server
+/// (`players.place`) and by a device offline, its [`Place::key`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub enum Place {
+    #[default]
+    Land,
+    House,
+    Shop,
+    Wonderland,
+    Island,
+    Apartment,
+    Building,
+    Lounge,
+    Property,
+}
+
+impl Place {
+    /// Every one, in Hajun's order.
+    pub const ALL: [Place; 9] = [
+        Place::Land,
+        Place::House,
+        Place::Shop,
+        Place::Wonderland,
+        Place::Island,
+        Place::Apartment,
+        Place::Building,
+        Place::Lounge,
+        Place::Property,
+    ];
+
+    /// What it is kept as: Hajun's word for it.
+    pub fn key(self) -> &'static str {
+        match self {
+            Place::Land => "land",
+            Place::House => "house",
+            Place::Shop => "shop",
+            Place::Wonderland => "wonderland",
+            Place::Island => "island",
+            Place::Apartment => "apartment",
+            Place::Building => "building",
+            Place::Lounge => "lounge",
+            Place::Property => "property",
+        }
+    }
+
+    /// The one kept as `key`, if any is.
+    pub fn from_key(key: &str) -> Option<Place> {
+        Self::ALL.into_iter().find(|place| place.key() == key)
+    }
+}
+
+/// What a plot's sign says (since later on 2026-12-06): whose land it is, by
+/// its owner's name and the word for it they chose ([`Place`]), "Hajun's
+/// land" as every sign begins; or, while signs may be written on
+/// ([`WORDS`], off), words of its owner's own, as [`sign`] gives them back.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub enum Sign {
+    Says(Place),
+    Words(String),
+}
+
+impl Default for Sign {
+    fn default() -> Self {
+        Sign::Says(Place::Land)
+    }
+}
+
+impl Sign {
+    /// What a sign kept from before says now, read back by the server as it
+    /// starts and by a device offline: words of its owner's own held to the
+    /// rule again ([`sign`]), and none while signs may not be written on
+    /// ([`WORDS`]); in place of what may not be said, whose land it is, as
+    /// every sign begins.
+    pub fn as_kept(self) -> Sign {
+        match self {
+            Sign::Words(words) if WORDS => sign(&words).ok().flatten().map_or_else(Sign::default, Sign::Words),
+            Sign::Words(_) => Sign::default(),
+            says => says,
+        }
+    }
+}
+
 /// What a device asks about land (since 2026-12-06).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub enum Ask {
-    /// Write this on the sign of my plot: its lines, a new line between
-    /// two, or nothing, for it to say whose land it is again, as every
-    /// sign begins. It is my own sign and nobody else's, there being no
-    /// way to name another. The server goes by the rule ([`sign`]) whatever
-    /// the device's box let through, keeps it with my account, tells
-    /// everyone in my channel ([`Deed::sign`]), and answers
-    /// ([`Tell::Signed`]).
+    /// Write this on the sign of my plot (the morning of 2026-12-06): its
+    /// lines, a new line between two, or nothing, for it to say whose land
+    /// it is again, as every sign begins. Only while signs may be written
+    /// on ([`WORDS`], off since later that day): the server does nothing
+    /// with it otherwise and answers nothing, as with a line of chat typed.
+    /// It is my own sign and nobody else's, there being no way to name
+    /// another. The server goes by the rule ([`sign`]) whatever the
+    /// device's box let through, keeps it with my account, tells everyone
+    /// in my channel ([`Deed::sign`]), and answers ([`Tell::Signed`]).
     Sign(String),
+    /// The sign of my plot is to say this word after my name (since later
+    /// on 2026-12-06): mine and nobody else's, kept with my account, told
+    /// to everyone in my channel ([`Deed::sign`]) and answered
+    /// ([`Tell::Signed`]).
+    Place(Place),
 }
 
 /// What the server tells a device about land (since 2026-12-06).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub enum Tell {
-    /// What came of [`Ask::Sign`]: what your sign says now, as it is kept
-    /// (`None`: whose land it is), or why it cannot say what was asked,
-    /// and says what it said. For the box to go, or to say why not.
-    Signed(Result<Option<String>, Unwritten>),
+    /// What came of [`Ask::Place`] (or of [`Ask::Sign`]): what your sign
+    /// says now, as it is kept, or why it cannot say what was asked, and
+    /// says what it said. For the box to go, or to say why not.
+    Signed(Result<Sign, Unwritten>),
 }
 
 /// The plot someone standing `at`, across the ground, is on, if any
@@ -435,12 +540,13 @@ pub struct Deed {
     pub name: String,
     pub look: String,
     pub holder: Holder,
-    /// What its sign says, if its owner wrote it themselves ([`sign`],
-    /// since 2026-12-06): a line or two, a new line between them. `None`,
-    /// as nearly every sign: whose land it is, in the words of whoever's
-    /// device reads it and by the name its owner has now (`name`). Whoever
-    /// keeps the channels puts it on ([`Estate::deeds`] knows nobody's).
-    pub sign: Option<String>,
+    /// What its sign says ([`Sign`], since 2026-12-06): whose land it is,
+    /// by the name its owner has now (`name`) and the word they chose, in
+    /// the words of whoever's device reads it ("land", as every sign
+    /// begins); or, while signs may be written on ([`WORDS`], off), words
+    /// its owner wrote themselves. Whoever keeps the channels puts it on
+    /// ([`Estate::deeds`] knows nobody's).
+    pub sign: Sign,
 }
 
 /// The order the plots of a channel are taken in, thrown afresh as the
@@ -510,7 +616,7 @@ fn made_up_deeds(mine: usize, order: &Order) -> Vec<Deed> {
                 name: lot.name,
                 look: lot.look,
                 holder: Holder::Minded,
-                sign: None,
+                sign: Sign::default(),
             }
         })
         .collect();
@@ -893,7 +999,7 @@ impl Estate {
                     name,
                     look,
                     holder,
-                    sign: None,
+                    sign: Sign::default(),
                 })
             })
             .collect();
@@ -1368,6 +1474,27 @@ mod tests {
     }
 
     #[test]
+    fn a_sign_says_its_owner_s_name_and_one_of_hajun_s_nine_words_land_until_another_is_chosen() {
+        assert_eq!(
+            Place::ALL.map(Place::key),
+            ["land", "house", "shop", "wonderland", "island", "apartment", "building", "lounge", "property"]
+        );
+        assert_eq!((Place::default(), Sign::default()), (Place::Land, Sign::Says(Place::Land)));
+        for place in Place::ALL {
+            assert_eq!(Place::from_key(place.key()), Some(place));
+        }
+        for unknown in ["", "Land", "land ", "Hajun Shop", "Hajun\nShop"] {
+            assert_eq!(Place::from_key(unknown), None, "{unknown:?}");
+        }
+        // And nothing of anyone's own on one (Hajun: "i actually dont want
+        // free text cuz thats a bit risky"): words kept from the morning it
+        // could, read back, say whose land it is.
+        assert!(!WORDS);
+        assert_eq!(Sign::Words("Hajun Shop".into()).as_kept(), Sign::default());
+        assert_eq!(Sign::Says(Place::Wonderland).as_kept(), Sign::Says(Place::Wonderland));
+    }
+
+    #[test]
     fn a_sign_with_a_swear_word_on_it_is_refused_as_a_name_is() {
         assert_eq!(sign("fuck"), Err(Unwritten::Rude));
         assert_eq!(sign("Hajun's\nshitty shop"), Err(Unwritten::Rude));
@@ -1388,29 +1515,45 @@ mod tests {
     fn what_a_sign_says_goes_over_the_wire_with_its_deed_and_is_asked_and_answered() {
         use crate::{Ask as Asked, Tell as Told};
         // Asked and answered: each comes back as it went.
+        let asked = postcard::to_allocvec(&Asked::Land(Ask::Place(Place::Wonderland))).unwrap();
+        assert!(matches!(postcard::from_bytes(&asked).unwrap(), Asked::Land(Ask::Place(Place::Wonderland))));
         let asked = postcard::to_allocvec(&Asked::Land(Ask::Sign("Hajun\nShop".into()))).unwrap();
         assert!(matches!(postcard::from_bytes(&asked).unwrap(), Asked::Land(Ask::Sign(words)) if words == "Hajun\nShop"));
-        for answer in [Ok(Some("Hajun\nShop".to_string())), Ok(None), Err(Unwritten::Long), Err(Unwritten::Rude)] {
+        for answer in [
+            Ok(Sign::Says(Place::Shop)),
+            Ok(Sign::default()),
+            Ok(Sign::Words("Hajun\nShop".into())),
+            Err(Unwritten::Long),
+            Err(Unwritten::Rude),
+        ] {
             let told = postcard::to_allocvec(&Told::Land(Tell::Signed(answer.clone()))).unwrap();
             assert!(matches!(postcard::from_bytes(&told).unwrap(), Told::Land(Tell::Signed(back)) if back == answer));
         }
-        // A deed with its sign, and one without: a byte more than it was
-        // for nearly every sign there is.
+        // A deed with its sign: two bytes, whichever word it says (two
+        // more than it was before 2026-12-06, one more than in the
+        // morning's, for a sign with nothing of its own); words of its
+        // owner's own, as many more as there are of them.
         let plain = Deed {
             plot: 3,
             who: 7,
             name: "Hajooon".into(),
             look: "boy_whitejeans".into(),
             holder: Holder::Here,
-            sign: None,
+            sign: Sign::default(),
         };
-        let written = Deed {
-            sign: Some("Hajun\nShop".into()),
+        let shop = Deed {
+            sign: Sign::Says(Place::Shop),
             ..plain.clone()
         };
-        let (short, long) = (postcard::to_allocvec(&plain).unwrap(), postcard::to_allocvec(&written).unwrap());
-        assert_eq!(long.len(), short.len() + 1 + "Hajun\nShop".len());
+        let written = Deed {
+            sign: Sign::Words("Hajun\nShop".into()),
+            ..plain.clone()
+        };
+        let [short, chosen, long] = [&plain, &shop, &written].map(|deed| postcard::to_allocvec(deed).unwrap());
+        assert_eq!(chosen.len(), short.len());
+        assert_eq!(long.len(), short.len() + "Hajun\nShop".len());
         assert_eq!(postcard::from_bytes::<Deed>(&long).unwrap(), written);
+        assert_eq!(postcard::from_bytes::<Deed>(&chosen).unwrap(), shop);
         assert_eq!(postcard::from_bytes::<Deed>(&short).unwrap(), plain);
         // A whole channel, every one of 48 with the longest name and the
         // most a sign can say, in Hangul, three bytes a syllable: under
@@ -1424,7 +1567,7 @@ mod tests {
                 name: "\u{D558}".repeat(crate::profile::LONGEST / 2),
                 look: "boy_whitejeans".into(),
                 holder: Holder::Here,
-                sign: Some(most.clone()),
+                sign: Sign::Words(most.clone()),
             })
             .collect();
         let bytes = postcard::to_allocvec(&Told::Plots(all)).unwrap();

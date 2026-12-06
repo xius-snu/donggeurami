@@ -6,6 +6,7 @@
 
 ## Contents
 
+0000000. Later on 2026-12-06, the evening: the jump, the check and the two arrows a little bigger again
 000000. The fix pass of 2026-12-06: the aim waits for the computer's thinking, knock offs go to whoever went into them, and who knocked whom onto breaking ice is said
 00000. Later still on 2026-12-06: the computer's players see the turn, take what is there, and each plays as its kind, by chance; they walk to their places before the game
 0000. Later on 2026-12-06: knock offs in the results where the turns survived were, and a few SR for them (`docs/ranks.md`)
@@ -21,6 +22,26 @@
 6. Later still on 2026-11-18, after a play-test: the camera comes in as the ice breaks, a hit is felt, nothing stands over the play, the ice breaks into pieces, and whoever wins has a moment
 7. Later on 2026-11-18, after a check of it: the last person to leave is paid for their place online too, where you came is the game's own word for it, a device that comes back is held ready if it was, and every slide begins on every device the moment it begins
 8. Since 2026-11-18 Knock Off is a game people play, online and offline: four on a disc of ice in the sea, everyone aiming at once in secret and sliding at once, the ice breaking a metre a turn
+
+## Later on 2026-12-06, the evening: the jump, the check and the two arrows a little bigger again
+
+Hajun, with APK 84 out: "in the knock off minigame, i think u can increase
+the size of all these buttons slightly: jump/check/arrowup/arrowdown."
+
+The four round buttons are 15 vmin across where they were 13 (mine: the
+15, about a sixth more), Ready's check with its middle still on the town's
+jump button's; the jump to its left, the down arrow over the check, the
+meter and its number over that, the up arrow over them and the chat's
+bubble over the jump each moved out by as much as the buttons grew, the
+gaps between them as they were (`knock_off::screen`'s `READY`, `DOWN`,
+`BAR`, `NUMBER`, `UP`, `CHAT`; `KNOCK_OFF_JUMP`, `src/lib.rs`). The fan
+of things to say that the bubble opens now stands over the jump button's
+left half, above it, where it was all to its left; its test says either
+will do (mine).
+
+Checked: the screen's tests; run hidden on the desktop, offline, a table
+of Knock Off joined and its aim drawn with the four at their new size.
+Seen on no phone.
 
 ## 2026-12-06, the fix pass: the aim waits for the computer's thinking, knock offs go to whoever went into them, and who knocked whom onto breaking ice is said
 

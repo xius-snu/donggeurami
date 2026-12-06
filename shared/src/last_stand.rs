@@ -141,9 +141,11 @@ pub fn waiting_spot(seat: usize) -> Vec3 {
 /// How a game of Last Stand fills, starts and pays: one to four people and
 /// never the computer, beginning 15 s after the last person joined, or at
 /// once with four (alone too, mine, so that nobody waits for a second
-/// person who is not coming; Hajun said "2~4"); 50 coins to join, and 400
-/// at the most to each ([`prizes`]; its card is off, and was left at these
-/// when every other game went to 100 and 400 on 2026-11-29).
+/// person who is not coming; Hajun said "2~4"); nothing to join since
+/// 2026-12-06, and 50 less than it paid each until then, 350 at the most and
+/// 50 off for no wave cleared ([`prizes`], `table`'s account: when it was 50
+/// coins to join, and 400 at the most to each; its card is off, and was left
+/// at those when every other game went to 100 and 400 on 2026-11-29).
 pub const SHAPE: table::Shape = table::Shape {
     most: 4,
     fewest: 1,
@@ -151,9 +153,13 @@ pub const SHAPE: table::Shape = table::Shape {
     wait: 15.0,
     countdown: 5.0,
     results: 20.0,
-    fee: 50,
-    first: 400,
+    fee: 0,
+    first: 350,
 };
+
+/// What a game is worth less to each of its people than ten coins a wave cleared, in coins:
+/// the 50 it cost to join until 2026-12-06 (`table`'s account).
+const STAKE: i32 = 50;
 
 /// Something asked in a game of Last Stand ([`Ask::LastStand`](crate::Ask::LastStand)).
 /// The rest of what a player does is asked as in Bridge Wars, and the
@@ -317,10 +323,12 @@ pub fn arrival(seat: usize) -> (Vec3, Quat) {
 
 /// What each seat is paid, from how the game came out (`results.places`, `scores`, `total`);
 /// `people[seat]` is false for the computer's seats, which are paid nothing. Every person
-/// alike, 10 coins for every wave the table cleared together (`total`), up to 400: five
-/// waves give the fee back.
-pub fn prizes(results: &table::Results, people: &[bool]) -> Vec<u32> {
-    let each = results.total.unwrap_or(0).saturating_mul(10).min(SHAPE.first);
+/// alike, 10 coins for every wave the table cleared together (`total`), up to 400, less
+/// [`STAKE`] since 2026-12-06: five waves come out even, fewer lose a little, to 50 for none,
+/// and more win, to 350.
+pub fn prizes(results: &table::Results, people: &[bool]) -> Vec<i32> {
+    let most = SHAPE.first + STAKE;
+    let each = results.total.unwrap_or(0).saturating_mul(10).min(most as u32) as i32 - STAKE;
     (0..results.places.len())
         .map(|seat| if people.get(seat).copied().unwrap_or(false) { each } else { 0 })
         .collect()

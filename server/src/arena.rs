@@ -3140,9 +3140,11 @@ fn free_to_go(body_of: &Body, body: Entity, arenas: &Arenas, tables: &Tables) ->
         }
 }
 
-/// Gives the account `account` `amount` coins, saying why: in the database,
-/// which tells their device as it answers (`fees::credited`); with none, at
-/// once, here, if they are here.
+/// Gives the account `account` `amount` coins, saying why, or takes them,
+/// for less than nothing (since 2026-12-06, last place: [`PRIZES`]), as far
+/// as the account goes and no further, as "Bridge Wars loss": in the
+/// database, which tells their device as it answers (`fees::credited`);
+/// with none, at once, here, if they are here.
 #[allow(clippy::too_many_arguments)]
 fn pay(
     bank: &Bank,
@@ -3150,21 +3152,21 @@ fn pay(
     bodies: &mut Bodies,
     tells: &mut MessageWriter<ToClients<Tell>>,
     account: u64,
-    amount: u32,
+    amount: i32,
     why: &'static str,
     game: Option<u32>,
 ) {
     if amount == 0 {
         return;
     }
-    if bank.kept() {
-        bank.credit(account, amount, why, game);
+    let why = if amount < 0 { "Bridge Wars loss" } else { why };
+    if crate::fees::settle(bank, account, amount, why, game) {
         return;
     }
     if let Some(&body) = everyone.0.get(&Who(account))
         && let Ok((mut body_of, ..)) = bodies.get_mut(body)
     {
-        body_of.coins = body_of.coins.saturating_add(amount);
+        body_of.coins = roundtown_net::table::after(body_of.coins, amount);
         if let Some(device) = body_of.client {
             tell(tells, device, Tell::Balance(body_of.coins));
         }
@@ -3313,7 +3315,9 @@ pub(crate) fn hear(
                         !paying.contains(entity)
                             && bodies.get(entity).is_ok_and(|(body_of, ..)| free_to_go(body_of, entity, &arenas, &tables))
                     });
-                    let pays = entity.and_then(|entity| bodies.get(entity).ok()).is_some_and(|(body_of, ..)| body_of.coins >= FEE);
+                    let pays = entity
+                        .and_then(|entity| bodies.get(entity).ok())
+                        .is_some_and(|(body_of, ..)| body_of.coins.checked_sub(FEE).is_some());
                     match entity {
                         Some(entity) if free && pays => going.push(entity),
                         Some(entity) if free && entity == body => cannot_pay = true,
@@ -3335,8 +3339,9 @@ pub(crate) fn hear(
                 }
                 // Kept in the database: each fee taken there, and all of
                 // them seated together once every one has been answered
-                // ([`paid`]), as the tables' are.
-                if bank.kept() {
+                // ([`paid`]), as the tables' are. With no fee (since
+                // 2026-12-06), nothing to take and nobody to wait for.
+                if bank.kept() && FEE > 0 {
                     let token = arenas.next_pending;
                     arenas.next_pending = token.wrapping_add(1);
                     let mut pending = Pending {
@@ -3361,7 +3366,9 @@ pub(crate) fn hear(
                 }
                 // Kept here alone, with no database: taken at once.
                 for &entity in &going {
-                    if let Ok((mut body_of, ..)) = bodies.get_mut(entity) {
+                    if FEE > 0
+                        && let Ok((mut body_of, ..)) = bodies.get_mut(entity)
+                    {
                         body_of.coins -= FEE;
                         if let Some(device) = body_of.client {
                             tell(&mut tells, device, Tell::Balance(body_of.coins));
@@ -3739,9 +3746,13 @@ pub(crate) fn run(
         // The fee back to whoever left before the fight began
         // ([`Game::vacate`]): first, before a game its last person has
         // left is closed.
+        // (Nothing, since 2026-12-06: there is no fee.)
         for account in std::mem::take(&mut game.refunds) {
+            if FEE == 0 {
+                continue;
+            }
             info!("Bridge Wars game {}: {account} left before the fight, and has the fee back", game.id);
-            pay(&bank, &everyone, &mut bodies, &mut tells, account, FEE, "Bridge Wars refund", Some(game.id));
+            pay(&bank, &everyone, &mut bodies, &mut tells, account, FEE as i32, "Bridge Wars refund", Some(game.id));
         }
         if game.closing {
             end(&mut commands, &mut tells, game, &mut bodies, &mut everyone, &mut towns, now);
@@ -5253,8 +5264,8 @@ mod tests {
             changes.iter().map(|(who, change)| (*who, change.delta)).collect::<Vec<_>>()
         };
         // Team 1 out first, then theirs, two teams still in, and Leave
-        // pressed: third, 150 coins, a third's climb (it was `1`, second's
-        // 117, and nothing paid).
+        // pressed: third, 50 coins (150 for a fee of 100 until 2026-12-06),
+        // a third's climb (it was `1`, second's 117, and nothing paid).
         let (played, coins) = given_up_by_the_system(|game| {
             for seat in [1, 5] {
                 game.out[seat] = true;
@@ -5267,13 +5278,14 @@ mod tests {
             game.elapsed = 600.0;
             game.step(0.05);
         });
-        assert_eq!((places(&played), coins), (vec![2, 3, 0, 0], 1_150));
+        assert_eq!((places(&played), coins), (vec![2, 3, 0, 0], 1_050));
         assert_eq!(rated(&played), [(1, 73)]);
         // Left with every team in, and nobody of their own team left in
         // play with them gone (the computer's teammate out before them):
-        // last, nothing paid, a last's climb.
+        // last, a last's loss (100 since 2026-12-06, nothing to join; until
+        // then nothing paid, the fee down), a last's climb.
         let (played, coins) = given_up_by_the_system(|game| game.out[4] = true);
-        assert_eq!((places(&played), coins), (vec![3, 0, 0, 0], 1_000));
+        assert_eq!((places(&played), coins), (vec![3, 0, 0, 0], 900));
         assert_eq!(rated(&played), [(1, 30)]);
     }
 
@@ -5288,7 +5300,7 @@ mod tests {
         let places = |played: &Played| played.sides.iter().map(|side| side.place).collect::<Vec<_>>();
         let out_first = |game: &mut Game| game.out[0] = true;
         assert!(left_by_the_system(out_first, |_, _| {}, 700).is_none());
-        // The teammate goes on to win: first, 400 coins, though they left
+        // The teammate goes on to win: first, 300 coins, though they left
         // with all four teams in, which was last and nothing until now.
         let won = left_by_the_system(
             out_first,
@@ -5300,7 +5312,7 @@ mod tests {
             60,
         );
         let (played, coins, ran) = won.expect("the game is over");
-        assert_eq!((places(&played), coins), (vec![0, 2, 2, 1], 1_400));
+        assert_eq!((places(&played), coins), (vec![0, 2, 2, 1], 1_300));
         // (And it is written down that they had left it: the word of where
         // their team came is of a game they are no longer in.)
         assert_eq!(played.left.len(), 1);
@@ -5326,7 +5338,7 @@ mod tests {
             60,
         );
         let (played, coins, ran) = third.expect("their team is out");
-        assert_eq!((places(&played), coins), (vec![2, 3, 0, 0], 1_150));
+        assert_eq!((places(&played), coins), (vec![2, 3, 0, 0], 1_050));
         assert!((21..=24).contains(&ran), "rated and paid as their team went out, {ran} runs in");
         // Gone while still standing, the same: the team plays on a player
         // short, and they are paid as it comes.
@@ -5340,7 +5352,7 @@ mod tests {
             60,
         );
         let (played, coins, _) = quit.expect("their team is out");
-        assert_eq!((places(&played), coins), (vec![3, 0, 0, 0], 1_000));
+        assert_eq!((places(&played), coins), (vec![3, 0, 0, 0], 900));
     }
 
     #[test]
@@ -5353,7 +5365,7 @@ mod tests {
         // counted out there, last and nothing. Now it plays on for where
         // the teammate comes, as it does for whoever pressed Exit.
         assert!(run_by_the_system(out_first, |_, _| {}, 900, false).is_none());
-        // The teammate wins it, well after the minute: first, 400 coins.
+        // The teammate wins it, well after the minute: first, 300 coins.
         let won = run_by_the_system(
             out_first,
             |game, ran| match ran {
@@ -5365,13 +5377,13 @@ mod tests {
             false,
         );
         let (played, coins, ran) = won.expect("the game is over");
-        assert_eq!((places(&played), coins), (vec![0, 2, 2, 1], 1_400));
+        assert_eq!((places(&played), coins), (vec![0, 2, 2, 1], 1_300));
         assert!((721..=722).contains(&ran), "rated and paid as it ended, {ran} runs in");
         // (They never left it: the word of where their team came is of the
         // game their app has on its screen, when it is back.)
         assert!(played.left.is_empty());
         // The teammate out after the minute, the others still at it: last,
-        // nothing, and the game done with there and then.
+        // a last's loss, and the game done with there and then.
         let lost = run_by_the_system(
             out_first,
             |game, ran| {
@@ -5383,7 +5395,7 @@ mod tests {
             false,
         );
         let (played, coins, ran) = lost.expect("their team is out");
-        assert_eq!((places(&played), coins), (vec![3, 0, 0, 0], 1_000));
+        assert_eq!((places(&played), coins), (vec![3, 0, 0, 0], 900));
         assert!((701..=704).contains(&ran), "done with as their team went out, {ran} runs in");
         // Their team out already as the app is put away, others still at
         // it: the minute, as ever (they may be back to its panel), and then
@@ -5406,14 +5418,14 @@ mod tests {
             false,
         );
         let (played, coins, ran) = waited.expect("given up after the minute");
-        assert_eq!((places(&played), coins), (vec![2, 3, 0, 0], 1_150));
+        assert_eq!((places(&played), coins), (vec![2, 3, 0, 0], 1_050));
         assert!((599..=604).contains(&ran), "after the minute, {ran} runs in");
         // Still in the fight and the app put away, nobody else connected:
         // the minute, and the game is given up as it stood, their team
         // counted out at that moment, as it has been since 2026-11-30.
         let idle = run_by_the_system(|_| {}, |_, _| {}, 700, false);
         let (played, coins, ran) = idle.expect("given up after the minute");
-        assert_eq!((places(&played), coins), (vec![3, 0, 0, 0], 1_000));
+        assert_eq!((places(&played), coins), (vec![3, 0, 0, 0], 900));
         assert!((599..=604).contains(&ran), "after the minute, {ran} runs in");
     }
 
@@ -5490,7 +5502,7 @@ mod tests {
         // The game plays on with nobody connected to it, well past the
         // minute that gives up a game with someone of it still in the
         // fight and their device gone: the body standing in it is nobody
-        // to wait for. Then their team wins: first, 400 coins, and the
+        // to wait for. Then their team wins: first, 300 coins, and the
         // word of where their team came is of a game they are no longer
         // in.
         let mut played = None;
@@ -5515,7 +5527,7 @@ mod tests {
         assert!((721..=722).contains(&ran), "{ran} runs in");
         assert_eq!(played.sides.iter().map(|side| side.place).collect::<Vec<_>>(), vec![0, 2, 2, 1]);
         assert_eq!(played.left, vec![1]);
-        assert_eq!(world.get::<Body>(body).expect("their body").coins, 1_400);
+        assert_eq!(world.get::<Body>(body).expect("their body").coins, 1_300);
         // And the body stood in their place is taken down with the game.
         for _ in 0..200 {
             if world.resource::<Arenas>().games.is_empty() {

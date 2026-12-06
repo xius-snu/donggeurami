@@ -552,8 +552,8 @@ mod tests {
         let bot = server.table().seats[1].body;
         let started = server.world.get::<Spot>(bot).expect("the computer's body").translation();
         // Played out: the computer lays its way across and holds the golden
-        // island, and the table is over, the computer's team first, with
-        // nothing to pay the person, who lost.
+        // island, and the table is over, the computer's team first, and the
+        // person, who lost, losing what it cost to join until 2026-12-06.
         let mut played = 0.0;
         while server.table().playing() {
             assert!(played < rules::PLAY_SECS + 5.0, "never over");
@@ -564,7 +564,7 @@ mod tests {
         println!("over at {when:.1} s of play, {played:.1} s of frames, {:?} won by {finish:?}", winner);
         assert_eq!((winner, finish), (Some(1), rules::Finish::Held));
         let results = server.table().results.clone().expect("how it came out");
-        assert_eq!((results.places, results.prizes.clone()), (vec![1, 0], vec![0, 0]));
+        assert_eq!((results.places, results.prizes.clone()), (vec![1, 0], vec![rules::LOST, 0]));
         assert!(results.scores[1] > 40 && results.scores[0] == 0, "{:?}", results.scores);
         // Its bridge, a rung at a time, each in the room; its body sent
         // where it went; the round and the kits on the table's entity.

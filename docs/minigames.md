@@ -9,6 +9,7 @@ share. Dated entries, newest first.
 
 ## Contents
 
+000000. Later on 2026-12-06: nothing to join any game; last place loses 100, taking no balance below 0, and every other place pays 100 less; "Play minigames to earn coins!" along the selector's foot; protocol 30
 00000. 2026-12-06: nobody holds a queue up by joining and leaving it over and over (House Builder's people alone: `docs/house-builder.md`)
 0000. 2026-12-03: at a game with a rank, everyone at the table is called by their rank (`docs/ranks.md`)
 000. 2026-11-30, latest: the selector opens while you search, its cards blocked out
@@ -21,6 +22,74 @@ share. Dated entries, newest first.
 5. Later on the evening of 2026-11-18: Knock Off's stick anywhere, Bridge Race's grants and dynamite, Last Stand's chests struck open
 6. The evening of 2026-11-18: Bridge Wars costs 50 too, prices drawn with the coin, and twelve asks after a play
 7. Since 2026-11-18 four new games are on the selector, each played at a table
+
+## Later on 2026-12-06: nothing to join any game; last place loses 100, taking no balance below nothing; every other place 100 less; "Play minigames to earn coins!"
+
+Hajun, with APK 84 out: "rn minigame has an entrance fee. i want it so it
+has no entrance fees, but instead, the last place is -100 coin, but ur
+balance cannot become less than 0, so u can still play when u have 50
+coin, but if ur last place, ur balance would become 0. and adjust the 1st
+2nd 3rd price accordingly so its 100 less than what it was before. and in
+the minigame selector where it says the entrance fee and 1st place reward
+coin, remove that and just put "Play minigames to earn coins!""
+
+- **Nothing to join**: every table's fee is 0 (`table::Shape::fee`), and
+  so are Bridge Wars' (`bridge_wars::FEE`) and House Builder's
+  (`builder::ENTRY`). Nothing is taken as you search, nothing given back
+  as you cancel or leave before play, and anyone can play, with 0 coins
+  too. The code that took a fee and gave it back is kept, and still does
+  for a fee that is not 0.
+- **Each place pays what it came away with before**: what it paid less
+  the 100 it had cost, so that nobody comes away with more or less than
+  they did. Knock Off and Bridge Wars 300, 100, 50 and -100; Blend In 300
+  and -100 at two, 300, 100 and -100 at three, 300, 100, 50 and -100 at
+  four; House Builder by how many built (`docs/house-builder.md`). Last
+  place is `table::LAST`, -100. Seats that tie share what the places they
+  take up pay, rounded toward nothing (all four out at once in Knock Off,
+  +87 each; third and fourth together, -25 each). The two games whose
+  cards are off cost 50 and lose that (mine): Bridge Race +60 to each
+  winner, -50 to each loser and nothing either way for a draw; Last Stand
+  10 a wave cleared less 50, from -50 to +350. Each game's sheet says it
+  (`knockoffgameevent.md` and the rest).
+- **A loss takes no balance below nothing**: online the server asks the
+  database to take it as far as the account goes and no further
+  (`fees::settle`, `Bank::lose`: the player's row held while it is read
+  and written, a line in `coin_changes` saying what went, "Knock Off loss"
+  and the like, and none where nothing went), and the device is told what
+  is left as a credit's answer tells it; with no database, and on a device
+  offline, `table::after`. With 50 coins, last place leaves you 0; with 0,
+  you play on with 0.
+- **The results say what each came away with**: "+300", "-100", "0"
+  (`hud::gained`), in a table's results and on House Builder's board.
+  Bridge Wars has no such window: what last place loses goes off the coins
+  top left as a purchase does, and the plate says the place as before
+  (mine). Coins fly in for a gain alone, as ever (`src/coins.rs`).
+- **The selector's foot** says "Play minigames to earn coins!"
+  (`words.games.earn`) where "Entrance fee: 100" and "1st Place Reward:
+  400" were, those two turned off (`games::COSTS_IN_THE_FOOT`, off).
+  House Builder's Play again says "Free" where it said its price (mine,
+  `words.games.free`).
+- **Protocol 30**: a prize less than nothing is a new kind of number in
+  what is sent (`Results::prizes` and their kin are `i32`), which APK 84
+  would read wrongly (`docs/online.md`).
+
+Checked: `roundtown_net`'s tests of every game's prizes at every size of
+table, every place but the last coming away with something and the last
+losing what the fee was, ties shared toward nothing, and a balance never
+below nothing (`a_loss_takes_no_balance_below_nothing`); the server's,
+each game paying its places, last place's loss asked of the database
+(`last_place_loses_a_hundred_in_the_database_and_first_is_paid`),
+someone with 50 coins seated, nothing taken as anyone joins or searches
+or given back as they leave; the database's own test against PostgreSQL
+on this PC, the loss taken as far as there was and a line only where
+something went. Run hidden on the desktop, offline: 50 coins, the
+selector's foot, a table of Knock Off joined for nothing, straight off
+the ice, the results +300, +100, +50 and -100, and the coins top left at
+0 back in the town. A loss online by the tests alone; seen on no phone.
+
+Mine: the two games whose cards are off losing their own 50; rounding
+toward nothing; no "-100" said in Bridge Wars; "Free" on House Builder's
+Play again; the switch for the foot's two notes.
 
 ## 2026-12-06: nobody holds a queue up by joining and leaving it over and over
 

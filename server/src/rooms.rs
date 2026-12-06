@@ -22,16 +22,17 @@ use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 use bevy_replicon::prelude::*;
-use roundtown_net::land::{Deed, Estate, Lot, Order};
+use roundtown_net::land::{Deed, Estate, Lot, Order, Sign};
 use roundtown_net::{Minigame, TOWN_SEATS};
 
 /// The rooms, the town's channels knowing the land of every account that
 /// has kept any (`lands`, read as the server starts): what its plots are
-/// filled with when their owners are not there. And what every account
-/// that has written its own sign has on it (`signs`, read with them;
-/// since 2026-12-06), each held to the rule again as it is read
-/// (`land::sign`): one that no longer passes says whose land it is.
-pub(crate) fn plugin(app: &mut App, lands: Vec<crate::accounts::Land>, signs: Vec<(u64, String)>) {
+/// filled with when their owners are not there. And what the sign of every
+/// account that has changed its own says (`signs`, read with them; since
+/// 2026-12-06), each as it may be said now (`land::Sign::as_kept`): words
+/// of anyone's own, kept from the morning they could be written, say whose
+/// land it is.
+pub(crate) fn plugin(app: &mut App, lands: Vec<crate::accounts::Land>, signs: Vec<(u64, Sign)>) {
     // How long a plot is kept for someone whose connection has gone, for
     // trying out what becomes of whoever is back after theirs was let go
     // of without waiting five minutes for it (`RT_LAND_GRACE=<seconds>`,
@@ -51,7 +52,7 @@ pub(crate) fn plugin(app: &mut App, lands: Vec<crate::accounts::Land>, signs: Ve
     }
     info!("{} of {} accounts with a bag have something standing on their land", towns.lots.len(), lands.len());
     for (who, kept) in signs {
-        towns.write(who, roundtown_net::land::sign(&kept).ok().flatten());
+        towns.write(who, kept.as_kept());
     }
     // What is at work on each of those plots, which anyone in a channel it
     // is in may use, its owner here or not (`bag::Workshop`).
@@ -154,12 +155,12 @@ pub(crate) struct Towns {
     /// Everyone's land that has anything standing on it, as last known:
     /// what a channel's plots are filled with as it opens ([`Towns::record`]).
     lots: HashMap<u64, Lot>,
-    /// What everyone who has written their own plot's sign has on it, by
-    /// account ([`Towns::write`], since 2026-12-06): theirs wherever their
-    /// land is, in whichever channel, here or not, and put on the deed of
-    /// their plot as its channel is told ([`Towns::deeds`]). Whoever is
-    /// not in it has the sign every plot begins with.
-    signs: HashMap<u64, String>,
+    /// What the sign of everyone who has changed their own says, by account
+    /// ([`Towns::write`], since 2026-12-06): theirs wherever their land is,
+    /// in whichever channel, here or not, and put on the deed of their plot
+    /// as its channel is told ([`Towns::deeds`]). Whoever is not in it has
+    /// the sign every plot begins with, "land".
+    signs: HashMap<u64, Sign>,
     /// The plots someone is standing on just now, by channel
     /// ([`Towns::stood_on`]): none of them is taken from under them.
     standing: HashSet<(u16, usize)>,
@@ -410,27 +411,25 @@ impl Towns {
         estate.is_some_and(|estate| estate.has(who))
     }
 
-    /// What `who` has written on their plot's sign, if they have written
-    /// anything of their own.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) fn sign_of(&self, who: u64) -> Option<&str> {
-        self.signs.get(&who).map(String::as_str)
+    /// What the sign of `who`'s plot says.
+    pub(crate) fn sign_of(&self, who: u64) -> Sign {
+        self.signs.get(&who).cloned().unwrap_or_default()
     }
 
-    /// The sign of `who`'s plot says `sign` from here on, checked already
-    /// (`roundtown_net::land::sign`), or, with `None`, whose land it is, as
-    /// every sign begins. Whether that is otherwise than it said: whoever
-    /// changes it keeps it (`accounts::Bank::keep_sign`) and has the
-    /// channel their plot is in told ([`Towns::stir`]).
-    pub(crate) fn write(&mut self, who: u64, sign: Option<String>) -> bool {
-        match sign {
-            Some(sign) if self.signs.get(&who) != Some(&sign) => {
-                self.signs.insert(who, sign);
-                true
-            }
-            Some(_) => false,
-            None => self.signs.remove(&who).is_some(),
+    /// The sign of `who`'s plot says `sign` from here on, words of their
+    /// own checked already (`roundtown_net::land::sign`); "land", as every
+    /// sign begins, is kept as nothing. Whether that is otherwise than it
+    /// said: whoever changes it keeps it (`accounts::Bank::keep_sign`) and
+    /// has the channel their plot is in told ([`Towns::stir`]).
+    pub(crate) fn write(&mut self, who: u64, sign: Sign) -> bool {
+        if sign == Sign::default() {
+            return self.signs.remove(&who).is_some();
         }
+        if self.signs.get(&who) == Some(&sign) {
+            return false;
+        }
+        self.signs.insert(who, sign);
+        true
     }
 
     /// The account `who` is no more: its land fills nothing from here on,
@@ -545,9 +544,9 @@ impl Towns {
 
     /// Whose every plot of `channel` is, as its devices are told
     /// (`land::Deed`), given the name and the look of the body of someone
-    /// of the channel; each with what its owner has written on its sign,
-    /// if anything ([`Towns::write`]), whether they are here, away, or not
-    /// in the channel at all and their land filling a plot of it.
+    /// of the channel; each with what its sign says ([`Towns::write`]),
+    /// whether its owner is here, away, or not in the channel at all and
+    /// their land filling a plot of it.
     pub(crate) fn deeds(&self, channel: u16, known: impl Fn(Entity) -> Option<(String, String)>) -> Vec<Deed> {
         let Some(seats) = self.channels.get(usize::from(channel)) else {
             return Vec::new();
@@ -557,7 +556,7 @@ impl Towns {
         };
         let mut deeds = estate.deeds(|who| known(*seats.bodies.get(&who)?));
         for deed in &mut deeds {
-            deed.sign = self.signs.get(&deed.who).cloned();
+            deed.sign = self.sign_of(deed.who);
         }
         deeds
     }
@@ -800,40 +799,46 @@ mod tests {
     }
 
     #[test]
-    fn what_someone_wrote_on_their_sign_is_on_their_deed_here_or_not_and_goes_with_their_account() {
+    fn what_someone_s_sign_says_is_on_their_deed_here_or_not_and_goes_with_their_account() {
+        use roundtown_net::land::Place;
         let mut towns = Towns::default();
-        // Someone whose land fills a plot, not here, wrote theirs before
+        let (plain, shop) = (Sign::default(), Sign::Says(Place::Shop));
+        // Someone whose land fills a plot, not here, changed theirs before
         // the server last started; and someone with no land at all.
         towns.record(land(40));
-        towns.write(40, Some("Forty\nWinks".into()));
-        towns.write(41, Some("Nobody home".into()));
+        towns.write(40, Sign::Says(Place::Island));
+        towns.write(41, Sign::Says(Place::Lounge));
         assert_eq!(sit(&mut towns, 0, None), (0, 0));
-        let signs = |towns: &Towns| -> Vec<(u64, Option<String>)> { towns.deeds(0, known).into_iter().map(|deed| (deed.who, deed.sign)).collect() };
+        let signs = |towns: &Towns| -> Vec<(u64, Sign)> { towns.deeds(0, known).into_iter().map(|deed| (deed.who, deed.sign)).collect() };
         // Theirs says whose land it is, as every sign begins; the land of
-        // whoever is not here, what its owner wrote.
-        assert_eq!(signs(&towns), [(1, None), (40, Some("Forty\nWinks".into()))]);
-        // Written: said whether it is otherwise than it was, so that it is
+        // whoever is not here, what its owner chose.
+        assert_eq!(signs(&towns), [(1, plain.clone()), (40, Sign::Says(Place::Island))]);
+        // Changed: said whether it is otherwise than it was, so that it is
         // kept and told only then.
-        assert!(towns.write(1, Some("Hajun Shop".into())));
-        assert!(!towns.write(1, Some("Hajun Shop".into())));
-        assert_eq!(towns.sign_of(1), Some("Hajun Shop"));
-        assert_eq!(signs(&towns), [(1, Some("Hajun Shop".into())), (40, Some("Forty\nWinks".into()))]);
+        assert!(towns.write(1, shop.clone()));
+        assert!(!towns.write(1, shop.clone()));
+        assert_eq!(towns.sign_of(1), shop);
+        assert_eq!(signs(&towns), [(1, shop.clone()), (40, Sign::Says(Place::Island))]);
         // Theirs still, away in a game and gone a moment: it is their
         // account's, not their seat's.
         towns.away(player(0));
-        assert_eq!(signs(&towns)[0], (1, Some("Hajun Shop".into())));
+        assert_eq!(signs(&towns)[0], (1, shop.clone()));
         towns.leave(player(0), Some(land(1)));
-        assert_eq!(signs(&towns)[0], (1, Some("Hajun Shop".into())));
-        // Whoever comes with one written already has it on their plot.
+        assert_eq!(signs(&towns)[0], (1, shop.clone()));
+        // Whoever comes with one changed already has it on their plot.
         assert_eq!(towns.sit(player(5), 41, None).0, 0);
-        assert!(signs(&towns).contains(&(41, Some("Nobody home".into()))));
-        // Taken off: whose land it is again; and nothing to take off twice.
-        assert!(towns.write(1, None));
-        assert!(!towns.write(1, None));
-        assert_eq!((signs(&towns)[0].clone(), towns.sign_of(1)), ((1, None), None));
-        // An account that is no more has written nothing.
+        assert!(signs(&towns).contains(&(41, Sign::Says(Place::Lounge))));
+        // Land again: kept as nothing, and nothing to take off twice.
+        assert!(towns.write(1, plain.clone()));
+        assert!(!towns.write(1, plain.clone()));
+        assert_eq!((signs(&towns)[0].clone(), towns.sign_of(1)), ((1, plain.clone()), plain.clone()));
+        // Words of someone's own are kept as any sign is (they come only
+        // while signs may be written on, `land::WORDS`).
+        assert!(towns.write(1, Sign::Words("Hajun\nShop".into())));
+        assert_eq!(signs(&towns)[0], (1, Sign::Words("Hajun\nShop".into())));
+        // An account that is no more has chosen nothing.
         towns.forget(40);
-        assert_eq!(towns.sign_of(40), None);
+        assert_eq!(towns.sign_of(40), plain);
     }
 
     #[test]

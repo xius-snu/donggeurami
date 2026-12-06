@@ -246,11 +246,13 @@ const JUMP_BOTTOM_VH: f32 = 9.0;
 /// 2026-12-05: "i want the check button to be the default size for all
 /// these other buttons: jump, up, down. and move the jump button directly
 /// left side of the check button"; the town's, in the town's place, from
-/// 2026-11-27 until then). Here, not with the rest of Knock Off's buttons
+/// 2026-11-27 until then), and since later that day, with the check, a
+/// little bigger (Hajun: "increase the size of all these buttons slightly",
+/// 15 for 13). Here, not with the rest of Knock Off's buttons
 /// (`knock_off::screen`), because [`hud_layout`] reads the presses on it:
 /// the button drawn and the place a finger is looked for go by this one
 /// number.
-pub(crate) const KNOCK_OFF_JUMP: (f32, f32, f32) = (20.0, 4.5, 13.0);
+pub(crate) const KNOCK_OFF_JUMP: (f32, f32, f32) = (21.0, 3.5, 15.0);
 const LOOK_SENSITIVITY: f32 = 0.0045;
 /// How much more a finger dragged across a phone's screen turns the camera
 /// than the mouse does for the same distance (Hajun, 2026-11-01: "increase

@@ -41,6 +41,18 @@ use crate::{
     ARENA_UPGRADE_SHOPS, Item, Kit, Purse, SAPPHIRE_PADS, Upgrades, Utility, Ware, arena_team,
 };
 
+/// Whether a bot takes note of another team's trap it sees come down, and
+/// goes round it, jumps it or steps off it ([`Squad::see_snares`],
+/// [`Squad::mind_snares`]): off since 2026-12-06 (Hajun: "i think the enemy
+/// ai can see my trap and jump over it? that doesnt make sense cuz trap
+/// should be invisible to the enemy after 0.5s of landing"), so that the
+/// computer's players walk onto one they cannot see as a person who did not
+/// look would, and one that comes down where they stand shuts on them as it
+/// arms. On the day the trap came they knew of one they saw come down (from
+/// 18 to 40 m off, by who they were) and minded it from then on. Their own
+/// team's they never mind either way.
+pub(crate) const SEES_SNARES: bool = false;
+
 /// How fast a bot may be going, in metres a second, and still be turned
 /// to something other than the way it goes (its foe, an anchor it hits):
 /// a step or two to where it means to stand. Faster is running, which it
@@ -196,14 +208,17 @@ const STICK_AHEAD: f32 = 0.5;
 /// throwing one it may throw the next, in seconds; and how many times a
 /// second, about, it throws one where one would do something, as it
 /// comes upon such a place, and at the mouth of a bridge onto its island
-/// ([`Squad::snare_spot`]).
+/// ([`Squad::snare_spot`]). How near it lets a trap's middle come, and how
+/// far apart it lays its own, each 0.6 m more since later on 2026-12-06,
+/// as much as a trap's reach grew (`bridge_wars::SNARE_REACH`, 1.25 for
+/// 0.65; Hajun: "i want it to be 2.5").
 const SNARE_SEEN: (f32, f32) = (18.0, 40.0);
-const SNARE_SHY: (f32, f32) = (1.3, 2.0);
+const SNARE_SHY: (f32, f32) = (1.9, 2.6);
 const SNARE_LEAPS: (f32, f32) = (0.05, 0.55);
 const SNARE_TAKE_OFF: (f32, f32) = (0.15, 0.55);
 const SNARE_MINDS: (f32, f32) = (0.35, 0.65);
 const SNARE_WAKES: (f32, f32) = (0.2, 1.8);
-const SNARE_APART: (f32, f32) = (2.2, 4.0);
+const SNARE_APART: (f32, f32) = (2.8, 4.6);
 const SNARE_GUARD: (f32, f32) = (10.0, 18.0);
 const SNARE_STILL: (f32, f32) = (0.9, 2.2);
 const SNARE_COMES: (f32, f32) = (1.2, 3.0);
@@ -3306,8 +3321,10 @@ impl Squad {
             return order;
         }
         // Where it has seen another team's trap come down, and those it
-        // knows of that are gone.
-        self.see_snares(&mut bot, view);
+        // knows of that are gone: not since 2026-12-06 ([`SEES_SNARES`]).
+        if SEES_SNARES {
+            self.see_snares(&mut bot, view);
+        }
         // Run over by a bus: flat on the road where it was, doing nothing
         // and moved by nothing, a knock least of all, until it is up
         // again; and then it thinks afresh.
@@ -8146,10 +8163,11 @@ fn shopping(
             Utility::Speed | Utility::Invisibility | Utility::Dynamite | Utility::Leap => {
                 has(Item::Amethyst) > 0 || (keen && elapsed > 60.0)
             }
-            // A trap, at two amethyst, once it holds what one costs: the
-            // rest of what amethyst buys comes first for most, by the order
-            // it carries them in ([`Persona::loadout`]).
-            Utility::Snare => has(Item::Amethyst) >= 2,
+            // A trap, at one amethyst since 2026-12-06 (two until then),
+            // once it holds what one costs: the rest of what amethyst buys
+            // comes first for most, by the order it carries them in
+            // ([`Persona::loadout`]).
+            Utility::Snare => has(Item::Amethyst) > 0,
             // Bought for a bridge it is short of, before anything.
             Utility::Builder => false,
         };
@@ -9230,11 +9248,14 @@ mod tests {
         // it does.
         let mut ours = snare_of_theirs(4, Vec3::new(1.0, 0.25, 2.0), Arming);
         ours.by = 1;
+        // (Laid out again since later on 2026-12-06 for traps 2.5 m across,
+        // which the bots go as much further round: one lying where the
+        // bot walks at it, the other well clear of that.)
         let mut snares = vec![
-            snare_of_theirs(1, Vec3::new(2.0, 0.25, 0.5), Armed),
+            snare_of_theirs(1, Vec3::new(2.0, 0.25, 2.5), Armed),
             ours,
             snare_of_theirs(2, Vec3::new(45.0, 0.25, 0.0), Flying),
-            snare_of_theirs(3, Vec3::new(4.0, 0.25, -2.5), Arming),
+            snare_of_theirs(3, Vec3::new(1.5, 0.25, -1.5), Arming),
             snare_of_theirs(5, span.rung(5).extend(PLANK).xzy(), Flying),
         ];
         looks(&mut squad, &mut bot, &snares);
@@ -9246,11 +9267,11 @@ mod tests {
             known.jumps = false;
         }
         let walk = Vec2::X * RUN_SPEED;
-        bot.body.at = Vec3::new(1.5, 0.25, -2.5);
+        bot.body.at = Vec3::new(-1.0, 0.25, -1.5);
         let round = squad.mind_snares(&mut bot, &View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares }, walk);
         assert!(round.y.abs() > 0.3 * RUN_SPEED && round.x > 0.0, "{round}");
         assert!((round.length() - RUN_SPEED).abs() < 1e-3);
-        bot.body.at = Vec3::new(-0.5, 0.25, 0.5);
+        bot.body.at = Vec3::new(-0.5, 0.25, 2.5);
         let on = squad.mind_snares(&mut bot, &View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares }, walk);
         assert_eq!(on, walk);
         // Meaning to jump the one it knows of, with room to go round it all
@@ -9258,18 +9279,18 @@ mod tests {
         // it; come too near to clear it, it goes round after all.
         bot.snares_seen[0].jumps = true;
         let view = View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares };
-        bot.body.at = Vec3::new(-0.5, 0.25, -2.5);
+        bot.body.at = Vec3::new(-3.0, 0.25, -1.5);
         assert_eq!(squad.mind_snares(&mut bot, &view, walk), walk);
         assert_eq!(bot.body.lift, 0.0, "not yet");
-        bot.body.at = Vec3::new(2.2, 0.25, -2.5);
+        bot.body.at = Vec3::new(-0.8, 0.25, -1.5);
         assert_eq!(squad.mind_snares(&mut bot, &view, walk), walk);
         assert!(bot.body.lift > 0.0, "it jumps it");
         bot.body.lift = 0.0;
-        bot.body.at = Vec3::new(3.0, 0.25, -2.5);
+        bot.body.at = Vec3::new(0.5, 0.25, -1.5);
         assert!(squad.mind_snares(&mut bot, &view, walk).y.abs() > 0.3 * RUN_SPEED, "too near to jump it, round it");
         // Standing beside it, once it has thought to, it steps off it, away
         // from its middle; before then, or never thinking to, it stands.
-        bot.body.at = Vec3::new(4.5, 0.25, -2.0);
+        bot.body.at = Vec3::new(2.0, 0.25, -1.0);
         bot.snares_seen[0].wakes = Some(201.0);
         assert_eq!(squad.mind_snares(&mut bot, &view, Vec2::ZERO), Vec2::ZERO);
         bot.snares_seen[0].wakes = Some(199.5);
@@ -9303,7 +9324,8 @@ mod tests {
         assert!(soonest < 0.8 && latest > 1.0, "after {soonest} to {latest} s");
         // Out on the bridge, with no room to go round the one lying on
         // the planks ahead, it jumps it from a couple of metres short of
-        // it, and not from further off.
+        // it, and not from further off (2.3 m since later on 2026-12-06,
+        // the trap reaching 1.25 m: 1.8 until then).
         snares[4].lob.age = snares[4].lob.secs() + 0.1;
         snares[4].state = Armed;
         let lies = snares[4].at();
@@ -9313,12 +9335,80 @@ mod tests {
         let view = View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares };
         assert_eq!(squad.mind_snares(&mut bot, &view, way * RUN_SPEED), way * RUN_SPEED);
         assert_eq!(bot.body.lift, 0.0, "not yet");
-        bot.body.at = (lies.xz() - way * 1.8).extend(PLANK).xzy();
+        bot.body.at = (lies.xz() - way * 2.3).extend(PLANK).xzy();
         assert_eq!(squad.mind_snares(&mut bot, &view, way * RUN_SPEED), way * RUN_SPEED);
         assert!(bot.body.lift > 0.0, "it jumps it");
         // Gone, they are forgotten.
         looks(&mut squad, &mut bot, &snares[..1]);
         assert!(bot.snares_seen.is_empty());
+    }
+
+    #[test]
+    fn stepped_as_a_game_steps_it_a_bot_learns_of_no_trap_of_another_team_s() {
+        // Hajun, 2026-12-06: "i think the enemy ai can see my trap and jump
+        // over it? that doesnt make sense cuz trap should be invisible to
+        // the enemy after 0.5s of landing" ([`SEES_SNARES`], off). A second
+        // of a game, with one of another team's coming down beside it and
+        // another lying there arming: it knows of neither, all through.
+        use crate::bridge_wars::SnareState::{Arming, Flying};
+        assert!(!SEES_SNARES);
+        let nav = bridged();
+        let mut squad = Squad::new(3, Skill::MODERATE);
+        squad.seat(5, Vec3::new(-3.0, 0.25, 0.5), 0.0);
+        assert!(squad.cast(5, "ISTP"));
+        let mut outfits = Outfits::default();
+        outfits.seat(ARENA_SEATS);
+        let mint = Mint::new(0.0, &mut || 0.5);
+        let purses = [[0u16; 4]; ARENA_SEATS];
+        let snares = [
+            snare_of_theirs(1, Vec3::new(-1.0, 0.25, 0.5), Flying),
+            snare_of_theirs(3, Vec3::new(-3.0, 0.25, -1.5), Arming),
+        ];
+        let mut seen = vec![Seen::default(); ARENA_SEATS];
+        let dt = 1.0 / 30.0;
+        for frame in 0..30 {
+            let body = squad.bot(5).expect("seated").body;
+            seen[5] = Seen {
+                at: body.at,
+                alive: true,
+                in_play: true,
+                unseen: false,
+                person: false,
+                health: 1.0,
+                flat: false,
+                held: None,
+            };
+            let view = View {
+                elapsed: 200.0 + frame as f32 * dt,
+                nav: &nav,
+                seats: &seen,
+                purses: &purses,
+                outfits: &outfits,
+                mint: &mint,
+                anchors: [120.0; ARENA_TEAMS],
+                sticks: &[],
+                traffic: None,
+                snares: &snares,
+            };
+            squad.step(5, &view, dt);
+            assert!(squad.bot(5).expect("seated").snares_seen.is_empty(), "frame {frame}");
+        }
+        // Where it stands, it would have known of both with the switch on.
+        let mut bot = squad.bots[5].take().expect("seated");
+        let view = View {
+            elapsed: 201.0,
+            nav: &nav,
+            seats: &seen,
+            purses: &purses,
+            outfits: &outfits,
+            mint: &mint,
+            anchors: [120.0; ARENA_TEAMS],
+            sticks: &[],
+            traffic: None,
+            snares: &snares,
+        };
+        squad.see_snares(&mut bot, &view);
+        assert_eq!(bot.snares_seen.iter().map(|known| known.id).collect::<Vec<_>>(), [1, 3]);
     }
 
     #[test]

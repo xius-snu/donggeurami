@@ -191,6 +191,11 @@ struct Game {
     /// is called off, as a seat given up in the search has it, where
     /// someone who chose to leave its lobby and so called it off has not.
     dropped: Vec<u64>,
+    /// The accounts that left its lobby while two or more stayed (since
+    /// 2026-12-06): a quit before play, owed what the fee was ([`refund`]),
+    /// and so not what last place loses at the end, as everyone else who
+    /// left it is ([`pay_out`]).
+    excused: Vec<u64>,
     /// Seconds since the building ended.
     since_build: f32,
     /// Seconds with nobody connected to it.
@@ -400,6 +405,7 @@ impl Games {
                     computer: self.computer,
                     restarts: Restarts::default(),
                     dropped: Vec::new(),
+                    excused: Vec::new(),
                     since_build: 0.0,
                     unwatched: 0.0,
                     theme,
@@ -601,6 +607,10 @@ fn tell_searchers(tells: &mut MessageWriter<ToClients<Tell>>, sees: &Query<(), W
 /// began, given back: in the database, which tells their device as it
 /// answers (`fees::credited`), or without one, onto their body.
 fn refund(bank: &Bank, everyone: &Everyone, bodies: &mut Bodies, tells: &mut MessageWriter<ToClients<Tell>>, account: u64, game: u32) {
+    // No fee since 2026-12-06 ([`ENTRY`]): nothing to give back.
+    if ENTRY == 0 {
+        return;
+    }
     info!("House Builder game {game}: {account} has the fee back");
     if bank.kept() {
         bank.credit(account, ENTRY, "House Builder refund", Some(game));
@@ -610,6 +620,28 @@ fn refund(bank: &Bank, everyone: &Everyone, bodies: &mut Bodies, tells: &mut Mes
         && let Ok((mut body_of, ..)) = bodies.get_mut(body)
     {
         body_of.coins = body_of.coins.saturating_add(ENTRY);
+        if let Some(client) = body_of.client {
+            tell(tells, client, Tell::Balance(body_of.coins));
+        }
+    }
+}
+
+/// What last place loses taken from `account`, who left `game`'s lobby and
+/// so called it off (since 2026-12-06, when nothing is paid to join and last
+/// place loses 100, `roundtown_net::table::LAST`; until then it was the fee
+/// they did not have back, mine): in the database, no further than the
+/// account goes (`fees::settle`), whose answer tells their device, or
+/// without one, off their body, if it is still here.
+fn forfeit(bank: &Bank, everyone: &Everyone, bodies: &mut Bodies, tells: &mut MessageWriter<ToClients<Tell>>, account: u64, game: u32) {
+    let lost = roundtown_net::table::LAST;
+    info!("House Builder game {game}: {account} called it off by leaving its lobby, and loses {lost}");
+    if crate::fees::settle(bank, account, lost, "House Builder loss", Some(game)) {
+        return;
+    }
+    if let Some(&body) = everyone.0.get(&Who(account))
+        && let Ok((mut body_of, ..)) = bodies.get_mut(body)
+    {
+        body_of.coins = roundtown_net::table::after(body_of.coins, lost);
         if let Some(client) = body_of.client {
             tell(tells, client, Tell::Balance(body_of.coins));
         }
@@ -784,7 +816,7 @@ pub(crate) fn hear(
                                 Room::Table(..) => tables.done_with(body_of.room, entity),
                                 Room::Home(_) | Room::Arena(_) => false,
                             };
-                        Some((free, body_of.coins >= ENTRY && !paying.contains(entity)))
+                        Some((free, body_of.coins.checked_sub(ENTRY).is_some() && !paying.contains(entity)))
                     });
                     match (entity, able) {
                         (Some(entity), Some((true, true))) => going.push(entity),
@@ -814,8 +846,9 @@ pub(crate) fn hear(
                     };
                     // Kept in the database: taken there, in one transaction
                     // with the line saying why, and seated once it has been
-                    // ([`paid`]).
-                    if bank.kept() {
+                    // ([`paid`]). With no fee (since 2026-12-06), seated at
+                    // once.
+                    if bank.kept() && ENTRY > 0 {
                         bank.charge(
                             body_of.who.0,
                             ENTRY,
@@ -829,9 +862,11 @@ pub(crate) fn hear(
                         });
                         continue;
                     }
-                    body_of.coins -= ENTRY;
-                    if let Some(client) = body_of.client {
-                        tell(&mut tells, client, Tell::Balance(body_of.coins));
+                    if ENTRY > 0 {
+                        body_of.coins -= ENTRY;
+                        if let Some(client) = body_of.client {
+                            tell(&mut tells, client, Tell::Balance(body_of.coins));
+                        }
                     }
                     let member = themselves(&mut commands, body, &accounts, member);
                     seat(
@@ -890,8 +925,18 @@ pub(crate) fn hear(
                 // goes on with two or more; one that this leave calls off
                 // is not, so that nobody calls off another's games for
                 // nothing.
-                if game.stage == Stage::Full && game.still_in() >= 2 && !game.bot[usize::from(seat)] {
-                    refund(&bank, &everyone, &mut bodies, &mut tells, game.members[usize::from(seat)].id, game.id);
+                // (Since later on 2026-12-06 nothing is paid to join: the
+                // quit before play loses nothing, and the one that calls a
+                // game off what last place does, as it lost the fee until
+                // then, [`forfeit`].)
+                if game.stage == Stage::Full && !game.bot[usize::from(seat)] {
+                    let account = game.members[usize::from(seat)].id;
+                    if game.still_in() >= 2 {
+                        refund(&bank, &everyone, &mut bodies, &mut tells, account, game.id);
+                        game.excused.push(account);
+                    } else {
+                        forfeit(&bank, &everyone, &mut bodies, &mut tells, account, game.id);
+                    }
                 }
                 let Ok((mut body_of, spot, venue, _)) = bodies.get_mut(body) else {
                     continue;
@@ -1546,10 +1591,14 @@ fn tally(game: &mut Game, plot: u8) {
 /// game of as many builders as it had ([`prize`], since 2026-12-06; of
 /// eight, [`PRIZES`], until then): into their account in the database,
 /// whose answer tells their device (`fees::credited`), or without one, onto
-/// their body, if it is still here. Whoever left before the end is paid
-/// nothing (since 2026-12-06; they come after everyone who stayed, and
-/// until then someone who dropped out still came where they came). The
-/// computer's players have nowhere to be paid into.
+/// their body, if it is still here; the last place less than nothing, taken
+/// no further than the account goes (since later on 2026-12-06, nothing
+/// being paid to join: [`prize`], `fees::settle`). Whoever left before the
+/// end comes last and pays what last place does, -100, as quitting is
+/// never better than losing (since later on 2026-12-06, mine; paid nothing
+/// from earlier that day, when that left them the fee down; until then
+/// someone who dropped out still came where they came). The computer's
+/// players have nowhere to be paid into.
 fn pay_out(
     game: &Game,
     order: &[u8; GAME_SEATS],
@@ -1559,22 +1608,26 @@ fn pay_out(
 ) {
     for (place, &plot) in order.iter().enumerate() {
         let seat = usize::from(plot);
-        let (Some(member), Some(false), Some(false)) = (game.members.get(seat), game.bot.get(seat).copied(), game.gone.get(seat).copied())
+        let (Some(member), Some(false), Some(gone)) = (game.members.get(seat), game.bot.get(seat).copied(), game.gone.get(seat).copied())
         else {
             continue;
         };
-        let prize = prize(place, game.seats.len());
+        let prize = match gone {
+            false => prize(place, game.seats.len()),
+            true if game.excused.contains(&member.id) => 0,
+            true => roundtown_net::table::LAST,
+        };
         if prize == 0 {
             continue;
         }
-        if bank.kept() {
-            bank.credit(member.id, prize, "House Builder prize", Some(game.id));
+        let why = if prize < 0 { "House Builder loss" } else { "House Builder prize" };
+        if crate::fees::settle(bank, member.id, prize, why, Some(game.id)) {
             continue;
         }
         let Ok((mut body_of, ..)) = bodies.get_mut(game.seats[seat]) else {
             continue;
         };
-        body_of.coins = body_of.coins.saturating_add(prize);
+        body_of.coins = roundtown_net::table::after(body_of.coins, prize);
         if let Some(client) = body_of.client {
             tell(tells, client, Tell::Balance(body_of.coins));
         }

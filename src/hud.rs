@@ -2077,6 +2077,16 @@ fn count_balance(
     }
 }
 
+/// What a game came to, gained or lost: `+300`, `-100`, and `0` for nothing
+/// (since 2026-12-06, when last place loses: `roundtown_net::table::LAST`).
+pub(crate) fn gained(coins: i32) -> String {
+    match coins {
+        0 => "0".into(),
+        gain if gain > 0 => format!("+{}", money(gain.unsigned_abs())),
+        loss => format!("-{}", money(loss.unsigned_abs())),
+    }
+}
+
 /// `12,500`.
 pub(crate) fn money(amount: u32) -> String {
     let digits = amount.to_string();

@@ -7,6 +7,52 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 30 deployed (15:00:10 UTC on 2026-12-06)
+
+Hajun's five small asks of that evening (the entries of later on
+2026-12-06 at the tops of `docs/bridge-wars.md`, `docs/land.md`,
+`docs/knock-off.md`, `docs/bag.md`, `docs/minigames.md` and
+`docs/house-builder.md`), at his "then build apk and push to git".
+
+- **Why a new number**: what a game pays may be less than nothing now
+  (`Results::prizes` and the rest are `i32`), and a sign says one of nine
+  words where it said what was typed (`Deed.sign` a `land::Sign`,
+  `Ask::Place`): an app of protocol 29 would read both wrong. **APK 84
+  and older are told to update.**
+- **Not rehearsed on the VM** this time, as the morning's was: the
+  database is changed only by a column added if it is not there
+  (`players.place`) and the loss's deal (`Bank::lose`, one transaction);
+  the server's five database tests, the loss taking 50 coins to nothing
+  with one line of -50 and the sign's word kept among them, passed
+  against this PC's Postgres (`RoundTown-wt/pg`).
+- **Before**: nobody connected (the last had left at 14:29:54 UTC, and
+  nobody had come since); the database dumped to
+  `/var/backups/roundtown/before-30-2026-12-06.dump` and compared with
+  the morning's, table by table: every row fewer is of the account
+  deleted at 07:05 UTC (the journal has it), and every other account's
+  are all there with the day's new ones; the binary running,
+  the morning's (`c3be2941`), kept as
+  `roundtown-server.prev-2026-12-06-29` (`.prev-2026-12-06` being the one
+  before it); `/etc/roundtown/env` read for the knobs only tests may use
+  (`RT_SEASON_SECS`, `RT_LAND_GRACE`, `RT_LATE_SEASON`): none.
+- **Deployed** at 15:00:10 UTC (00:00 on the 7th here): built here in
+  release for the VM from Hajun's checkout with this work squashed into
+  it, the tree that is committed, `013df272`, the same bytes on the VM.
+  Its first start: "6 accounts ... 3 bags kept, 1 signs changed" (one
+  account's words of the morning kept and not shown), `players.place`
+  added with nobody's word chosen yet, the ranks in season 1 on both
+  sides, ending in 172,789 s, at 00:00 on 2026-12-09 here. Nothing else
+  in its log but its usual lines and a stray packet renetcode turned
+  away (UDP 443 being QUIC's port too).
+- **After**: this PC's own account online from the desktop build, hidden
+  ("똥#3690 joined, in Town(0)", the town's clock the server's to within
+  11 ms), and gone again ("똥 left"), nothing wrong on either side.
+- **Rolling back** to `.prev-2026-12-06-29` would charge the games' fees
+  again and show no sign's chosen word (it reads only `players.sign`),
+  and APK 85 would be told to update.
+
+Then APK 85 (`docs/building.md`).
+
 ## The server of protocol 29 deployed (05:45:38 UTC on 2026-12-06)
 
 All of that day's work, Hajun's eighteen asks of 2026-12-05 (the entries

@@ -10,6 +10,7 @@ first.
 
 ## Contents
 
+00. Later on 2026-12-06: the whole card of a house pressed to choose it
 0. 2026-12-06: the house of your plot is a setting of it, Square or Flat, chosen out of a window you cannot close, changed and its floors unlocked in its settings behind a gear; every house that lay in a bag paid back; no houses in the shop, and its doors and windows among the furniture; no deploy, no APK
 1. 2026-11-27, late: the coins in piggy banks beside the bag, put in and taken out by anyone, a deal with the database as a purchase is; a piggy bank with coins in it is not binned; server deployed, APK 63
 2. 2026-11-27: what is kept in what keeps things, and the lights switched by hand, beside the bag; a thing binned brings what was kept in it, or is not binned; server deployed, APK 62
@@ -27,6 +28,28 @@ first.
 14. 2026-11-22, afternoon: the coins' number the gems' size and the gem the coin's; a price you cannot afford in red; the box on the bag's button; APK 47
 15. 2026-11-22, later: the shop after Hajun had looked at it (both buttons always, over the picture and see-through; the price under the name; All first shown; six categories with no scrolling); APK 46
 16. 2026-11-22: the bag, its window, gems, and buildings on your plot that everyone sees; APK 45
+
+## Later on 2026-12-06: the whole card of a house pressed to choose it
+
+Hajun, with APK 84 out: "in the house setting where u can choose between
+square house or flat house, rn u need to press the house image directly,
+but that entire select box should be the pressable button, not just the
+house image."
+
+The card is the button (`build::house::window`'s `card`): all of it, lit
+under the pointer, chooses its house, in the window you first choose your
+house out of and, in the house's settings behind the gear, on the card of
+the house that does not stand. Its picture and its words take no press of
+their own, and its floors' arrows and its Unlock are buttons of their own
+on it, each pressed for itself alone (`press` goes by what a press landed
+on).
+
+Checked: run hidden on the desktop against a server on this PC with new
+accounts: in the first window the Flat House chosen by a press on its
+words, and again by one on its card's empty lower left corner; in the
+settings, the Unlock and the floors' arrow on the standing Square House's
+card doing what they do and nothing more (1,000 coins, two floors), and
+then the Flat House chosen by its card's empty corner. Seen on no phone.
 
 ## 2026-12-06: the house of your plot is a setting of it
 

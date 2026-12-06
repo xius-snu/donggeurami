@@ -52,16 +52,21 @@ use crate::island::{Islands, Venue};
 use crate::ui::{UiChanged, ui};
 use crate::{Dead, Player, PlayerJump, Shove, Snared, Squashed, ThirdPersonCamera, WalkCycle};
 
-/// Hajun's two models, each made the game's size in its own Blender file
-/// (`blender/size_traps.py`): the trap lying open, 1.3 m across, and the
-/// trap shut, 1.25 m long, 0.55 across and 0.63 high.
+/// Hajun's two models, each with its transforms applied in its own
+/// Blender file at the size he made it (`blender/size_traps.py`, scale 1,
+/// since 2026-12-06: Hajun, "i want it to be 2.5"): the trap lying open,
+/// 2.55 m across and 2.42 deep, and the trap shut, 2.45 m long, 1.07
+/// across and 1.24 high. Made half that on the day it came, the open one
+/// 1.3 m across (mine, then).
 const OPEN: &str = "trap_hold.glb";
 const SHUT: &str = "trap_active.glb";
 /// How much of itself an armed trap is drawn at for its thrower's team
 /// (Hajun: "semi invisible for the team who threw it so u can see where u
 /// put ur own trap"): see-through, and still plain from the camera over
-/// the fight. Mine.
-const FAINT: f32 = 0.45;
+/// the fight. Mine: 0.7 since later on 2026-12-06, when Hajun found that
+/// "your teammate cannot see the trap"; at 0.45 it was a pale beige on the
+/// pad's grey, all but lost from 15.5 m up on a phone.
+const FAINT: f32 = 0.7;
 /// How many times a trap turns about its own upright on its way.
 const TURNS: f32 = 1.5;
 /// How fast one with nothing to lie on falls faster, in metres a second a

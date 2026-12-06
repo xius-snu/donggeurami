@@ -231,10 +231,19 @@ pub(crate) fn name_of(game: Minigame) -> String {
     }
 }
 
+/// Whether the selector's foot says what a game costs and what first place
+/// is paid ("Entrance fee: (coin) 100", "1st Place Reward: (coin) 400"), as
+/// it did from 2026-11-29: off since 2026-12-06, when no game costs anything
+/// to join, and it says "Play minigames to earn coins!" there (Hajun: "in the
+/// minigame selector where it says the entrance fee and 1st place reward
+/// coin, remove that and just put "Play minigames to earn coins!"").
+const COSTS_IN_THE_FOOT: bool = false;
+
 /// What `game` costs to play, in coins: Bridge Wars' since 2026-11-18
 /// (Hajun: "make the cost of bridgewars to be 50 coins as well"; free until
 /// then), the four's by their tables, Home Builders' House Builder's own.
-/// 100 for every game on the selector since 2026-11-29.
+/// 100 for every game on the selector from 2026-11-29, nothing since
+/// 2026-12-06 (`roundtown_net::table`'s account).
 fn fee(game: Minigame) -> u32 {
     match game {
         Minigame::BridgeWars => roundtown_net::bridge_wars::FEE,
@@ -247,8 +256,8 @@ fn fee(game: Minigame) -> u32 {
 /// it costs (since 2026-11-29; Hajun: "under it put "1st Place Reward:
 /// coin_icon + 400""): each of the people of Bridge Wars' first team, House
 /// Builder's first place, and the four's by their tables. 400 for every game
-/// on the selector.
-fn reward(game: Minigame) -> u32 {
+/// on the selector from then, 300 since 2026-12-06.
+fn reward(game: Minigame) -> i32 {
     match game {
         Minigame::BridgeWars => roundtown_net::bridge_wars::PRIZES[0],
         Minigame::HouseBuilder => PRIZES[0],
@@ -260,7 +269,7 @@ fn reward(game: Minigame) -> u32 {
 fn prize(game: Minigame) -> Note {
     Note::Price {
         words: ui().words.games.reward.clone(),
-        coins: reward(game),
+        coins: u32::try_from(reward(game)).unwrap_or(0),
     }
 }
 
@@ -629,6 +638,8 @@ fn open(commands: &mut Commands, assets: &AssetServer, view: &View) {
             ChildOf(foot),
             window::words(ui.words.friends.only_leader.clone(), FOOT_TEXT, ui.colours.window.notice),
         ));
+    } else if !COSTS_IN_THE_FOOT {
+        commands.spawn((ChildOf(foot), window::words(ui.words.games.earn.clone(), FOOT_TEXT, colours.season)));
     } else {
         let costs = commands
             .spawn((
@@ -1030,13 +1041,16 @@ mod tests {
         assert!(across(&fill(&ui.words.rank.top, &[("place", "100")]), HEADING_TEXT) <= inside);
         let down = HEADING_TEXT * 1.2 + BADGE_ABOVE + BADGE + BADGE_BELOW + UNDER_TEXT * 1.2 + 0.4 + MORE_TEXT * 1.2 + 0.4 + GROUP_TEXT * 1.2;
         assert!(down <= CARD_HEIGHT - BAND - 1.0, "{down}");
-        // Along the foot: what a game costs and what first place is paid,
-        // and when the season ends, apart.
+        // Along the foot: that minigames earn coins (since 2026-12-06), or
+        // what a game costs and what first place is paid (until then, and
+        // should they come back, `COSTS_IN_THE_FOOT`), and when the season
+        // ends, apart.
         let fee = Note::Price {
             words: ui.words.games.price.clone(),
             coins: 100,
         };
-        let foot = across(&fee.read(), FOOT_TEXT) + COIN_SIZE + COSTS_GAP + across(&prize(Minigame::KnockOff).read(), FOOT_TEXT) + COIN_SIZE;
+        let costs = across(&fee.read(), FOOT_TEXT) + COIN_SIZE + COSTS_GAP + across(&prize(Minigame::KnockOff).read(), FOOT_TEXT) + COIN_SIZE;
+        let foot = costs.max(across(&ui.words.games.earn, FOOT_TEXT));
         // (A season is three days since 2026-12-06, and the longest thing
         // said of its end is its last day's hours, a letter longer than
         // the sixty days this was written for: two and a half between the
@@ -1051,14 +1065,17 @@ mod tests {
     fn each_card_says_what_its_game_costs_or_why_it_is_not_to_be_had() {
         let ui = ui();
         let words = &ui.words.games;
-        // Every game on the selector costs 100 and pays first 400 since
-        // 2026-11-29 (Hajun: "make every minigame entrance fee to be 100
-        // right now and 1st reward is 400").
+        // Every game on the selector costs nothing and pays first 300 since
+        // 2026-12-06 (Hajun: "i want it so it has no entrance fees, but
+        // instead, the last place is -100 coin ... adjust the 1st 2nd 3rd
+        // price accordingly so its 100 less than what it was before"); 100
+        // and 400 from 2026-11-29.
         for game in shown() {
-            assert_eq!((fee(game), reward(game)), (100, 400), "{game:?}");
+            assert_eq!((fee(game), reward(game)), (0, 300), "{game:?}");
         }
         // Every game at its fee, the four's by their tables, Bridge Wars' by
-        // its rules, Home Builders' its own; blocked without the coins.
+        // its rules, Home Builders' its own; and each to be had with no
+        // coins at all ("u can still play when u have 50 coin").
         assert_eq!(fee(Minigame::BridgeWars), roundtown_net::bridge_wars::FEE);
         assert_eq!(fee(Minigame::HouseBuilder), ENTRY);
         for game in CARDS {
@@ -1066,25 +1083,23 @@ mod tests {
             if let Some(shape) = tables::shape(game) {
                 assert_eq!(cost, shape.fee);
             }
-            let (said, tint, able) = price(game, cost, true);
+            let (said, tint, able) = price(game, 0, true);
             assert!(able && tint.is_none(), "{game:?}");
-            assert_eq!(said, Note::Price { words: words.price.clone(), coins: cost });
-            let (said, tint, able) = price(game, cost - 1, true);
-            assert!(!able && tint.is_some(), "{game:?}");
-            assert_eq!(said, Note::Price { words: words.needs_coins.clone(), coins: cost });
+            assert_eq!(said, Note::Words(words.free.clone()), "{game:?}");
         }
         // The coin's picture where the words say how many, and no "coins"
         // (Hajun: "(coin_icon) 50"), the file's words round it ("Entrance
-        // fee:" and "1st Place Reward:" since 2026-11-29), the same words in
-        // the colour of why when you cannot pay it.
+        // fee:" and "1st Place Reward:" from 2026-11-29, on the foot should
+        // it say them again, `COSTS_IN_THE_FOOT`).
         let reads = |words: &str, coins: u32| words.replace("{coins}", &format!("O {coins}")).trim().to_string();
-        let (_, coins, _) = price(Minigame::KnockOff, 100, true).0.parts();
-        assert_eq!(coins.as_deref(), Some("100"));
-        assert_eq!(price(Minigame::KnockOff, 100, true).0.read(), reads(&words.price, 100));
-        assert_eq!(price(Minigame::KnockOff, 0, true).0.read(), reads(&words.needs_coins, 100));
-        assert_eq!(price(Minigame::HouseBuilder, ENTRY, true).0.read(), reads(&words.price, ENTRY));
-        assert_eq!(prize(Minigame::KnockOff).read(), reads(&words.reward, 400));
-        assert_eq!(prize(Minigame::HouseBuilder).read(), reads(&words.reward, PRIZES[0]));
+        let fee = Note::Price {
+            words: words.price.clone(),
+            coins: 100,
+        };
+        assert_eq!(fee.parts().1.as_deref(), Some("100"));
+        assert_eq!(fee.read(), reads(&words.price, 100));
+        assert_eq!(prize(Minigame::KnockOff).read(), reads(&words.reward, 300));
+        assert_eq!(prize(Minigame::HouseBuilder).read(), reads(&words.reward, PRIZES[0] as u32));
         // Blend In needs people, and House Builder since 2026-12-06: offline
         // neither is to be had, whatever you have; the rest are.
         for game in [Minigame::BlendIn, Minigame::HouseBuilder] {

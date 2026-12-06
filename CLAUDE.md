@@ -19,23 +19,33 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-06: `PROTOCOL_VERSION` 29 (since 2026-12-06: Hajun's
-eighteen asks of 2026-12-05, `todotasks.txt`, below; so **APK 83 and
-older are told to update**), **APK 84** (`versionCode`, built 2026-12-06,
-not put on a phone from here, `docs/building.md`), the server deployed at
-05:45:38 UTC on 2026-12-06 (14:45 in Korea) with everything in `server/`
-and `shared/` (`docs/online.md`), the binary before kept as
-`.prev-2026-12-06` and the database dumped before it
-(`/var/backups/roundtown/before-29-2026-12-06.dump`); its first start
-paid back every house that lay in a bag, 103,200 coins to two accounts
-(`docs/bag.md`). **All of it committed and pushed, up to APK 84**, but
+As of 2026-12-07: `PROTOCOL_VERSION` 30 (since the evening of
+2026-12-06: Hajun's five small asks after APK 84, below; so **APK 84 and
+older are told to update**), **APK 85** (`versionCode`, built 00:07 on
+2026-12-07 here, not put on a phone from here, `docs/building.md`), the
+server deployed at 15:00:10 UTC on 2026-12-06 (00:00 on the 7th in
+Korea) with everything in `server/` and `shared/` (`docs/online.md`),
+the binary before kept as `.prev-2026-12-06-29` and the database dumped
+before it (`/var/backups/roundtown/before-30-2026-12-06.dump`). **All of
+it committed and pushed, up to APK 85**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`) and the trap's
 two models (`assets/trap_hold.*`, `trap_active.*`: in the APK, out of git
 until Hajun says where they came from, so not in an iPhone's build):
-**the eighteen asks of 2026-12-05** (all 2026-12-06, APK 84, deployed,
-**none of it seen on a phone**): Bridge Wars' trap
+**the five small asks of that evening** (APK 85, deployed, **none of it
+seen on a phone**): the trap at 1 amethyst, 2.5 m across as his models
+are, plainer to its team and unknown to the other teams' computer
+players, and the blind trap's notice its own (`docs/bridge-wars.md`); a
+sign's word chosen out of nine, nothing typed (`docs/land.md`); Knock
+Off's four buttons bigger (`docs/knock-off.md`); a house's whole card
+pressed (`docs/bag.md`); nothing to join any game, the last place -100
+with no balance below nothing and every other place 100 less, "Play
+minigames to earn coins!" on the selector (`docs/minigames.md`,
+`docs/house-builder.md`). Before them, **the eighteen asks of
+2026-12-05** (all 2026-12-06, APK 84, deployed at 05:45:38 UTC, which
+paid back every house that lay in a bag, 103,200 coins to two accounts,
+`docs/bag.md`; **none of it seen on a phone**): Bridge Wars' trap
 (`docs/bridge-wars.md`); Knock Off's ice broken differently every turn,
 knock offs counted and worth a little SR, its computer's players
 thinking each turn out with their boldness thrown for every decision,
@@ -717,7 +727,8 @@ to try again.
   together: change both, and deploy the server**). **The house of your
   plot is a setting of it** (since 2026-12-06, Hajun's; `docs/bag.md`;
   not seen on a phone): a Square or a Flat House, chosen out of a window
-  that cannot be closed as you first come into the town, changed behind
+  that cannot be closed as you first come into the town (a press anywhere
+  on a house's card, since that evening), changed behind
   the gear on it in edit mode, floors 2 to 10 unlocked for 1,000 to
   100,000 coins, each shape's by itself (`roundtown_net::bag::UNLOCKS`);
   no houses in the shop (`bag::panel::HOUSES`, off; their kinds stay in
@@ -753,8 +764,9 @@ to try again.
   and "10 more to Top 1", the badge's number one size and place
   everywhere, `rank::place_on`; your group's average under it) over a
   band of the
-  game's colours, "TAP TO PLAY"; the costs along its bottom (100 to join,
-  400 to first, Hajun's of 2026-11-29); its Leaderboard button opens the
+  game's colours, "TAP TO PLAY"; along its bottom "Play minigames to earn
+  coins!" (since 2026-12-06, Hajun's; the costs that stood there off,
+  `games::COSTS_IN_THE_FOOT`); its Leaderboard button opens the
   board (`src/leaderboard.rs`; three tabs, Blend In's off since
   2026-12-04, `leaderboard::OFF`), every row of it the Top 100's badge with
   its place, whatever the tier (Hajun's, since later on 2026-11-30;
@@ -777,7 +789,7 @@ to try again.
   **A card pressed online leaves you in the town, searching** (since
   2026-11-30, Hajun's `matchmakingdesign.png`, `src/search.rs`): a bar top
   centre, the game's name, "Searching (1/8)" over "Time Elapsed", a red
-  Cancel (fee back); found ("Game Found! (8/8)"), the black screen, and in
+  Cancel; found ("Game Found! (8/8)"), the black screen, and in
   with everyone at once (`roundtown_net::search::FOUND_SECS`).
   Bridge Race's and
   Last Stand's cards are turned off since 2026-11-19 (`games::OFF`: the
@@ -813,11 +825,13 @@ to try again.
   (`plotsign.glb`) stands on every plot that is someone's, a metre and a half in
   from the right hand end of its front, the side with a street along it
   or toward the pond, saying "{name}'s land" (`words.land.sign`) on both
-  faces of its board, **or what its owner wrote on it** (since
-  2026-12-06, Hajun's: two lines of 18 widths, typed in a box by the
-  pencil bubble over your own sign within 2 m, `src/land/sign.rs`,
-  `roundtown_net::land::sign`; kept as `players.sign`, offline
-  `sign.json`; one change a second, `players::SIGN_AGAIN`), the words hung on it only within 45 m of the
+  faces of its board, **or another of nine words its owner chose for
+  it**, "{name}'s shop" (since later on 2026-12-06, Hajun's: out of a list
+  dropped down in a box by the pencil bubble over your own sign within 2
+  m, `src/land/sign.rs`, `roundtown_net::land::Place`; kept as
+  `players.place`, offline `sign.json`; one change a second,
+  `players::SIGN_AGAIN`; nothing typed on it since then,
+  `land::WORDS`, off, and what was that morning kept and not shown), the words hung on it only within 45 m of the
   camera (`land::word_the_near`). **The words are a thing in the world**, a picture
   of them drawn once with the game's fonts and hung on the board (since
   2026-11-21): never text on the screen laid over it, which Hajun turned
@@ -968,8 +982,8 @@ to try again.
   by tapping (`src/editor.rs`), offline only. The edit menu's buttons stay
   on the object, each just clear of it as it is drawn (`editor::Reach`):
   never clamp them to the screen.
-- The balance is the server's online (Postgres); the games' fees and
-  prizes change it, and the bag's shop. The music is Milk Tea in the town
+- The balance is the server's online (Postgres); the games' prizes and
+  losses change it, and the bag's shop. The music is Milk Tea in the town
   until Old Bike is chosen (the settings' Audio tab), and Old Bike in
   every game, each looping, -33 dBFS on average, the other paused where it
   is (`src/sound.rs`, since 2026-12-01; `docs/town.md`); its files out of
@@ -1002,9 +1016,9 @@ Hajun's `bridgewarsgameevent.md` has the items, prices, rates and timetable,
 and the game is as that file has it. The rules both sides play by are
 `roundtown_net::bridge_wars` (`shared/src/lib.rs`).
 
-- **A game**: 100 coins (`bridge_wars::FEE`, back to whoever leaves before
-  the fight), each person paid by their team's place, 400, 200, 150, 0
-  (`PRIZES`, `places`; since 2026-11-29), and so too in a game all its
+- **A game**: nothing to join (since 2026-12-06), each person paid by
+  their team's place, 300, 100, 50 and -100, a loss taking no balance
+  below nothing (`PRIZES`, `places`, `table::after`, `Bank::lose`), and so too in a game all its
   people have left before its end, placed as it stood
   (`Game::given_up_places`, since 2026-11-30); the selector, searching from the
   town (since 2026-11-30); ten seconds after the last person joins the
@@ -1070,16 +1084,18 @@ and the game is as that file has it. The rules both sides play by are
   `Upgrades`). A fireball's blast takes the planks it reaches, no more.
 - **The trap** (since 2026-12-06, Hajun's, "kind of like overwatch junkrat
   trap", his models; `Utility::Snare`, `src/snare.rs`,
-  `docs/bridge-wars.md`; not seen on a phone): 2 amethyst, three held,
+  `docs/bridge-wars.md`; not seen on a phone): 1 amethyst (since that
+  evening; 2 until then), 2.5 m across as his models are, three held,
   thrown as the dynamite is; armed half a second after it lands, then
-  drawn faint for its team and not at all for anyone else, and told by
+  drawn at 70% for its team and not at all for anyone else, and told by
   the server only to its team's devices (in the air, to them and whoever
   is near enough to see it come down; `OnlyFor`); an enemy who walks onto
   it is held there 10 s, turning and hitting but not walking, jumping or
   building, its thrower told "Someone stepped on your trap!"; never its
   own team or a zombie; a blast takes it, it falls with its plank, three
   of yours lie at most (`bridge_wars::Snares`); the computer's players
-  carry it by persona and know of one only if they saw it come down.
+  carry it by persona and, since that evening, know of no other team's
+  (`bots::SEES_SNARES`, off).
   **Its two models are out of git** (`.gitignore`): in the APK, but kept
   out of the public repository until Hajun says where they came from and
   under what licence; an iPhone build, made from git, has none, so settle
@@ -1167,12 +1183,12 @@ and the game is as that file has it. The rules both sides play by are
 
 Each is played at a **table** (`server/src/tables.rs`, a `Rules` per game;
 `src/table.rs` on the device, which hosts it offline; `roundtown_net::table`):
-the fee as you join, searching from the town until it is found, the
+nothing to join (since 2026-12-06), searching from the town until it is found, the
 computer in every seat left at once and everyone to it together (since
 2026-11-30, `search`), a board top centre with Leave, a 5 s countdown, the
 game, then the results in a window (places, scores, everyone's coins, the
 computer's as its place pays a person since 2026-11-30; Leave, Play
-again) and back to the town. Leaving before play gives the fee back; a
+again) and back to the town. Leaving before play costs nothing; a
 device that goes keeps its seat, as in Bridge Wars. **The phone's back
 button, and Escape on the desktop, open "Leave the match?" in every game
 at any time** (since 2026-12-06, Hajun's; Bridge Wars and House Builder
@@ -1184,11 +1200,11 @@ place as a closed app's does; Knock Off has a Leave on its screen while
 you watch, an iPhone having no back button. **An account restarts a
 queue's wait at most once a game** (since 2026-12-06,
 `roundtown_net::queue::Restarts`): by its first join, and in House
-Builder's by its first leave too. Fees and prizes are in
-`docs/minigames.md`: by Hajun's rule since 2026-11-29, 100 to join, 400 to
-first, every place but the last more than the fee and the last nothing
-(`table::Shape::first`; Bridge Race and Last Stand, their cards off, left
-at 50). Each game's rules are one `Game` in `shared/`, stepped by the
+Builder's by its first leave too. Prizes are in `docs/minigames.md`:
+since 2026-12-06 (Hajun's) nothing to join, 300 to first, every place but
+the last something and the last -100, a loss taking no balance below
+nothing (`table::LAST`, `table::after`, the server's `Bank::lose`; Bridge
+Race and Last Stand, their cards off, -50). Each game's rules are one `Game` in `shared/`, stepped by the
 server online and by the device offline.
 
 - **Blend In** (online only; 2 to 4 people, no computer): on the town's map
@@ -1232,8 +1248,9 @@ server online and by the device offline.
   before the game they walk at a person's pace to where their kind would
   stand (`Loiter`); a level is how well they see. **Its buttons** (since
   2026-12-06, Hajun's): Ready's check where the town's jump button is,
-  the jump just left of it, the chat's bubble over the jump, the three
-  one size, the charge meter a fifth bigger (`KNOCK_OFF_JUMP`). The
+  the jump just left of it, the chat's bubble over the jump, the jump,
+  the check and the two arrows 15 vmin across (since that evening), the
+  charge meter a fifth bigger (`KNOCK_OFF_JUMP`). The
   jump (since 2026-11-27, APK 62 and deployed, never seen running): the town's jump while
   the table waits, a hop on the spot once it is played, never from the
   aim's end to the slide's end (`knock_off::may_hop`), seen by everyone,
@@ -1274,12 +1291,13 @@ server online and by the device offline.
 "Build Your Own House", "Home Builders" on its card: a lobby, two to
 eight builders each on a plot of their own, five minutes to build, 15 s
 visits giving 1 to 5 stars, and a leaderboard that pays the first places
-by how many play, 400 first and the last nothing (`rules::prize`). **Since
+by how many play, 300 first and the last -100, nothing to join
+(`rules::prize`, since 2026-12-06). **Since
 2026-12-06 it is people alone** (Hajun's; `roundtown_net::builder::COMPUTER`,
 off): never one alone, found 15 s after the last join or leave with two,
 10 s with three to seven, at once with eight, and final once found; a
-leaver comes last and unpaid (a lobby left while two others stay gives
-the fee back), one left alone builds out the five minutes and wins, and
+leaver comes last, -100 (a lobby left while two others stay costs
+nothing), one left alone builds out the five minutes and wins, and
 offline the card says "Online only". Online it is
 the server's (`server/src/builder.rs`). Hajun's models are loaded as they
 made them (`assets/mybuilds/`, `build::PIECES`): fix a model in its

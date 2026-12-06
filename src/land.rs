@@ -46,8 +46,10 @@
 //! them.
 //!
 //! **The words** ("{name}'s land", `words.land.sign`, in
-//! `colours.land.sign`; or whatever its owner has written on it since
-//! 2026-12-06, a line or two, by the pencil over their own sign, [`sign`])
+//! `colours.land.sign`; since later on 2026-12-06 its owner's name and
+//! whichever of nine words they chose for it, "Hajun's shop", by the pencil
+//! over their own sign, [`sign`], and from that morning until then
+//! whatever they wrote on it)
 //! are a thing in the world, on both faces of the board: drawn once into a picture with the game's own fonts
 //! ([`draw_words`], [`words_picture`]), as big as fit the board, and hung a
 //! few millimetres in front of each face on a flat sheet ([`keep_signs`]).
@@ -105,7 +107,7 @@ use crate::Player;
 use crate::island::{self, Islands, Land, Venue, is_material};
 use crate::lobby::Seat;
 use crate::net::Online;
-use crate::ui::{UiChanged, fill, ui};
+use crate::ui::{UiChanged, ui};
 
 /// What a plot is made of in the town's map, and what a street is: the
 /// road, and the paint on it.
@@ -582,14 +584,19 @@ fn read_map(
 
 /// Whose sign stands on which plot, and what it says: each of `plots` (a
 /// seat's plot, seat by seat) with the words on it. Yours, in `seat`,
-/// `mine`; and every other plot there is a deed for (`deeds`), what its
-/// owner wrote on it (`Deed::sign`, since 2026-12-06), or else whose land
-/// it is, by their name (`says`). A plot said to be someone else's that is
-/// the one this device has you on is yours here. In the order of the plots.
-fn holders(plots: &[usize], (seat, mine): (usize, &str), deeds: &[Deed], says: impl Fn(&str) -> String) -> Vec<(usize, String)> {
+/// `mine`; and every other plot there is a deed for (`deeds`), by its
+/// owner's name and what its sign says (`Deed::sign`, since 2026-12-06),
+/// as `says` words them. A plot said to be someone else's that is the one
+/// this device has you on is yours here. In the order of the plots.
+fn holders(
+    plots: &[usize],
+    (seat, mine): (usize, &str),
+    deeds: &[Deed],
+    says: impl Fn(&str, &roundtown_net::land::Sign) -> String,
+) -> Vec<(usize, String)> {
     let mut held: Vec<(usize, String)> = deeds
         .iter()
-        .filter_map(|deed| Some((*plots.get(usize::from(deed.plot))?, deed.sign.clone().unwrap_or_else(|| says(&deed.name)))))
+        .filter_map(|deed| Some((*plots.get(usize::from(deed.plot))?, says(&deed.name, &deed.sign))))
         .collect();
     if let Some(&plot) = plots.get(seat) {
         held.retain(|(theirs, _)| *theirs != plot);
@@ -614,7 +621,7 @@ fn staying(standing: &[(usize, String)], wanted: &[(usize, String)]) -> Vec<bool
 
 /// Stands a sign on every plot of the town, yours and everyone else's
 /// ([`Deeds`]), each to say whose land it is on both faces of its board, or
-/// what its owner has written on it ([`sign::Own`] for yours), and takes
+/// what its owner chose for it ([`sign::Own`] for yours), and takes
 /// them away again as that changes: as the plots are read, as you are
 /// seated or named, as whose a plot is or what its sign says changes, and
 /// as the file of colours and words changes on desktop. Nothing is touched otherwise, nor
@@ -655,9 +662,8 @@ fn keep_signs(
     if *venue != Venue::Town {
         return;
     }
-    let ui = ui();
-    let says = |name: &str| fill(&ui.words.land.sign, &[("name", name)]);
-    let mine = own.now().map_or_else(|| says(name.as_str()), str::to_string);
+    let says = sign::words_for;
+    let mine = says(name.as_str(), own.now());
     let wanted: Vec<(usize, String)> = if everywhere.0 {
         (0..plots.all.len()).map(|plot| (plot, mine.clone())).collect()
     } else {
@@ -1342,15 +1348,19 @@ pub(crate) mod tests {
     fn a_sign_for_every_plot_and_for_yours() {
         use roundtown_net::land::Holder;
         let plots = [10, 11, 12, 13];
+        use roundtown_net::land::{Place, Sign};
         let deed = |plot: u8, who: u64, name: &str| Deed {
             plot,
             who,
             name: name.into(),
             look: "boy".into(),
             holder: Holder::Here,
-            sign: None,
+            sign: Sign::default(),
         };
-        let says = |name: &str| format!("{name}'s land");
+        let says = |name: &str, sign: &Sign| match sign {
+            Sign::Says(place) => format!("{name}'s {}", place.key()),
+            Sign::Words(words) => words.clone(),
+        };
         // With nothing known of anyone else: you alone, on the plot you
         // have.
         assert_eq!(holders(&plots, (0, "Hajun's land"), &[], says), [(10, "Hajun's land".to_string())]);
@@ -1366,13 +1376,13 @@ pub(crate) mod tests {
         // device has you on is yours here, whoever else is said to have it.
         let deeds = [deed(9, 9, "Bora"), deed(1, 7, "Mina"), deed(2, 8, "Dubu")];
         assert_eq!(holders(&plots, (1, "Hajun Shop"), &deeds, says), [(11, "Hajun Shop".to_string()), (12, "Dubu's land".to_string())]);
-        // What someone wrote on their sign is what it says, whatever their
-        // name (since 2026-12-06).
-        let written = [Deed {
-            sign: Some("Mina's\nCafe".into()),
+        // What someone chose for their sign is what it says, by their name
+        // (since later on 2026-12-06).
+        let chosen = [Deed {
+            sign: Sign::Says(Place::Lounge),
             ..deed(1, 7, "Mina")
         }];
-        assert_eq!(holders(&plots, (0, "Hajun's land"), &written, says), [(10, "Hajun's land".to_string()), (11, "Mina's\nCafe".to_string())]);
+        assert_eq!(holders(&plots, (0, "Hajun's land"), &chosen, says), [(10, "Hajun's land".to_string()), (11, "Mina's lounge".to_string())]);
         // Whose a plot is, by who they are.
         let deeds = Deeds(deeds.to_vec());
         assert_eq!((deeds.plot_of(8), deeds.plot_of(5)), (Some(2), None));

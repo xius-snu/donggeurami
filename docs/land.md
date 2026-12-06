@@ -5,6 +5,7 @@ Dated entries, newest first.
 
 ## Contents
 
+0. 2026-12-06, the evening: your sign says your name and one of nine words, chosen out of a list; nothing typed; protocol 30
 1. 2026-12-06, last: the checker's five: 32 MiB a channel, the sign's lines with the caret anywhere, back over the box, one change a second, arriving in your car; and the path where the lanes meet, run
 2. 2026-12-06, later still: what 100, 200 and 300 things on a plot cost, measured; nothing changed
 3. 2026-12-06, later: your sign says what you write on it, a line or two, by the pencil over it; protocol 29
@@ -20,6 +21,67 @@ Dated entries, newest first.
 13. 2026-11-21: the words are a thing in the world, a picture hung on the board; a metre and a half at the corner; the sign is solid; APK 44
 14. Later on 2026-11-20: you arrive on your plot; the words slant with the board, on both its faces; more room at the corner
 15. 2026-11-20: a plot for your seat, and the sign on it that says whose it is
+
+## 2026-12-06, the evening: your sign says your name and one of nine words, chosen out of a list; nothing typed
+
+Hajun, with APK 84 out: "for the plot sign, i actually dont want free text
+cuz thats a bit risky, so instead the popup will be a uneditable textbox
+with just "username's " and the next part is a dropdown that is default
+selected as "land", and u can press the dropdown to change it from "land"
+to "house" or "shop" or "wonderland" or "island" or "apartment" or
+"building" or "lounge" or "property" and then a cancel/confirm button,
+(confirm button greyed out if unchanged, and become green if changed)."
+
+- **A sign says its owner's name and the word they chose**, "Hajun's
+  shop", on two lines (`words.land.sign`, "{name}'s\n{place}"): one of
+  Hajun's nine, in his order (`roundtown_net::land::Place`, `Sign`; each
+  device says it in its own words, `words.land.places`), "land" until
+  another is chosen, under whatever name its owner goes by now.
+- **The box** (a tap on the pencil over your own sign within 2 m, as
+  before; `src/land/sign.rs`): "Edit Sign"; your name and "'s" in a box
+  nothing is typed into, its words smaller for a long name to fit; beside
+  it a button with the word chosen and a ▼. Pressed, the list drops down
+  under it, over the window and the buttons, the nine words with a tick
+  by the one chosen, and the button's arrow turns up. A word pressed is
+  chosen and the list goes; it goes too at a press on its button again,
+  anywhere else in the window or round it, or Escape (and the phone's
+  back button, which is Escape to a window, `back`), before the box
+  itself does. Cancel, dark red, and Confirm, grey while the word is the
+  one on the sign and green once another is chosen; pressed grey, it does
+  nothing. Online Confirm asks the server (`land::Ask::Place`) and the box
+  goes as it answers (`Tell::Signed`), saying "Not saved. Try again." if
+  it has not in 6 s; offline the word is kept in `sign.json`.
+- **The server** keeps the word with the account (`players.place`, a new
+  column, nothing for "land"), one change a second as before
+  (`players::SIGN_AGAIN`), and tells the channel at once (`Deed::sign`).
+- **Nothing typed** (`roundtown_net::land::WORDS`, off on both sides, as
+  typed chat is): the server does nothing with words asked for and answers
+  nothing, and the device does not put up the box they were typed into;
+  all of it kept behind the switch. Words written on a sign since the
+  morning's deploy stay in `players.sign`, not shown: such a sign says
+  "{name}'s land" (`Sign::as_kept`) until a word is chosen, which takes
+  their place in the database too.
+- Protocol 30 (`docs/online.md`).
+
+Checked: `roundtown_net`'s tests of the nine words and of words kept from
+the morning saying "land"; the server's, a word chosen kept and told to
+the channel at once, words of anyone's own doing nothing and answered
+nothing, "land" again, a second between changes; the database's test of
+the column against PostgreSQL on this PC; the device's, a sign saying
+your name and the word, the box having room for every word and a long
+name, its list on the screen. Run hidden on the desktop: offline, the box
+with Confirm grey, the list dropped with "land" ticked, "shop" chosen and
+Confirm green, "land" again and grey, Confirm pressed grey and nothing
+done, the list put away by its button, by a press round the window and
+by Escape before the box was, "wonderland" confirmed and the sign saying
+"Tester's wonderland", and the box opened again on it; online, two
+copies against a server on this PC, one choosing "shop" and the server
+answering, the other seeing "Platey's shop" on its sign. Seen on no phone,
+nor the back button over the list.
+
+Mine: the list dropping down over the window, the tick and the arrows;
+"Edit Sign" kept as the title; smaller words for a long name; the words
+of the morning kept and not shown.
 
 ## 2026-12-06, last: the checker's five, and the path where the lanes meet, run
 

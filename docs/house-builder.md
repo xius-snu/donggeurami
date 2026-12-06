@@ -7,6 +7,42 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Nothing to join, last place losing 100, and whoever leaves (later on 2026-12-06)
+
+Hajun, of every game (`docs/minigames.md`): "i want it so it has no
+entrance fees, but instead, the last place is -100 coin, but ur balance
+cannot become less than 0 ... and adjust the 1st 2nd 3rd price
+accordingly so its 100 less than what it was before".
+
+- **Nothing to join** (`builder::ENTRY`, 0), and nothing to play again,
+  whose button says "Free".
+- **Each place pays 100 less**: as many of the eight-place list as there
+  are builders but one, and the last -100 (`builder::PRIZES`, `prize`):
+  two, +300 and -100; three, +300, +200 and -100; eight, +300, +200, +100,
+  +50, 0, -50, -75 and -100. The top three always come away with
+  something; with eight the top four do, and fifth with nothing either way.
+- **Whoever leaves** (mine, all of it, the fee being gone, by the rule of
+  the morning that quitting never comes out better than losing):
+  - from the lobby while two or more stay: nothing either way, as the fee
+    was given back until now (`excused`);
+  - from the lobby leaving one alone, which calls the game off: the
+    leaver loses what last place does, 100, and the one left nothing
+    (`forfeit`; until now the leaver lost the fee and the one left had it
+    back), so that nobody calls off others' games for nothing;
+  - once the build has begun: last, losing 100 (`pay_out`), the one left
+    building on to the end;
+  - and with fewer than two arriving, called off: nothing either way.
+- Taken no further than the account goes, as every game's loss
+  (`fees::settle`, `Bank::lose`; `docs/minigames.md`).
+
+Checked: the server's tests, a game of two whose builder left (first's
+300 to the one who stayed, 100 off the one who left:
+`whoever_leaves_house_builder_while_it_is_built_comes_last_losing_last_s_and_the_one_left_builds_on_to_its_end`),
+a lobby left while two stayed (nothing either way) and one left alone
+(100 off the leaver, nothing to the one left); the device's board
+saying "-100". Not run with copies
+this time; seen on no phone.
+
 ## People alone, two to eight of them, and a queue nobody can stall (2026-12-06)
 
 Hajun, 2026-12-05: "remove the ai bots in homebuilder minigame, and make

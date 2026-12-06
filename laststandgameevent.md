@@ -1,6 +1,6 @@
 @Game time / Wave, Event
 
-Before   Join for 50 coins. 1-4 players, no bots. Starts 15 s after the last player joins (at once with 4). Then a 5 s countdown
+Before   Join for nothing (since 2026-12-06; 50 coins until then). 1-4 players, no bots. Starts 15 s after the last player joins (at once with 4). Then a 5 s countdown
 
 0:00   Go! Generators make silver only. Anchor crystal = 1500 HP
 
@@ -162,6 +162,6 @@ Team score = everyone's score + 100 per wave cleared
 
 ###### Coins:
 
-Entry: 50
+Entry: free (since 2026-12-06; 50 until then, and 10 coins a wave cleared, max 400: everyone comes away with what they did)
 
-Everyone gets 10 coins per wave cleared, max 400 (5 waves = your 50 back)
+Everyone gets 10 coins per wave cleared, less 50: -50 for no wave, even at 5 waves, +350 at most (a loss takes no balance below 0)

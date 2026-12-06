@@ -1,6 +1,6 @@
 @Game time, Event
 
-Before   Join for 50 coins. 10 s after the last player joins, bots fill the empty seats. Then a 5 s countdown
+Before   Join for nothing (since 2026-12-06; 50 coins until then). 10 s after the last player joins, bots fill the empty seats. Then a 5 s countdown
 
 0:00   Go! Everyone starts with 10m of bridge
 
@@ -60,6 +60,6 @@ The only way to die. Back on the center of your own island after 2 s. You keep y
 
 ###### Coins:
 
-Entry: 50
+Entry: free (since 2026-12-06; 50 until then, and 110 each to the winners, 0 to the losers, 50 back for a draw: everyone comes away with what they did)
 
-Win: 110 each (+60) | Lose: 0 (-50) | Draw: 50 back
+Win: +60 each | Lose: -50 each | Draw: nothing either way (a loss takes no balance below 0: with 50 coins, losing leaves you 0)

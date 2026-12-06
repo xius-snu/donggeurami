@@ -70,6 +70,11 @@ use crate::{Dead, Player, ThirdPersonCamera, Venue};
 /// the down arrow, the bar of steps, its number and the up arrow, the jump
 /// button and the two arrows as big as Ready, the bar and its number a
 /// fifth bigger than they were (mine: the fifth, and how far apart each is).
+/// **Later on 2026-12-06** the four a little bigger again (Hajun: "i think u
+/// can increase the size of all these buttons slightly:
+/// jump/check/arrowup/arrowdown"): 15 where they were 13, Ready's middle
+/// still on the town's jump button's, and everything over it and beside it
+/// moved out by as much, the gaps between them as they were (mine: the 15).
 /// From 2026-11-27 until then the jump button stood in its own place, as
 /// big as the town's, Ready over it and the column over that, each a
 /// little smaller, the chat's to Ready's left (Hajun then: "move the check
@@ -77,17 +82,17 @@ use crate::{Dead, Player, ThirdPersonCamera, Venue};
 /// button, jump button should be same size as jump button in the lobby");
 /// Ready and the column were where the jump button is before that.
 const JUMP: (f32, f32, f32) = crate::KNOCK_OFF_JUMP;
-const READY: (f32, f32, f32) = (4.5, 4.5, 13.0);
-const DOWN: (f32, f32, f32) = (4.5, 19.5, 13.0);
-const BAR: (f32, f32) = (7.1, 34.0);
+const READY: (f32, f32, f32) = (3.5, 3.5, 15.0);
+const DOWN: (f32, f32, f32) = (3.5, 20.5, 15.0);
+const BAR: (f32, f32) = (7.1, 37.0);
 const BAR_SIZE: (f32, f32) = (7.8, 18.0);
 /// How much wider than the bar the box is that its number is written in
 /// the middle of.
 const NUMBER_ROOM: f32 = 5.0;
-const NUMBER: (f32, f32) = (4.6, 52.3);
+const NUMBER: (f32, f32) = (4.6, 55.3);
 const NUMBER_TEXT: f32 = 4.8;
-const UP: (f32, f32, f32) = (4.5, 59.1, 13.0);
-const CHAT: (f32, f32, f32) = (22.0, 19.5, 9.0);
+const UP: (f32, f32, f32) = (3.5, 62.1, 15.0);
+const CHAT: (f32, f32, f32) = (24.0, 20.5, 9.0);
 /// How much of a round button its picture fills, as the town's do.
 const PICTURE: f32 = 58.0;
 /// The gap between two steps of the bar, the room round them inside it,
@@ -1429,10 +1434,12 @@ mod tests {
         let round = |(right, bottom, size): (f32, f32, f32)| ((right, bottom), size);
         hud::clear_of_each_other(&[round(JUMP), round(READY), round(DOWN), round(UP), round(CHAT)]).expect("clear of each other");
         // Hajun's, 2026-12-05. The jump button and the two arrows are the
-        // check's size.
+        // check's size; and since later on 2026-12-06 all four a little
+        // bigger than the 13 they were.
         for (_, _, size) in [JUMP, DOWN, UP] {
             assert_eq!(size, READY.2);
         }
+        assert!((1.1..=1.2).contains(&(READY.2 / 13.0)), "{}", READY.2);
         // The check is where the town's jump button is, its middle on that
         // one's: the box these are placed in is the town's button's own.
         let middle = |(right, bottom, size): (f32, f32, f32)| Vec2::new(right + size * 0.5, bottom + size * 0.5);
@@ -1456,11 +1463,16 @@ mod tests {
         for (now, was) in [(BAR_SIZE.0, 6.5), (BAR_SIZE.1, 15.0), (NUMBER_TEXT, 4.0)] {
             assert!((1.1..=1.3).contains(&(now / was)), "{now} for {was}");
         }
-        // What there is to say fans up from the bubble's foot, to its left
-        // and so to the left of everything here, its top plate on the screen.
+        // What there is to say fans up from the bubble's foot, to its left,
+        // its top plate on the screen: over the jump button, or clear of it
+        // to its left (since later on 2026-12-06 its lowest plate's right
+        // end over the jump button's left side, the button being wider, and
+        // its foot over that button's top), and so clear of everything here.
         let fan = crate::quick::FanFrom::beside(CHAT);
         let (right, bottom) = crate::quick::place(crate::quick::ROWS - 1, &fan, &[]);
-        assert!(right >= CHAT.0 + CHAT.2 + 1.0 && right > JUMP.0 + JUMP.2 - 1.0, "{right}");
+        let (_, lowest) = crate::quick::place(0, &fan, &[]);
+        assert!(right >= CHAT.0 + CHAT.2 + 1.0, "{right}");
+        assert!(right > JUMP.0 + JUMP.2 - 1.0 || lowest > JUMP.1 + JUMP.2 + 1.0, "{right} {lowest}");
         assert!(crate::JUMP_BOTTOM_VH + bottom + crate::quick::HEIGHT < 100.0 - hud::EDGE);
         // On a phone's screen (874 by 402), on a wider one and on one of 4
         // by 3: all of it on the screen and no higher than nine tenths of

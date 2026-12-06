@@ -227,9 +227,12 @@ pub fn waiting_spot(seat: usize) -> Vec3 {
 /// How a game of Bridge Race fills, starts and pays: four seats at the
 /// most, two teams of two, the computer making up what people do not 10 s
 /// after the last person joined, as in Bridge Wars ("10second later it will
-/// fill with bots, similar to how bridge wars is working now"); 50 coins
-/// to join, and 110 to each of the winning team (its card is off, and was
-/// left at these when every other game went to 100 and 400 on 2026-11-29).
+/// fill with bots, similar to how bridge wars is working now"); nothing to
+/// join since 2026-12-06, 60 to each of the winning team and 50 off each of
+/// the other ([`LOST`]): what each came away with when it was 50 coins to
+/// join and 110 to each of the winning team (`table`'s account; its card is
+/// off, and was left at 50 and 110 when every other game went to 100 and
+/// 400 on 2026-11-29).
 pub const SHAPE: table::Shape = table::Shape {
     most: 4,
     fewest: 1,
@@ -237,9 +240,13 @@ pub const SHAPE: table::Shape = table::Shape {
     wait: 10.0,
     countdown: 5.0,
     results: 15.0,
-    fee: 50,
-    first: 110,
+    fee: 0,
+    first: 60,
 };
+
+/// What each of the losing team pays, in coins: the 50 it cost to join until 2026-12-06,
+/// taken no further than a balance goes ([`table::after`]).
+pub const LOST: i32 = -50;
 
 // ---------------------------------------------------------------- the rules
 
@@ -1682,9 +1689,9 @@ pub fn arrival(seat: usize) -> (Vec3, Quat) {
 
 /// What each seat is paid, from how the game came out (`results.places`, `scores`, `total`);
 /// `people[seat]` is false for the computer's seats, which are paid nothing. The winning
-/// team's people, those who came first, 110 each, and the rest nothing; a draw, everyone
-/// first, the fee back to each.
-pub fn prizes(results: &table::Results, people: &[bool]) -> Vec<u32> {
+/// team's people, those who came first, 60 each, and the rest -50 ([`LOST`]); a draw,
+/// everyone first, nothing either way (the fee back to each, when there was one).
+pub fn prizes(results: &table::Results, people: &[bool]) -> Vec<i32> {
     let draw = results.places.iter().all(|&place| place == 0);
     results
         .places
@@ -1692,9 +1699,9 @@ pub fn prizes(results: &table::Results, people: &[bool]) -> Vec<u32> {
         .enumerate()
         .map(|(seat, &place)| match people.get(seat).copied().unwrap_or(false) {
             false => 0,
-            true if draw => SHAPE.fee,
+            true if draw => 0,
             true if place == 0 => SHAPE.first,
-            true => 0,
+            true => LOST,
         })
         .collect()
 }

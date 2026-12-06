@@ -1265,7 +1265,7 @@ mod tests {
                         name: lot.name,
                         look: lot.look,
                         holder: Holder::Minded,
-                        sign: None,
+                        sign: roundtown_net::land::Sign::default(),
                     }
                 })
                 .collect();
@@ -1296,7 +1296,7 @@ mod tests {
             name: "someone".into(),
             look: "boy".into(),
             holder: Holder::Here,
-            sign: None,
+            sign: roundtown_net::land::Sign::default(),
         };
         world.resource_mut::<Deeds>().0 = vec![deed(8, 1), deed(PREMADE + 2, 2)];
         world.run_system(come_and_go).unwrap();

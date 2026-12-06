@@ -1,6 +1,6 @@
 @Round time, Event
 
-Before   Online only. Join for 100 coins, and search from the town: "Searching (1/4)" top centre, Cancel gives the 100 back. 2-4 real players, no bots. Found 15 s after the 2nd player joins (at once with 4): "Game Found!", and 1.5 s later everyone arrives together. Then a 5 s countdown
+Before   Online only. Join for nothing (since 2026-12-06; 100 coins until then), and search from the town: "Searching (1/4)" top centre, and Cancel. 2-4 real players, no bots. Found 15 s after the 2nd player joins (at once with 4): "Game Found!", and 1.5 s later everyone arrives together. Then a 5 s countdown
 
 0:00   Choose (max 30 s): everyone picks boy/girl + skin + name. Ends early when everyone presses Ready
 
@@ -68,13 +68,15 @@ Most points wins. Ties share the place
 
 ###### Coins:
 
-Entry: 100
+Entry: free (since 2026-12-06; 100 until then, and each place paid 100 more: everyone comes away with what they did)
 
-2 players: 1st 400 | 2nd 0 | draw = 200 each
+2 players: 1st +300 | 2nd -100 | draw = +100 each
 
-3 players: 1st 400 | 2nd 200 | 3rd 0
+3 players: 1st +300 | 2nd +100 | 3rd -100
 
-4 players: 1st 400 | 2nd 200 | 3rd 150 | 4th 0
+4 players: 1st +300 | 2nd +100 | 3rd +50 | 4th -100
+
+A loss takes no balance below 0: with 50 coins, last place leaves you 0
 
 
 

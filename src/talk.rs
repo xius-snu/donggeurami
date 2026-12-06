@@ -882,6 +882,9 @@ mod tests {
             assert!(drawn(says) && drawn(back), "{says} / {back}");
         }
         assert!(drawn(&builder::pitch(false)));
-        assert!(builder::pitch(false).contains("100 coins"));
+        // What it costs, filled in (nothing since 2026-12-06, when everyone
+        // can pay it and nobody is told they cannot).
+        assert!(builder::pitch(false).contains(&format!("{ENTRY} coins")));
+        assert!(!builder::pitch(true).contains('{'));
     }
 }

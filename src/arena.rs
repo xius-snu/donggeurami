@@ -2489,7 +2489,9 @@ fn play(
                         let people: Vec<bool> = (0..ARENA_SEATS).map(|seat| seat == game.me).collect();
                         let paid = rules::prizes(&rules::places(&game.out_at), &people)[game.me];
                         info!("Bridge Wars: the teams came {:?}, and you are paid {paid}", rules::places(&game.out_at));
-                        balance.0 = balance.0.saturating_add(paid);
+                        // Last place less than nothing, never below it
+                        // (since 2026-12-06).
+                        balance.0 = roundtown_net::table::after(balance.0, paid);
                     }
                     Stage::Over {
                         winner,

@@ -435,52 +435,57 @@ fn card(commands: &mut Commands, assets: &AssetServer, stock: &Stock, view: &Vie
     let settings = view.up == Up::Settings;
     let floors = view.shows[place(shape)];
     let stands = view.house.is_some_and(|(of, _)| of == shape);
-    let card = commands
-        .spawn((
-            ChildOf(body),
-            Node {
-                flex_grow: 1.0,
-                flex_basis: Val::ZERO,
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                row_gap: Val::VMin(ON_A_CARD),
-                padding: UiRect::all(Val::VMin(1.6)),
-                border: UiRect::all(Val::VMin(CHOSEN_EDGE)),
-                border_radius: BorderRadius::all(Val::VMin(window::CARD_ROUNDED)),
-                ..default()
-            },
-            BackgroundColor(colours.card),
-            BorderColor::all(if stands && settings { ui.colours.bag.house_chosen } else { Color::NONE }),
-            Pickable::IGNORE,
-        ))
-        .id();
-    // The picture, pressed to choose that house: any in the first window,
-    // and in the settings the one that does not stand.
+    // The whole card is pressed to choose that house (since 2026-12-06;
+    // Hajun: "rn u need to press the house image directly, but that entire
+    // select box should be the pressable button, not just the house
+    // image"; its picture alone until then): any in the first window, and
+    // in the settings the one that does not stand. Its arrows and its
+    // Unlock are buttons of their own on it, each pressed for itself
+    // ([`press`] takes a press for what it landed on alone).
     let pressed = !view.busy && (!settings || !stands);
-    let size = if settings { PICTURE } else { FIRST_PICTURE };
-    let mut picture = commands.spawn((
-        ChildOf(card),
+    let mut card = commands.spawn((
+        ChildOf(body),
         Tap::Choose(shape),
         TakesPress,
         Button,
         Node {
-            width: Val::VMin(size),
-            height: Val::VMin(size),
-            padding: UiRect::all(Val::VMin(PICTURE_PAD)),
+            flex_grow: 1.0,
+            flex_basis: Val::ZERO,
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            row_gap: Val::VMin(ON_A_CARD),
+            padding: UiRect::all(Val::VMin(1.6)),
+            border: UiRect::all(Val::VMin(CHOSEN_EDGE)),
             border_radius: BorderRadius::all(Val::VMin(window::CARD_ROUNDED)),
-            flex_shrink: 0.0,
             ..default()
         },
-        BackgroundColor(Color::NONE),
+        BackgroundColor(colours.card),
+        BorderColor::all(if stands && settings { ui.colours.bag.house_chosen } else { Color::NONE }),
     ));
     if pressed {
-        picture.insert(Fill {
-            idle: Color::NONE,
+        card.insert(Fill {
+            idle: colours.card,
             lit: colours.card_lit,
         });
     }
-    let picture = picture.id();
+    let card = card.id();
+    // Its picture, a part of the card that takes no press of its own.
+    let size = if settings { PICTURE } else { FIRST_PICTURE };
+    let picture = commands
+        .spawn((
+            ChildOf(card),
+            Node {
+                width: Val::VMin(size),
+                height: Val::VMin(size),
+                padding: UiRect::all(Val::VMin(PICTURE_PAD)),
+                border_radius: BorderRadius::all(Val::VMin(window::CARD_ROUNDED)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
     if let Some(def) = shape.kind(floors).and_then(|kind| PIECES.iter().find(|def| def.kind == kind)) {
         commands.spawn((ChildOf(picture), window::picture(stock.picture(def), Val::Percent(100.0), Color::WHITE)));
     }

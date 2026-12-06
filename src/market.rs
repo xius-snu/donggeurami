@@ -1408,15 +1408,16 @@ mod tests {
         assert_eq!(offer(Ware::Sword(1), &bare, &[9, 0, 0, 0]).stat, "+5 dmg");
         assert_eq!(offer(Ware::Shield(3), &bare, &[0; 4]).stat, "-22% dmg");
         assert_eq!(offer(Ware::Utility(Utility::Speed), &bare, &[0; 4]).stat, "+40% 45s");
-        // The trap, the last of that row: 2 amethyst (Hajun, 2026-12-05:
-        // "trap item - 2 amethyst"), three to a button as a stick of
+        // The trap, the last of that row: 1 amethyst since 2026-12-06
+        // (Hajun: "make the cost 1 amethyst"), three to a button as a stick of
         // dynamite is, and its card says how long it holds whoever steps
         // on it.
         assert_eq!(items[1].last(), Some(&Ware::Utility(Utility::Snare)));
         let trap = offer(Ware::Utility(Utility::Snare), &bare, &[0, 0, 0, 2]);
         assert_eq!((trap.name.as_str(), trap.picture, trap.stat.as_str()), ("Trap", Picture::Snare, "Holds 10s"));
-        assert_eq!(trap.state, State::Buy { item: Item::Amethyst, cost: 2, able: true });
-        assert_eq!(offer(Ware::Utility(Utility::Snare), &bare, &[0, 0, 0, 1]).state, State::Buy { item: Item::Amethyst, cost: 2, able: false });
+        assert_eq!(trap.state, State::Buy { item: Item::Amethyst, cost: 1, able: true });
+        assert_eq!(offer(Ware::Utility(Utility::Snare), &bare, &[0, 0, 0, 0]).state, State::Buy { item: Item::Amethyst, cost: 1, able: false });
+        assert_eq!(offer(Ware::Utility(Utility::Snare), &bare, &[0, 0, 0, 1]).state, State::Buy { item: Item::Amethyst, cost: 1, able: true });
         let laden = Outfit {
             kit: Kit::default().holding(Utility::Snare, 3),
             ..bare

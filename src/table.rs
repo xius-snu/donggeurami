@@ -579,7 +579,7 @@ fn nobody() -> Member {
 /// What each seat at a table of `game` is paid, by the game's own rules
 /// (`roundtown_net::<game>::prizes`); `people[seat]` false for the
 /// computer's.
-fn prizes(game: Minigame, results: &Results, people: &[bool]) -> Vec<u32> {
+fn prizes(game: Minigame, results: &Results, people: &[bool]) -> Vec<i32> {
     match game {
         Minigame::BlendIn => blend_in::prizes(results, people),
         Minigame::KnockOff => knock_off::prizes(results, people),
@@ -1055,8 +1055,9 @@ fn host(
         // You are the first seat.
         let prize = results.prizes.first().copied().unwrap_or(0);
         info!("{game:?}: over, places {:?}, paid {prize}", results.places);
+        // Last place less than nothing, never below it (since 2026-12-06).
         if let Ok((_, _, mut balance)) = seating.me.single_mut() {
-            balance.0 = balance.0.saturating_add(prize);
+            balance.0 = roundtown_net::table::after(balance.0, prize);
         }
     }
     let skip = std::mem::take(&mut hosted.skip);
@@ -1363,7 +1364,8 @@ struct Row {
     place: u8,
     name: String,
     score: u32,
-    prize: u32,
+    /// Less than nothing for a loss (since 2026-12-06).
+    prize: i32,
     mine: bool,
 }
 
@@ -1619,7 +1621,8 @@ fn spawn_results(commands: &mut Commands, assets: &AssetServer, sitting: Sitting
                 Pickable::IGNORE,
             ))
             .id();
-        let paid = if row.prize > 0 { format!("+{}", hud::money(row.prize)) } else { "0".into() };
+        // "+300", "-100" for a loss (since 2026-12-06), "0".
+        let paid = hud::gained(row.prize);
         commands.spawn((ChildOf(coins), window::words(paid, window::NAME, colours.name)));
         commands.spawn((
             ChildOf(coins),
@@ -1750,7 +1753,7 @@ mod tests {
         assert!((at(Happened::Begun) - at(Happened::Counting) - shape.countdown).abs() < near);
         // The results as long as the game has them up after it is over.
         assert!((at(Happened::Done) - at(Happened::Begun) - 20.0 - shape.results).abs() < 2.0 * near);
-        // And everyone is paid as the game pays: you first, first's 400.
+        // And everyone is paid as the game pays: you first, first's 300.
         let results = host.results.as_ref().unwrap();
         assert_eq!(results.places, [0, 1, 2, 3]);
         assert_eq!(results.prizes, [knock_off::SHAPE.first, 0, 0, 0]);
@@ -1766,14 +1769,15 @@ mod tests {
         assert_eq!(what, [Happened::Counting, Happened::Begun, Happened::Done]);
         assert!((happened[0].0 - ALONE_WAIT).abs() < 0.11);
         assert_eq!(host.seats.len(), 1);
-        assert_eq!(host.results.as_ref().unwrap().prizes, [20]);
+        // (Two waves: 20, less the 50 it cost until 2026-12-06.)
+        assert_eq!(host.results.as_ref().unwrap().prizes, [-30]);
         // Bridge Race, alone: you and one of the computer's, red and blue.
         let (host, happened) = played(Minigame::BridgeRace, 5.0);
         let what: Vec<Happened> = happened.iter().map(|(_, what)| *what).collect();
         assert_eq!(what, [Happened::Came(1), Happened::Counting, Happened::Begun, Happened::Done]);
         assert_eq!(host.seats.len(), 2);
         assert_eq!((bridge_race::team(0), bridge_race::team(1)), (0, 1));
-        assert_eq!(host.results.as_ref().unwrap().prizes, [110, 0]);
+        assert_eq!(host.results.as_ref().unwrap().prizes, [bridge_race::SHAPE.first, 0]);
         // Blend In has nobody to begin with offline: it never counts down.
         let mut lonely = Host::new(Minigame::BlendIn, blend_in::SHAPE, member(1, "You", false));
         let mut gap = || 0.5;
@@ -1839,7 +1843,7 @@ mod tests {
         };
         // What the table pays: people alone (`host`, and the server).
         results.prizes = prizes(Minigame::KnockOff, &results, &[true, false, false, true]);
-        assert_eq!(results.prizes, [150, 0, 0, 300]);
+        assert_eq!(results.prizes, [50, 0, 0, 200]);
         let rows = rows(Minigame::KnockOff, &results, &members, Some(0));
         let order: Vec<(usize, u8)> = rows.iter().map(|row| (row.seat, row.place)).collect();
         // The two tied first by seat, then the third; the empty seat not at
@@ -1847,7 +1851,7 @@ mod tests {
         assert_eq!(order, [(1, 0), (3, 0), (0, 2)]);
         // Everyone's coins: people what they were paid, the computer what
         // its place pays a person, first and second shared by the two tied.
-        assert_eq!(rows.iter().map(|row| row.prize).collect::<Vec<_>>(), [300, 300, 150]);
+        assert_eq!(rows.iter().map(|row| row.prize).collect::<Vec<_>>(), [200, 200, 50]);
         assert_eq!(rows.iter().map(|row| row.mine).collect::<Vec<_>>(), [false, false, true]);
         assert_eq!(rows[1].name, "Dubu");
         assert_eq!(rows[1].score, 9);

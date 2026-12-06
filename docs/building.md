@@ -7,6 +7,48 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 85: the five small asks of the evening of 2026-12-06; and the server of protocol 30 deployed
+
+2026-12-07, 00:07 here (15:07 UTC on the 6th), at Hajun's "then build
+apk and push to git". What is in it: the entries of later on 2026-12-06
+at the tops of `docs/bridge-wars.md` (the trap), `docs/land.md` (the
+sign), `docs/knock-off.md` (the buttons), `docs/bag.md` (the house's
+card), `docs/minigames.md` and `docs/house-builder.md` (no fees).
+
+- **The server first** (`docs/online.md`, at the top): deployed at
+  15:00:10 UTC and checked with this PC's own account, and only then the
+  library built. Protocol 30: **APK 84 and older are told to update** and
+  stay offline until this one is put on.
+- **From Hajun's checkout**, the work squashed into it from the branch it
+  was done on (`mods-1206`, local), the index that branch's tree to the
+  byte, and nobody else at work in it. The trap's two models copied in
+  from that worktree at the size of Hajun's own, 2.5 m (8,972 and 10,292
+  bytes; still out of git). `src/lib.rs` and `shared/src/lib.rs` touched
+  first. One build at a time: nothing else was building. `versionCode`
+  85, read back with `aapt dump badging`; `apksigner verify` passes it.
+  cargo ndk 5 m 29 s (`release-android`), stripped from 209.3 MB to
+  113,286,672 bytes, `GameActivity_onCreate` and the eleven
+  `MainActivity` natives in it, every one the Java declares, and in it by
+  name "Someone walked into your blind trap", "Play minigames to earn
+  coins", "Edit Sign", "wonderland" and "Choose your house", with none of
+  the names of the throwaway driver the work's runs were driven with.
+- Gradle 21 s. **144,117,569 bytes**, 1,210 entries: 318 of the game's
+  files under `assets/`, each equal byte for byte to the one on disk (read
+  with Python's `zipfile`: `unzip` on this PC stops at two names under
+  `res/` that differ only in case, and matched too few with a pattern);
+  against APK 84's only four entries differ: the manifest, the library
+  (30,880 bytes bigger) and the two trap models. The library in the APK
+  equal to the stripped one; `assets/`, 640 files, hashed the same before
+  the build and after Gradle.
+- **Before it, on the tree as committed**: the unit tests (768 of `cargo
+  test --lib`, 402 of `-p roundtown_net`, 203 of `-p roundtown_server`,
+  and its five of the database against this PC's Postgres), the iPhone's
+  type-check, and the hidden runs on the desktop each entry above says,
+  offline and in two copies against a server on this PC.
+- Committed and pushed in one commit with this entry.
+- **Not installed on a phone from here**: none was attached, and nothing
+  of it has been seen on one.
+
 ## APK 84: the eighteen asks of 2026-12-05; and the server of protocol 29 deployed
 
 2026-12-06, 14:56 here (05:56 UTC), at Hajun's "ship when everything

@@ -96,9 +96,10 @@ use crate::{BOY_LOOKS, Member, Venue, ai_look, ai_names, profile, table};
 /// How a game of Blend In fills, starts and pays: two to four people, the
 /// computer never ("This game min player count is 2 ... start game with
 /// just 2 real ppl"), beginning 15 s after the second has sat down, or at
-/// once with four; 100 coins to join and 400 to first since 2026-11-29
+/// once with four; nothing to join and 300 to first since 2026-12-06
+/// (`table`'s account), 100 coins to join and 400 to first from 2026-11-29
 /// (Hajun: "make every minigame entrance fee to be 100 right now and 1st
-/// reward is 400"; 50 to join until then).
+/// reward is 400"), 50 to join until then.
 pub const SHAPE: table::Shape = table::Shape {
     most: 4,
     fewest: 2,
@@ -106,8 +107,8 @@ pub const SHAPE: table::Shape = table::Shape {
     wait: 15.0,
     countdown: 5.0,
     results: 15.0,
-    fee: 100,
-    first: 400,
+    fee: 0,
+    first: 300,
 };
 
 /// How far out from the middle of the town a game is played, in metres
@@ -353,18 +354,20 @@ pub fn arrival(seat: usize) -> (Vec3, Quat) {
 
 /// What each seat is paid, from how the game came out (`results.places`, `scores`, `total`);
 /// `people[seat]` is false for the computer's seats, which are paid nothing. By place, as
-/// many places as sat down at the table (a seat each, every one a person's), since
-/// 2026-11-29 first [`SHAPE`]'s `first`, every place but the last more than the fee and
-/// the last nothing (Hajun: "3rd,2nd, 1st should all make a positive return, whereas last
-/// place will be just maybe 0 so u lose all 100"; the 200 and 150 mine): of two 400 and
-/// nothing, of three 400, 200 and nothing, of four 400, 200, 150 and nothing. Those who tie
-/// share ([`table::split`]): two who draw, 200 each. Until then, for a fee of 50: of two 100
-/// and nothing, of three 110, 40 and nothing, of four 120, 70, 10 and nothing.
-pub fn prizes(results: &table::Results, people: &[bool]) -> Vec<u32> {
-    let by_place: &[u32] = match results.places.len() {
-        0..=2 => &[SHAPE.first, 0],
-        3 => &[SHAPE.first, 200, 0],
-        _ => &[SHAPE.first, 200, 150, 0],
+/// many places as sat down at the table (a seat each, every one a person's): since
+/// 2026-12-06, with nothing to join, first [`SHAPE`]'s `first`, every place but the last
+/// something and the last less than nothing ([`table::LAST`]): of two 300 and -100, of
+/// three 300, 100 and -100, of four 300, 100, 50 and -100, each 100 less than from
+/// 2026-11-29, when it cost 100 to join (Hajun then: "3rd,2nd, 1st should all make a
+/// positive return, whereas last place will be just maybe 0 so u lose all 100"; the 200 and
+/// 150 mine). Those who tie share ([`table::split`]): two who draw, 100 each. Until
+/// 2026-11-29, for a fee of 50: of two 100 and nothing, of three 110, 40 and nothing, of
+/// four 120, 70, 10 and nothing.
+pub fn prizes(results: &table::Results, people: &[bool]) -> Vec<i32> {
+    let by_place: &[i32] = match results.places.len() {
+        0..=2 => &[SHAPE.first, table::LAST],
+        3 => &[SHAPE.first, 100, table::LAST],
+        _ => &[SHAPE.first, 100, 50, table::LAST],
     };
     table::split(by_place, &results.places)
         .into_iter()

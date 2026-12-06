@@ -135,6 +135,8 @@ enum Coins {
     Entry,
     Prize,
     Refund,
+    /// What last place loses (since 2026-12-06, `table::LAST`).
+    Loss,
 }
 
 /// The line a change of coins at a table of `game` is kept with in the
@@ -144,15 +146,19 @@ fn why(game: Minigame, coins: Coins) -> &'static str {
         (Minigame::BlendIn, Coins::Entry) => "Blend In entry",
         (Minigame::BlendIn, Coins::Prize) => "Blend In prize",
         (Minigame::BlendIn, Coins::Refund) => "Blend In refund",
+        (Minigame::BlendIn, Coins::Loss) => "Blend In loss",
         (Minigame::KnockOff, Coins::Entry) => "Knock Off entry",
         (Minigame::KnockOff, Coins::Prize) => "Knock Off prize",
         (Minigame::KnockOff, Coins::Refund) => "Knock Off refund",
+        (Minigame::KnockOff, Coins::Loss) => "Knock Off loss",
         (Minigame::BridgeRace, Coins::Entry) => "Bridge Race entry",
         (Minigame::BridgeRace, Coins::Prize) => "Bridge Race prize",
         (Minigame::BridgeRace, Coins::Refund) => "Bridge Race refund",
+        (Minigame::BridgeRace, Coins::Loss) => "Bridge Race loss",
         (Minigame::LastStand, Coins::Entry) => "Last Stand entry",
         (Minigame::LastStand, Coins::Prize) => "Last Stand prize",
         (Minigame::LastStand, Coins::Refund) => "Last Stand refund",
+        (Minigame::LastStand, Coins::Loss) => "Last Stand loss",
         // Never at a table: theirs are their own (`builder`).
         (Minigame::BridgeWars | Minigame::HouseBuilder, _) => "a table's coins",
     }
@@ -160,7 +166,7 @@ fn why(game: Minigame, coins: Coins) -> &'static str {
 
 /// What each of `game`'s seats is paid, from how it came out: the game's
 /// own table of prizes, in its shared module.
-fn prizes(game: Minigame, results: &Results, people: &[bool]) -> Vec<u32> {
+fn prizes(game: Minigame, results: &Results, people: &[bool]) -> Vec<i32> {
     match game {
         Minigame::BlendIn => blend_in::prizes(results, people),
         Minigame::KnockOff => knock_off::prizes(results, people),
@@ -1786,7 +1792,7 @@ fn join(
         let able = entity.and_then(|entity| {
             let (body_of, ..) = ctx.bodies.get(entity).ok()?;
             let free = free_to_join(body_of, entity, tables, arenas, games) && !paying.contains(entity);
-            Some((free, body_of.coins >= shape.fee))
+            Some((free, body_of.coins.checked_sub(shape.fee).is_some()))
         });
         match (entity, able) {
             (Some(entity), Some((true, true))) => going.push(entity),
@@ -1819,16 +1825,19 @@ fn join(
         let account = body_of.who.0;
         // Kept in the database: taken there, in one transaction with the
         // line saying why, and seated in the seat held for them once it has
-        // been ([`paid`]).
-        if bank.kept() {
+        // been ([`paid`]). With no fee (every game since 2026-12-06),
+        // seated at once.
+        if bank.kept() && shape.fee > 0 {
             tables.hold((game, id), seat, account);
             bank.charge(account, shape.fee, why(game, Coins::Entry), game, Some(id));
             ctx.commands.entity(entity).insert(Paying { game, into: Some(id) });
             continue;
         }
-        body_of.coins -= shape.fee;
-        if let Some(client) = body_of.client {
-            tell(ctx.tells, client, Tell::Balance(body_of.coins));
+        if shape.fee > 0 {
+            body_of.coins -= shape.fee;
+            if let Some(client) = body_of.client {
+                tell(ctx.tells, client, Tell::Balance(body_of.coins));
+            }
         }
         sit(ctx, tables, towns, arenas, games, (game, id), seat, entity, shape.fee);
     }
@@ -2327,8 +2336,10 @@ fn finish_up(ctx: &mut Ctx, table: &Table, everyone: &Everyone, bank: &Bank, soc
         if !it.person() || prize == 0 {
             continue;
         }
-        if bank.kept() {
-            bank.credit(it.member.id, prize, why(table.game, Coins::Prize), Some(table.id));
+        // Less than nothing taken no further than the account goes (since
+        // 2026-12-06, `table::LAST`).
+        let coins = if prize < 0 { Coins::Loss } else { Coins::Prize };
+        if crate::fees::settle(bank, it.member.id, prize, why(table.game, coins), Some(table.id)) {
             continue;
         }
         let Some(&body) = everyone.0.get(&Who(it.member.id)) else {
@@ -2337,7 +2348,7 @@ fn finish_up(ctx: &mut Ctx, table: &Table, everyone: &Everyone, bank: &Bank, soc
         let Ok((mut body_of, ..)) = ctx.bodies.get_mut(body) else {
             continue;
         };
-        body_of.coins = body_of.coins.saturating_add(prize);
+        body_of.coins = table::after(body_of.coins, prize);
         if let Some(client) = body_of.client {
             tell(ctx.tells, client, Tell::Balance(body_of.coins));
         }
@@ -2365,6 +2376,10 @@ fn finish_up(ctx: &mut Ctx, table: &Table, everyone: &Everyone, bank: &Bank, soc
 /// its device (`fees::credited`), or without one, onto its body, if it is
 /// still here.
 fn pay_back(ctx: &mut Ctx, everyone: &Everyone, bank: &Bank, refund: Refund) {
+    // No fee, nothing to give back (every game since 2026-12-06).
+    if refund.fee == 0 {
+        return;
+    }
     info!(
         "{} table {}: {}'s fee of {} is given back",
         name(refund.game),
@@ -2757,17 +2772,18 @@ mod tests {
         let (client, body) = server.person(1, 1000);
         server.ask(client, Ask::Join(KNOCK_OFF));
         server.frame(0.1);
-        // Seated at once with no database: the fee taken and told, seat 0
-        // of the first table of the game; but searching, still in the town
-        // (since 2026-11-30), told nothing of the table yet.
+        // Seated at once: seat 0 of the first table of the game, nothing
+        // taken (no fee since 2026-12-06; until then the fee was taken and
+        // told); but searching, still in the town (since 2026-11-30), told
+        // nothing of the table yet.
         let room = Room::Table(KNOCK_OFF, 0);
         assert_eq!(server.seat_at(client), Some((KNOCK_OFF, 0)));
         assert_eq!(server.entered(client), None);
-        assert_eq!((server.body(body).coins, server.balance(client)), (900, Some(900)));
+        assert_eq!((server.body(body).coins, server.balance(client)), (1000, None));
         assert!(matches!(server.body(body).room, Room::Town(_)));
         assert_eq!(server.body(body).searching, Some((KNOCK_OFF, 0)));
         assert_eq!(server.world.get::<Venue>(body), Some(&Venue::Town));
-        assert!(matches!(server.heard(client)[..], [Tell::Balance(900)]));
+        assert!(server.heard(client).is_empty());
         let shown = server.table(KNOCK_OFF, 0).shown;
         let board = server.world.get::<Board>(shown).expect("the board").clone();
         assert_eq!((board.stage, board.left, board.people, board.seats), (table::Stage::Waiting, 10, 1, 4));
@@ -2793,7 +2809,7 @@ mod tests {
         assert!((spot - knock_off::waiting_spot(0, &island.floe()).0).length() < 0.02, "{spot}");
         assert!(matches!(
             server.heard(client)[..],
-            [Tell::Balance(900), Tell::Entered { .. }, Tell::Arrive { venue: Venue::KnockOff, seat: 0, .. }]
+            [Tell::Entered { .. }, Tell::Arrive { venue: Venue::KnockOff, seat: 0, .. }]
         ));
         assert!(matches!(server.table(KNOCK_OFF, 0).stage, Stage::Countdown { .. }));
         let table = server.table(KNOCK_OFF, 0);
@@ -2825,14 +2841,14 @@ mod tests {
         assert_eq!(server.table(KNOCK_OFF, 0).seats.len(), 4);
         // The game is Knock Off's own, played by the clock (`knock_off`,
         // whose own tests play it through): here it is over as it says it
-        // is, seat 0 first: the person is paid first's 400, the computer
-        // nothing.
+        // is, seat 0 first: the person is paid first's 300 (400 for a fee of
+        // 100 until 2026-12-06), the computer nothing.
         server.frame(0.1);
         assert!(server.table(KNOCK_OFF, 0).playing());
         server.table_mut(KNOCK_OFF, 0).finish(vec![0, 1, 2, 3], vec![4, 3, 2, 1], None);
         server.frame(0.1);
         let results = server.table(KNOCK_OFF, 0).results.clone().expect("how it came out");
-        assert_eq!((results.places, results.prizes), (vec![0, 1, 2, 3], vec![400, 0, 0, 0]));
+        assert_eq!((results.places, results.prizes), (vec![0, 1, 2, 3], vec![300, 0, 0, 0]));
         assert_eq!((server.body(body).coins, server.balance(client)), (1300, Some(1300)));
         // And said to be over for its ranks, once: each seat a side in its
         // place, the person by their account, the computer at its level.
@@ -2847,7 +2863,7 @@ mod tests {
         server.frame(0.1);
         assert!(played(&mut server).is_empty(), "rated once");
         let board = server.world.get::<Board>(shown).expect("the board").clone();
-        assert!(matches!(&board.stage, table::Stage::Over(shown) if shown.prizes == vec![400, 0, 0, 0]), "{board:?}");
+        assert!(matches!(&board.stage, table::Stage::Over(shown) if shown.prizes == vec![300, 0, 0, 0]), "{board:?}");
         assert_eq!(board.left, 15);
         // Fifteen seconds of results, and it closes: the computer's bodies
         // and the board go while the person is still in the room...
@@ -3037,8 +3053,10 @@ mod tests {
     }
 
     #[test]
-    fn whoever_leaves_before_the_game_has_their_fee_back_and_their_seat_is_anyone_s() {
-        // With no database: on their body, at once.
+    fn whoever_leaves_before_the_game_loses_nothing_and_their_seat_is_anyone_s() {
+        // With no database. Nothing taken as they join, and nothing to give
+        // back as they leave (no fee since 2026-12-06: until then the fee was
+        // taken, and given back on their body, at once).
         let mut server = Server::new(false);
         let (a, body) = server.person(1, 1000);
         let (b, _) = server.person(2, 1000);
@@ -3046,10 +3064,10 @@ mod tests {
         server.frame(0.1);
         server.ask(b, Ask::Join(LAST_STAND));
         server.frame(0.1);
-        assert_eq!((server.seat_at(b), server.body(body).coins), (Some((LAST_STAND, 1)), 950));
+        assert_eq!((server.seat_at(b), server.body(body).coins), (Some((LAST_STAND, 1)), 1000));
         server.ask(a, Ask::Leave);
         server.frame(0.1);
-        assert_eq!((server.body(body).coins, server.balance(a)), (1000, Some(1000)));
+        assert_eq!((server.body(body).coins, server.balance(a)), (1000, None));
         assert!(matches!(server.body(body).room, Room::Town(_)));
         assert!(server.table(LAST_STAND, 0).seats[0].vacant);
         // The next to come has the seat.
@@ -3057,56 +3075,33 @@ mod tests {
         server.ask(c, Ask::Join(LAST_STAND));
         server.frame(0.1);
         assert_eq!(server.seat_at(c), Some((LAST_STAND, 0)));
-        // With one: taken there and seated once it has been; given back
-        // there, with the line saying why.
+        // With one: nothing asked of it, seated at once, and nothing to give
+        // back as they leave (a charge and a credit until 2026-12-06); and
+        // someone with 50 coins seated too (Hajun: "u can still play when u
+        // have 50 coin").
+        let money = |server: &Server| {
+            server
+                .asked
+                .iter()
+                .filter(|job| matches!(job, Job::Charge { .. } | Job::Credit { .. } | Job::Lose { .. }))
+                .count()
+        };
         let mut server = Server::new(true);
         let (a, body) = server.person(1, 1000);
         server.ask(a, Ask::Join(LAST_STAND));
         server.frame(0.1);
-        assert!(
-            matches!(
-                server.asked[..],
-                [Job::Charge { id: 1, amount: 50, why: "Last Stand entry", game: LAST_STAND, into: Some(0) }]
-            ),
-            "{} jobs",
-            server.asked.len()
-        );
-        assert_eq!(server.entered(a), None, "seated once the fee is taken");
-        assert!(server.world.get::<Paying>(body).is_some());
-        server.charged(Charged {
-            id: 1,
-            left: Some(950),
-            game: LAST_STAND,
-            into: Some(0),
-        });
-        server.frame(0.1);
+        assert_eq!(money(&server), 0);
         assert_eq!(server.seat_at(a), Some((LAST_STAND, 0)));
-        assert_eq!((server.body(body).coins, server.balance(a)), (950, Some(950)));
         assert!(server.world.get::<Paying>(body).is_none());
         server.ask(a, Ask::Leave);
         server.frame(0.1);
-        assert!(
-            matches!(server.asked.last(), Some(Job::Credit { id: 1, amount: 50, why: "Last Stand refund", game: Some(0) })),
-            "{} jobs",
-            server.asked.len()
-        );
-        // Turned away by the database: told so, and nobody sits there.
+        assert_eq!(money(&server), 0);
         let (d, body) = server.person(4, 50);
         server.ask(d, Ask::Join(LAST_STAND));
         server.frame(0.1);
-        let into = match server.asked.last() {
-            Some(Job::Charge { id: 4, into, .. }) => *into,
-            _ => panic!("no charge for the fourth"),
-        };
-        server.charged(Charged {
-            id: 4,
-            left: None,
-            game: LAST_STAND,
-            into,
-        });
-        server.frame(0.1);
-        assert!(matches!(server.heard(d).last(), Some(Tell::Refused(Refusal::Coins))));
-        assert_eq!(server.entered(d), None);
+        assert_eq!(money(&server), 0);
+        assert!(server.seat_at(d).is_some());
+        assert!(!server.heard(d).iter().any(|tell| matches!(tell, Tell::Refused(_))));
         assert!(server.world.get::<Paying>(body).is_none());
     }
 
@@ -3127,13 +3122,15 @@ mod tests {
         server.table_mut(KNOCK_OFF, 0).finish(vec![0, 0, 2, 3], vec![9, 9, 4, 0], None);
         server.frame(0.1);
         let results = server.table(KNOCK_OFF, 0).results.clone().expect("how it came out");
-        assert_eq!(results.prizes, vec![300, 300, 0, 0]);
-        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (900 + 300, 900 + 300));
+        assert_eq!(results.prizes, vec![200, 200, 0, 0]);
+        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (1000 + 200, 1000 + 200));
     }
 
     #[test]
     fn last_stand_pays_everyone_ten_a_wave_cleared_up_to_four_hundred() {
-        for (waves, each) in [(7, 70), (45, 400), (0, 0)] {
+        // Less the 50 it cost to join until 2026-12-06: nothing for five
+        // waves, and 50 off for none.
+        for (waves, each) in [(7, 20), (45, 350), (0, -50), (5, 0)] {
             let mut server = Server::new(false);
             let (a, body_a) = server.person(1, 1000);
             let (b, body_b) = server.person(2, 1000);
@@ -3148,7 +3145,8 @@ mod tests {
             server.table_mut(LAST_STAND, 0).finish(vec![0, 0], vec![310, 120], Some(waves));
             server.frame(0.1);
             let coins = (server.body(body_a).coins, server.body(body_b).coins);
-            assert_eq!(coins, (950 + each, 950 + each), "{waves} waves");
+            let after = table::after(1000, each);
+            assert_eq!(coins, (after, after), "{waves} waves");
         }
     }
 
@@ -3175,6 +3173,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "a fee being taken, which no game has since 2026-12-06 (every fee 0): for when one comes back"]
     fn a_fee_for_house_builder_seats_nobody_at_a_table_and_a_table_s_nobody_in_house_builder() {
         let mut server = Server::new(true);
         let (a, body_a) = server.person(1, 1000);
@@ -3581,11 +3580,13 @@ mod tests {
             let seated = server.world.resource::<Arenas>().members(Room::Arena(0)).expect("the game");
             assert!(seated.iter().any(|member| member.id == id && member.name == called), "{seated:?}");
         }
-        // Given up while searching, from another game: the fee back.
+        // Given up while searching, from another game: nothing lost, as
+        // nothing was taken (no fee since 2026-12-06; the fee back until
+        // then).
         let (c, body_c) = server.person(3, 1000);
         server.ask(c, Ask::Arena);
         server.frame(0.1);
-        assert_eq!((server.body(body_c).coins, server.body(body_c).searching), (900, Some((Minigame::BridgeWars, 1))));
+        assert_eq!((server.body(body_c).coins, server.body(body_c).searching), (1000, Some((Minigame::BridgeWars, 1))));
         server.ask(c, Ask::Leave);
         server.frame(0.1);
         assert_eq!((server.body(body_c).coins, server.body(body_c).searching), (1000, None));
@@ -3625,11 +3626,12 @@ mod tests {
         assert_eq!(seated[0].name, "Bronze Person 1");
         assert_eq!(server.world.get::<Member>(body).map(|member| member.name.as_str()), Some("Bronze Person 1"));
         assert_eq!(server.world.get::<Account>(body).map(|account| account.0.name.as_str()), Some("Person 1"));
-        // And given up while searching: the fee back.
+        // And given up while searching: nothing lost, as nothing was taken
+        // (no fee since 2026-12-06; the fee back until then).
         let (b, body_b) = server.person(2, 1000);
         server.ask(b, Ask::Play);
         server.frame(0.1);
-        assert_eq!(server.body(body_b).coins, 900);
+        assert_eq!(server.body(body_b).coins, 1000);
         server.ask(b, Ask::Leave);
         server.frame(0.1);
         assert_eq!((server.body(body_b).coins, server.body(body_b).searching), (1000, None));
@@ -3733,7 +3735,7 @@ mod tests {
     }
 
     #[test]
-    fn whoever_leaves_house_builder_while_it_is_built_comes_last_unpaid_and_the_one_left_builds_on_to_its_end() {
+    fn whoever_leaves_house_builder_while_it_is_built_comes_last_losing_last_s_and_the_one_left_builds_on_to_its_end() {
         let mut server = with_house_builder();
         let (a, body_a) = server.person(1, 1000);
         let (b, body_b) = server.person(2, 1000);
@@ -3744,7 +3746,7 @@ mod tests {
         server.until(20.0, |server| gone_in(server, a));
         // Building, each on their own plot, the plot their seat.
         server.until(5.0, |server| server.world.get::<Venue>(body_a) == Some(&Venue::Plot(0)));
-        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (900, 900));
+        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (1000, 1000));
         // The second leaves: to the town. The one who stayed builds on,
         // and nothing is paid before the building's time is up, so that a
         // game left by all but one pays no sooner than one played out.
@@ -3754,11 +3756,12 @@ mod tests {
         for _ in 0..50 {
             server.frame(0.1);
         }
-        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (900, 900));
+        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (1000, 1000));
         assert_eq!(server.world.get::<Venue>(body_a), Some(&Venue::Plot(0)));
         // Then the results, no visits with nobody else to rate: the one
-        // who stayed first and paid first's 400 of a game of two, the one
-        // who left nothing.
+        // who stayed first and paid first's 300 of a game of two, the one
+        // who left last, losing last's 100 (since 2026-12-06, nothing being
+        // paid to join: until then first's 400 and nothing, the fee down).
         let took = server.until(roundtown_net::rules::BUILD_SECS, |server| server.body(body_a).coins == 1300);
         assert!(took > roundtown_net::rules::BUILD_SECS - 15.0, "{took}");
         assert_eq!(server.body(body_b).coins, 900);
@@ -3829,11 +3832,20 @@ mod tests {
         assert!(matches!(server.body(body_c).room, Room::Town(_)));
         assert_eq!(server.body(body_c).coins, 1000);
         server.until(5.0, |server| server.world.get::<Venue>(body_a) == Some(&Venue::Plot(0)));
-        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (900, 900));
+        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (1000, 1000));
+        // Played out: the two who built paid by their places in a game of
+        // three, 300 and 200, and the one who left the lobby nothing either
+        // way (since 2026-12-06, nothing being paid to join: excused what
+        // last place loses, as the fee was given back until then).
+        server.until(roundtown_net::rules::BUILD_SECS + 120.0, |server| server.body(body_a).coins != 1000);
+        server.frame(0.1);
+        assert_eq!(server.body(body_a).coins + server.body(body_b).coins, 2000 + 300 + 200);
+        assert_eq!(server.body(body_c).coins, 1000);
         // Of two, one leaves the lobby and so calls the game off: the one
-        // who stayed has the fee back and goes back to the town, and the
-        // one who left keeps paying, so that nobody calls another's games
-        // off for nothing.
+        // who stayed goes back to the town, nothing lost, and the one who
+        // left loses what last place does (since 2026-12-06; until then the
+        // one who stayed had the fee back and the one who left did not), so
+        // that nobody calls another's games off for nothing.
         let (d, body_d) = server.person(4, 1000);
         let (e, body_e) = server.person(5, 1000);
         server.ask(d, Ask::Play);
@@ -3905,60 +3917,62 @@ mod tests {
     }
 
     #[test]
-    fn a_fee_being_taken_holds_a_table_back_from_being_found_and_nobody_sits_at_one_found() {
+    fn last_place_loses_a_hundred_in_the_database_and_first_is_paid() {
+        // Since 2026-12-06 (Hajun: "the last place is -100 coin, but ur
+        // balance cannot become less than 0"): a loss asked of the database,
+        // which takes it as far as the account goes (`accounts`'s own test),
+        // its line saying why; a gain given as ever.
+        for (places, wanted) in [
+            (vec![3, 0, 1, 2], ("lose", 100, "Knock Off loss")),
+            (vec![0, 1, 2, 3], ("credit", 300, "Knock Off prize")),
+            (vec![1, 0, 2, 3], ("credit", 100, "Knock Off prize")),
+        ] {
+            let mut server = Server::new(true);
+            let (a, _) = server.person(1, 1000);
+            server.ask(a, Ask::Join(KNOCK_OFF));
+            server.frame(0.1);
+            server.skip_to_the_game(a, KNOCK_OFF, 0);
+            server.table_mut(KNOCK_OFF, 0).finish(places.clone(), vec![4, 3, 2, 1], None);
+            server.frame(0.1);
+            let asked: Vec<(&str, u32, &str)> = server
+                .asked
+                .iter()
+                .filter_map(|job| match job {
+                    Job::Lose { id: 1, amount, why, game: Some(0) } => Some(("lose", *amount, *why)),
+                    Job::Credit { id: 1, amount, why, game: Some(0) } => Some(("credit", *amount, *why)),
+                    Job::Charge { .. } | Job::Credit { .. } | Job::Lose { .. } => Some(("other", 0, "")),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(asked, [wanted], "{places:?}");
+        }
+    }
+
+    #[test]
+    fn nobody_sits_at_a_table_found() {
         // Since 2026-11-30 everyone goes to a table together, and a table
-        // found, or counting down, is nobody's to sit down at: a fee still
-        // being taken as its wait ends holds it back until it has been,
-        // and whoever asks in once it is found sits at a table of their own.
+        // found, or counting down, is nobody's to sit down at: whoever asks
+        // in once it is found sits at a table of their own. (Until
+        // 2026-12-06 a fee still being taken as its wait ended held it back
+        // until it had been: with no fee, nothing is taken, nothing holds it
+        // back, and everyone is seated as they ask, the database or not.)
         let mut server = Server::new(true);
         let (a, _) = server.person(1, 1000);
         let (b, _) = server.person(2, 1000);
         let (c, body_c) = server.person(3, 1000);
         let (d, body_d) = server.person(4, 1000);
-        for (client, id) in [(a, 1), (b, 2)] {
+        for (client, seat) in [(a, 0), (b, 1), (c, 2)] {
             server.ask(client, Ask::Join(BLEND_IN));
             server.frame(0.1);
-            server.charged(Charged {
-                id,
-                left: Some(950),
-                game: BLEND_IN,
-                into: Some(0),
-            });
-            server.frame(0.1);
+            assert_eq!(server.seat_at(client), Some((BLEND_IN, seat)));
         }
-        assert_eq!(server.seat_at(b), Some((BLEND_IN, 1)));
-        server.ask(c, Ask::Join(BLEND_IN));
-        server.frame(0.1);
-        assert!(server.table(BLEND_IN, 0).held(2));
+        assert!(!server.table(BLEND_IN, 0).held(2));
         server.ask(a, Ask::Skip);
-        for _ in 0..5 {
-            server.frame(0.1);
-        }
-        assert!(server.table(BLEND_IN, 0).found.is_none(), "found with a fee still being taken");
-        server.charged(Charged {
-            id: 3,
-            left: Some(950),
-            game: BLEND_IN,
-            into: Some(0),
-        });
         server.frame(0.1);
-        assert_eq!(server.seat_at(c), Some((BLEND_IN, 2)));
         server.frame(0.1);
         assert!(server.table(BLEND_IN, 0).found.is_some());
-        // Found: the fourth is held a seat at a new table.
+        // Found: the fourth sits at a new table.
         server.ask(d, Ask::Join(BLEND_IN));
-        server.frame(0.1);
-        let into = match server.asked.last() {
-            Some(Job::Charge { id: 4, into, .. }) => *into,
-            _ => panic!("no charge for the fourth"),
-        };
-        assert_eq!(into, Some(1));
-        server.charged(Charged {
-            id: 4,
-            left: Some(950),
-            game: BLEND_IN,
-            into,
-        });
         server.frame(0.1);
         assert_eq!(server.body(body_d).searching, Some((BLEND_IN, 1)));
         // The three go in together, and it counts down with the three.
@@ -3973,7 +3987,7 @@ mod tests {
     }
 
     #[test]
-    fn whoever_searching_gives_it_up_or_goes_has_the_fee_back_and_the_computer_takes_the_seat() {
+    fn whoever_searching_gives_it_up_or_goes_loses_nothing_and_the_computer_takes_the_seat() {
         let mut server = Server::new(false);
         let (a, body_a) = server.person(1, 1000);
         let (b, body_b) = server.person(2, 1000);
@@ -3981,11 +3995,13 @@ mod tests {
         server.frame(0.1);
         server.ask(b, Ask::Join(KNOCK_OFF));
         server.frame(0.1);
-        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (900, 900));
-        // Given up: the fee back, nowhere but the town, the seat anyone's.
+        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (1000, 1000));
+        // Given up: nothing lost, as nothing was taken (no fee since
+        // 2026-12-06; the fee back until then), nowhere but the town, the
+        // seat anyone's.
         server.ask(a, Ask::Leave);
         server.frame(0.1);
-        assert_eq!((server.body(body_a).coins, server.balance(a)), (1000, Some(1000)));
+        assert_eq!((server.body(body_a).coins, server.balance(a)), (1000, None));
         assert_eq!(server.body(body_a).searching, None);
         assert!(matches!(server.body(body_a).room, Room::Town(_)));
         assert!(server.table(KNOCK_OFF, 0).seats[0].vacant);
