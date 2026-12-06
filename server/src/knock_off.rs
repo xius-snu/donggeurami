@@ -47,7 +47,7 @@ use bevy::prelude::*;
 use roundtown_net::knock_off::{self, Event, Floe, Game, Hops, Island, KnockRound, KnockStage, Loiter, STOOD_BACK, may_hop};
 use roundtown_net::{Ask, Tell};
 
-use crate::tables::{Ctx, Rules, Table, name, yaw_of};
+use crate::tables::{Ctx, Rules, Stage, Table, name, yaw_of};
 
 /// How far on by the clock the rest of a game is played at once, nobody
 /// being left to play it for, in seconds: a day, which the rules pass
@@ -96,7 +96,7 @@ impl KnockOff {
             island,
             island_sent: false,
             game: None,
-            loiter: Loiter::new(seed ^ 0x6B6E_6F63_6B5F_6F66),
+            loiter: Loiter::new(seed),
             hops: Hops::new(seed ^ 0x686F_7073),
             sent: None,
             stood: None,
@@ -128,8 +128,11 @@ impl KnockOff {
                         it.out = true;
                     }
                     let who = table.seats.get(seat).map_or("?", |it| it.member.name.as_str());
+                    // Whoever knocked them in has a knock off (since
+                    // 2026-12-06), onto ice that broke too.
                     match (by.and_then(|by| table.seats.get(by)), broke) {
-                        (_, true) => info!("{game} table {id}: the ice broke under {who}"),
+                        (Some(by), true) => info!("{game} table {id}: {} knocked {who} onto ice that broke", by.member.name),
+                        (None, true) => info!("{game} table {id}: the ice broke under {who}"),
                         (Some(by), false) => info!("{game} table {id}: {} knocked {who} in", by.member.name),
                         (None, false) => info!("{game} table {id}: {who} slid in"),
                     }
@@ -145,6 +148,15 @@ impl KnockOff {
                 Event::Reveal | Event::Slide | Event::Breaks { .. } => {}
             }
         }
+    }
+
+    /// It is over: the table is told how everyone came ([`Table::finish`]),
+    /// and the log how many each knocked off, the results' score, and the SR
+    /// it gives them on top of their place (`Rules::bonus`, since 2026-12-06).
+    fn finish(table: &mut Table, places: Vec<u8>, scores: Vec<u32>, total: Option<u32>) {
+        let sr: Vec<i16> = scores.iter().map(|&count| knock_off::sr_for(count)).collect();
+        info!("{} table {}: knock offs {scores:?}, SR on top of the place {sr:?}", name(table.game), table.id);
+        table.finish(places, scores, total);
     }
 
     /// The rest of the game played at once, nobody being left to play it
@@ -164,7 +176,7 @@ impl KnockOff {
         Self::carry_out(table, events);
         if let Some((places, scores, total)) = game.outcome() {
             info!("{} table {}: nobody is left to play it for, and it is played out at once", name(table.game), table.id);
-            table.finish(places, scores, total);
+            Self::finish(table, places, scores, total);
         }
     }
 
@@ -186,16 +198,27 @@ impl Rules for KnockOff {
     /// or the nearest spot to it clear of everyone already there.
     fn waiting_spot(&mut self, table: &Table, seat: usize) -> (Vec3, f32) {
         let (at, turn) = knock_off::waiting_spot(seat, &self.floe);
-        let at = self.floe.free_spot(at.xz(), &Self::others(table, seat), 1.0, STOOD_BACK, knock_off::ROOM);
+        let at = self.floe.free_spot(at.xz(), &Self::others(table, seat), knock_off::FIRST_TURN, STOOD_BACK, knock_off::ROOM);
         (Vec3::new(at.x, 0.0, at.y), yaw_of(turn))
     }
 
-    /// The computer's players, as each comes out onto the ice, stand about
-    /// on it and now and then stroll somewhere else on it, until the game
-    /// begins; and some of them hop now and then (`Hops`), how high sent as
-    /// their bodies are.
+    /// The computer's players, from the moment everyone comes out onto the
+    /// ice together, walk to where its kind would stand and stand there,
+    /// thinking again of it in the last seconds of the countdown as its kind
+    /// does (`Loiter`, since 2026-12-06), until the game begins; and some of
+    /// them hop now and then (`Hops`), how high sent as their bodies are.
+    /// Not while the table searches: nobody is on the ice then (they are
+    /// seated as it is found, and everyone is put where they begin as they
+    /// go in, `tables::bring_in`; a walk begun before that went on from
+    /// where it was, as if the countdown had been half walked already).
     fn idle(&mut self, _ctx: &mut Ctx, table: &mut Table, dt: f32) {
+        let Stage::Countdown { left } = table.stage else {
+            self.loiter.clear();
+            return;
+        };
         let everyone = Self::everyone(table);
+        let people: Vec<bool> = table.seats.iter().map(|it| it.person()).collect();
+        let left = Some(left);
         for seat in 0..table.seats.len() {
             let it = &table.seats[seat];
             if !it.computer || it.vacant {
@@ -208,7 +231,7 @@ impl Rules for KnockOff {
             if !self.loiter.has(seat) {
                 self.loiter.enter(seat, table.at[seat].xz(), table.yaw[seat]);
             }
-            if let Some((at, yaw)) = self.loiter.step(seat, &everyone, &self.floe, dt) {
+            if let Some((at, yaw)) = self.loiter.step(seat, &everyone, &people, &self.floe, left, dt) {
                 let lift = self.hops.step(seat, dt, true);
                 table.at[seat] = Vec3::new(at.x, lift, at.y);
                 table.yaw[seat] = yaw;
@@ -294,7 +317,7 @@ impl Rules for KnockOff {
         }
         Self::carry_out(table, events);
         if let Some((places, scores, total)) = game.outcome() {
-            table.finish(places, scores, total);
+            Self::finish(table, places, scores, total);
             return;
         }
         let in_the_sea = (0..table.seats.len()).all(|seat| !table.seats[seat].person() || !game.in_play_at(seat));
@@ -322,7 +345,7 @@ impl Rules for KnockOff {
                 let Some(last) = table.at.get(seat).copied() else {
                     return;
                 };
-                let back = self.floe.free_spot(last.xz(), &Self::others(table, seat), 1.0, STOOD_BACK, knock_off::ROOM);
+                let back = self.floe.free_spot(last.xz(), &Self::others(table, seat), knock_off::FIRST_TURN, STOOD_BACK, knock_off::ROOM);
                 let yaw = table.yaw.get(seat).copied().unwrap_or(0.0);
                 ctx.place(table, seat, Vec3::new(back.x, 0.0, back.y), yaw);
             }
@@ -354,6 +377,13 @@ impl Rules for KnockOff {
         if let Some((way, power)) = self.game.as_ref().and_then(|game| game.aim_of(seat)) {
             ctx.tell(table, seat, Tell::KnockOff(knock_off::Tell::Aimed { x: way.x, z: way.y, power }));
         }
+    }
+
+    /// A few SR on top of the place for each of `seat`'s knock offs
+    /// (`knock_off::sr_for`, since 2026-12-06; Hajun: "that should be
+    /// considered in ur sr gain/sr loss slightly too"), won or lost.
+    fn bonus(&self, _table: &Table, seat: usize) -> i16 {
+        self.game.as_ref().map_or(0, |game| knock_off::sr_for(game.knock_offs(seat)))
     }
 
     /// The island, once, from the first frame the table is open; and the
@@ -623,6 +653,16 @@ mod tests {
         assert_eq!((results.places.clone(), results.scores.clone()), (places, scores));
         assert_eq!(results.prizes, knock_off::prizes(&results, &[true, false, false, false]));
         assert!(results.places.contains(&0), "someone came first: {results:?}");
+        // The score is each one's knock offs, and their ranks have a few SR
+        // on top of the place for them.
+        let game = played.rules.game.as_ref().expect("the game");
+        for seat in 0..4 {
+            assert_eq!(results.scores[seat], game.knock_offs(seat));
+            assert_eq!(played.rules.bonus(&played.table, seat), knock_off::sr_for(results.scores[seat]));
+        }
+        let rated = crate::tables::played(&played.table, &played.rules).expect("over, with results");
+        let bonuses: Vec<i16> = rated.sides.iter().map(|side| side.bonus).collect();
+        assert_eq!(bonuses, results.scores.iter().map(|&count| knock_off::sr_for(count)).collect::<Vec<_>>());
     }
 
     #[test]
@@ -644,12 +684,22 @@ mod tests {
         assert_eq!(said.len(), 1, "{said:?}");
         assert_eq!(said[0].0, clients[1]);
         assert!(matches!(said[0].1, Tell::KnockOff(knock_off::Tell::Aimed { power: 9, .. })), "{said:?}");
-        // Both ready: the aim is over at once, and the reveal shows both.
+        // Both ready: the aim is over as soon as the computer's players have
+        // thought the turn through (since 2026-12-06; at once until then),
+        // well before its time, and the reveal shows both.
         act(&mut world, |rules, ctx, table| {
             rules.hear(ctx, table, 0, &Ask::KnockOff(knock_off::Ask::Ready));
             rules.hear(ctx, table, 1, &Ask::KnockOff(knock_off::Ask::Ready));
         });
-        frame(&mut world, 1.0 / 60.0);
+        let mut waited = 0.0;
+        loop {
+            frame(&mut world, 1.0 / 60.0);
+            waited += 1.0 / 60.0;
+            if sent_round(&world).is_some_and(|round| round.stage != KnockStage::Aim) {
+                break;
+            }
+            assert!(waited < 4.0, "the aim went on");
+        }
         let round = sent_round(&world).expect("the round");
         assert_eq!(round.stage, KnockStage::Reveal);
         assert_eq!(round.launches.len(), 4);
@@ -846,18 +896,30 @@ mod tests {
     }
 
     #[test]
-    fn the_computer_s_players_stroll_about_the_ice_while_it_waits_and_stay_on_it() {
+    fn the_computer_s_players_walk_the_ice_as_it_counts_down_and_stay_on_it() {
         let (mut world, _) = table(1, 9);
+        // While the table searches nobody is on the ice, and nobody walks.
         act(&mut world, |_, _, table| table.stage = Stage::Waiting { since_join: 0.0, coming: Some(0.0) });
         let start: Vec<Vec3> = world.resource::<Played>().table.at.clone();
-        let mut moved = [false; 4];
-        for _ in 0..(60 * 40) {
+        for _ in 0..60 {
             act(&mut world, |rules, ctx, table| rules.idle(ctx, table, 1.0 / 60.0));
+        }
+        assert_eq!(world.resource::<Played>().table.at, start);
+        // As it counts down, they walk to where they mean to stand.
+        act(&mut world, |_, _, table| table.stage = Stage::Countdown { left: 5.0 });
+        let mut moved = [false; 4];
+        for _ in 0..(60 * 5) {
+            act(&mut world, |rules, ctx, table| {
+                if let Stage::Countdown { left } = table.stage {
+                    table.stage = Stage::Countdown { left: left - 1.0 / 60.0 };
+                }
+                rules.idle(ctx, table, 1.0 / 60.0);
+            });
             let table = &world.resource::<Played>().table;
             let floe = &world.resource::<Played>().rules.floe;
             for seat in 1..4 {
                 let at = table.at[seat];
-                assert!(floe.depth(at.xz(), 1.0) > 0.0, "seat {seat} off the ice: {at}");
+                assert!(floe.depth(at.xz(), 1) > 0.0, "seat {seat} off the ice: {at}");
                 moved[seat] |= at.distance(start[seat]) > 0.5;
                 for other in 0..seat {
                     assert!(at.distance(table.at[other]) > knock_off::ROOM - 0.1, "seat {seat} on seat {other}");
@@ -886,7 +948,7 @@ mod tests {
         assert!(world.get::<KnockRound>(shown).is_none());
         // Seat 0 walked well in; seat 1 walked off into the sea; the
         // computer's two strolled onto the very same spot.
-        let middle = floe.middle(1.0);
+        let middle = floe.middle(1);
         let off = Vec2::X * (floe.reach_toward(Vec2::X) + 1.5);
         // Along the way out from the island's own middle to the point of
         // its outline furthest from its deepest spot: ice all the way.
@@ -908,7 +970,7 @@ mod tests {
         if together.distance(middle) > 2.0 * knock_off::ROOM {
             assert_eq!(start[0], middle);
         }
-        assert!(floe.depth(start[1], 1.0) >= STOOD_BACK * 0.97 && start[1].distance(off) < 1.5 + STOOD_BACK + 1.0, "{}", start[1]);
+        assert!(floe.depth(start[1], 1) >= STOOD_BACK * 0.97 && start[1].distance(off) < 1.5 + STOOD_BACK + 1.0, "{}", start[1]);
         assert!(start[2].distance(start[3]) >= knock_off::ROOM, "{} {}", start[2], start[3]);
         // Each person told where they begin, there.
         let said = told(&mut world);
@@ -942,7 +1004,7 @@ mod tests {
                 _ => None,
             })
             .expect("stood back");
-        assert!(floe.depth(back, 1.0) >= STOOD_BACK * 0.97, "{back}");
+        assert!(floe.depth(back, 1) >= STOOD_BACK * 0.97, "{back}");
         assert!(back.distance(off) < 0.8 + STOOD_BACK + 1.0, "{off} to {back}");
     }
 }

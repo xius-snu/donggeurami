@@ -31,12 +31,14 @@
 //! other players ... its like in a minecraft server, how the premium rank
 //! title looks kind of vibe"): the plate of their profile, its colour and
 //! its white words (`profile::colour`, `words`), as wide as its words, the
-//! name stood on it and the two scaled as one. Whose it is and what it
-//! says is the server's word (`profile::Wearers`), Newcomer for whoever it
-//! has said nothing of; so under people alone, never the town's own or a
-//! plot's resident, nor in any game (mine), and, as with the name, never
-//! over your own head. The speech bubble stands that much higher over
-//! whoever has one ([`Plated`], `speech`).
+//! name stood on it and the two scaled as one. **Newcomer, or a season's
+//! title** (since 2026-12-06, Hajun's: "S1 Grandmaster Bridge Wars", "S1
+//! Top 2 Bridge Wars"; their rank as it is now, until then). Whose it is
+//! and what it says is the server's word (`profile::Wearers`), Newcomer
+//! for whoever it has said nothing of; so under people alone, never the
+//! town's own or a plot's resident, nor in any game (mine), and, as with
+//! the name, never over your own head. The speech bubble stands that much
+//! higher over whoever has one ([`Plated`], `speech`).
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;

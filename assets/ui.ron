@@ -261,6 +261,12 @@
             dynamite_fuse: "#8a5a2b",
             blast_outline: "#ff4a3ad9",
             blast_fill: "#ff3b3040",
+            // The trap that is thrown (2 amethyst at the item shop): its
+            // picture on its card and its button; and the seconds left
+            // written over whoever one holds, you among them: "10s" down
+            // to "1s". (The trap itself is its model's own brown.)
+            snare: "#c9914a",
+            snared: "#ffffff",
             heal_pool: "#5fe08a",
             trap: "#d9d9d9",
             // The pips on an upgrade's card: a step taken, and one still
@@ -623,6 +629,9 @@
             // ground, for as long as edit mode is on: as see-through as
             // its last two digits say.
             editing_edge: "#ffffffb3",
+            // In the house's settings, the line round the card of the house
+            // that stands on your plot.
+            house_chosen: "#ffffffd9",
         ),
         // What keeps things, opened by its bubble: each square slot, lit
         // under the pointer; the plus in an empty one; the number in a full
@@ -1009,6 +1018,10 @@
             // and to the team whose island it was on.
             blinded: "A trap has blinded you!",
             trap_sprung: "An enemy walked into your trap!",
+            // The trap that is thrown, shutting on someone: said across
+            // the screen to whoever threw it, and to whoever it holds.
+            snare_sprung: "Someone stepped on your trap!",
+            snared: "You're trapped!",
             // Someone has hit your team's respawn anchor, and it still
             // stands: said in the same line, every few seconds at the most.
             anchor_attacked: "Your anchor is under attack!",
@@ -1050,6 +1063,11 @@
             dynamite_stat: "Destroys bridges",
             leap: "Leap",
             leap_stat: "x{times} jump {seconds}s",
+            // The trap that is thrown ({seconds} is how long it holds
+            // whoever steps on it). The team's own is "Blindness Trap",
+            // below.
+            snare: "Trap",
+            snare_stat: "Holds {seconds}s",
             // The upgrade shop. The generator's four steps, each with its
             // line; the rest once, or step by step.
             forge: ("Better Generator", "Advanced Generator", "Amethyst Generator", "Molten Generator"),
@@ -1261,6 +1279,12 @@
             results: "{game}: results",
             back_in: "Back to the town in {time}",
             places: ("1st", "2nd", "3rd", "4th"),
+            // The box the phone's back button opens in any game, and Escape
+            // on the desktop (since 2026-12-06): what it asks, and the
+            // button that puts it away. The one that leaves is "leave",
+            // above.
+            leave_match: "Leave the match?",
+            cancel: "Cancel",
         ),
 
         // The four games' own words, each its own block. Blend In's: what
@@ -1341,10 +1365,10 @@
             you: "(you)",
         ),
 
-        // Knock Off's: what its score is called among the results, the
-        // turns each was still on the ice at the end of.
+        // Knock Off's: what its score is called among the results, how
+        // many each knocked off.
         knock_off: (
-            score: "turns survived",
+            score: "knock offs",
             // The plate top centre: each turn ({turn}); the last; and under
             // it what to do now, with the seconds left of it ({seconds}), or
             // how it is going: everyone's arrow shown, everyone sliding, the
@@ -1373,12 +1397,15 @@
             // In the chat: someone slid into the sea on their own
             // ({name}), was knocked in ({by}, {name}), two knocked each
             // other in ({a}, {b}), someone went in with the ice that broke
-            // under them, or left the game; and who won, or who shared
-            // first ({names}).
+            // under them, or was knocked onto it ({by}, {name}; two who
+            // knocked each other onto it, {a}, {b}), or left the game; and
+            // who won, or who shared first ({names}).
             slid_in: "{name} slid into the sea",
             knocked_in: "{by} knocked {name} into the sea",
             knocked_each_other: "{a} and {b} knocked each other into the sea",
             broke_under: "The ice broke under {name}",
+            knocked_onto_breaking: "{by} knocked {name} onto breaking ice",
+            knocked_each_other_onto_breaking: "{a} and {b} knocked each other onto breaking ice",
             left: "{name} left the game",
             won: "{name} wins!",
             won_together: "{names} win!",
@@ -1564,6 +1591,17 @@
         land: (
             sign: "{name}'s\nland",
             bot: "{name}'s bot",
+            // The box your own sign's words are typed into (a tap on the
+            // pencil over your sign): its title; what it says under the
+            // words when they have a swear word in them, when they do not
+            // fit on the sign, and when Save had no answer from the
+            // server; and its two buttons.
+            sign_title: "Edit Sign",
+            sign_refused: "Pick other words.",
+            sign_long: "Too long for the sign.",
+            sign_unsaved: "Not saved. Try again.",
+            cancel: "Cancel",
+            save: "Save",
         ),
 
         // The bag: your inventory and the shop, behind the bag button.
@@ -1610,6 +1648,30 @@
             // Over the window the colour to paint with is chosen in, which
             // the round button beside the paintbrush opens.
             paint_title: "Paint Color",
+            // The house of your plot (since 2026-12-06). Over the window it
+            // is first chosen in, which cannot be closed; over its settings,
+            // which the gear on your house opens in edit mode; the names of
+            // its two shapes, whatever their floors; how many floors a card
+            // shows ({count}: one, and more); the button that unlocks the
+            // next, before the coin and its price, and what is said instead
+            // at ten; and the box that asks before a change puts things back
+            // into your bag (one thing, and {count} things), with its two
+            // buttons.
+            choose_house: "Choose your house",
+            house_title: "House Settings",
+            square_house: "Square House",
+            flat_house: "Flat House",
+            floor: "{count} Floor",
+            floors: "{count} Floors",
+            unlock_next: "Unlock Next Floor:",
+            all_unlocked: "All floors unlocked",
+            goes_back: "1 thing will go back to your bag",
+            go_back: "{count} things will go back to your bag",
+            // The same, when what is kept in any of them goes too.
+            goes_back_holding: "1 thing, and what is in it, will go back to your bag",
+            go_back_holding: "{count} things, and what is in them, will go back to your bag",
+            cancel: "Cancel",
+            change: "Change",
             // What each thing is called: its kind in the game, and its name.
             // A name longer than about "Classic Window Door" is too wide for
             // its card: the houses of two floors and more are "2F" and the
@@ -1820,6 +1882,7 @@
             visitors_week: "Past 7 days",
             ratings: "Ratings",
             average: "Average",
+            popularity: "Popularity",
             ratings_heading: "Ratings ({count})",
             no_ratings: "No ratings yet.",
             board_heading: "Top {count} houses",
@@ -1868,9 +1931,8 @@
         // (minigameselectordesign_leaderboard.png): its heading, a row's
         // games ({count}), and what it says with nobody on it, while it is
         // on its way, and offline. After a game, the plate top centre: up or
-        // down a tier, or the SR moved ({delta}, "+15"). A season's title
-        // on your profile: S1 Bridge
-        // Wars Gold, S1 Bridge Wars Top 25.
+        // down a tier, or the SR moved ({delta}, "+15"). A season's title,
+        // on your profile and under your name in the town.
         rank: (
             title: "Play (Season {season})",
             leaderboard: "Leaderboard",
@@ -1882,18 +1944,34 @@
             searching: "Searching...",
             searching_other: "Already searching",
             unranked: "Unranked",
-            top: "Top 100",
+            // Over the badge in the Top 100: your place in it, {place}
+            // ("Top 2"; "Top 100" for everyone in it until 2026-12-06).
+            top: "Top {place}",
             sr: "{sr} SR",
             // Under your SR on a card (since 2026-12-03): how much more
             // ({sr}) the tier over yours ({tier}) wants, "50 more to
-            // Diamond". Nothing at the highest.
+            // Diamond", while that is 125 or less; and further off (since
+            // 2026-12-06) how far you are over the line of the tier you are
+            // in, "110 above Platinum". In the Top 100 {tier} is the place
+            // over yours, as `top` writes it ("10 more to Top 1"), and for
+            // the first the second ("10 above Top 2").
             more_to: "{sr} more to {tier}",
+            above: "{sr} above {tier}",
             group: "(Group: {sr} SR)",
             offline: "Not rated offline",
             ends_days: "Season ends in {count} days",
             ends_day: "Season ends in 1 day",
             ends_hours: "Season ends in {count} hours",
             ends_soon: "Season ends soon",
+            // A season ends while the app is open: across the screen, back
+            // in the town, the first over one of the rest. {season} is the
+            // season over; {title} the title it gave you ("S1 Gold Knock
+            // Off"), {count} how many when it gave more than one; and the
+            // last, when it gave you none, the season begun.
+            season_over: "Season {season} is over!",
+            season_title: "New title: {title}",
+            season_titles: "{count} new titles on your profile",
+            season_begun: "Season {season} has begun",
             bronze: "Bronze",
             silver: "Silver",
             gold: "Gold",
@@ -1909,11 +1987,17 @@
             promoted: "Promoted to {tier}! {sr} SR",
             demoted: "Down to {tier}. {sr} SR",
             changed: "{sr} SR ({delta})",
-            title_tier: "S{season} {game} {tier}",
-            title_top: "S{season} {game} Top {top}",
-            // The title of your rank in a game as it is now, yours once you
-            // have played a game of it this season (since 2026-12-03):
-            // "Gold Bridge Wars".
+            // A season's title, given as the season ends for each game
+            // you played a game of in it (since 2026-12-06, Hajun's words
+            // for them): "S1 Grandmaster Bridge Wars", the tier you ended
+            // on; and in the Top 100 at the end, "S1 Top 2 Bridge Wars",
+            // {place} your place in it. {game} is the game's name on its
+            // card.
+            title_tier: "S{season} {tier} {game}",
+            title_top: "S{season} Top {place} {game}",
+            // The title of your rank in a game as it is now: "Gold Bridge
+            // Wars". Turned off since 2026-12-06 (nobody has one), and
+            // kept for the day it is turned on again.
             title_rank: "{tier} {game}",
         ),
     ),

@@ -66,6 +66,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy_replicon::prelude::*;
 use bevy_replicon::server::server_tick::ServerTick;
+use roundtown_net::queue::Restarts;
 use roundtown_net::rank::{self, Tier};
 use roundtown_net::search::{FOUND_SECS, Search};
 use roundtown_net::social::{XP_PLAYED, XP_WON};
@@ -350,6 +351,12 @@ pub(crate) struct Table {
     /// Someone has skipped the wait ([`Ask::Skip`], `RT_ALLOW_SKIP`): the
     /// computer takes every seat left at once, or the countdown begins.
     hurried: bool,
+    /// The accounts that have started its wait again while it gathers
+    /// (`roundtown_net::queue`, since 2026-12-06; Hajun: "if someone
+    /// spamming join/leave it will not reset the timer, so that the troll
+    /// cannot stall the queue forever"): each does once, its first coming;
+    /// forgotten as it is found, and as nobody is left at it.
+    restarts: Restarts,
     /// Every seat it will have taken, the computer's in the one moment, and
     /// the people still in the town (since 2026-11-30,
     /// `roundtown_net::search`): how long ago, until [`FOUND_SECS`] and
@@ -412,6 +419,7 @@ impl Table {
             seed,
             play_left: None,
             hurried: false,
+            restarts: Restarts::default(),
             found: None,
             told: None,
             standing: rank::START,
@@ -530,10 +538,18 @@ impl Table {
     /// the computer, for it to come, which once it has begun is waited for
     /// no more; without, for the countdown, which it is only with as many
     /// people as the game begins with). Asked before they are counted.
-    fn rewait(&mut self, rules: &dyn Rules) {
+    ///
+    /// Only for `account`'s first coming while it gathers (since
+    /// 2026-12-06, `roundtown_net::queue`): coming back after leaving, it
+    /// waits on from where it was. Their fee held and then taken is one
+    /// coming.
+    fn rewait(&mut self, rules: &dyn Rules, account: u64) {
         let Stage::Waiting { since_join, coming } = self.stage else {
             return;
         };
+        if !self.restarts.join(account) {
+            return;
+        }
         let before = self.people() + self.holds.len();
         let waiting = if self.shape.computer {
             coming.is_none() && before > 0
@@ -761,6 +777,14 @@ pub(crate) trait Rules: Send + Sync + 'static {
     /// end of its seek, since 2026-11-18). Never, by default.
     fn hushes(&self, _table: &Table) -> bool {
         false
+    }
+
+    /// SR for whoever sat in `seat` on top of what their place does to it,
+    /// for something done in the game besides (`rank::PlayedSide::bonus`,
+    /// since 2026-12-06): Knock Off's knock offs. Asked as the game is over
+    /// ([`played`]). Nothing, by default.
+    fn bonus(&self, _table: &Table, _seat: usize) -> i16 {
+        0
     }
 
     /// Puts the game's own components on `table.shown`, each only when it
@@ -1228,7 +1252,7 @@ impl Tables {
         let (Some(table), Some(rules)) = (self.tables.get_mut(&(game, id)), self.games.get(&(game, id))) else {
             return;
         };
-        table.rewait(rules.as_ref());
+        table.rewait(rules.as_ref(), account);
         table.holds.push((seat, account));
     }
 
@@ -1318,7 +1342,7 @@ fn sit(
         return;
     }
     info!("{} sits at {} table {id}, in seat {seat}, searching from the town", member.name, name(game));
-    table.rewait(rules.as_ref());
+    table.rewait(rules.as_ref(), member.id);
     table.seats[seat] = Seat {
         body,
         member,
@@ -1404,6 +1428,7 @@ fn tell_searchers(ctx: &mut Ctx, table: &Table, search: Search) {
 /// to it together [`FOUND_SECS`] from now ([`run`]).
 fn find(ctx: &mut Ctx, table: &mut Table) {
     table.found = Some(0.0);
+    table.restarts.forget();
     let found = Search::Found {
         game: table.game,
         seats: table.size.min(usize::from(u8::MAX)) as u8,
@@ -1468,8 +1493,9 @@ fn seat_computer(ctx: &mut Ctx, table: &mut Table, rules: &mut dyn Rules, seat: 
 }
 
 /// How `table`, over, came out, for its ranks (`rank`, since 2026-11-30):
-/// every seat a side of its own, in its place.
-fn played(table: &Table) -> Option<Played> {
+/// every seat a side of its own, in its place, with what its game gives it
+/// besides ([`Rules::bonus`], since 2026-12-06).
+pub(crate) fn played(table: &Table, rules: &dyn Rules) -> Option<Played> {
     let results = table.results.as_ref()?;
     Some(Played {
         game: table.game,
@@ -1477,10 +1503,12 @@ fn played(table: &Table) -> Option<Played> {
             .seats
             .iter()
             .zip(&results.places)
-            .filter(|(it, _)| !it.vacant)
-            .map(|(it, &place)| PlayedSide {
+            .enumerate()
+            .filter(|(_, (it, _))| !it.vacant)
+            .map(|(seat, (it, &place))| PlayedSide {
                 place,
                 seats: vec![sat(it)],
+                bonus: rules.bonus(table, seat),
             })
             .collect(),
         left: left(table),
@@ -1508,6 +1536,7 @@ fn given_up(table: &Table) -> Played {
             .map(|it| PlayedSide {
                 place: if it.computer { 0 } else { last },
                 seats: vec![sat(it)],
+                bonus: 0,
             })
             .collect(),
         left: left(table),
@@ -1943,7 +1972,7 @@ fn run(
         // "your place kept and paid"), is paid for before it closes.
         if table.over() && social.first_time(key.0, key.1) {
             finish_up(&mut ctx, table, &everyone, &bank, &mut social);
-            rated.write(played(table).expect("over, with results"));
+            rated.write(played(table, rules).expect("over, with results"));
         }
         // Its results up their while, nobody left at it, or nobody watching
         // it for a minute: closed, but only once whoever went out of its
@@ -2043,7 +2072,7 @@ fn run(
         // level (`social`); and rated (`rank`). Once a table.
         if table.over() && social.first_time(key.0, key.1) {
             finish_up(&mut ctx, table, &everyone, &bank, &mut social);
-            rated.write(played(table).expect("over, with results"));
+            rated.write(played(table, rules).expect("over, with results"));
         }
 
         // Only what has changed goes out again.
@@ -2085,6 +2114,9 @@ fn wait(ctx: &mut Ctx, table: &mut Table, rules: &mut dyn Rules, dt: f32) {
         return;
     }
     let people = table.people();
+    if people + table.holds.len() == 0 {
+        table.restarts.forget();
+    }
     let shape = table.shape;
     if !shape.computer {
         table.size = shape.most;
@@ -3567,6 +3599,8 @@ mod tests {
         let hear = server.world.register_system(crate::builder::hear);
         let run = server.world.register_system(crate::builder::run_games);
         server.systems.extend([hear, run]);
+        // Its computer's players, turned off since 2026-12-06, on for this.
+        server.world.resource_mut::<Games>().computer = true;
         let (a, body) = server.person(1, 1000);
         server.ask(a, Ask::Play);
         server.frame(0.1);
@@ -3599,6 +3633,275 @@ mod tests {
         server.ask(b, Ask::Leave);
         server.frame(0.1);
         assert_eq!((server.body(body_b).coins, server.body(body_b).searching), (1000, None));
+    }
+
+    /// A server that runs House Builder too, as it is played since
+    /// 2026-12-06: people alone.
+    fn with_house_builder() -> Server {
+        let mut server = Server::new(false);
+        let hear = server.world.register_system(crate::builder::hear);
+        let run = server.world.register_system(crate::builder::run_games);
+        server.systems.extend([hear, run]);
+        server
+    }
+
+    /// Whether `client` has been told its seat in a game of House Builder:
+    /// gone in, "Game Found!" [`FOUND_SECS`] behind.
+    fn gone_in(server: &Server, client: Entity) -> bool {
+        server.heard(client).iter().any(|tell| matches!(tell, Tell::Joined { .. }))
+    }
+
+    #[test]
+    fn house_builder_of_people_alone_never_goes_in_with_one_and_waits_15_s_for_two_and_10_for_three() {
+        // Hajun, 2026-12-05: "remove the ai bots in homebuilder minigame,
+        // and make it so the game can only start when there is atleast 2
+        // players, so when it reaches 2 player, after 15s of noone else
+        // joining, and it will start the game after 10s if it reaches 3
+        // players".
+        let mut server = with_house_builder();
+        let (a, body_a) = server.person(1, 1000);
+        let (b, _) = server.person(2, 1000);
+        server.ask(a, Ask::Play);
+        server.frame(0.1);
+        // Alone: a minute, and still searching, nobody seated with it.
+        for _ in 0..600 {
+            server.frame(0.1);
+        }
+        assert!(!gone_in(&server, a));
+        assert_eq!(server.body(body_a).searching, Some((Minigame::HouseBuilder, 0)));
+        // A second: in together 15 s after it came.
+        server.ask(b, Ask::Play);
+        server.frame(0.1);
+        let took = server.until(30.0, |server| gone_in(server, a)) + 0.1;
+        assert!((15.0 + FOUND_SECS - 0.3..=15.0 + FOUND_SECS + 0.3).contains(&took), "{took}");
+        assert!(gone_in(&server, b));
+        let seated = server.world.resource::<Games>().members(Room::Game(0)).expect("the game");
+        assert_eq!(seated.len(), 2);
+        assert!(seated.iter().all(|member| !member.ai), "{seated:?}");
+        // Two more, and a third 4 s after the second: in 10 s after the
+        // third came.
+        let (c, _) = server.person(3, 1000);
+        let (d, _) = server.person(4, 1000);
+        let (e, _) = server.person(5, 1000);
+        server.ask(c, Ask::Play);
+        server.frame(0.1);
+        server.ask(d, Ask::Play);
+        server.frame(0.1);
+        for _ in 0..40 {
+            server.frame(0.1);
+        }
+        server.ask(e, Ask::Play);
+        server.frame(0.1);
+        let took = server.until(30.0, |server| gone_in(server, c)) + 0.1;
+        assert!((10.0 + FOUND_SECS - 0.3..=10.0 + FOUND_SECS + 0.3).contains(&took), "{took}");
+        assert_eq!(server.world.resource::<Games>().members(Room::Game(1)).map(<[Member]>::len), Some(3));
+    }
+
+    #[test]
+    fn nobody_holds_house_builder_up_by_joining_and_leaving_over_and_over() {
+        // Hajun, 2026-12-05: "timer reset every time new person join or
+        // leave (also make it so if someone spamming join/leave it will
+        // not reset the timer, so that the troll cannot stall the queue
+        // forever ...)".
+        let mut server = with_house_builder();
+        let (a, _) = server.person(1, 1000);
+        let (b, _) = server.person(2, 1000);
+        let (troll, body_troll) = server.person(3, 1000);
+        server.ask(a, Ask::Play);
+        server.frame(0.1);
+        server.ask(b, Ask::Play);
+        server.frame(0.1);
+        for _ in 0..20 {
+            server.frame(0.1);
+        }
+        // The troll's first coming starts the wait again (three: 10 s),
+        // and its first going (two: 15 s from then); its nineteen comings
+        // and goings after, nothing.
+        for _ in 0..20 {
+            server.ask(troll, Ask::Play);
+            server.frame(0.1);
+            server.ask(troll, Ask::Leave);
+            server.frame(0.1);
+        }
+        assert_eq!(server.body(body_troll).coins, 1000);
+        // 3.9 s counted since its first going: in 11.1 s, and "Game Found!"
+        // before it. Its going last would have had it wait 15.
+        let took = server.until(30.0, |server| gone_in(server, a));
+        assert!((11.1 + FOUND_SECS - 0.3..=11.1 + FOUND_SECS + 0.3).contains(&took), "{took}");
+        assert_eq!(server.world.resource::<Games>().members(Room::Game(0)).map(<[Member]>::len), Some(2));
+        assert!(!gone_in(&server, troll));
+    }
+
+    #[test]
+    fn whoever_leaves_house_builder_while_it_is_built_comes_last_unpaid_and_the_one_left_builds_on_to_its_end() {
+        let mut server = with_house_builder();
+        let (a, body_a) = server.person(1, 1000);
+        let (b, body_b) = server.person(2, 1000);
+        server.ask(a, Ask::Play);
+        server.frame(0.1);
+        server.ask(b, Ask::Play);
+        server.frame(0.1);
+        server.until(20.0, |server| gone_in(server, a));
+        // Building, each on their own plot, the plot their seat.
+        server.until(5.0, |server| server.world.get::<Venue>(body_a) == Some(&Venue::Plot(0)));
+        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (900, 900));
+        // The second leaves: to the town. The one who stayed builds on,
+        // and nothing is paid before the building's time is up, so that a
+        // game left by all but one pays no sooner than one played out.
+        server.ask(b, Ask::Leave);
+        server.frame(0.1);
+        assert!(matches!(server.body(body_b).room, Room::Town(_)));
+        for _ in 0..50 {
+            server.frame(0.1);
+        }
+        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (900, 900));
+        assert_eq!(server.world.get::<Venue>(body_a), Some(&Venue::Plot(0)));
+        // Then the results, no visits with nobody else to rate: the one
+        // who stayed first and paid first's 400 of a game of two, the one
+        // who left nothing.
+        let took = server.until(roundtown_net::rules::BUILD_SECS, |server| server.body(body_a).coins == 1300);
+        assert!(took > roundtown_net::rules::BUILD_SECS - 15.0, "{took}");
+        assert_eq!(server.body(body_b).coins, 900);
+        assert!(server.heard(a).iter().any(|tell| matches!(tell, Tell::Balance(1300))));
+    }
+
+    #[test]
+    fn the_last_to_leave_house_builder_is_sent_that_its_board_is_gone_before_it_goes() {
+        // replicon writes a board's going only to the devices still in its
+        // room, and its hiding only while there is a board to hide: closed
+        // in the frame its last person left it, their device kept the board
+        // for good, and the next game of theirs had two to follow ("0/8
+        // Players" in its lobby, the checker's and the lane's runs). It
+        // stands through a send of its room (a frame here is a tick, and a
+        // send goes out in the frame the tick moves, after every game has
+        // run), and goes the frame after, as an emptied table does.
+        let boards = |server: &mut Server| {
+            server
+                .world
+                .query_filtered::<&InRoom, With<roundtown_net::Seats>>()
+                .iter(&server.world)
+                .filter(|room| matches!(room.0, Room::Game(_)))
+                .count()
+        };
+        for over in [false, true] {
+            let mut server = with_house_builder();
+            let (a, body_a) = server.person(1, 1000);
+            let (b, _) = server.person(2, 1000);
+            server.ask(a, Ask::Play);
+            server.frame(0.1);
+            server.ask(b, Ask::Play);
+            server.frame(0.1);
+            server.until(20.0, |server| gone_in(server, a));
+            server.until(5.0, |server| server.world.get::<Venue>(body_a) == Some(&Venue::Plot(0)));
+            server.ask(b, Ask::Leave);
+            server.frame(0.1);
+            if over {
+                // Left at the results, the one who stayed the last to go.
+                server.until(roundtown_net::rules::BUILD_SECS + 1.0, |server| server.body(body_a).coins == 1300);
+            }
+            assert_eq!(boards(&mut server), 1);
+            server.ask(a, Ask::Leave);
+            server.frame(0.1);
+            assert!(matches!(server.body(body_a).room, Room::Town(_)));
+            assert_eq!(boards(&mut server), 1, "the board outlives the frame its last person left in (over: {over})");
+            server.frame(0.1);
+            assert_eq!(boards(&mut server), 1, "and the next, whose send tells them it is gone (over: {over})");
+            server.frame(0.1);
+            assert_eq!(boards(&mut server), 0, "and goes the frame after that (over: {over})");
+        }
+    }
+
+    #[test]
+    fn leaving_house_builder_s_lobby_gives_the_fee_back_unless_it_calls_the_game_off() {
+        // Of three, one leaves the lobby before the building: the fee back,
+        // a quit before play, and the other two build.
+        let mut server = with_house_builder();
+        let (a, body_a) = server.person(1, 1000);
+        let (b, body_b) = server.person(2, 1000);
+        let (c, body_c) = server.person(3, 1000);
+        for client in [a, b, c] {
+            server.ask(client, Ask::Play);
+            server.frame(0.1);
+        }
+        server.until(30.0, |server| gone_in(server, c));
+        server.ask(c, Ask::Leave);
+        server.frame(0.1);
+        assert!(matches!(server.body(body_c).room, Room::Town(_)));
+        assert_eq!(server.body(body_c).coins, 1000);
+        server.until(5.0, |server| server.world.get::<Venue>(body_a) == Some(&Venue::Plot(0)));
+        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (900, 900));
+        // Of two, one leaves the lobby and so calls the game off: the one
+        // who stayed has the fee back and goes back to the town, and the
+        // one who left keeps paying, so that nobody calls another's games
+        // off for nothing.
+        let (d, body_d) = server.person(4, 1000);
+        let (e, body_e) = server.person(5, 1000);
+        server.ask(d, Ask::Play);
+        server.frame(0.1);
+        server.ask(e, Ask::Play);
+        server.frame(0.1);
+        server.until(30.0, |server| gone_in(server, e));
+        server.ask(e, Ask::Leave);
+        server.frame(0.1);
+        assert_eq!(server.body(body_e).coins, 900);
+        server.until(5.0, |server| matches!(server.body(body_d).room, Room::Town(_)));
+        assert_eq!((server.body(body_d).coins, server.body(body_e).coins), (1000, 900));
+    }
+
+    #[test]
+    fn a_device_gone_as_house_builder_is_found_has_its_fee_back_as_the_game_is_called_off() {
+        let mut server = with_house_builder();
+        let (a, body_a) = server.person(1, 1000);
+        let (b, body_b) = server.person(2, 1000);
+        server.ask(a, Ask::Play);
+        server.frame(0.1);
+        server.ask(b, Ask::Play);
+        server.frame(0.1);
+        // Found 15 s after the second came, and everyone brought in
+        // [`FOUND_SECS`] after that: half way between, b's phone puts the
+        // app away as "Game Found!" is up, and its connection goes: too
+        // late to give the seat up, so it is gone as
+        // everyone is brought in, the game of one called off, and the fee
+        // back to both, as no game was played.
+        let halfway = ((15.0 + FOUND_SECS / 2.0) / 0.1) as usize;
+        for _ in 0..halfway {
+            server.frame(0.1);
+        }
+        assert!(!gone_in(&server, a), "not brought in yet");
+        server.world.get_mut::<Body>(body_b).expect("a body").client = None;
+        server.until(5.0, |server| gone_in(server, a));
+        assert!(!gone_in(&server, b));
+        server.until(5.0, |server| server.body(body_a).coins == 1000);
+        assert_eq!(server.world.get::<Body>(body_b).map(|body| body.coins), Some(1000));
+    }
+
+    #[test]
+    fn nobody_holds_a_table_up_by_joining_and_leaving_it_over_and_over() {
+        // Hajun, 2026-12-05, of House Builder's queue: "i guess this
+        // applies to other queue system as well for the other minigames".
+        let mut server = Server::new(false);
+        let (a, _) = server.person(1, 1000);
+        let (b, _) = server.person(2, 1000);
+        let (troll, body_troll) = server.person(3, 1000);
+        server.ask(a, Ask::Join(KNOCK_OFF));
+        server.frame(0.1);
+        // An honest second starts the wait again, and so does the troll's
+        // first coming; its going and its nineteen comings and goings
+        // after, nothing.
+        server.ask(b, Ask::Join(KNOCK_OFF));
+        server.frame(0.1);
+        for _ in 0..20 {
+            server.ask(troll, Ask::Join(KNOCK_OFF));
+            server.frame(0.1);
+            server.ask(troll, Ask::Leave);
+            server.frame(0.1);
+        }
+        assert_eq!(server.body(body_troll).coins, 1000);
+        // 4 s counted since the troll first came: found 6 s on, where its
+        // coming last would have had it wait 10.
+        let took = server.until(15.0, |server| server.table(KNOCK_OFF, 0).found.is_some());
+        assert!((5.7..=6.3).contains(&took), "{took}");
+        assert_eq!(server.table(KNOCK_OFF, 0).people(), 2);
     }
 
     #[test]

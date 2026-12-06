@@ -2744,11 +2744,14 @@ pub(crate) enum Picture {
     Beam,
     /// A four-leaf clover: Last Stand's Lucky Loot.
     Clover,
+    /// Bridge Wars' trap lying open, seen from over it (since 2026-12-06,
+    /// `snare`).
+    Snare,
 }
 
 impl Picture {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) const ALL: [Picture; 18] = [
+    pub(crate) const ALL: [Picture; 19] = [
         Picture::Plank,
         Picture::Sword,
         Picture::Shield,
@@ -2767,6 +2770,7 @@ impl Picture {
         Picture::Crystal,
         Picture::Beam,
         Picture::Clover,
+        Picture::Snare,
     ];
 
     /// Whether it is drawn in colours of its own out of the file
@@ -2830,6 +2834,25 @@ impl Picture {
                 let turned = Vec2::new(from.x * cos + from.y * sin, from.y * cos - from.x * sin);
                 let stem = box_distance(turned, Vec2::new(0.07, 0.42));
                 leaves.min(stem)
+            }),
+            // A trap lying open, seen from over it as the game sees one
+            // (Hajun's `trap_hold.glb`): eight teeth round it, each
+            // standing on a side of an octagon with its point toward the
+            // middle; the round plate in the middle, which is what is
+            // stepped on; and the bar its two jaws turn on, up and down
+            // the picture through the plate.
+            Picture::Snare => drawn(|at| {
+                use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
+                let corner = |k: usize| Vec2::from_angle(FRAC_PI_2 + k as f32 * FRAC_PI_4) * 0.92;
+                let teeth = (0..8)
+                    .map(|k| {
+                        let (a, b) = (corner(k), corner(k + 1));
+                        triangle_distance(at, a, b, (a + b) * 0.5 * 0.6)
+                    })
+                    .fold(f32::INFINITY, f32::min);
+                let plate = circle_distance(at, Vec2::ZERO, 0.2);
+                let bar = box_distance(at, Vec2::new(0.035, 0.9));
+                teeth.min(plate).min(bar) - 0.015
             }),
             // A dart seen from above, pointing to the right, notched at
             // its tail.
@@ -4002,6 +4025,31 @@ mod tests {
         assert_eq!(alpha_at(&needle, -0.52, -0.7), 255);
         assert_eq!(alpha_at(&needle, 0.0, -0.65), 0);
         assert_eq!(alpha_at(&needle, 0.0, -0.97), 0);
+    }
+
+    #[test]
+    fn the_trap_s_picture_is_the_trap_lying_open_seen_from_over_it() {
+        use std::f32::consts::{FRAC_PI_4, PI};
+        let trap = Picture::Snare.image();
+        // Eight teeth round it, each solid at the middle of its side of
+        // the octagon, and nothing between the points of two of them,
+        // further in; the plate in the middle; the bar up and down through
+        // it; and nothing between the plate and the teeth off the bar.
+        for side in 0..8 {
+            let way = Vec2::from_angle(PI / 8.0 + side as f32 * FRAC_PI_4);
+            let (tooth, gap) = (way * 0.74, Vec2::from_angle(side as f32 * FRAC_PI_4 + FRAC_PI_4) * 0.55);
+            assert_eq!(alpha_at(&trap, tooth.x, tooth.y), 255, "tooth {side}");
+            if side % 4 != 1 {
+                assert_eq!(alpha_at(&trap, gap.x, gap.y), 0, "between the teeth by {side}");
+            }
+        }
+        assert_eq!(alpha_at(&trap, 0.0, 0.0), 255);
+        assert_eq!(alpha_at(&trap, 0.0, 0.4), 255);
+        assert_eq!(alpha_at(&trap, 0.0, -0.4), 255);
+        assert_eq!(alpha_at(&trap, 0.35, 0.0), 0);
+        assert_eq!(alpha_at(&trap, -0.35, 0.0), 0);
+        assert_eq!(alpha_at(&trap, 0.97, 0.97), 0);
+        assert!(trap.data.as_ref().unwrap().chunks(4).all(|pixel| pixel[..3] == [255, 255, 255]));
     }
 
     #[test]

@@ -93,7 +93,7 @@ use bevy::picking::pointer::PointerId;
 use bevy::prelude::*;
 use roundtown_net::bridge_wars::{
     DRINK_SECS, DYNAMITE_FURTHEST, DYNAMITE_HAND, DYNAMITE_NEAREST, DYNAMITE_RADIUS, DYNAMITE_TAP, FIREBALL_AHEAD, FIREBALL_REACH,
-    FIREBALL_RANGE, Lob, lob_track,
+    FIREBALL_RANGE, Lob, SNARE_REACH, lob_track,
 };
 use roundtown_net::{Stack, UTILITY_SLOTS, Utility};
 
@@ -557,7 +557,9 @@ fn buttons(
 /// Uses `utility`, which is aimed, along `heading`, from where your `body`
 /// stands on `venue`, turning you to face that way: whether it was. A
 /// builder is sent off only from the ground; a stick of dynamite is thrown
-/// to come down `far` from you.
+/// to come down `far` from you, and so is a trap (since 2026-12-06; Hajun,
+/// 2026-12-05: "similar ux as dynamite where u throw the trap at a certain
+/// place").
 fn throw(
     utility: Utility,
     heading: f32,
@@ -575,6 +577,9 @@ fn throw(
         }
         Utility::Dynamite => {
             used.write(Used::Dynamite { heading, far });
+        }
+        Utility::Snare => {
+            used.write(Used::Snare { heading, far });
         }
         Utility::Builder => {
             let feet = body.translation;
@@ -668,8 +673,9 @@ fn aim(
     // A stick of dynamite's band is the arch of the throw: built again as
     // that grows or shrinks by a hand's breadth or turns by half a degree
     // (which way the top of the screen is from it changes as it turns),
-    // with the ring where it comes down.
-    if utility == Utility::Dynamite {
+    // with the ring where it comes down. A trap's is the same arch, with a
+    // ring of its own (`spawn_band`).
+    if matches!(utility, Utility::Dynamite | Utility::Snare) {
         let far = hold.far();
         if (far - lob.built_for.0).abs() > 0.04 || (heading - lob.built_for.1).abs() > 0.01 {
             lob.built_for = (far, heading);
@@ -1067,6 +1073,11 @@ fn spawn_band(mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<Sta
     };
     let (ring_fill, ring_outline, ring_rim) = range::disc(DYNAMITE_RADIUS);
     let ring = [meshes.add(ring_rim), meshes.add(ring_fill), meshes.add(ring_outline)];
+    // A trap's ring: as wide as the trap that will lie there (since
+    // 2026-12-06), where the dynamite's is as wide as its blast, and with
+    // no cross, the ring itself being no bigger than one.
+    let (snare_fill, snare_outline, snare_rim) = range::disc(SNARE_REACH);
+    let snare_ring = [meshes.add(snare_rim), meshes.add(snare_fill), meshes.add(snare_outline)];
     let (cross_fill, cross_rim) = range::cross(LANDING_CROSS.0, LANDING_CROSS.1);
     let cross = [(meshes.add(cross_rim), look.rim.clone(), 0.004), (meshes.add(cross_fill), look.outline.clone(), 0.006)];
     // A band's three sheets, the outline a hair over the rest.
@@ -1114,6 +1125,19 @@ fn spawn_band(mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<Sta
                                 NotShadowCaster,
                                 NotShadowReceiver,
                             ));
+                        }
+                    });
+            });
+            // A trap's: the arch a stick of dynamite is aimed along, the
+            // very same sheets, and its own ring where it comes down.
+            band.spawn((BandFor(Utility::Snare), Transform::default(), Visibility::Hidden)).with_children(|kind| {
+                for sheet in sheets(lob.sheets.clone()) {
+                    kind.spawn((sheet, LobSheet, NoFrustumCulling));
+                }
+                kind.spawn((LandingRing, Transform::from_xyz(0.0, 0.0, -DYNAMITE_TAP), Visibility::Inherited))
+                    .with_children(|landing| {
+                        for sheet in sheets(snare_ring.clone()) {
+                            landing.spawn(sheet);
                         }
                     });
             });

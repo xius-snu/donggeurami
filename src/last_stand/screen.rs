@@ -1040,6 +1040,8 @@ fn offer(ware: Ware, pick: u16, purse: &Purse, kit: &Kit, team: &StandUpgrades) 
                     fill(&market.leap_stat, &[("times", &whole(LEAP)), ("seconds", &whole(LEAP_SECS))]),
                 ),
                 Utility::Builder => (&market.builder, String::new()),
+                // (Bridge Wars' alone: not sold here.)
+                Utility::Snare => (&market.snare, String::new()),
             };
             (picture, tint, name.clone(), stat, None)
         }

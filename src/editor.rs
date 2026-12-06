@@ -187,6 +187,14 @@ pub(crate) struct Editable {
 #[derive(Component)]
 pub(crate) struct CannotStand;
 
+/// The menu on this thing has a gear where the bin is, which opens its
+/// settings ([`Edit::Gear`]): the house of your plot, which is never
+/// thrown away (since 2026-12-06; Hajun, 2026-12-05: "when u are in house
+/// edit mode, and u tap ur house building, it should show the setting icon
+/// that opens ur house setting panel").
+#[derive(Component)]
+pub(crate) struct Gear;
+
 /// Out of a tap's reach for now, though still [`Editable`]: a tap goes through
 /// it to whatever is behind, or to nothing. Whatever looks after that kind of
 /// thing says when; a menu already open on it stays open.
@@ -275,6 +283,10 @@ pub(crate) enum Edit {
     /// piece of a house being built in House Builder waits for its tick, as
     /// it did.
     Away(Entity),
+    /// Its gear, where the bin is on anything else ([`Gear`]): its settings
+    /// are to open. It has been let go of first ([`Edit::Away`]), put down
+    /// where it is if it can stand there and back where it stood if not.
+    Gear(Entity),
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
@@ -283,18 +295,28 @@ pub(crate) enum EditButton {
     Confirm,
     RotateRight,
     RotateLeft,
+    /// In the bin's place, on a thing that has a [`Gear`].
+    Gear,
 }
 
 impl EditButton {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
         Self::Trash,
         Self::Confirm,
         Self::RotateRight,
         Self::RotateLeft,
+        Self::Gear,
     ];
 
-    fn turns(self) -> bool {
-        matches!(self, Self::RotateRight | Self::RotateLeft)
+    /// Whether it is one of the buttons of `menu`: the turns only on what
+    /// turns, and the bin or the gear in the same place, as the thing has.
+    fn on(self, menu: &EditMenu) -> bool {
+        match self {
+            Self::RotateRight | Self::RotateLeft => menu.turns,
+            Self::Trash => !menu.gear,
+            Self::Gear => menu.gear,
+            Self::Confirm => true,
+        }
     }
 
     /// Its fill: `held`, under a finger; and `off`, the tick on a thing
@@ -309,8 +331,10 @@ impl EditButton {
             (Self::Trash, true) => colours.trash_held,
             (Self::Confirm, false) => colours.confirm,
             (Self::Confirm, true) => colours.confirm_held,
-            (Self::RotateRight | Self::RotateLeft, false) => colours.turn,
-            (Self::RotateRight | Self::RotateLeft, true) => colours.turn_held,
+            // The gear as the turns are (mine): it changes nothing by
+            // itself.
+            (Self::RotateRight | Self::RotateLeft | Self::Gear, false) => colours.turn,
+            (Self::RotateRight | Self::RotateLeft | Self::Gear, true) => colours.turn_held,
         }
     }
 
@@ -322,7 +346,7 @@ impl EditButton {
         match self {
             Self::Trash => colours.trash_rim,
             Self::Confirm => colours.confirm_rim,
-            Self::RotateRight | Self::RotateLeft => colours.turn_rim,
+            Self::RotateRight | Self::RotateLeft | Self::Gear => colours.turn_rim,
         }
     }
 }
@@ -365,6 +389,8 @@ pub(crate) struct EditMenu {
     grip: Option<Rect>,
     /// Whether the thing has turn buttons.
     turns: bool,
+    /// Whether the thing has a gear where the bin is ([`Gear`]).
+    gear: bool,
     /// Whether the menu stays until the thing is confirmed or thrown away.
     sticky: bool,
     held: Option<Held>,
@@ -402,7 +428,7 @@ impl EditMenu {
     /// down the screen.
     fn offset(&self, button: EditButton) -> Vec2 {
         match button {
-            EditButton::Trash => Vec2::new(0.0, -self.reach.up),
+            EditButton::Trash | EditButton::Gear => Vec2::new(0.0, -self.reach.up),
             EditButton::Confirm => Vec2::new(0.0, self.reach.down),
             EditButton::RotateRight => Vec2::new(self.reach.right, 0.0),
             EditButton::RotateLeft => Vec2::new(-self.reach.left, 0.0),
@@ -437,9 +463,9 @@ impl EditMenu {
             return None;
         }
         let metrics = Metrics::of(window);
-        EditButton::ALL.into_iter().find(|&button| {
-            (self.turns || !button.turns()) && pos.distance(self.anchor + self.offset(button)) <= metrics.button * 0.59
-        })
+        EditButton::ALL
+            .into_iter()
+            .find(|&button| button.on(self) && pos.distance(self.anchor + self.offset(button)) <= metrics.button * 0.59)
     }
 
     /// Opens the menu on `target`, wherever it is on the screen.
@@ -730,6 +756,7 @@ fn drive_menu(
     windows: Query<&Window>,
     cameras: Query<(&Camera, &Transform), With<ThirdPersonCamera>>,
     things: Things,
+    gears: Query<(), With<Gear>>,
     mut menu: ResMut<EditMenu>,
     mut edits: MessageWriter<Edit>,
 ) {
@@ -746,7 +773,10 @@ fn drive_menu(
     // Keep up with the thing the menu is open on: gone, and the menu goes too.
     if let Some(target) = menu.target {
         match things.get(target) {
-            Ok((_, thing, place, ..)) => menu.follow(window, camera, &eye, thing, place),
+            Ok((_, thing, place, ..)) => {
+                menu.follow(window, camera, &eye, thing, place);
+                menu.gear = gears.contains(target);
+            }
             Err(_) => menu.close(),
         }
     }
@@ -877,6 +907,14 @@ fn press(button: EditButton, menu: &mut EditMenu, edits: &mut MessageWriter<Edit
         }
         EditButton::Confirm => {
             edits.write(Edit::Confirm(target));
+            menu.close();
+        }
+        // Let go of as a tap elsewhere would let go of it, down where it is
+        // or back where it stood, and its settings open (mine: a window
+        // over a thing still in your hand would leave it there, a ghost).
+        EditButton::Gear => {
+            edits.write(Edit::Away(target));
+            edits.write(Edit::Gear(target));
             menu.close();
         }
         // A positive turn about Y always swings the face nearest the camera to
@@ -1204,8 +1242,10 @@ fn sync_selection_ring(
 #[derive(Component)]
 struct EditMenuRoot;
 
-fn setup_menu(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+fn setup_menu(mut commands: Commands, mut images: ResMut<Assets<Image>>, assets: Res<AssetServer>) {
     let turn = images.add(turn_image());
+    // The settings button's own picture (`settings`).
+    let gear: Handle<Image> = assets.load("icons/settings.png");
     commands
         .spawn((
             EditMenuRoot,
@@ -1246,6 +1286,19 @@ fn setup_menu(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
                     }
                     EditButton::RotateLeft => {
                         icon.spawn(turn_arrow(&turn, true));
+                    }
+                    EditButton::Gear => {
+                        icon.spawn((
+                            ImageNode::new(gear.clone()).with_color(crate::ui::ui().colours.edit_menu.icon),
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: Val::Percent(18.0),
+                                top: Val::Percent(18.0),
+                                width: Val::Percent(64.0),
+                                height: Val::Percent(64.0),
+                                ..default()
+                            },
+                        ));
                     }
                 });
             }
@@ -1417,11 +1470,7 @@ fn layout_menu(
     for (button, mut node, mut color, mut rim) in &mut buttons {
         let centre = menu.offset(*button);
         edit_node(&mut node, |node| {
-            node.display = if menu.turns || !button.turns() {
-                Display::Flex
-            } else {
-                Display::None
-            };
+            node.display = if button.on(&menu) { Display::Flex } else { Display::None };
             node.left = Val::Px(centre.x - metrics.button * 0.5);
             node.top = Val::Px(centre.y - metrics.button * 0.5);
             node.width = Val::Px(metrics.button);

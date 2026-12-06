@@ -25,6 +25,7 @@ use bevy::world_serialization::WorldInstanceReady;
 
 mod ai;
 mod arena;
+mod back;
 mod bag;
 mod bubble;
 #[cfg(test)] mod blend_in_bake;
@@ -77,6 +78,7 @@ mod roads;
 mod safe;
 mod see_through;
 mod settings;
+mod snare;
 mod shop;
 mod signup;
 mod sky;
@@ -237,6 +239,18 @@ const STICK_BOTTOM_VH: f32 = 11.0;
 const JUMP_SIZE_VMIN: f32 = 22.0;
 const JUMP_RIGHT_VW: f32 = 6.0;
 const JUMP_BOTTOM_VH: f32 = 9.0;
+/// Knock Off's jump button, as its right and bottom offsets in the box
+/// round the jump button and its size, in shares of the short side: since
+/// 2026-12-06 the check's size and directly to the check's left, level with
+/// it, the check standing where the town's jump button is (Hajun,
+/// 2026-12-05: "i want the check button to be the default size for all
+/// these other buttons: jump, up, down. and move the jump button directly
+/// left side of the check button"; the town's, in the town's place, from
+/// 2026-11-27 until then). Here, not with the rest of Knock Off's buttons
+/// (`knock_off::screen`), because [`hud_layout`] reads the presses on it:
+/// the button drawn and the place a finger is looked for go by this one
+/// number.
+pub(crate) const KNOCK_OFF_JUMP: (f32, f32, f32) = (20.0, 4.5, 13.0);
 const LOOK_SENSITIVITY: f32 = 0.0045;
 /// How much more a finger dragged across a phone's screen turns the camera
 /// than the mouse does for the same distance (Hajun, 2026-11-01: "increase
@@ -560,6 +574,21 @@ const DRINK_REACH: Vec3 = Vec3::new(-0.62, 0.36, -0.7);
 /// as someone lying on the road is not.
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Squashed {
+    pub(crate) left: f32,
+}
+
+/// A body a trap holds, in Bridge Wars (`snare`, since 2026-12-06; Hajun,
+/// 2026-12-05: "the person trapped is stuck there for 10seconds, they can
+/// still attack and rotate but not move"): where, and for this much
+/// longer, in seconds. It stands there, turning the way its stick says,
+/// punching and using what is on its buttons, neither walking nor jumping
+/// ([`read_player_input`]); a blow lands on it as on anyone and knocks it
+/// nowhere ([`Shove::pinned`], kept by `snare::hold`). Whoever runs the
+/// game says who is held (`roundtown_net::bridge_wars::Snares`): this is
+/// that, on the body, for what draws and moves it.
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Snared {
+    pub(crate) at: Vec3,
     pub(crate) left: f32,
 }
 
@@ -1564,10 +1593,11 @@ struct HudLayout {
 /// where the sword stands there, the smaller one beside the sword
 /// (`hud::ARENA_JUMP`, `hud::Layout::Arena`). Since 2026-11-18 Blend In
 /// has the town's, Bridge Race and Last Stand Bridge Wars' (Hajun:
-/// "similar controls and cam with bridge wars"), and since 2026-11-27 Knock
+/// "similar controls and cam with bridge wars"), and from 2026-11-27 Knock
 /// Off the town's too, in its own place and as big (Hajun: "put jump button
 /// below the check button, jump button should be same size as jump button
-/// in the lobby"), where it had none.
+/// in the lobby"), where it had none; since 2026-12-06 Knock Off's is the
+/// check's size, beside the check ([`KNOCK_OFF_JUMP`]).
 /// Where the jump button is for `layout` on `window`, and how big round:
 /// for the tests of the games' own buttons.
 #[cfg(test)]
@@ -1586,20 +1616,15 @@ fn hud_layout(window: &Window, layout: hud::Layout) -> HudLayout {
         width - width * (JUMP_RIGHT_VW / 100.0),
         height - height * (JUMP_BOTTOM_VH / 100.0),
     );
-    let (jump_center, jump_radius) = match layout {
-        hud::Layout::Town | hud::Layout::BlendIn | hud::Layout::KnockOff => {
-            let jump_radius = vmin * (JUMP_SIZE_VMIN / 100.0) * 0.5;
-            (corner - Vec2::splat(jump_radius), jump_radius)
-        }
-        hud::Layout::Arena | hud::Layout::BridgeRace | hud::Layout::LastStand => {
-            let (right, bottom, size) = hud::ARENA_JUMP;
-            let jump_radius = vmin * (size / 100.0) * 0.5;
-            (
-                corner - Vec2::new(right, bottom) * vmin / 100.0 - Vec2::splat(jump_radius),
-                jump_radius,
-            )
-        }
+    // The jump button's right and bottom offsets in the box round the
+    // town's, and how big it is, in shares of the short side.
+    let (right, bottom, size) = match layout {
+        hud::Layout::Town | hud::Layout::BlendIn => (0.0, 0.0, JUMP_SIZE_VMIN),
+        hud::Layout::KnockOff => KNOCK_OFF_JUMP,
+        hud::Layout::Arena | hud::Layout::BridgeRace | hud::Layout::LastStand => hud::ARENA_JUMP,
     };
+    let jump_radius = vmin * (size / 100.0) * 0.5;
+    let jump_center = corner - Vec2::new(right, bottom) * vmin / 100.0 - Vec2::splat(jump_radius);
     HudLayout {
         stick_center: Vec2::new(
             width * (STICK_LEFT_VW / 100.0) + stick_radius,
@@ -1695,6 +1720,7 @@ pub fn main() {
     arena::plugin(&mut app);
     fire::plugin(&mut app);
     dynamite::plugin(&mut app);
+    snare::plugin(&mut app);
     loot::plugin(&mut app);
     market::plugin(&mut app);
     utility::plugin(&mut app);
@@ -1722,6 +1748,9 @@ pub fn main() {
     knock_off::plugin(&mut app);
     bridge_race::plugin(&mut app);
     last_stand::plugin(&mut app);
+    // The phone's back button, and Escape on the desktop: in any game,
+    // "Leave the match?" (since 2026-12-06).
+    back::plugin(&mut app);
     // Friends, behind the speech bubble under the gift: who they are,
     // where they are, your inbox and your group.
     friends::plugin(&mut app);
@@ -3471,12 +3500,13 @@ fn read_player_input(
             Has<Drinking>,
             Has<Squashed>,
             Has<Frozen>,
-            (Has<rest::Resting>, Has<passenger::Aboard>),
+            (Has<rest::Resting>, Has<passenger::Aboard>, Has<Snared>),
         ),
         With<Player>,
     >,
 ) {
-    let Ok((transform, &venue, mut intent, mut walk, dead, drinking, squashed, frozen, (resting, aboard))) = players.single_mut() else {
+    let Ok((transform, &venue, mut intent, mut walk, dead, drinking, squashed, frozen, (resting, aboard, snared))) = players.single_mut()
+    else {
         return;
     };
     // A dialog is up: you stand and wait for it to be answered. Dead, you
@@ -3581,6 +3611,16 @@ fn read_player_input(
     // leave the car u glitch").
     intent.pace = None;
     intent.face = None;
+    // Held by a trap (`snare`, since 2026-12-06; Hajun: "they can still
+    // attack and rotate but not move"): you turn the way the stick says and
+    // go nowhere, a walk of no pace at all ([`Motion::step`] turns a body
+    // toward its walk before it moves it), your legs still, and do not
+    // jump.
+    if snared {
+        intent.pace = Some(0.0);
+        intent.jump = false;
+        walk.speed = 0.0;
+    }
 }
 
 /// Every body that moves under its own power, and what moving it needs.

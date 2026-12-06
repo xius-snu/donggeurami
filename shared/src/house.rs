@@ -42,11 +42,13 @@
 //! [`RATED_AGAIN`] after they were last told of that rater's (mine). An app
 //! from before goes on as it always did.
 //!
-//! **The board** ranks every house that has been rated by its stars,
-//! weighted toward [`PRIOR_STARS`] as though it had [`PRIOR`] ratings more
-//! of that ([`score`]: mine, so that one rating of five is not the best
-//! house there is), the top [`BOARD`] shown to everyone, and to whoever is
-//! further down, their own place as well.
+//! **The board** ranks every house that has been rated by its
+//! **Popularity** (since 2026-12-06, Hajun's; by its stars until then,
+//! [`score`]): one whole number of its stars on average and how many
+//! ratings it has ([`popularity`]), the greatest first, the top [`BOARD`]
+//! shown to everyone, and to whoever is further down, their own place as
+//! well. The device works the number out of what the board and a house's
+//! stats say already, by the same function: nothing new is sent.
 //!
 //! What is asked and told is [`Ask`] and [`Tell`], inside
 //! [`super::Ask::House`] and [`super::Tell::House`]: only to a device that
@@ -122,10 +124,14 @@ pub const LISTED_MOST: usize = 100;
 /// A week, in seconds: what "the past 7 days" of visitors goes back.
 pub const WEEK: f64 = 7.0 * 86_400.0;
 
-/// How a house is weighted on the board ([`score`]): as though it had
+/// How a house's stars are weighted ([`score`]): as though it had
 /// [`PRIOR`] more ratings of [`PRIOR_STARS`]. Mine.
 pub const PRIOR: f64 = 3.0;
 pub const PRIOR_STARS: f64 = 3.0;
+/// What [`popularity`] is scaled by, so that its numbers read as tens for
+/// a house rated once or twice and as thousands for one rated a thousand
+/// times. Mine.
+pub const POPULARITY_SCALE: f64 = 100.0;
 
 /// How far a plot reaches each way from its middle, along its own sides, in
 /// metres: every plot of the town is 24 m square.
@@ -197,24 +203,59 @@ pub fn average(count: u32, sum: u32) -> f32 {
     if count == 0 { 0.0 } else { sum as f32 / count as f32 / 2.0 }
 }
 
-/// What ranks a house on the board, of `count` ratings whose halves come to
-/// `sum`: its stars on average, as though it had [`PRIOR`] more ratings of
-/// [`PRIOR_STARS`] (the "Bayesian average" of the stores' charts), so that
-/// a house rated once, five stars, is not above one rated forty times, four
-/// and a half.
+/// A house's stars, of `count` ratings whose halves come to `sum`, on
+/// average as though it had [`PRIOR`] more ratings of [`PRIOR_STARS`] (the
+/// "Bayesian average" of the stores' charts), so that a house rated once,
+/// five stars, is not above one rated forty times, four and a half. What
+/// ranked the board until 2026-12-06, and what [`popularity`] is made of.
 pub fn score(count: u32, sum: u32) -> f64 {
     let stars = f64::from(sum) / 2.0;
     (stars + PRIOR * PRIOR_STARS) / (f64::from(count) + PRIOR)
 }
 
+/// **A house's Popularity**, of `count` ratings whose halves come to `sum`
+/// (since 2026-12-06; Hajun, 2026-12-05: "on the right side of the star avg
+/// box, put a Popularity box, which is a complex calculation that takes
+/// the avg rating and number of ratings ur house received to make some
+/// number. and make that number be the way u sort from greatest to lowest
+/// in the leaderboard"): its stars on average as [`score`] weighs them,
+/// as a share of the way from the worst a rating can be, half a star, to
+/// the best, five; **that share cubed**, so that how good it is counts for
+/// more than how many said so (squared until later on 2026-12-06, which had
+/// a hundred ratings of two over two of five; cubed, the coordinator's
+/// call); **times the root of how many ratings it has**, which grows with
+/// every one and ever more slowly; and [`POPULARITY_SCALE`] times that,
+/// rounded ([`popular`]). The rest of the shape is mine. Two ratings of
+/// five come to 56 and fifty of 4.6 to 500; a hundred of two to 39 and
+/// twenty of 4.5 to 270; fifty of 4.8 to 574, a hundred to 841, and a
+/// hundred of five to 962; ten of three to 54 and ten of four to 121.
+/// **None, 0**; never under nothing; and a rating of five added never
+/// brings it down, the weighted stars being under five whatever they are.
+pub fn popularity(count: u32, sum: u32) -> u32 {
+    popular(count, sum).round() as u32
+}
+
+/// [`popularity`] before it is rounded: what the board is ordered by, so
+/// that houses of the same whole number stand in the order of what each
+/// was rounded from.
+pub fn popular(count: u32, sum: u32) -> f64 {
+    if count == 0 {
+        return 0.0;
+    }
+    let (worst, best) = (f64::from(HALVES_LEAST) / 2.0, f64::from(HALVES_MOST) / 2.0);
+    let good = ((score(count, sum) - worst) / (best - worst)).clamp(0.0, 1.0);
+    POPULARITY_SCALE * good.powi(3) * f64::from(count).sqrt()
+}
+
 /// `houses`, each an account and the count and sum of its ratings, in the
-/// board's order: the best [`score`] first, then the most ratings, then the
-/// oldest account. Those never rated are left out.
+/// board's order: the most popular first ([`popular`]; the best [`score`]
+/// first, until 2026-12-06), then the most ratings, then the oldest
+/// account. Those never rated are left out.
 pub fn ranked(mut houses: Vec<(u64, u32, u32)>) -> Vec<(u64, u32, u32)> {
     houses.retain(|&(_, count, _)| count > 0);
     houses.sort_by(|a, b| {
-        score(b.1, b.2)
-            .total_cmp(&score(a.1, a.2))
+        popular(b.1, b.2)
+            .total_cmp(&popular(a.1, a.2))
             .then(b.1.cmp(&a.1))
             .then(a.0.cmp(&b.0))
     });
@@ -498,7 +539,7 @@ mod tests {
     }
 
     #[test]
-    fn the_board_goes_by_stars_weighted_toward_three() {
+    fn the_board_goes_by_popularity() {
         // One rating of five is no match for forty of four and a half.
         let once = (1, 1, 10);
         let often = (2, 40, 40 * 9);
@@ -506,12 +547,71 @@ mod tests {
         assert_eq!(ranked, vec![often, once], "the unrated left out");
         assert!((average(40, 360) - 4.5).abs() < 1e-6);
         assert_eq!(average(0, 0), 0.0);
-        // As good as each other: the more ratings first, then the older.
+        // As popular as each other: the more ratings first, then the older.
         let ranked = super::ranked(vec![(9, 2, 16), (8, 2, 16), (7, 4, 32)]);
         assert_eq!(ranked.iter().map(|house| house.0).collect::<Vec<_>>(), vec![7, 8, 9]);
-        // More ratings of the same stars rank higher the better they are.
+        // In the order of the number each shows, greatest first; and two of
+        // one whole number in the order of what each was rounded from.
+        let houses: Vec<(u64, u32, u32)> = (1..=60).map(|n| (u64::from(n), n % 13 + 1, (n % 13 + 1) * (n % 10 + 1))).collect();
+        let ranked = super::ranked(houses);
+        for pair in ranked.windows(2) {
+            assert!(popular(pair[0].1, pair[0].2) >= popular(pair[1].1, pair[1].2), "{pair:?}");
+            assert!(popularity(pair[0].1, pair[0].2) >= popularity(pair[1].1, pair[1].2), "{pair:?}");
+        }
+        // The weighted stars, as they were: more ratings of the same stars
+        // count for more the better they are.
         assert!(score(10, 100) > score(1, 10));
         assert!(score(10, 20) < score(1, 2));
+    }
+
+    /// `count` ratings of `stars` on average, to the nearest half-star of
+    /// all of them together, as [`popularity`] takes them.
+    fn popularity_of(stars: f64, count: u32) -> u32 {
+        popularity(count, (stars * 2.0 * f64::from(count)).round() as u32)
+    }
+
+    #[test]
+    fn popularity_weighs_how_good_a_house_is_over_how_many_said_so() {
+        // Hajun, 2026-12-05: "a Popularity box, which is a complex
+        // calculation that takes the avg rating and number of ratings ur
+        // house received to make some number". As the plan for it has it:
+        // two of five under fifty of 4.6; a hundred of two under twenty of
+        // 4.5; fifty of 4.8 under a hundred, and those under a hundred of
+        // five; ten of three under ten of four.
+        assert!(popularity_of(5.0, 2) < popularity_of(4.6, 50));
+        assert!(popularity_of(2.0, 100) < popularity_of(4.5, 20));
+        assert!(popularity_of(4.8, 50) < popularity_of(4.8, 100));
+        assert!(popularity_of(4.8, 100) < popularity_of(5.0, 100));
+        assert!(popularity_of(3.0, 10) < popularity_of(4.0, 10));
+        // And, the share cubed (the coordinator's call, later on
+        // 2026-12-06), a hundred of two under two of five, where squared
+        // it was over them (115 and 76).
+        assert!(popularity_of(2.0, 100) < popularity_of(5.0, 2));
+        // The numbers themselves, as the docs give them.
+        let shown: Vec<u32> = [(5.0, 1), (5.0, 2), (4.6, 50), (2.0, 100), (4.5, 20), (4.8, 50), (4.8, 100), (5.0, 100), (3.0, 10), (4.0, 10), (5.0, 1000)]
+            .iter()
+            .map(|&(stars, count)| popularity_of(stars, count))
+            .collect();
+        assert_eq!(shown, [30, 56, 500, 39, 270, 574, 841, 962, 54, 121, 3150]);
+        // The coordinator's figures.
+        let more: Vec<u32> = [(5.0, 10), (3.0, 100), (4.2, 300), (4.8, 1000)].iter().map(|&(stars, count)| popularity_of(stars, count)).collect();
+        assert_eq!(more, [229, 171, 954, 2749]);
+        // None: 0. Never under nothing, whatever the stars, nor past the
+        // most a whole number holds; and a rating of five added never
+        // brings it down, whatever there was before.
+        assert_eq!((popularity(0, 0), popular(0, 0)), (0, 0.0));
+        for count in 0..400u32 {
+            for sum in (count * u32::from(HALVES_LEAST))..=(count * u32::from(HALVES_MOST)) {
+                let now = popular(count, sum);
+                assert!(now >= 0.0, "{count} {sum}");
+                let five = popular(count + 1, sum + u32::from(HALVES_MOST));
+                assert!(five > now, "{count} {sum}: {now} then {five}");
+                assert!(popularity(count + 1, sum + u32::from(HALVES_MOST)) >= popularity(count, sum));
+            }
+        }
+        // A million ratings of five, far past any house: a hundred
+        // thousand, and nothing overflows.
+        assert_eq!(popularity(1_000_000, 10_000_000), 100_000);
     }
 
     #[test]

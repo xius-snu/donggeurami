@@ -452,6 +452,19 @@ impl Driving {
         self.0.as_ref().map(|drive| drive.ahead).or(self.1.map(|lift| lift.ahead))
     }
 
+    /// How far the car you drive, of `shape`, reaches from you toward
+    /// `toward` (one long, across the ground), as it faces now: its nose,
+    /// its tail or a side; nothing out of it. Stood by your plot in it, you
+    /// are stood that much further out (`net`, since 2026-12-06).
+    pub(crate) fn reach(&self, shape: &Shape, toward: Vec2) -> f32 {
+        let Some(drive) = self.0.as_ref() else {
+            return 0.0;
+        };
+        let way = drive.way.normalize_or_zero();
+        let along = way.dot(toward);
+        (shape.ahead * along).max(-shape.behind * along) + shape.half_width * way.perp().dot(toward).abs()
+    }
+
     /// In the car, or out of it: for the tests of what is otherwise in it
     /// (`hud`).
     #[cfg(test)]

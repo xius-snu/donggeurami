@@ -83,6 +83,7 @@ use crate::{EYE_HEIGHT, PLAYER_RADIUS, Player, ThirdPersonCamera, WATER_Y};
 // these rules (since 2026-11-29).
 #[cfg(test)]
 mod designs;
+pub(crate) mod house;
 pub(crate) mod paint;
 #[cfg(test)]
 mod premade_check;
@@ -697,7 +698,7 @@ impl Rooms {
 /// below and above it. Read off its model once it has loaded: for a door or a
 /// window, its frame, which is the hole it needs.
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
-struct Span {
+pub(crate) struct Span {
     half: f32,
     below: f32,
     above: f32,
@@ -1684,6 +1685,9 @@ pub(crate) fn plugin(app: &mut App) {
     // What stands on the town's plots, yours and everyone's (`stand`).
     stand::plugin(app);
     paint::plugin(app);
+    // The house of your plot, chosen and changed (`house`, since
+    // 2026-12-06).
+    house::plugin(app);
 }
 
 /// A builder's plot in a game of House Builder, as a square to build on
@@ -3151,7 +3155,9 @@ fn edit_pieces(
                 reshape.0 = true;
             }
             Edit::Trash(target) => {
-                if pieces.contains(target) {
+                // Never a house (since 2026-12-06): its menu has the gear
+                // instead, and it is changed for another, not thrown away.
+                if pieces.get(target).is_ok_and(|(_, piece, ..)| piece.def.mount != Mount::House || stand::BIN_A_HOUSE) {
                     commands.entity(target).despawn();
                     reshape.0 = true;
                 }
@@ -3161,6 +3167,8 @@ fn edit_pieces(
                     commands.entity(target).remove::<Grip>();
                 }
             }
+            // The house's settings: `house`'s to open.
+            Edit::Gear(_) => {}
         }
     }
 }

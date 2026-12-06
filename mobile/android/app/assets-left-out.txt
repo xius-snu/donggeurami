@@ -106,3 +106,8 @@ car1.png
 # The pack's italia made the game's size, which is car1.glb again: the red sports
 # car is drawn from car1.glb (drive::CARS), and nothing loads this one.
 italia.glb
+# Hajun's own models of Bridge Wars' trap as he left them (2026-12-05),
+# kept beside the game's, which are scaled to it (.gitignore says why
+# neither is in git).
+trap_hold.original.*
+trap_active.original.*

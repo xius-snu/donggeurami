@@ -48,7 +48,8 @@ use crate::window;
 /// from its left and right, and over its tabs; the tabs, how tall, their
 /// words and the gap between them; the cross, how far its middle is in and
 /// down; the heading, its words and the gap round it; a row, how tall, its
-/// badge, the place's words on it, how far in the badge is, the gap after
+/// badge (the place's words on it are sized by the badge,
+/// `rank::PLACE_SIZE`: 2.2 here), how far in the badge is, the gap after
 /// it, the name's column and the SR's, and their words; and the room under
 /// the list.
 const WIDTH: f32 = 92.0;
@@ -64,7 +65,6 @@ const HEADING_TEXT: f32 = 3.1;
 const HEADING_GAP: f32 = 2.0;
 const ROW: f32 = 7.0;
 const BADGE: f32 = 5.6;
-const PLACE_TEXT: f32 = 2.2;
 const BADGE_IN: f32 = 0.7;
 const BADGE_GAP: f32 = 2.2;
 const NAME_WIDTH: f32 = 25.8;
@@ -458,9 +458,9 @@ fn spawn_row(commands: &mut Commands, assets: &AssetServer, list: Entity, row: &
             Pickable::IGNORE,
         ))
         .id();
-    // Its place, a little over the badge's middle, on its gem, in a black
-    // stroke (`rank::stroked_place`).
-    stroked_place(commands, badge, row.place, PLACE_TEXT, BADGE * 0.1);
+    // Its place, on the badge's middle, on its gem, in a black stroke, as
+    // big for the badge as on every badge (`rank::stroked_place`).
+    stroked_place(commands, badge, row.place, BADGE);
     let column = |width: Option<f32>| Node {
         width: width.map_or(Val::Auto, Val::VMin),
         flex_shrink: 0.0,

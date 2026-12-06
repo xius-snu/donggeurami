@@ -1377,16 +1377,17 @@ fn toggle(
     dialog: Res<DialogUp>,
     fighting: Res<Fighting>,
     stock: Res<Resources>,
-    me: Query<(&Venue, Has<crate::Squashed>), With<Player>>,
+    me: Query<(&Venue, Has<crate::Squashed>, Has<crate::Snared>), With<Player>>,
     mut bridging: ResMut<Bridging>,
     mut ran_out: ResMut<RanOut>,
 ) {
     let pressed = presses.read().count() > 0 || keyboard.just_pressed(KeyCode::KeyB);
-    let in_a_game = me.single().is_ok_and(|(&here, _)| builds_here(&fighting, here));
+    let in_a_game = me.single().is_ok_and(|(&here, ..)| builds_here(&fighting, here));
     // Flat on the road where a bus ran you over, there is no building:
     // the plank is out of your arms, and the button does nothing until
-    // you are up (`arena::squash`).
-    let squashed = me.single().is_ok_and(|(_, squashed)| squashed);
+    // you are up (`arena::squash`). Nor held by a trap (`snare`, since
+    // 2026-12-06), where you go nowhere to lay one.
+    let squashed = me.single().is_ok_and(|(_, squashed, snared)| squashed || snared);
     if squashed {
         bridging.set_if_neq(Bridging(false));
         return;

@@ -27,6 +27,12 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="house" />
+        <!-- The phone's back button, and its back gesture, come to
+             MainActivity as a key (onKeyDown, since 2026-12-06: in a game,
+             "Leave the match?", src/back.rs) because nothing here opts into
+             Android's newer way of handing back on
+             (android:enableOnBackInvokedCallback): leave that out, or back
+             is a key no more and the game never hears of it. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

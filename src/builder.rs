@@ -36,7 +36,7 @@
 //! Then everyone visits every plot in turn, seat by seat, [`VISIT_SECS`] at
 //! each, and gives the house there one to five stars. Nobody rates their own. The houses are placed by their
 //! stars, most first, a tie being settled by lot (`roundtown_net::standings`),
-//! and every place is paid its prize ([`PRIZES`]), the computer's players'
+//! and every place is paid its prize ([`prize`], by how many build), the computer's players'
 //! too. Everyone goes to the winner's plot, where the results come up down
 //! the right of the screen — everyone's place, stars and prize — with the
 //! choice of playing again or going back to the town. They are not a dialog:
@@ -68,9 +68,9 @@ use roundtown_net::builder as house_builder;
 // can have and what each place pays: the rules the server plays by online,
 // kept with it.
 use roundtown_net::rules::{
-    BUILD_SECS, ENTRY, FULL_HOLD, MOST_STARS, PRIZES, QUEUE_FILL, RESULTS_SECS, VISIT_SECS,
+    BUILD_SECS, ENTRY, FULL_HOLD, MOST_STARS, QUEUE_FILL, RESULTS_SECS, VISIT_SECS, prize,
 };
-use roundtown_net::{Built, Round, Seats, Tell, standings};
+use roundtown_net::{Built, Round, Seats, Tell, left_it, placings, standings};
 
 use crate::bag::{self as bags, Bag, Stashed};
 use crate::build::Coated;
@@ -245,7 +245,9 @@ pub(crate) enum Ask {
     Skip,
     /// Give the house being visited this many stars.
     Rate(u8),
-    /// Go back to the town after a game.
+    /// Go back to the town: after a game, from its results; or, since
+    /// 2026-12-06, in the middle of one, "Leave the match?" answered Leave
+    /// (`back`).
     Leave,
 }
 
@@ -357,8 +359,9 @@ pub(crate) struct Game {
     stars: [u32; SEATS],
     /// The stars you have given the house being visited, if any yet.
     mine: Option<u8>,
-    /// What everyone has to build with has been said ([`say_the_purse`]).
-    purse_said: bool,
+    /// When what everyone has to build with was said ([`say_the_purse`]),
+    /// by this device's clock of frames (`Time::elapsed_secs`).
+    purse_said: Option<f32>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -372,8 +375,10 @@ enum Stage {
     /// Everyone at the house on `plot`, rating it.
     Visit { plot: usize, left: f32 },
     /// Done: the results are up, with every plot in the order it came, first
-    /// to last, for `left` more seconds.
-    Over { order: [usize; SEATS], left: f32 },
+    /// to last, for `left` more seconds; the game's own first, as many as it
+    /// had builders. `quit`, one bit a seat, whoever left it before its end
+    /// (since 2026-12-06, `roundtown_net::Stage::Over`).
+    Over { order: [usize; SEATS], quit: u8, left: f32 },
 }
 
 impl Game {
@@ -381,6 +386,18 @@ impl Game {
     /// its prize (`coins`).
     pub(crate) fn over(&self) -> bool {
         matches!(self.stage, Stage::Over { .. })
+    }
+
+    /// The words that open the time to build have been said and are gone
+    /// from across the screen, `now` by this device's clock of frames: the
+    /// theme, and then the purse, said as the theme goes and up for
+    /// [`PURSE_SECS`] ([`say_the_purse`]). The window your house is chosen
+    /// in waits for them (`build::house`, since 2026-12-06), to be under
+    /// none of it. By when the purse was said here, not by the time left,
+    /// which online is the server's in whole seconds rounded up and would
+    /// bring the window up half a second before the purse had gone.
+    pub(crate) fn opened(&self, now: f32) -> bool {
+        matches!(self.stage, Stage::Build { .. }) && self.purse_said.is_some_and(|said| now - said >= PURSE_SECS)
     }
 
     /// Its time to build has begun: building, visiting, or at the results,
@@ -459,6 +476,7 @@ pub(crate) fn plugin(app: &mut App) {
                 settle_house_builder,
                 (
                     keys,
+                    leave_by_the_box,
                     answer,
                     join_online,
                     follow_round,
@@ -675,10 +693,21 @@ fn keys(
     }
 }
 
+/// "Leave the match?" answered Leave (`back`, since 2026-12-06): asked of
+/// the game of House Builder you are in, if you are in one ([`Ask::Leave`]).
+fn leave_by_the_box(mut leaving: MessageReader<crate::back::Leaving>, game: Option<Res<Game>>, mut asks: MessageWriter<Ask>) {
+    if leaving.read().count() > 0 && game.is_some() {
+        asks.write(Ask::Leave);
+    }
+}
+
 /// Takes you into a game and out of it again: from the House Builder's
 /// Play (`talk`), or from the results of the last for another. Online it is
 /// the server that takes the fee and seats you ([`join_online`]), and sends
-/// you back to the town after.
+/// you back to the town after. **Out of it at any time** (since 2026-12-06;
+/// Hajun, of the phone's back button: every game, at any time, and leaving
+/// while you still play counts as quitting): until then only its results
+/// could be left.
 #[allow(clippy::too_many_arguments)]
 fn answer(
     mut asks: MessageReader<Ask>,
@@ -703,9 +732,13 @@ fn answer(
     // done. Or there is no game, until one is joined.
     let mut over = game.as_ref().is_some_and(|game| game.over());
     let mut free = game.is_none();
+    let mut here = game.is_some();
     for &ask in asks.read() {
         match ask {
-            Ask::Join if (free || over) && balance.0 >= ENTRY => {
+            // Offline only with the computer to play it with (since
+            // 2026-12-06 it is off, `roundtown_net::builder::COMPUTER`,
+            // and the card says "Online only").
+            Ask::Join if (free || over) && balance.0 >= ENTRY && (online.is() || house_builder::COMPUTER) => {
                 // The last game, if this is the next.
                 clear_away(&in_game, &mut commands);
                 over = false;
@@ -720,11 +753,21 @@ fn answer(
                 commands.insert_resource(game);
                 lobby::send(&mut bodies, &mut orbit, you, Venue::Lobby, YOU);
             }
-            Ask::Leave if over => {
-                over = false;
+            Ask::Leave if here => {
+                here = false;
+                let ended = std::mem::take(&mut over);
                 if game.as_ref().is_some_and(|game| game.online) && online.is() {
-                    clear_away(&in_game, &mut commands);
-                    commands.remove_resource::<Game>();
+                    // With its results up the game is done with here and
+                    // now, as ever. In the middle of it, it goes as the
+                    // server sends you to the town ([`join_online`]): a
+                    // server that does not, one from before 2026-12-06,
+                    // leaves you in the game with all of it still there.
+                    if ended {
+                        clear_away(&in_game, &mut commands);
+                        commands.remove_resource::<Game>();
+                    } else {
+                        info!("House Builder: asking the server to leave, in the middle of the game");
+                    }
                     requests.write(roundtown_net::Ask::Leave);
                 } else {
                     back_to_town(&mut commands, &in_game, &mut bodies, &mut orbit, you, seat.0);
@@ -838,8 +881,9 @@ fn follow_round(
             plot: usize::from(plot),
             left,
         },
-        roundtown_net::Stage::Over { winner, stars } => Stage::Over {
-            order: placed(&stars, round.theme, winner),
+        roundtown_net::Stage::Over { winner, stars, left: quit } => Stage::Over {
+            order: placed(&stars, round.theme, winner, game.seats.len(), quit),
+            quit,
             left,
         },
     };
@@ -874,11 +918,13 @@ fn follow_round(
 }
 
 /// Every plot in the order it came, first to last, as the server placed them:
-/// worked out from the stars as it works them out, with `winner`, whose plot
+/// worked out from the stars as it works them out, among the `seats` the game
+/// had, whoever left it before its end (`quit`) after everyone who stayed
+/// (`roundtown_net::placings`, since 2026-12-06), with `winner`, whose plot
 /// everyone stands on, first whatever the lot. A server that settled its ties
 /// some other way would otherwise have the results crown someone else.
-fn placed(stars: &[u32; SEATS], lot: u8, winner: u8) -> [usize; SEATS] {
-    let mut order = standings(stars, lot);
+fn placed(stars: &[u32; SEATS], lot: u8, winner: u8, seats: usize, quit: u8) -> [usize; SEATS] {
+    let mut order = placings(stars, lot, seats, quit);
     if let Some(at) = order.iter().position(|&plot| plot == winner) {
         order[..=at].rotate_right(1);
     }
@@ -988,7 +1034,7 @@ fn start(
         designs: [None; SEATS],
         stars: [0; SEATS],
         mine: None,
-        purse_said: false,
+        purse_said: None,
     }
 }
 
@@ -1118,17 +1164,18 @@ fn play(
                 for (seat, &body) in game.bodies.iter().enumerate() {
                     lobby::send(&mut bodies, &mut orbit, body, winner, seat);
                 }
-                for (&plot, &prize) in order.iter().zip(&PRIZES) {
+                for (place, &plot) in order.iter().enumerate() {
                     if let Some(mut balance) = game
                         .bodies
                         .get(plot)
                         .and_then(|&body| balances.get_mut(body).ok())
                     {
-                        balance.0 += prize;
+                        balance.0 += prize(place, game.bodies.len());
                     }
                 }
                 game.stage = Stage::Over {
                     order,
+                    quit: 0,
                     left: RESULTS_SECS,
                 };
                 let you = game.bodies[game.me];
@@ -1136,9 +1183,10 @@ fn play(
                 spawn_results(&mut commands, &assets, &star, game, &order, affordable, vmin(&windows));
             }
         }
-        Stage::Over { order, left } if left > dt => {
+        Stage::Over { order, quit, left } if left > dt => {
             game.stage = Stage::Over {
                 order,
+                quit,
                 left: left - dt,
             };
         }
@@ -1206,17 +1254,17 @@ fn keep_the_game_s_bag(
 /// Says across the screen what everyone has to build with, once the theme
 /// has gone from it (since 2026-11-29): the game's purse, which the bar at
 /// the top left shows from then on as it is spent (`hud`, `bag::Bag::purse`).
-fn say_the_purse(game: Option<ResMut<Game>>, mut commands: Commands) {
+fn say_the_purse(game: Option<ResMut<Game>>, time: Res<Time>, mut commands: Commands) {
     let Some(mut game) = game else {
         return;
     };
     let Stage::Build { left } = game.stage else {
         return;
     };
-    if game.purse_said || left > BUILD_SECS - THEME_SECS {
+    if game.purse_said.is_some() || left > BUILD_SECS - THEME_SECS {
         return;
     }
-    game.purse_said = true;
+    game.purse_said = Some(time.elapsed_secs());
     let coins = hud::money(house_builder::budget(game.lot));
     hud::announce(&mut commands, None, &fill(&ui().words.house_builder.purse, &[("coins", &coins)]), hud::CAPTION, PURSE_SECS).insert(InGame);
 }
@@ -1371,7 +1419,13 @@ fn show_board(
     };
     let (big, small, size) = match game.stage {
         Stage::Queue { .. } => (players(game.seats.len()), words.waiting.clone(), CAPTION),
-        Stage::Full { .. } => (players(game.seats.len()), words.match_found.clone(), CAPTION),
+        // Found, every seat it will have taken: as many as there are (since
+        // 2026-12-06, a game of two to eight people).
+        Stage::Full { .. } => (
+            fill(&words.players, &[("count", &game.seats.len().to_string()), ("seats", &game.seats.len().to_string())]),
+            words.match_found.clone(),
+            CAPTION,
+        ),
         Stage::Build { left } => {
             let (theme, size) = game.theme.caption();
             (clock(left), theme, size)
@@ -1563,6 +1617,13 @@ fn spawn_results(
 ) {
     let ui = ui();
     let (colours, words) = (ui.colours, &ui.words.house_builder);
+    // The game's own builders, two to eight of them (since 2026-12-06).
+    let seats = game.seats.len().clamp(1, SEATS);
+    let quit = match game.stage {
+        Stage::Over { quit, .. } => quit,
+        _ => 0,
+    };
+    let order = &order[..seats];
     let place = order.iter().position(|&plot| plot == game.me).unwrap_or(0);
     let title = match place {
         0 => words.you_won.clone(),
@@ -1613,7 +1674,8 @@ fn spawn_results(
                             None => "",
                         };
                         let stars = game.stars[plot];
-                        standing(rows, place, name, stars, yours, star, &coin, vmin);
+                        let paid = if left_it(quit, plot) { 0 } else { prize(place, seats) };
+                        standing(rows, place, name, stars, paid, yours, star, &coin, vmin);
                     }
                 });
             panel.spawn((Countdown, label(back_in(left), COUNTDOWN_TEXT, colours.text_soft)));
@@ -1634,7 +1696,9 @@ fn spawn_results(
 }
 
 /// One row of the results: the `place`, 0 for first, who came there, their
-/// stars and what the place paid. The first three places are on medals, gold,
+/// stars and what they were paid (`prize`: what the place pays in a game of
+/// as many builders, or nothing to whoever left before the end, since
+/// 2026-12-06). The first three places are on medals, gold,
 /// silver and bronze, in bold. Yours is lit up.
 #[allow(clippy::too_many_arguments)]
 fn standing(
@@ -1642,6 +1706,7 @@ fn standing(
     place: usize,
     name: &str,
     stars: u32,
+    prize: u32,
     yours: bool,
     star: &StarImage,
     coin: &Handle<Image>,
@@ -1654,7 +1719,6 @@ fn standing(
         2 => Some(colours.house_builder.bronze),
         _ => None,
     };
-    let prize = PRIZES[place];
     rows.spawn((
         Node {
             height: Val::VMin(ROW),

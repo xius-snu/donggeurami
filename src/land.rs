@@ -46,8 +46,9 @@
 //! them.
 //!
 //! **The words** ("{name}'s land", `words.land.sign`, in
-//! `colours.land.sign`) are a thing in the world, on both faces of the
-//! board: drawn once into a picture with the game's own fonts
+//! `colours.land.sign`; or whatever its owner has written on it since
+//! 2026-12-06, a line or two, by the pencil over their own sign, [`sign`])
+//! are a thing in the world, on both faces of the board: drawn once into a picture with the game's own fonts
 //! ([`draw_words`], [`words_picture`]), as big as fit the board, and hung a
 //! few millimetres in front of each face on a flat sheet ([`keep_signs`]).
 //! So they are seen as the board is, from any side and any distance, and
@@ -60,10 +61,19 @@
 //! trying to rotate/warp the text? even now, when the camera zooms in very
 //! close to the text, the text warps weird.")
 //!
-//! **You arrive in the middle of your plot**, facing the fountain
-//! (`island::arrival_of_a_person`, `roundtown_net::land`), as the server
-//! has it: it has no map, and goes by the plots' middles written there,
-//! which a test here holds to the map.
+//! **You arrive in front of your plot**, two metres out from the middle
+//! of its front edge, facing it, the camera behind you looking at your
+//! land (`island::arrival_of_a_person`, `roundtown_net::land::arrival`;
+//! Hajun, 2026-12-05: "right now u spawn in the middle of your plot. i
+//! want it to spawn outside ur plot, small margin from the front edge of
+//! ur plot in the center, with ur camera facing toward ur land"; in its
+//! middle, facing the fountain, until then), as the server has it: it has
+//! no map, and goes by the plots' middles and their fronts as they are
+//! written there (`HOMES`, `FRONTS`), which tests here hold to the map,
+//! and which stand someone there on every one of the 48: ground under
+//! them, off the plot and near enough to begin changing it
+//! (`customize::NEAR`), nothing in their way, their sign well clear, on
+//! no street and in no bus's lane.
 //!
 //! **The sign is solid** (Hajun, 2026-11-21: "oh sign need to be solid
 //! tho"): a box as wide and as tall as it and as deep as its posts,
@@ -88,6 +98,8 @@ use roundtown_net::Tell;
 use roundtown_net::land::{Deed, HOMES, Order};
 use swash::scale::{Render, ScaleContext, Source};
 use swash::zeno::{Format, Vector};
+
+pub(crate) mod sign;
 
 use crate::Player;
 use crate::island::{self, Islands, Land, Venue, is_material};
@@ -275,7 +287,6 @@ struct Sheet;
 /// A sign standing on a plot: which, and what it says.
 #[derive(Component)]
 struct Sign {
-
     plot: usize,
     says: String,
 }
@@ -293,6 +304,7 @@ pub(crate) fn plugin(app: &mut App) {
         .insert_resource(Everywhere(everywhere))
         .add_observer(read_map)
         .add_systems(Update, (keep_deeds.in_set(DeedSystems), keep_signs, word_the_near).chain());
+    sign::plugin(app);
 }
 
 /// Keeps [`Deeds`]: online, what the server says of your channel's plots,
@@ -568,19 +580,20 @@ fn read_map(
     );
 }
 
-/// Whose sign stands on which plot: each of `plots` (a seat's plot, seat
-/// by seat) with the name on it. Yours, in `seat`, by your own `name`; and
-/// every other plot there is a deed for (`deeds`), by its owner's. A plot
-/// said to be someone else's that is the one this device has you on is
-/// yours here. In the order of the plots.
-fn holders(plots: &[usize], (seat, name): (usize, &str), deeds: &[Deed]) -> Vec<(usize, String)> {
+/// Whose sign stands on which plot, and what it says: each of `plots` (a
+/// seat's plot, seat by seat) with the words on it. Yours, in `seat`,
+/// `mine`; and every other plot there is a deed for (`deeds`), what its
+/// owner wrote on it (`Deed::sign`, since 2026-12-06), or else whose land
+/// it is, by their name (`says`). A plot said to be someone else's that is
+/// the one this device has you on is yours here. In the order of the plots.
+fn holders(plots: &[usize], (seat, mine): (usize, &str), deeds: &[Deed], says: impl Fn(&str) -> String) -> Vec<(usize, String)> {
     let mut held: Vec<(usize, String)> = deeds
         .iter()
-        .filter_map(|deed| Some((*plots.get(usize::from(deed.plot))?, deed.name.clone())))
+        .filter_map(|deed| Some((*plots.get(usize::from(deed.plot))?, deed.sign.clone().unwrap_or_else(|| says(&deed.name)))))
         .collect();
     if let Some(&plot) = plots.get(seat) {
         held.retain(|(theirs, _)| *theirs != plot);
-        held.push((plot, name.to_string()));
+        held.push((plot, mine.to_string()));
     }
     held.sort();
     held.dedup_by_key(|(plot, _)| *plot);
@@ -600,10 +613,11 @@ fn staying(standing: &[(usize, String)], wanted: &[(usize, String)]) -> Vec<bool
 }
 
 /// Stands a sign on every plot of the town, yours and everyone else's
-/// ([`Deeds`]), each to say whose land it is on both faces of its board,
-/// and takes them away again as that changes: as the plots are read, as
-/// you are seated or named, as whose a plot is changes, and as the file of
-/// colours and words changes on desktop. Nothing is touched otherwise, nor
+/// ([`Deeds`]), each to say whose land it is on both faces of its board, or
+/// what its owner has written on it ([`sign::Own`] for yours), and takes
+/// them away again as that changes: as the plots are read, as you are
+/// seated or named, as whose a plot is or what its sign says changes, and
+/// as the file of colours and words changes on desktop. Nothing is touched otherwise, nor
 /// while you are anywhere but the town, where no sign is drawn. Each is
 /// solid too ([`solid`]).
 ///
@@ -617,7 +631,7 @@ fn keep_signs(
     plots: Res<Plots>,
     file: Res<UiChanged>,
     everywhere: Res<Everywhere>,
-    deeds: Res<Deeds>,
+    (deeds, own): (Res<Deeds>, Res<sign::Own>),
     me: Query<(Ref<Name>, Ref<Seat>, Ref<Venue>), With<Player>>,
     signs: Query<(Entity, &Sign)>,
     assets: Res<AssetServer>,
@@ -633,7 +647,8 @@ fn keep_signs(
         || name.is_changed()
         || seat.is_changed()
         || venue.is_changed()
-        || deeds.is_changed();
+        || deeds.is_changed()
+        || own.is_changed();
     if !stirred {
         return;
     }
@@ -642,13 +657,11 @@ fn keep_signs(
     }
     let ui = ui();
     let says = |name: &str| fill(&ui.words.land.sign, &[("name", name)]);
+    let mine = own.now().map_or_else(|| says(name.as_str()), str::to_string);
     let wanted: Vec<(usize, String)> = if everywhere.0 {
-        (0..plots.all.len()).map(|plot| (plot, says(name.as_str()))).collect()
+        (0..plots.all.len()).map(|plot| (plot, mine.clone())).collect()
     } else {
-        holders(&plots.of_seat, (seat.0, name.as_str()), &deeds.0)
-            .into_iter()
-            .map(|(plot, name)| (plot, says(&name)))
-            .collect()
+        holders(&plots.of_seat, (seat.0, &mine), &deeds.0, says)
     };
     let standing: Vec<(usize, String)> = signs.iter().map(|(_, sign)| (sign.plot, sign.says.clone())).collect();
     // Each that stands and is still wanted stays as it is; with the file
@@ -940,7 +953,24 @@ fn draw_words(says: &str) -> Words {
     // bottom and the room it asks for between lines.
     let metrics = first.metrics(&[]).scale(1.0);
     let line_high = metrics.ascent + metrics.descent + metrics.leading;
-    let all_high = line_high * lines.len() as f32;
+    // How far over its baseline the first line reaches, and under it the
+    // last, in ems: as far as the font says a line does, or further where a
+    // letter does, a Vietnamese capital with a mark over a mark reaching
+    // over the font's ascent (since 2026-12-06: until then such a letter in
+    // a name was cut off at the top of the picture).
+    let mut measure = ScaleContext::new();
+    let mut reach = |line: Option<&Vec<(&swash::FontRef, swash::GlyphId, f32)>>| {
+        line.into_iter().flatten().fold((0.0f32, 0.0f32), |(over, under), &(font, glyph, _)| {
+            let mut scaler = measure.builder(*font).size(1.0).build();
+            scaler.scale_outline(glyph).map_or((over, under), |outline| {
+                let bounds = outline.bounds();
+                (over.max(bounds.max.y), under.max(-bounds.min.y))
+            })
+        })
+    };
+    let over = reach(lines.first()).0.max(metrics.ascent + metrics.leading * 0.5);
+    let under = reach(lines.last()).1.max(metrics.descent + metrics.leading * 0.5);
+    let all_high = over + line_high * lines.len().saturating_sub(1) as f32 + under;
     // An em on the board, in metres, and so in the picture's pixels: the
     // picture, with what is left clear round the words, fills the room.
     let clear = 2.0 * PICTURE_PAD;
@@ -952,7 +982,7 @@ fn draw_words(says: &str) -> Words {
     let mut cover = vec![0u8; wide * high];
     let mut context = ScaleContext::new();
     for (row, line) in lines.iter().enumerate() {
-        let baseline = pad + (row as f32 * line_high + metrics.leading * 0.5 + metrics.ascent) * size;
+        let baseline = pad + (over + row as f32 * line_high) * size;
         let mut pen = (wide as f32 - long(line) * size) * 0.5;
         for &(font, glyph, carries) in line {
             let mut scaler = context.builder(*font).size(size).hint(false).build();
@@ -1245,6 +1275,37 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn whatever_its_owner_writes_on_a_sign_is_drawn_whole_on_its_board() {
+        // The most each line may be (`roundtown_net::land::SIGN_LINE`, since
+        // 2026-12-06), of the widest letter there is, of Hangul, and of
+        // Vietnamese capitals with a mark over a mark, which reach higher
+        // than any other letter: on the board, and not one cut at an edge
+        // of its picture.
+        use roundtown_net::land::{SIGN_LINE, sign};
+        let room = Vec2::new(BOARD_WIDE, BOARD_HIGH);
+        let wide = "W".repeat(SIGN_LINE);
+        let hangul = "\u{D558}".repeat(SIGN_LINE / 2);
+        let marked = "\u{1EA4}\u{1EAA}\u{1EC4}\u{1ED6}\u{1EE0}".repeat(4)[..].chars().take(SIGN_LINE).collect::<String>();
+        let low = "gjpqy".repeat(4).chars().take(SIGN_LINE).collect::<String>();
+        for says in [format!("{wide}\n{wide}"), format!("{hangul}\n{hangul}"), format!("{marked}\n{low}"), format!("{low}\n{marked}"), wide.clone(), marked.clone()] {
+            assert!(sign(&says).is_ok_and(|kept| kept.as_deref() == Some(says.as_str())), "{says:?} is not what a sign may say");
+            let drawn = draw_words(&says);
+            assert!(drawn.metres().cmple(room).all(), "{says:?}: {} on a board with room for {room}", drawn.metres());
+            let (left, top, right, bottom) = ink(&drawn);
+            assert!(left > 2 && top > 2 && right + 3 < drawn.wide && bottom + 3 < drawn.high, "{says:?} cut at an edge: {left} {top} {right} {bottom} of {} by {}", drawn.wide, drawn.high);
+        }
+        // A line of the widest letters, as wide as the board takes, has
+        // capitals about five centimetres tall, which can be read from a few
+        // metres off; and a second line under it draws them no smaller.
+        let tall = |says: &str| {
+            let (_, top, _, bottom) = ink(&draw_words(says));
+            (bottom - top) as f32 / PIXELS_A_METRE
+        };
+        assert!(tall(&wide) > 0.045, "{} m", tall(&wide));
+        assert!(draw_words(&format!("{wide}\n{wide}")).metres().x >= draw_words(&wide).metres().x - 0.01);
+    }
+
+    #[test]
     fn the_picture_has_every_smaller_copy_of_itself() {
         let words = draw_words("hajun's\nland");
         let image = words_picture(&words);
@@ -1287,22 +1348,31 @@ pub(crate) mod tests {
             name: name.into(),
             look: "boy".into(),
             holder: Holder::Here,
+            sign: None,
         };
+        let says = |name: &str| format!("{name}'s land");
         // With nothing known of anyone else: you alone, on the plot you
         // have.
-        assert_eq!(holders(&plots, (0, "Hajun"), &[]), [(10, "Hajun".to_string())]);
-        assert_eq!(holders(&plots, (2, "Hajun"), &[]), [(12, "Hajun".to_string())]);
+        assert_eq!(holders(&plots, (0, "Hajun's land"), &[], says), [(10, "Hajun's land".to_string())]);
+        assert_eq!(holders(&plots, (2, "Hajun's land"), &[], says), [(12, "Hajun's land".to_string())]);
         // Everyone a deed names, by the name on it, and you by your own,
         // in the order of the plots.
         let deeds = [deed(3, 8, "Dubu"), deed(1, 7, "Mina")];
         assert_eq!(
-            holders(&plots, (0, "Hajun"), &deeds),
-            [(10, "Hajun".to_string()), (11, "Mina".to_string()), (13, "Dubu".to_string())]
+            holders(&plots, (0, "Hajun's land"), &deeds, says),
+            [(10, "Hajun's land".to_string()), (11, "Mina's land".to_string()), (13, "Dubu's land".to_string())]
         );
         // A plot past those the map has has no sign; and the plot this
         // device has you on is yours here, whoever else is said to have it.
         let deeds = [deed(9, 9, "Bora"), deed(1, 7, "Mina"), deed(2, 8, "Dubu")];
-        assert_eq!(holders(&plots, (1, "Hajun"), &deeds), [(11, "Hajun".to_string()), (12, "Dubu".to_string())]);
+        assert_eq!(holders(&plots, (1, "Hajun Shop"), &deeds, says), [(11, "Hajun Shop".to_string()), (12, "Dubu's land".to_string())]);
+        // What someone wrote on their sign is what it says, whatever their
+        // name (since 2026-12-06).
+        let written = [Deed {
+            sign: Some("Mina's\nCafe".into()),
+            ..deed(1, 7, "Mina")
+        }];
+        assert_eq!(holders(&plots, (0, "Hajun's land"), &written, says), [(10, "Hajun's land".to_string()), (11, "Mina's\nCafe".to_string())]);
         // Whose a plot is, by who they are.
         let deeds = Deeds(deeds.to_vec());
         assert_eq!((deeds.plot_of(8), deeds.plot_of(5)), (Some(2), None));
@@ -1386,7 +1456,7 @@ pub(crate) mod tests {
                     plot.middle
                 );
             }
-            // And where you arrive, in the middle of the plot, is clear of it.
+            // And the middle of the plot is clear of it.
             assert!(island.walls_round(plot.middle, &body).is_empty());
         }
         // Laid over the town's shape, and taken off it again.
@@ -1401,38 +1471,143 @@ pub(crate) mod tests {
         assert!(!islands.get(Venue::Town).unwrap().blocked(at, 0.8, 1.8));
     }
 
+    /// Which way `front` looks, as the server's table has it: in degrees
+    /// round from the game's +X toward its +Z, to a tenth.
+    fn degrees(front: Vec2) -> f32 {
+        let turn = (front.y.atan2(front.x).to_degrees() * 10.0).round() / 10.0;
+        // Nothing as nothing, never as less than nothing.
+        if turn < 0.0 { turn + 360.0 } else { turn.abs() }
+    }
+
     #[test]
-    fn a_person_arrives_in_the_middle_of_the_plot_their_seat_is() {
+    fn the_front_the_server_takes_for_each_plot_is_the_map_s() {
+        // Where anyone arrives is in front of their plot, and the server,
+        // having no map, goes by each plot's front as it is written
+        // (`roundtown_net::land::FRONTS`): what the map says, which is the
+        // side the sign stands on.
+        let plots = plots();
+        let of_seat = in_order(&plots);
+        assert_eq!(of_seat.len(), roundtown_net::land::PLOTS);
+        // The whole table as the map has it, to write over the one there
+        // is after an export that turns a plot or moves a street.
+        let said: Vec<String> = of_seat.iter().map(|&plot| format!("{:.1}", degrees(plots[plot].front))).collect();
+        let table: Vec<String> = said.chunks(4).map(|four| four.join(", ")).collect();
+        let table = table.join(", //\n    ");
+        for (seat, &plot) in of_seat.iter().enumerate() {
+            let written = roundtown_net::land::front(seat).unwrap();
+            let read = plots[plot].front;
+            assert!(
+                written.dot(read) > (0.1f32).to_radians().cos(),
+                "plot {}: its front is written {} and the map has {}; the map's table:\n    {table}",
+                seat + 1,
+                roundtown_net::land::FRONTS[seat],
+                degrees(read)
+            );
+        }
+    }
+
+    #[test]
+    fn a_person_arrives_in_front_of_the_plot_their_seat_is_facing_it() {
+        use roundtown_net::house::{PLOT_HALF, plot_under};
+        use roundtown_net::land::ARRIVES_OUT;
         // What the server goes by, having no map (`roundtown_net::land`),
         // is what the map says.
+        let (_, streets, rest) = town();
         let plots = plots();
         let of_seat = in_order(&plots);
         assert_eq!(of_seat.len(), roundtown_net::land::HOMES.len());
+        // The way the buses go round the town, a twentieth of a second
+        // apart, and how far off it a point is: the widest of them.
+        let (mut land, road, markings) = crate::roads::tests::round_town();
+        let bus = crate::car::tests::footprints().into_iter().max_by(|a, b| a.half.x.total_cmp(&b.half.x)).unwrap();
+        let paint = crate::roads::Paint { land: &land, road: &road, markings: &markings };
+        let route = crate::roads::Route::read(&paint, &bus, crate::car::CARS.len()).unwrap();
+        let line: Vec<Vec2> = (0..(route.lap() / 0.05) as usize).map(|k| route.at(k as f64 * 0.05).0.xz()).collect();
+        let off_the_line = |at: Vec2| {
+            (0..line.len())
+                .map(|k| {
+                    let (a, b) = (line[k], line[(k + 1) % line.len()]);
+                    let along = ((at - a).dot(b - a) / (b - a).length_squared().max(1e-9)).clamp(0.0, 1.0);
+                    (a + (b - a) * along).distance(at)
+                })
+                .fold(f32::INFINITY, f32::min)
+        };
+        // The town as a body is kept out of it, a sign on every plot.
+        let signs: Vec<Vec<[Vec3; 3]>> = plots.iter().map(solid).collect();
+        let parts: Vec<&[[Vec3; 3]]> = signs.iter().map(Vec::as_slice).collect();
+        land.lay_over(Some(crate::island::Island::of_parts_for_tests(&parts)));
+        let island = &land;
+        let (mut nearest_bus, mut nearest_street) = (f32::INFINITY, f32::INFINITY);
         for (seat, &plot) in of_seat.iter().enumerate() {
+            let number = seat + 1;
             let plot = &plots[plot];
             let home = Vec2::from(roundtown_net::land::HOMES[seat]);
-            assert!(home.distance(plot.middle) < 0.02, "seat {seat}: {home} is written, {} is its plot's middle", plot.middle);
-            // You stand there, on its ground, facing the fountain, which is
-            // the middle of the town.
+            assert!(home.distance(plot.middle) < 0.02, "plot {number}: {home} is written, {} is its middle", plot.middle);
+            // You stand out from the middle of its front edge, the side
+            // its sign is on, facing the plot.
             let arrives = island::arrival_of_a_person(Venue::Town, seat);
-            assert!(arrives.translation.xz().distance(plot.middle) < 0.02);
-            assert!((plot.ground - arrives.translation.y).abs() < crate::LAND_STEP_UP, "seat {seat}");
+            let at = arrives.translation.xz();
+            let edge = plot.middle + plot.front * PLOT_HALF;
+            assert!(at.distance(edge + plot.front * ARRIVES_OUT) < 0.05, "plot {number}: arrives at {at}, its front edge's middle is {edge}");
             let ahead = (arrives.rotation * Vec3::NEG_Z).xz();
-            assert!(ahead.distance(-plot.middle.normalize()) < 1e-3, "seat {seat} faces {ahead}");
-            // Clear of its own sign, and on no plot but its own.
-            assert!(plot.sign.distance(plot.middle) > 5.0);
-            assert!(roundtown_net::land::just_arrived(arrives.translation.xz()));
-            assert_eq!(roundtown_net::land::plot_at(arrives.translation.xz()), Some(seat));
+            assert!(ahead.distance(-plot.front) < 2e-3, "plot {number} faces {ahead}, its front looks {}", plot.front);
+            assert!(ahead.dot((plot.middle - at).normalize()) > 0.9999, "plot {number}: not looking at its middle");
+            // Off the plot and off every other; by it, as far as the
+            // server's taking a plot from under someone goes; and near
+            // enough to begin changing it from where you stand.
+            assert_eq!(plot_under(at), None, "plot {number}");
+            assert_eq!(roundtown_net::land::plot_at(at), Some(seat), "plot {number}");
+            assert!(ARRIVES_OUT + 0.5 < crate::customize::NEAR);
+            // Ground under you, a step at the most from the height you
+            // are put at, and no more than a step to anywhere a stride
+            // round you: nothing to fall off, nothing to be stuck on.
+            let ground = island.floor(at, arrives.translation.y + 2.0).unwrap_or_else(|| panic!("plot {number}: nothing under {at}"));
+            assert!((ground - arrives.translation.y).abs() < crate::LAND_STEP_UP, "plot {number}: the ground is at {ground}");
+            let right = right_of(-plot.front);
+            for stride in [plot.front, -plot.front, right, -right, (plot.front + right) * 0.7, (plot.front - right) * 0.7] {
+                let there = island.floor(at + stride, ground + 2.0).unwrap_or_else(|| panic!("plot {number}: nothing under a stride {stride}"));
+                assert!((there - ground).abs() < crate::LAND_STEP_UP, "plot {number}: {there} a stride {stride} from {ground}");
+            }
+            // Nothing in a body's way there: no lamp, no tree, no bench,
+            // no wall, and not the sign, which stands well along the edge.
+            let (feet, head) = (ground + crate::LAND_STEP_UP, ground + crate::PLAYER_HEIGHT);
+            assert!(!island.blocked(at, feet, head), "plot {number}: something stands at {at}");
+            let body = [(crate::PLAYER_RADIUS + 0.25, feet, head)];
+            assert!(island.walls_round(at, &body).is_empty(), "plot {number}: something is in the way at {at}");
+            assert!(plot.sign.distance(at) > 5.0, "plot {number}: its sign is {} m off", plot.sign.distance(at));
+            // On no street: the pavement, or the ground, in front of the
+            // plot. How far the nearest street is, straight out.
+            let low = at - Vec2::splat(STREET_REACH + 1.0);
+            let high = at + Vec2::splat(STREET_REACH + 1.0);
+            let (near_streets, near_rest) = (within(&streets, low, high), within(&rest, low, high));
+            for round in [Vec2::ZERO, plot.front * 0.5, -plot.front * 0.5, right * 0.5, -right * 0.5] {
+                assert!(!street_at(at + round, &near_streets, &near_rest), "plot {number}: a street at {}", at + round);
+            }
+            let street = (1..=(STREET_REACH / 0.25) as usize)
+                .map(|step| step as f32 * 0.25)
+                .find(|&far| street_at(at + plot.front * far, &near_streets, &near_rest));
+            if let Some(far) = street {
+                nearest_street = nearest_street.min(far);
+            }
+            // And in no bus's lane: further from the line a bus's middle
+            // keeps than half a bus is wide, a body and a metre to spare.
+            let bus_off = off_the_line(at);
+            assert!(bus_off > bus.half.y + crate::PLAYER_RADIUS + 1.0, "plot {number}: {bus_off} m from where a bus drives");
+            nearest_bus = nearest_bus.min(bus_off);
             // Anywhere on the plot is on it, as far as the server can
             // tell, and nowhere on it is on another.
             for corner in plot.corners {
                 assert_eq!(roundtown_net::land::plot_at(corner.lerp(plot.middle, 0.01)), Some(seat));
             }
         }
+        // The nearest a bus's line and a street come to where anyone
+        // arrives, over all 48, for whoever changes the margin
+        // (`--nocapture`).
+        println!("arriving {ARRIVES_OUT} m out: the nearest street {nearest_street} m further out, the nearest a bus's line comes {nearest_bus} m, a bus {} m wide", bus.half.y * 2.0);
+        assert!(nearest_street > 2.0, "a street {nearest_street} m in front of where someone arrives");
         // The path round the pond is on nobody's plot, and so is a person
         // anywhere but the town where they always were.
         assert!(island::arrival(Venue::Town, 0).translation.xz().length() < 40.0);
-        assert!(!roundtown_net::land::just_arrived(island::arrival(Venue::Town, 0).translation.xz()));
         assert_eq!(roundtown_net::land::plot_at(island::arrival(Venue::Town, 0).translation.xz()), None);
         assert_eq!(island::arrival_of_a_person(Venue::Arena, 3), island::arrival(Venue::Arena, 3));
         assert_eq!(island::arrival_of_a_person(Venue::Town, 60), island::arrival(Venue::Town, 60));

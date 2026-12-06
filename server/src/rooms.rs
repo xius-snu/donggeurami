@@ -27,16 +27,32 @@ use roundtown_net::{Minigame, TOWN_SEATS};
 
 /// The rooms, the town's channels knowing the land of every account that
 /// has kept any (`lands`, read as the server starts): what its plots are
-/// filled with when their owners are not there.
-pub(crate) fn plugin(app: &mut App, lands: Vec<crate::accounts::Land>) {
+/// filled with when their owners are not there. And what every account
+/// that has written its own sign has on it (`signs`, read with them;
+/// since 2026-12-06), each held to the rule again as it is read
+/// (`land::sign`): one that no longer passes says whose land it is.
+pub(crate) fn plugin(app: &mut App, lands: Vec<crate::accounts::Land>, signs: Vec<(u64, String)>) {
+    // How long a plot is kept for someone whose connection has gone, for
+    // trying out what becomes of whoever is back after theirs was let go
+    // of without waiting five minutes for it (`RT_LAND_GRACE=<seconds>`,
+    // read once, here; `land::GRACE` without it). Never on a server real
+    // players use.
+    let grace = std::env::var("RT_LAND_GRACE").ok().and_then(|said| said.trim().parse::<f64>().ok()).filter(|grace| *grace >= 0.0);
+    if let Some(grace) = grace {
+        warn!("a plot is kept {grace} s for whoever has gone, not {} (RT_LAND_GRACE)", roundtown_net::land::GRACE);
+    }
     let mut towns = Towns {
         thrown: true,
+        grace,
         ..default()
     };
     for land in &lands {
         towns.record(crate::bag::lot_kept(land.id, &land.name, &land.look, &land.bag));
     }
     info!("{} of {} accounts with a bag have something standing on their land", towns.lots.len(), lands.len());
+    for (who, kept) in signs {
+        towns.write(who, roundtown_net::land::sign(&kept).ok().flatten());
+    }
     // What is at work on each of those plots, which anyone in a channel it
     // is in may use, its owner here or not (`bag::Workshop`).
     app.insert_resource(crate::bag::Workshop::kept(&lands));
@@ -138,6 +154,12 @@ pub(crate) struct Towns {
     /// Everyone's land that has anything standing on it, as last known:
     /// what a channel's plots are filled with as it opens ([`Towns::record`]).
     lots: HashMap<u64, Lot>,
+    /// What everyone who has written their own plot's sign has on it, by
+    /// account ([`Towns::write`], since 2026-12-06): theirs wherever their
+    /// land is, in whichever channel, here or not, and put on the deed of
+    /// their plot as its channel is told ([`Towns::deeds`]). Whoever is
+    /// not in it has the sign every plot begins with.
+    signs: HashMap<u64, String>,
     /// The plots someone is standing on just now, by channel
     /// ([`Towns::stood_on`]): none of them is taken from under them.
     standing: HashSet<(u16, usize)>,
@@ -148,6 +170,10 @@ pub(crate) struct Towns {
     /// a channel is created/launched the plot order is gona be shuffled"),
     /// as it is for the server that runs; a test's are by their numbers.
     thrown: bool,
+    /// How long a plot is kept for whoever has gone, in seconds, where a
+    /// server run to try that out says otherwise than `land::GRACE`
+    /// (`RT_LAND_GRACE`, [`plugin`]).
+    grace: Option<f64>,
     /// The channels something has changed in that the devices in them are
     /// told of (`players::tell_channels`, since 2026-11-21): someone has
     /// sat down or gone, got into their car or out of it, or a plot is
@@ -160,7 +186,29 @@ pub(crate) struct Towns {
     sat: Vec<(u16, Entity)>,
 }
 
+/// Where someone was seated in the town ([`Towns::seat`]): the channel, the
+/// plot they have there, and whether it was **kept** for them, the plot
+/// they had in that channel before they sat down, theirs all the while (in
+/// a game and back, or their connection gone and back within
+/// `land::GRACE`), and not one given them afresh (new to the channel, or
+/// back after theirs was let go of, or the channel thrown again since, or
+/// moved to another with their group). A device is left standing where it
+/// says it stands only on a plot kept for it (`players::stays`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Seating {
+    pub channel: u16,
+    pub plot: u8,
+    pub kept: bool,
+}
+
 impl Towns {
+    /// Seats `player`, who is `who`, in the town, as [`Towns::seat`] does:
+    /// the channel and the plot.
+    pub(crate) fn sit(&mut self, player: Entity, who: u64, rather: Option<u16>) -> (u16, u8) {
+        let seating = self.seat(player, who, rather);
+        (seating.channel, seating.plot)
+    }
+
     /// Seats `player`, who is `who`, in the town: in the channel they have
     /// a plot in already, if they have, back from a game; otherwise in the
     /// channel `rather` if it has room (their group's, or the one a group
@@ -175,16 +223,17 @@ impl Towns {
     /// channel** ("what matters is that there is no duplicate plots across
     /// channels"): no land of theirs filling a plot, no plot kept for
     /// them, and a channel opens with no land that is in another already.
-    /// Returns the channel and the plot (`roundtown_net::land`: their own,
-    /// as a channel has it).
-    pub(crate) fn sit(&mut self, player: Entity, who: u64, rather: Option<u16>) -> (u16, u8) {
-        let kept = self.held.get(&player).map(|&(_, channel)| channel);
+    /// Returns the channel, the plot (`roundtown_net::land`: their own, as
+    /// a channel has it), and whether that plot was kept for them
+    /// ([`Seating`]).
+    pub(crate) fn seat(&mut self, player: Entity, who: u64, rather: Option<u16>) -> Seating {
+        let already = self.held.get(&player).map(|&(_, channel)| channel);
         let open = |channel: usize| self.channels.get(channel).is_some_and(|channel| channel.room() > 0);
         // The channel asked for may be the next there is none of yet.
         let asked = |channel: &usize| open(*channel) || *channel == self.channels.len();
         let waits = |channel: &usize| self.channels[*channel].estate.as_ref().is_some_and(|estate| estate.plot_of(who).is_some());
         let shown = |channel: &usize| self.channels[*channel].estate.as_ref().is_some_and(|estate| estate.shows(who));
-        let channel = kept
+        let channel = already
             .map(usize::from)
             .or_else(|| rather.map(usize::from).filter(asked))
             .or_else(|| (0..self.channels.len()).find(waits))
@@ -199,6 +248,8 @@ impl Towns {
             self.channels.push(Channel::default());
         }
         let number = channel as u16;
+        // The plot they have there already, theirs or kept for them.
+        let had = self.channels[channel].estate.as_ref().and_then(|estate| estate.plot_of(who));
         // What a channel that opens is filled with: the land of whoever
         // has nothing in any channel yet, neither a plot of their own nor
         // their land filling one.
@@ -234,7 +285,11 @@ impl Towns {
             self.stir(channel);
         }
         self.announce(number, player);
-        (number, plot as u8)
+        Seating {
+            channel: number,
+            plot: plot as u8,
+            kept: had == Some(plot),
+        }
     }
 
     /// `player` has gone from the town into a game, or home: their plot is
@@ -305,12 +360,13 @@ impl Towns {
     /// nobody is left in is shut, to be worked out afresh.
     pub(crate) fn tick(&mut self, now: f64) {
         self.now = now;
+        let grace = self.grace.unwrap_or(roundtown_net::land::GRACE);
         let mut stirred = Vec::new();
         for (number, channel) in self.channels.iter_mut().enumerate() {
             let Some(estate) = &mut channel.estate else {
                 continue;
             };
-            if estate.tick(now) {
+            if estate.tick_within(now, grace) {
                 stirred.push(number as u16);
             }
             if estate.deserted() {
@@ -354,9 +410,34 @@ impl Towns {
         estate.is_some_and(|estate| estate.has(who))
     }
 
-    /// The account `who` is no more: its land fills nothing from here on.
+    /// What `who` has written on their plot's sign, if they have written
+    /// anything of their own.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn sign_of(&self, who: u64) -> Option<&str> {
+        self.signs.get(&who).map(String::as_str)
+    }
+
+    /// The sign of `who`'s plot says `sign` from here on, checked already
+    /// (`roundtown_net::land::sign`), or, with `None`, whose land it is, as
+    /// every sign begins. Whether that is otherwise than it said: whoever
+    /// changes it keeps it (`accounts::Bank::keep_sign`) and has the
+    /// channel their plot is in told ([`Towns::stir`]).
+    pub(crate) fn write(&mut self, who: u64, sign: Option<String>) -> bool {
+        match sign {
+            Some(sign) if self.signs.get(&who) != Some(&sign) => {
+                self.signs.insert(who, sign);
+                true
+            }
+            Some(_) => false,
+            None => self.signs.remove(&who).is_some(),
+        }
+    }
+
+    /// The account `who` is no more: its land fills nothing from here on,
+    /// and what it wrote on its sign is gone with it.
     pub(crate) fn forget(&mut self, who: u64) {
         self.lots.remove(&who);
+        self.signs.remove(&who);
         let mut stirred = Vec::new();
         for (number, channel) in self.channels.iter_mut().enumerate() {
             if channel.estate.as_mut().is_some_and(|estate| estate.forget(who)) {
@@ -464,7 +545,9 @@ impl Towns {
 
     /// Whose every plot of `channel` is, as its devices are told
     /// (`land::Deed`), given the name and the look of the body of someone
-    /// of the channel.
+    /// of the channel; each with what its owner has written on its sign,
+    /// if anything ([`Towns::write`]), whether they are here, away, or not
+    /// in the channel at all and their land filling a plot of it.
     pub(crate) fn deeds(&self, channel: u16, known: impl Fn(Entity) -> Option<(String, String)>) -> Vec<Deed> {
         let Some(seats) = self.channels.get(usize::from(channel)) else {
             return Vec::new();
@@ -472,7 +555,11 @@ impl Towns {
         let Some(estate) = &seats.estate else {
             return Vec::new();
         };
-        estate.deeds(|who| known(*seats.bodies.get(&who)?))
+        let mut deeds = estate.deeds(|who| known(*seats.bodies.get(&who)?));
+        for deed in &mut deeds {
+            deed.sign = self.signs.get(&deed.who).cloned();
+        }
+        deeds
     }
 
     /// The land that fills each plot of `channel` that nobody of it has,
@@ -634,6 +721,47 @@ mod tests {
     }
 
     #[test]
+    fn whoever_sits_down_is_told_whether_their_plot_was_kept_for_them() {
+        let mut towns = Towns::default();
+        let seat = |towns: &mut Towns, n: u32, rather: Option<u16>| towns.seat(player(n), u64::from(n) + 1, rather);
+        let seated = |plot: u8, kept: bool| Seating { channel: 0, plot, kept };
+        // New to the town, and new to a channel someone is in: afresh.
+        assert_eq!(seat(&mut towns, 0, None), seated(0, false));
+        assert_eq!(seat(&mut towns, 1, None), seated(1, false));
+        // Sat down again as they are, and into a game and back: the plot
+        // they had all the while.
+        assert_eq!(seat(&mut towns, 1, None), seated(1, true));
+        towns.away(player(1));
+        assert_eq!(seat(&mut towns, 1, Some(5)), seated(1, true));
+        // Their body gone, and back within the while in a body made anew:
+        // kept, to its last second.
+        towns.tick(100.0);
+        towns.leave(player(1), Some(land(2)));
+        towns.tick(100.0 + GRACE);
+        assert_eq!(towns.seat(player(9), 2, None), seated(1, true));
+        // Gone for longer, their land filling the plot since with someone
+        // of the computer's on it: the same plot, and given them afresh.
+        towns.leave(player(9), Some(land(2)));
+        towns.tick(101.0 + 2.0 * GRACE);
+        assert_eq!(towns.deeds(0, known)[1].holder, Holder::Minded);
+        assert_eq!(towns.seat(player(10), 2, None), seated(1, false));
+        // Moved to another channel with their group: afresh there, and
+        // the plot they have there theirs from then on.
+        assert_eq!(towns.transfer(player(10), 1, Some(land(2))), Some(0));
+        assert_eq!(towns.seat(player(10), 2, None), Seating { channel: 1, plot: 0, kept: true });
+        // Everyone gone and the while over, the channels are shut: whoever
+        // is back has one opened afresh, though the plot's number is the
+        // one they had, a test's channels being in the numbers' order.
+        towns.leave(player(0), Some(land(1)));
+        towns.leave(player(10), Some(land(2)));
+        towns.tick(102.0 + 4.0 * GRACE);
+        assert_eq!(towns.counts(), vec![0, 0]);
+        assert_eq!(seat(&mut towns, 0, None), seated(0, false));
+        // The older way to sit says the channel and the plot alone.
+        assert_eq!(sit(&mut towns, 0, None), (0, 0));
+    }
+
+    #[test]
     fn a_channel_opens_filled_with_the_land_there_is_and_news_of_a_plot_is_told_once() {
         let mut towns = Towns::default();
         towns.record(land(40));
@@ -669,6 +797,43 @@ mod tests {
         assert!(towns.has_news());
         assert!(towns.take_news().is_empty());
         assert!(!towns.has_news());
+    }
+
+    #[test]
+    fn what_someone_wrote_on_their_sign_is_on_their_deed_here_or_not_and_goes_with_their_account() {
+        let mut towns = Towns::default();
+        // Someone whose land fills a plot, not here, wrote theirs before
+        // the server last started; and someone with no land at all.
+        towns.record(land(40));
+        towns.write(40, Some("Forty\nWinks".into()));
+        towns.write(41, Some("Nobody home".into()));
+        assert_eq!(sit(&mut towns, 0, None), (0, 0));
+        let signs = |towns: &Towns| -> Vec<(u64, Option<String>)> { towns.deeds(0, known).into_iter().map(|deed| (deed.who, deed.sign)).collect() };
+        // Theirs says whose land it is, as every sign begins; the land of
+        // whoever is not here, what its owner wrote.
+        assert_eq!(signs(&towns), [(1, None), (40, Some("Forty\nWinks".into()))]);
+        // Written: said whether it is otherwise than it was, so that it is
+        // kept and told only then.
+        assert!(towns.write(1, Some("Hajun Shop".into())));
+        assert!(!towns.write(1, Some("Hajun Shop".into())));
+        assert_eq!(towns.sign_of(1), Some("Hajun Shop"));
+        assert_eq!(signs(&towns), [(1, Some("Hajun Shop".into())), (40, Some("Forty\nWinks".into()))]);
+        // Theirs still, away in a game and gone a moment: it is their
+        // account's, not their seat's.
+        towns.away(player(0));
+        assert_eq!(signs(&towns)[0], (1, Some("Hajun Shop".into())));
+        towns.leave(player(0), Some(land(1)));
+        assert_eq!(signs(&towns)[0], (1, Some("Hajun Shop".into())));
+        // Whoever comes with one written already has it on their plot.
+        assert_eq!(towns.sit(player(5), 41, None).0, 0);
+        assert!(signs(&towns).contains(&(41, Some("Nobody home".into()))));
+        // Taken off: whose land it is again; and nothing to take off twice.
+        assert!(towns.write(1, None));
+        assert!(!towns.write(1, None));
+        assert_eq!((signs(&towns)[0].clone(), towns.sign_of(1)), ((1, None), None));
+        // An account that is no more has written nothing.
+        towns.forget(40);
+        assert_eq!(towns.sign_of(40), None);
     }
 
     #[test]
@@ -839,5 +1004,56 @@ mod tests {
         assert_eq!(towns.counts(), vec![2, 3, 1]);
         assert_eq!(towns.sit(player(10), 40, Some(2)), (2, 1));
         assert_eq!((towns.counts(), shown(&towns, 0, 40)), (vec![1, 3, 2], None));
+    }
+
+    /// The most a channel of the town can tell whoever comes into it at
+    /// once fits a channel of the server's twice over (since 2026-12-06,
+    /// `docs/land.md`): their own bag and, for each of [`TOWN_SEATS`]
+    /// plots, what stands there, what of it is painted, what is kept in it
+    /// and what is in its piggy banks, all at the worst the rules allow, and
+    /// worse: as many things as a plot may have, each of the longest name in
+    /// the shop with as many slots as the thing with the most has, every one
+    /// full; as many paints as a plot may have under the longest name a part
+    /// may go by; every light lit and every piggy bank as full as a number
+    /// goes; and every number as long as it can be written. Counted as
+    /// replicon writes it (postcard), with 16 bytes over each for what it
+    /// writes before it (the tick, five at most). Twice over, for a device
+    /// sent into another channel while the first is still on its way.
+    #[test]
+    fn the_most_a_channel_tells_whoever_comes_into_it_fits_twice_over() {
+        use roundtown_net::Tell;
+        use roundtown_net::bag::{self, Bag, Banked, Held, Paint, Stack, Workings};
+
+        let longest = bag::THINGS.iter().map(|thing| thing.kind).max_by_key(|kind| kind.len()).unwrap();
+        let slots = bag::THINGS.iter().filter_map(|thing| bag::keeps(thing.kind)).map(|keeps| keeps.slots).max().unwrap();
+        let ids = || (0..bag::MOST_STANDING as u32).map(|n| u32::MAX - n);
+        let at = At::Ground { x: 1.0, y: 2.0, z: 3.0, yaw: 4.0 };
+        let stands: Vec<_> = ids().map(|id| Standing { id, kind: longest.into(), at }).collect();
+        let paints: Vec<_> = (0..bag::MOST_PAINTED as u32)
+            .map(|n| Paint { id: u32::MAX - n, part: "x".repeat(bag::PART_NAME), colour: [255; 3] })
+            .collect();
+        let full = Some(Stack { kind: longest.into(), count: u16::MAX });
+        let workings = Workings {
+            held: ids().map(|id| Held { id, slots: vec![full.clone(); usize::from(slots)] }).collect(),
+            lit: ids().collect(),
+        };
+        let banked = Banked(ids().map(|id| (id, u32::MAX)).collect());
+        let owned = bag::THINGS.iter().map(|thing| (thing.kind.to_string(), u16::MAX)).collect();
+        let yours = Bag { gems: u32::MAX, owned, stands: stands.clone(), ..Bag::new() };
+        let mut told = vec![Tell::Bag(bag::Tell::Yours { asked: u32::MAX, bag: yours })];
+        for seat in 0..TOWN_SEATS as u64 {
+            let who = u64::MAX - seat;
+            if seat > 0 {
+                told.push(Tell::Bag(bag::Tell::Theirs { who, stands: stands.clone() }));
+            }
+            told.push(Tell::Bag(bag::Tell::Painted { who, asked: u32::MAX, paints: paints.clone() }));
+            told.push(Tell::Bag(bag::Tell::Workings { who, workings: workings.clone() }));
+            told.push(Tell::Bag(bag::Tell::Banked { who, banked: banked.clone() }));
+        }
+        let mut written = vec![0; 1 << 20];
+        let bytes: usize = (told.iter())
+            .map(|tell| bevy_replicon::postcard::to_slice(tell, &mut written).unwrap().len() + 16)
+            .sum();
+        assert!(2 * bytes <= crate::CHANNEL_BYTES, "{bytes} bytes told at the most, for a channel of {}", crate::CHANNEL_BYTES);
     }
 }

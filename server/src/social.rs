@@ -1852,6 +1852,7 @@ mod tests {
                 Letter { id: 41, from: 9, to: 1, text: "from nobody".into() },
             ],
             lands: Vec::new(),
+            signs: Vec::new(),
         };
         let mut social = Social::with(snapshot, fastrand::Rng::with_seed(1));
         // An account with no tag is given one, to be kept.

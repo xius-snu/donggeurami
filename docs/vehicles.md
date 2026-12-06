@@ -7,6 +7,36 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The car's bubble bigger, and offered from further (2026-12-06)
+
+Hajun, 2026-12-05: "make the car riding proximity button slightly bigger
+and also the range a bit too, right now it feels a bit small and hard to
+press." **Not seen on a phone.**
+
+- **Bigger**: the bubble over a car someone else drives is 1.35 times
+  every other bubble (`passenger::BUBBLE_SIZE`), the only one so: a
+  bubble has a size of its own now (`bubble::Bubble::size`,
+  `Looks::bubble_sized`; every other is 1), and a tap is taken over the
+  whole of it as it is drawn. It grows up from its point, which stands
+  where it stood, over the names over the car, so that it is no nearer
+  them.
+- **Further**: offered within 3.5 m of the car's side (`REACH`, 2.5
+  until now) and kept to 4.2 (`KEEP_REACH`, 3.2), measured as before from
+  the car's outline along the ground.
+- **Checked.** Unit tests (735 of the game: the reach and the keeping
+  with the new numbers, a seat offered 3 m off and kept at 4). Hidden runs
+  with three copies against a server on this PC (`scratch/plot/ride-*.txt`,
+  pictures under `RoundTown-wt/scratch-plot/ride-1/` and `ride-2/`): A in
+  its car standing still; B 4.8 m off its side has no bubble, 3.4 m off
+  has it (beyond the old reach and the old keeping), and gets in from
+  there with E; C gets in from 3.45 m off the other side, and over the
+  two names, "Kong" over "Mochi", the bubble stands clear of both,
+  enlarged in the picture.
+- **Not checked**: on a phone, where "hard to press" was felt; three
+  names over the car (four copies would be needed).
+- **Mine**: 1.35 times and 3.5 m, for "slightly bigger" and "a bit"
+  further; keeping it 0.7 m further than it comes, as before.
+
 ## Riding in the car someone else drives (2026-12-03)
 
 Hajun: "also make it so anyone can ride the car you are riding with a

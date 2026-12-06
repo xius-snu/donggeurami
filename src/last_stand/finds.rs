@@ -290,6 +290,8 @@ pub(super) fn found_words(find: Find) -> String {
                 Utility::Dynamite => &words.market.dynamite,
                 Utility::Leap => &words.market.leap,
                 Utility::Builder => &words.market.builder,
+                // (Bridge Wars' alone: never found here.)
+                Utility::Snare => &words.market.snare,
             };
             fill(&words.last_stand.found_thing, &[("thing", name)])
         }

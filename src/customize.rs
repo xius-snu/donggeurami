@@ -896,9 +896,15 @@ fn beat(
 }
 
 /// Whether the plate that says edit mode is on is up: for as long as it is
-/// on, and never otherwise.
-fn plate_up(customize: &Customize) -> bool {
-    customize.on()
+/// on, and never otherwise; but in a game of House Builder while a window of
+/// the house is up (`build::house`, since 2026-12-06: the plate is lower there,
+/// under the game's time and theme, and would stand in the window's title
+/// row), and while you search for a game (since 2026-12-06: the search's bar
+/// stands top centre where the plate does, `search::Searching`, and a house
+/// chosen as you first come leaves edit mode on, so that the two were drawn
+/// one over the other and neither could be read; mine).
+fn plate_up(customize: &Customize, in_game: bool, house_window: bool, searching: bool) -> bool {
+    customize.on() && !(in_game && house_window) && !searching
 }
 
 /// Says that edit mode is on, for as long as it is ([`plate_up`]): a plate
@@ -909,12 +915,14 @@ fn plate_up(customize: &Customize) -> bool {
 /// desktop; nothing is touched otherwise.
 fn say_so(
     customize: Res<Customize>,
-    (changed, home): (Res<UiChanged>, Res<Home>),
+    (changed, home, house_window): (Res<UiChanged>, Res<Home>, Res<crate::build::house::HouseWindow>),
+    searching: Option<Res<crate::search::Searching>>,
     pictures: Res<Pictures>,
     plates: Query<(Entity, &EditingPlate)>,
     mut commands: Commands,
 ) {
-    let (wanted, up) = (plate_up(&customize), !plates.is_empty());
+    let searching = searching.is_some_and(|searching| searching.on());
+    let (wanted, up) = (plate_up(&customize, home.in_game, house_window.is_up(), searching), !plates.is_empty());
     let reworded = changed.is_changed() && !changed.is_added();
     // In a game of House Builder, under the time and the theme.
     let down = if home.in_game { UNDER_THE_GAME_S_BOARD } else { 0.0 };
@@ -1347,18 +1355,28 @@ mod tests {
         // Up with edit mode on, whichever tool is in hand, and never with
         // it off.
         let mut customize = Customize::default();
-        assert!(!plate_up(&customize));
+        assert!(!plate_up(&customize, false, false, false));
         customize.begin();
-        assert!(plate_up(&customize));
+        assert!(plate_up(&customize, false, false, false));
         customize.take(Wants::Brush);
-        assert!(plate_up(&customize));
+        assert!(plate_up(&customize, false, false, false));
+        // A window of the house over it: in the town it stays, and in a
+        // game of House Builder, where it would stand in the window's title
+        // row, it goes while the window is up.
+        assert!(plate_up(&customize, false, true, false));
+        assert!(!plate_up(&customize, true, true, false));
+        assert!(plate_up(&customize, true, false, false));
+        // A search for a game under way: its bar stands where the plate
+        // does, and the plate goes while it is there.
+        assert!(!plate_up(&customize, false, false, true));
         customize.take(Wants::Off);
-        assert!(!plate_up(&customize));
+        assert!(!plate_up(&customize, false, false, false));
         // Put up as edit mode comes on.
         let mut world = World::new();
         world.insert_resource(Customize::default());
         world.init_resource::<UiChanged>();
         world.init_resource::<Home>();
+        world.init_resource::<crate::build::house::HouseWindow>();
         world.insert_resource(Pictures {
             house: Handle::default(),
             brush: Handle::default(),

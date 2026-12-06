@@ -32,14 +32,17 @@
 //! Everything in it is the server's (`roundtown_net::house`,
 //! `server/src/house.rs`), asked for as it is shown ([`ask`]) and drawn as
 //! it comes ([`HouseView`]): nothing offline. **The board**: the best
-//! houses, a hundred at the most, each its place, whose, its stars on
-//! average and how many ratings, your own lit; a press on one shows that
-//! house, with a chevron back: its stats, six cards in a row ([`cards`]):
-//! what stands on it is worth, at the shop's prices, how many things that
-//! is, its visitors ever and in the past week, how many ratings and their
-//! stars on average; and under them its ratings, the newest first, each
-//! who gave it, its stars and its words. Further down than the hundred,
-//! your own place is on a row of its own under the board, for you alone.
+//! houses, a hundred at the most, **in the order of their Popularity**
+//! (`house::popularity`, since 2026-12-06), each its place, whose, its
+//! stars on average and its Popularity, your own lit; a press on one shows
+//! that house, with a chevron back: its stats, five cards in a row
+//! ([`cards`]): what stands on it is worth, at the shop's prices, its
+//! visitors ever and in the past week, its ratings' stars on average and
+//! its Popularity (how many things stand on it and how many ratings it has
+//! had, until then, [`COUNT_CARDS`]); and under them its ratings, the
+//! newest first, each who gave it, its stars and its words. Further down
+//! than the hundred, your own place is on a row of its own under the
+//! board, for you alone.
 //! With [`INNER_TABS`] on, as it was from 2026-11-27: along the tab's top,
 //! under the panel's own tabs, two more, a person and a leaderboard
 //! ([`Sub`]), the person your own house's page under "My House:". The look
@@ -65,6 +68,14 @@ use crate::window::{self, HEADING, NAME, PAD, STATUS, picture, words};
 /// own house's page is on your profile (`profile`), where it stays with
 /// this on.
 pub(super) const INNER_TABS: bool = false;
+
+/// Whether a house's stats have a card for how many things stand on it and
+/// one for how many ratings it has had. Off since 2026-12-06 (Hajun,
+/// 2026-12-05: "for the house stats, i think the number of objects and
+/// number of rating stat box is unnecessary. instead, on the right side of
+/// the star avg box, put a Popularity box"): the server sends both numbers
+/// still, and how many ratings is over the list of them ("Ratings (12)").
+pub(crate) const COUNT_CARDS: bool = false;
 
 /// The two tabs under the panel's own: how tall.
 const SUB_HIGH: f32 = 6.6;
@@ -365,12 +376,16 @@ pub(crate) fn rating_rows(commands: &mut Commands, assets: &AssetServer, list: E
     }
 }
 
-/// A house's six stats, each a card of its own in a row under `panel`,
-/// `above` under what is over it: a number over what it is. `star` is the
-/// picture of the star on the last of them.
+/// A house's stats, each a card of its own in a row under `panel`, `above`
+/// under what is over it: a number over what it is. What it is worth, with
+/// the coin; its visitors, ever and in the past week; its stars on
+/// average, with `star`, the picture of the star; and to the right of
+/// that, its Popularity (`house::popularity`, since 2026-12-06), with no
+/// picture (mine). With [`COUNT_CARDS`], how many things and how many
+/// ratings too, where they stood.
 pub(crate) fn cards(commands: &mut Commands, assets: &AssetServer, panel: Entity, star: Option<&Handle<Image>>, stats: &Stats, above: f32) {
     let ui = ui();
-    let (colours, said) = (ui.colours.window, &ui.words.house);
+    let colours = ui.colours.window;
     let row = commands
         .spawn((
             ChildOf(panel),
@@ -384,17 +399,14 @@ pub(crate) fn cards(commands: &mut Commands, assets: &AssetServer, panel: Entity
         ))
         .id();
     let coin = assets.load(COIN_ICON);
-    let star = star.cloned();
-    let shown: [(Option<Handle<Image>>, String, &str); 6] = [
-        (Some(coin), worth(stats.worth), &said.worth),
-        (None, counted(stats.things), &said.things),
-        (None, counted(stats.visits), &said.visitors),
-        (None, counted(stats.visits_week), &said.visitors_week),
-        (None, counted(stats.count), &said.ratings),
-        (star, stars(stats.count, stats.sum), &said.average),
-    ];
     let star_colour = ui.colours.house.star;
-    for (icon, number, what) in shown {
+    for (pic, number, what) in card_words(stats) {
+        // The coin as it is, the star in its gold.
+        let icon = match pic {
+            Pic::Coin => Some((coin.clone(), Color::WHITE)),
+            Pic::Star => star.cloned().map(|star| (star, star_colour)),
+            Pic::Bare => None,
+        };
         let card = commands
             .spawn((
                 ChildOf(row),
@@ -424,14 +436,40 @@ pub(crate) fn cards(commands: &mut Commands, assets: &AssetServer, panel: Entity
                 Pickable::IGNORE,
             ))
             .id();
-        if let Some(icon) = icon {
-            // The coin as it is, the star in its gold.
-            let tint = if what == said.average { star_colour } else { Color::WHITE };
+        if let Some((icon, tint)) = icon {
             commands.spawn((ChildOf(top), picture(icon, Val::VMin(CARD_NUMBER), tint)));
         }
         commands.spawn((ChildOf(top), words(number, CARD_NUMBER, colours.name)));
-        commands.spawn((ChildOf(card), words(what.to_string(), STATUS, colours.status)));
+        commands.spawn((ChildOf(card), words(what, STATUS, colours.status)));
     }
+}
+
+/// The picture beside a card's number ([`cards`]).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Pic {
+    Coin,
+    Star,
+    Bare,
+}
+
+/// What a house's cards say, in their order ([`cards`]): each the picture
+/// beside its number, its number, and what it is, as the file has it.
+fn card_words(stats: &Stats) -> Vec<(Pic, String, String)> {
+    let ui = ui();
+    let said = &ui.words.house;
+    [
+        Some((Pic::Coin, worth(stats.worth), &said.worth)),
+        COUNT_CARDS.then_some((Pic::Bare, counted(stats.things), &said.things)),
+        Some((Pic::Bare, counted(stats.visits), &said.visitors)),
+        Some((Pic::Bare, counted(stats.visits_week), &said.visitors_week)),
+        COUNT_CARDS.then_some((Pic::Bare, counted(stats.count), &said.ratings)),
+        Some((Pic::Star, stars(stats.count, stats.sum), &said.average)),
+        Some((Pic::Bare, counted(house::popularity(stats.count, stats.sum)), &said.popularity)),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|(pic, number, what)| (pic, number, what.clone()))
+    .collect()
 }
 
 /// The disc with someone's picture on it, `size` across, with no dot.
@@ -581,8 +619,13 @@ fn foot(commands: &mut Commands, panel: Entity) -> Entity {
         .id()
 }
 
-/// One house on the board: its place, whose, its stars on average and how
-/// many ratings; yours lit. A press shows it.
+/// One house on the board: its place, whose, its stars on average and its
+/// Popularity (since 2026-12-06, Hajun: "instead of the number like 5.0(2)
+/// like avg rating and njmber of rating text, put the complex calculated
+/// integer score number instead"), white where the stars and how many were
+/// grey, being what the board goes by; the small stars kept beside it
+/// (mine: they say how good, the number how much liked); yours lit. A
+/// press shows it.
 fn board_row(commands: &mut Commands, assets: &AssetServer, list: Entity, view: &View, ranked: &Ranked, yours: bool) {
     let ui = ui();
     let (colours, said) = (ui.colours.window, &ui.words.house);
@@ -637,7 +680,7 @@ fn board_row(commands: &mut Commands, assets: &AssetServer, list: Entity, view: 
             ],
         ))
         .id();
-    // Its stars, by halves to the nearest, and the average and how many.
+    // Its stars, by halves to the nearest, and its Popularity.
     let halves = if ranked.count == 0 { 0 } else { ((ranked.sum as f32 / ranked.count as f32).round() as u8).min(house::HALVES_MOST) };
     small_stars(commands, row, view.star.as_ref(), halves);
     commands.spawn((
@@ -650,17 +693,52 @@ fn board_row(commands: &mut Commands, assets: &AssetServer, list: Entity, view: 
             ..default()
         },
         Pickable::IGNORE,
-        children![words(
-            format!("{}  ({})", stars(ranked.count, ranked.sum), counted(ranked.count)),
-            HEADING,
-            colours.status,
-        )],
+        children![words(counted(house::popularity(ranked.count, ranked.sum)), HEADING, colours.name)],
     ));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_house_s_cards_are_its_worth_its_visitors_its_stars_and_to_their_right_its_popularity() {
+        let said = &ui().words.house;
+        let stats = Stats {
+            who: 1,
+            name: "Mochi".into(),
+            tag: 4101,
+            worth: 28_200,
+            things: 37,
+            visits: 1_250,
+            visits_week: 86,
+            count: 50,
+            sum: 460,
+            ratings: Vec::new(),
+        };
+        let cards = card_words(&stats);
+        let whats: Vec<&str> = cards.iter().map(|(_, _, what)| what.as_str()).collect();
+        let numbers: Vec<&str> = cards.iter().map(|(_, number, _)| number.as_str()).collect();
+        let pics: Vec<Pic> = cards.iter().map(|(pic, ..)| *pic).collect();
+        if COUNT_CARDS {
+            let all = [&said.worth, &said.things, &said.visitors, &said.visitors_week, &said.ratings, &said.average, &said.popularity];
+            assert_eq!(whats, all.map(String::as_str));
+        } else {
+            // Hajun's: no objects, no ratings, and Popularity right of the
+            // stars.
+            let five = [&said.worth, &said.visitors, &said.visitors_week, &said.average, &said.popularity];
+            assert_eq!(whats, five.map(String::as_str));
+            assert_eq!(numbers, ["28.2K", "1,250", "86", "4.6", "500"]);
+            // The coin by the worth, the star by the stars, and no picture
+            // by the Popularity (mine).
+            assert_eq!(pics, [Pic::Coin, Pic::Bare, Pic::Bare, Pic::Star, Pic::Bare]);
+        }
+        // None rated: a dash for the stars and nothing for the Popularity.
+        let unrated = Stats { count: 0, sum: 0, ..stats };
+        let cards = card_words(&unrated);
+        assert_eq!(cards[cards.len() - 2].1, "-");
+        assert_eq!(cards[cards.len() - 1].1, "0");
+    }
 
     #[test]
     fn numbers_are_written_short_and_stars_to_a_figure() {

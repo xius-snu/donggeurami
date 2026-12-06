@@ -82,9 +82,10 @@ use crate::{CloseUp, Player};
 /// bottom, and its words. **A card is 2.4 taller than he drew it since
 /// 2026-12-03** (44.5 until then), for the line he asked for under the SR,
 /// "50 more to Diamond" ([`MORE_TEXT`], a little under a group's line's
-/// size, so that the longest there is, "250 more to Grandmaster", is clear
-/// of a card's sides): with a group's line under that too, the two would
-/// not have stood over the band.
+/// size, so that the longest there is, "250 more to Grandmaster" then and
+/// "125 more to Grandmaster" or "3000 above Grandmaster" since 2026-12-06,
+/// is clear of a card's sides): with a group's line under that too, the two
+/// would not have stood over the band.
 const WIDTH: f32 = 118.4;
 const TITLE_IN: f32 = 6.0;
 const TITLE_DOWN: f32 = 6.2;
@@ -105,7 +106,6 @@ const HEADING_TEXT: f32 = 3.2;
 const BADGE: f32 = 16.0;
 const BADGE_ABOVE: f32 = 2.3;
 const BADGE_BELOW: f32 = 1.3;
-const PLACE_TEXT: f32 = 4.0;
 const UNDER_TEXT: f32 = 3.2;
 const MORE_TEXT: f32 = 2.3;
 const GROUP_TEXT: f32 = 2.5;
@@ -299,12 +299,25 @@ impl Note {
     }
 }
 
+/// Whether `game` is played by people alone, so that offline, with nobody
+/// to play it with, it is not to be had: Blend In, and House Builder since
+/// 2026-12-06, its computer's players turned off
+/// (`roundtown_net::builder::COMPUTER`).
+fn online_only(game: Minigame) -> bool {
+    match game {
+        Minigame::BlendIn => true,
+        Minigame::HouseBuilder => !roundtown_net::builder::COMPUTER,
+        _ => false,
+    }
+}
+
 /// What `game`'s card says under its line, for someone with `balance`
 /// coins, `online` or not: what it costs, or why it is not to be had, in
 /// the colour of a line that says why something cannot be had; and
 /// whether it is to be had. Every game is blocked out without the coins
-/// (Bridge Wars too, since it costs); and Blend In offline, where there is
-/// nobody to play it with. A game that cost nothing would say so.
+/// (Bridge Wars too, since it costs); and a game of people alone offline,
+/// where there is nobody to play it with ([`online_only`]). A game that
+/// cost nothing would say so.
 fn price(game: Minigame, balance: u32, online: bool) -> (Note, Option<Color>, bool) {
     let ui = ui();
     let words = &ui.words.games;
@@ -315,7 +328,7 @@ fn price(game: Minigame, balance: u32, online: bool) -> (Note, Option<Color>, bo
         coins,
     };
     match game {
-        Minigame::BlendIn if !online => (Note::Words(words.online_only.clone()), Some(notice), false),
+        _ if !online && online_only(game) => (Note::Words(words.online_only.clone()), Some(notice), false),
         _ if coins == 0 => (Note::Words(words.free.clone()), None, true),
         _ if balance >= coins => (priced(&words.price), None, true),
         _ => (priced(&words.needs_coins), Some(notice), false),
@@ -722,9 +735,10 @@ fn spawn_card(commands: &mut Commands, assets: &AssetServer, row: Entity, game: 
         ))
         .id();
     // A Top 100 place, written over its badge's gem in a black stroke, as
-    // the board's places are (`rank::stroked_place`).
+    // the board's places are, as big for the badge and as high on it
+    // (`rank::stroked_place`; Hajun's, 2026-12-05).
     if let Some(place) = shown.place {
-        rank::stroked_place(commands, badge, place, PLACE_TEXT, BADGE * 0.12);
+        rank::stroked_place(commands, badge, place, BADGE);
     }
     commands.spawn((ChildOf(top), window::words(shown.under.clone(), UNDER_TEXT, colours.words)));
     // Right under the SR, smaller and fainter: how much more the tier over
@@ -773,7 +787,9 @@ fn spawn_card(commands: &mut Commands, assets: &AssetServer, row: Entity, game: 
 
 /// The second line of `game`'s band, under its name: while you search,
 /// "Searching..." on the game searched for and "Already searching" on the
-/// rest; and otherwise "TAP TO PLAY", or "Not enough coins" without them
+/// rest; and otherwise "TAP TO PLAY", or "Not enough coins" without them,
+/// or "Online only" offline for a game of people alone (since 2026-12-06,
+/// House Builder's: mine, the words the card's price had for Blend In)
 /// (a group's follower's cards say "TAP TO PLAY", greyed, the foot saying
 /// why).
 fn second_line(game: Minigame, view: &View, affordable: bool) -> String {
@@ -782,6 +798,7 @@ fn second_line(game: Minigame, view: &View, affordable: bool) -> String {
     match view.searching {
         Some(hunted) if hunted == game => words.searching.clone(),
         Some(_) => words.searching_other.clone(),
+        None if !view.online && online_only(game) => ui.words.games.online_only.clone(),
         None if !affordable && !view.follows => ui.words.games.refused_coins.clone(),
         None => words.tap_to_play.clone(),
     }
@@ -994,9 +1011,23 @@ mod tests {
         assert!(across(&ui.words.rank.grandmaster, HEADING_TEXT) <= inside);
         assert!(across("0/5 Placements", UNDER_TEXT) <= inside);
         assert!(across(&fill(&ui.words.rank.group, &[("sr", "1020")]), GROUP_TEXT) <= inside);
-        // The longest of "{sr} more to {tier}": 250 short of Grandmaster.
-        let more = fill(&ui.words.rank.more_to, &[("sr", "250"), ("tier", ui.words.rank.grandmaster.as_str())]);
-        assert!(across(&more, MORE_TEXT) <= inside, "{more}");
+        // The longest lines there are under the SR (`rank::under_words`):
+        // half a band short of Grandmaster, the most SR there is over its
+        // line, and all of Bronze short of Silver; and in the Top 100, a
+        // long way to the place over yours.
+        use roundtown_net::rank::{SR_LEAST, SR_MOST, Tier, Under};
+        for under in [
+            Under::MoreTo(125, Tier::Grandmaster),
+            Under::Above(SR_MOST - Tier::Grandmaster.floor(), Tier::Grandmaster),
+            Under::MoreTo(Tier::Silver.floor() - SR_LEAST, Tier::Silver),
+            Under::MoreToTop(1250, 99),
+            Under::AboveTop(1250, 2),
+        ] {
+            let line = rank::under_words(under);
+            assert!(across(&line, MORE_TEXT) <= inside, "{line}");
+        }
+        // The heading of a Top 100 place is no longer than a tier's.
+        assert!(across(&fill(&ui.words.rank.top, &[("place", "100")]), HEADING_TEXT) <= inside);
         let down = HEADING_TEXT * 1.2 + BADGE_ABOVE + BADGE + BADGE_BELOW + UNDER_TEXT * 1.2 + 0.4 + MORE_TEXT * 1.2 + 0.4 + GROUP_TEXT * 1.2;
         assert!(down <= CARD_HEIGHT - BAND - 1.0, "{down}");
         // Along the foot: what a game costs and what first place is paid,
@@ -1006,8 +1037,14 @@ mod tests {
             coins: 100,
         };
         let foot = across(&fee.read(), FOOT_TEXT) + COIN_SIZE + COSTS_GAP + across(&prize(Minigame::KnockOff).read(), FOOT_TEXT) + COIN_SIZE;
+        // (A season is three days since 2026-12-06, and the longest thing
+        // said of its end is its last day's hours, a letter longer than
+        // the sixty days this was written for: two and a half between the
+        // two by this count of letters, which is wider than the font.)
         let ends = across(&fill(&ui.words.rank.ends_days, &[("count", "60")]), FOOT_TEXT);
         assert!(foot + ends + 3.0 <= WIDTH - 2.0 * CARDS_IN, "{foot} and {ends}");
+        let ends = across(&fill(&ui.words.rank.ends_hours, &[("count", "23")]), FOOT_TEXT);
+        assert!(foot + ends + 2.5 <= WIDTH - 2.0 * CARDS_IN, "{foot} and {ends}");
     }
 
     #[test]
@@ -1048,11 +1085,14 @@ mod tests {
         assert_eq!(price(Minigame::HouseBuilder, ENTRY, true).0.read(), reads(&words.price, ENTRY));
         assert_eq!(prize(Minigame::KnockOff).read(), reads(&words.reward, 400));
         assert_eq!(prize(Minigame::HouseBuilder).read(), reads(&words.reward, PRIZES[0]));
-        // Blend In needs people: offline it is not to be had, whatever you
-        // have; the rest are.
-        assert_eq!(price(Minigame::BlendIn, 10_000, false).0, Note::Words(words.online_only.clone()));
-        assert!(!price(Minigame::BlendIn, 10_000, false).2);
-        for game in [Minigame::BridgeWars, Minigame::KnockOff, Minigame::BridgeRace, Minigame::LastStand, Minigame::HouseBuilder] {
+        // Blend In needs people, and House Builder since 2026-12-06: offline
+        // neither is to be had, whatever you have; the rest are.
+        for game in [Minigame::BlendIn, Minigame::HouseBuilder] {
+            assert_eq!(price(game, 10_000, false).0, Note::Words(words.online_only.clone()), "{game:?}");
+            assert!(!price(game, 10_000, false).2, "{game:?}");
+            assert!(price(game, 10_000, true).2, "{game:?}");
+        }
+        for game in [Minigame::BridgeWars, Minigame::KnockOff, Minigame::BridgeRace, Minigame::LastStand] {
             assert!(price(game, 10_000, false).2, "{game:?}");
         }
         // Words with no price in them are words.

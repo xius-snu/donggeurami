@@ -289,7 +289,7 @@ fn press(
         return;
     };
     match tap {
-        Tap::Cancel if !hunt.covered => {
+        Tap::Cancel if !hunt.covered && !final_once_found(&hunt) => {
             asks.write(NetAsk::Leave);
             info!("{:?}: search given up", hunt.game);
             searching.0 = None;
@@ -299,6 +299,17 @@ fn press(
         }
         Tap::Cancel | Tap::Skip => {}
     }
+}
+
+/// Whether `hunt`, found, can no longer be given up, its Cancel doing
+/// nothing as it does under the black screen: House Builder's of people
+/// alone (since 2026-12-06), where a game found with two would be left
+/// with one, so that the server holds whoever asks to it (`builder::
+/// unseat_searcher` on the server; mine: a press would take the bar away,
+/// and the game be gone into a moment later all the same, with no black
+/// screen).
+fn final_once_found(hunt: &Hunt) -> bool {
+    hunt.found.is_some() && hunt.game == Minigame::HouseBuilder && !roundtown_net::builder::COMPUTER
 }
 
 /// The bar, up while you search and gone after, as the search stands:
@@ -469,6 +480,19 @@ fn spawn(commands: &mut Commands, hunt: &Hunt) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn house_builder_found_of_people_alone_is_not_given_up_and_the_others_are() {
+        let mut hunt = Hunt::new(Minigame::HouseBuilder);
+        assert!(!final_once_found(&hunt));
+        hunt.found = Some(0.0);
+        assert_eq!(final_once_found(&hunt), !roundtown_net::builder::COMPUTER);
+        for game in [Minigame::BridgeWars, Minigame::KnockOff, Minigame::BlendIn] {
+            let mut hunt = Hunt::new(game);
+            hunt.found = Some(0.0);
+            assert!(!final_once_found(&hunt), "{game:?}");
+        }
+    }
 
     #[test]
     fn the_bar_says_what_hajun_drew() {

@@ -48,6 +48,15 @@ use crate::{At, GAME_SEATS};
 
 mod designs;
 
+/// Whether the computer takes the seats nobody has, builds and rates (off
+/// since 2026-12-06; Hajun: "remove the ai bots in homebuilder minigame, and
+/// make it so the game can only start when there is atleast 2 players"):
+/// off, a game is its people alone, two to eight of them
+/// ([`crate::rules::people_wait`]), and with nobody to play with offline it
+/// is online only. Its building and rating are kept ([`designs`],
+/// [`quality`], [`stars`]), and the server's tests turn it on for a game.
+pub const COMPUTER: bool = false;
+
 /// How far each side of a builder's plot is from its middle, in metres: a
 /// plot of the town's (24 m square), in the middle of an island 40 m across.
 pub const YARD_HALF: f32 = 12.0;
@@ -72,23 +81,37 @@ pub fn budget(lot: u8) -> u32 {
 }
 
 /// What a building costs in a game, in coins: what it is worth
-/// ([`bag::Thing::worth`]). Nothing for anything else, a car.
+/// ([`bag::Thing::worth`]). Nothing for anything else, a car. **A house is
+/// worth what its floors cost to unlock** since 2026-12-06
+/// ([`bag::floors_worth`]: one of one floor nothing, one of three 4,000),
+/// which is what whoever builds one has paid out of the purse for it
+/// ([`bag::Bag::unlock`]), and what the server counts for the one that
+/// stands.
 pub fn price(kind: &str) -> Option<u32> {
     bag::thing(kind).filter(|thing| thing.stands()).map(bag::Thing::worth)
 }
 
-/// A game's bag as it begins: nothing in it, no gems, nothing standing.
+/// A game's bag as it begins: nothing in it, no gems, nothing standing, and
+/// one floor of each house to choose ([`bag::choose`]: since 2026-12-06 the
+/// house of a game's plot is chosen as the house of a town's plot is, its
+/// further floors unlocked out of the purse).
 pub fn empty() -> bag::Bag {
     bag::Bag {
         gems: 0,
         owned: Vec::new(),
         stands: Vec::new(),
+        floors: bag::Floors::default(),
     }
 }
 
 /// Buys one of `kind` into a game's `bag` out of `purse`: what is left of
-/// it.
+/// it. Never a house, which is chosen and not bought (Hajun, 2026-12-05:
+/// "remove it from the inventory and shop"; and of this game, that it
+/// "gets the same flow").
 pub fn buy(bag: &mut bag::Bag, kind: &str, purse: u32) -> Result<u32, No> {
+    if bag::is_house(kind) {
+        return Err(No::House);
+    }
     let price = price(kind).ok_or(No::Unknown)?;
     let left = purse.checked_sub(price).ok_or(No::Coins)?;
     bag.take_in(kind, 1)?;
@@ -97,8 +120,11 @@ pub fn buy(bag: &mut bag::Bag, kind: &str, purse: u32) -> Result<u32, No> {
 
 /// Sells one of `kind` out of a game's `bag`, one that is in it and not
 /// standing, back into `purse`, for what it cost: what there is of it
-/// after.
+/// after. Never a house, as none is bought.
 pub fn sell(bag: &mut bag::Bag, kind: &str, purse: u32) -> Result<u32, No> {
+    if bag::is_house(kind) {
+        return Err(No::House);
+    }
     let price = price(kind).ok_or(No::Unknown)?;
     bag.give_up(kind, 1)?;
     Ok(purse.saturating_add(price))
@@ -278,9 +304,10 @@ impl Design {
 
 // ------------------------------------------------ the computer's ratings
 
-/// Whether `kind` is a house: what a plot has one of.
+/// Whether `kind` is a house: what a plot has one of ([`bag::is_house`],
+/// whose list it is since 2026-12-06).
 pub fn is_house(kind: &str) -> bool {
-    kind == "wide_roof_house" || kind.starts_with("square_house")
+    bag::is_house(kind)
 }
 
 /// Whether `kind` goes in a wall of a house: a door or a window.
@@ -350,17 +377,49 @@ mod tests {
             assert_eq!(price(thing.kind), Some(thing.worth()));
         }
         assert_eq!(price(bag::CAR), None);
-        // One sold for gems in the town is coins here.
-        assert_eq!(price("square_house_five_floor"), Some(bag::Rarity::Epic.price()));
+        // A house costs what its floors cost to unlock, whatever the town
+        // sold it for (one of five floors was 50 gems, and an Epic's price
+        // in coins here, until 2026-12-06).
+        assert_eq!(price("square_house"), Some(0));
+        assert_eq!(price("square_house_five_floor"), Some(1_000 + 3_000 + 5_000 + 10_000));
+        assert_eq!(price("square_house_roofless_ten_floor"), Some(294_000));
         let mut bag = empty();
+        assert_eq!(bag.floors, bag::Floors { square: 1, flat: 1 });
         let left = buy(&mut bag, "softcouch", 1_000).unwrap();
         assert_eq!(left, 1_000 - bag::Rarity::Rare.price());
         assert_eq!(bag.free("softcouch"), 1);
-        assert_eq!(buy(&mut bag, "square_house_ten_floor", left), Err(No::Coins));
         assert_eq!(buy(&mut bag, bag::CAR, left), Err(No::Unknown));
         assert_eq!(sell(&mut bag, "softcouch", left), Ok(1_000));
         assert_eq!(sell(&mut bag, "softcouch", 1_000), Err(No::None));
         assert_eq!(bag.gems, 0);
+    }
+
+    #[test]
+    fn a_game_s_house_is_chosen_not_bought_and_its_floors_come_out_of_the_purse() {
+        let mut bag = empty();
+        let (mut works, banked) = (bag::Workings::default(), bag::Banked::default());
+        // No house is bought or sold, whatever is in the purse.
+        for thing in bag::THINGS.iter().filter(|thing| is_house(thing.kind)) {
+            assert_eq!(buy(&mut bag, thing.kind, MOST), Err(No::House), "{}", thing.kind);
+            assert_eq!(sell(&mut bag, thing.kind, 0), Err(No::House), "{}", thing.kind);
+        }
+        assert_eq!(bag, empty());
+        // One of one floor is chosen for nothing; the second floor is 1,000
+        // out of the purse and the third 3,000, as in the town.
+        let purse = budget(0);
+        assert_eq!(bag::choose(&mut bag, &mut works, &banked, bag::Shape::Flat, 1, &[], &[]), Ok(Some(0)));
+        assert_eq!(bag::choose(&mut bag, &mut works, &banked, bag::Shape::Flat, 2, &[], &[]), Err(No::Floor));
+        let purse = bag.unlock(bag::Shape::Flat, 2, purse).unwrap();
+        let purse = bag.unlock(bag::Shape::Flat, 3, purse).unwrap();
+        assert_eq!(purse, LEAST - 4_000);
+        assert_eq!(bag::choose(&mut bag, &mut works, &banked, bag::Shape::Flat, 3, &[], &[]), Ok(Some(0)));
+        // What stands is what the server counts against the purse: the
+        // same 4,000.
+        let standing = bag.stands.iter().map(|stood| stood.kind.as_str());
+        assert_eq!(cost(standing), 4_000);
+        // A purse cannot unlock every floor of a house: nine of them come
+        // to 194,000.
+        assert!(bag::floors_worth(9) > MOST && bag::floors_worth(8) <= MOST);
     }
 
     #[test]

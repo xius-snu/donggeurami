@@ -334,8 +334,8 @@ fn rules_use(used: Used) -> Option<Use> {
         Used::Fireball { heading } => Some(Use::Fireball { heading }),
         Used::Dynamite { heading, far } => Some(Use::Dynamite { heading, far }),
         Used::Potion(potion) => Some(Use::Potion(potion)),
-        // No bridges here, nor a builder sold.
-        Used::Builder { .. } => None,
+        // No bridges here, nor a builder sold; nor a trap.
+        Used::Builder { .. } | Used::Snare { .. } => None,
     }
 }
 

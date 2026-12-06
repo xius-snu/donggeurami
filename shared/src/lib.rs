@@ -304,7 +304,23 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// ([`chat::Feed::Zapped`]); and an anchor that mends, and can have more
 /// than it began with, which an app from before would draw past its bar's
 /// end ([`bridge_wars::Wards`], [`bridge_wars::anchor_most`]).
-pub const PROTOCOL_VERSION: u32 = 28;
+///
+/// 29 since 2026-12-06 (Hajun's eighteen asks of 2026-12-05,
+/// `todotasks.txt`): Bridge Wars' trap, a ware and a thing to use
+/// (`Utility::Snare`, `Use::Snare`), lying where it was thrown and holding
+/// whoever it shut on (the components `Snare` and `Snared`, told only to
+/// whom each is for), its thrower told (`Tell::Snapped`); Knock Off's ice
+/// broken differently every turn, worked out on both sides from the
+/// table's seed, which an app from before would break as it did; who left
+/// a game of House Builder (`Stage::Over`'s `left`); how far over the tier
+/// you passed and under the place above you stand ([`rank::Standing`]'s
+/// `above` and `below`), and a season's title by the exact place and the
+/// tier it ended on ([`rank::Title`]); the house of a plot chosen, changed
+/// and its floors unlocked (`bag::Ask::House`, `bag::Ask::Unlock`, the
+/// bag's `floors`); and the plot the server last stood a device by
+/// (`Ask::Hello`'s `plot`), and the words on a sign (`land::Ask::Sign`,
+/// `land::Tell::Signed`, a `Deed`'s `sign`).
+pub const PROTOCOL_VERSION: u32 = 29;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -323,8 +339,8 @@ pub const TOWN_SEATS: usize = land::PLOTS;
 
 /// How many arrive on one ring round the middle of an island ([`arrival`]):
 /// the seventeenth is on a ring further out. The town's own people arrive
-/// on their plots ([`land::arrival`]); the path round its pond is where
-/// Blend In's crowd is walked from.
+/// in front of their plots ([`land::arrival`]); the path round its pond is
+/// where Blend In's crowd is walked from.
 pub const RING_SPOTS: usize = 16;
 
 /// How many players a game of House Builder holds, bots included.
@@ -727,8 +743,10 @@ pub fn protocol(app: &mut App) {
         .replicate::<Fireball>()
         .replicate::<Dynamite>()
         .replicate::<Blasted>()
+        .replicate::<Snare>()
         .replicate::<BuilderOf>()
         .replicate::<Flattened>()
+        .replicate::<Snared>()
         .replicate::<bridge_wars::Buses>()
         .replicate::<table::Board>();
     // The four games of 2026-11-18 register their own, each in its own
@@ -1103,13 +1121,25 @@ pub enum Utility {
     /// Drunk: [`bridge_wars::LEAP_SECS`] of jumping [`bridge_wars::LEAP`]
     /// times as high (since 2026-11-14; Hajun's file: "Leap Potion: 1
     /// amethyst (after drinking time 1.6s, you get 5x jump height jump
-    /// boost for 45 sec, similar ui as speed potions)"). The last of the
-    /// kinds, so that the rest are sent as they were.
+    /// boost for 45 sec, similar ui as speed potions)"). After the kinds
+    /// there were, so that those are sent as they were.
     Leap,
+    /// Aimed and lobbed as a stick of dynamite is, to lie where it comes
+    /// down: a trap, which arms a moment after it lands, is seen by nobody
+    /// of another team from then on, and holds whoever of them steps on it
+    /// where they stand ([`bridge_wars::Snares`]; since 2026-12-06, Hajun,
+    /// 2026-12-05: "trap item - 2 amethyst (similar ux as dynamite where u
+    /// throw the trap at a certain place, and when it lands, after 0.5s it
+    /// activates and turns invisible ... and the person trapped is stuck
+    /// there for 10seconds, they can still attack and rotate but not
+    /// move"). `Snare` in the code, the Blindness Trap having the name
+    /// `Trap` already ([`Ware::Trap`]); "Trap" on the screen. The last of
+    /// the kinds, so that the rest are sent as they were.
+    Snare,
 }
 
 impl Utility {
-    pub const ALL: [Utility; 7] = [
+    pub const ALL: [Utility; 8] = [
         Utility::Fireball,
         Utility::Builder,
         Utility::Speed,
@@ -1117,12 +1147,13 @@ impl Utility {
         Utility::Healing,
         Utility::Dynamite,
         Utility::Leap,
+        Utility::Snare,
     ];
 
     /// Whether it is aimed, by holding its button and dragging, rather
     /// than pressed.
     pub const fn aimed(self) -> bool {
-        matches!(self, Utility::Fireball | Utility::Builder | Utility::Dynamite)
+        matches!(self, Utility::Fireball | Utility::Builder | Utility::Dynamite | Utility::Snare)
     }
 
     /// Whether it takes [`bridge_wars::DRINK_SECS`] to drink before it
@@ -1281,6 +1312,10 @@ pub mod last_stand;
 // Choosing a game leaves you in the town while it waits for people, and
 // everyone goes in together (since 2026-11-30).
 pub mod search;
+
+// Nobody holds a game's queue up by joining and leaving it over and over
+// (since 2026-12-06).
+pub mod queue;
 
 // Ranks: a skill rating for each player in each game (since 2026-11-30).
 pub mod rank;
@@ -2483,11 +2518,13 @@ pub mod bridge_wars {
 
     /// How many of `utility` its button holds: three fireballs
     /// (Hajun's file: "can buy multiple - cap at 3 stack"), three sticks
-    /// of dynamite ("can stack up to 3 times max at once"), and nine of
-    /// anything else (mine: one figure in the button's corner).
+    /// of dynamite ("can stack up to 3 times max at once"), three traps
+    /// (the integrator's, as dynamite: no more than lie armed at once,
+    /// [`SNARES_EACH`]), and nine of anything else (mine: one figure in the
+    /// button's corner).
     pub const fn most_held(utility: Utility) -> u8 {
         match utility {
-            Utility::Fireball | Utility::Dynamite => 3,
+            Utility::Fireball | Utility::Dynamite | Utility::Snare => 3,
             _ => 9,
         }
     }
@@ -2573,6 +2610,8 @@ pub mod bridge_wars {
                     // then.
                     Utility::Dynamite => (Item::Amethyst, 1),
                     Utility::Leap => (Item::Amethyst, 1),
+                    // Hajun, 2026-12-05: "trap item - 2 amethyst".
+                    Utility::Snare => (Item::Amethyst, 2),
                 })
             }
             Ware::Forge => step(&[2, 4, 6, 8], team.forge),
@@ -3077,6 +3116,384 @@ pub mod bridge_wars {
     pub fn in_dynamite(centre: Vec3, feet: Vec3) -> bool {
         let across = Vec2::new(centre.x - feet.x, centre.z - feet.z).length();
         across <= DYNAMITE_RADIUS + BODY && (centre.y - (feet.y + 1.0)).abs() <= BLAST_HEIGHT
+    }
+
+    /// How long after it comes down a trap is armed, in seconds (Hajun,
+    /// 2026-12-05: "when it lands, after 0.5s it activates and turns
+    /// invisible"): until then everyone sees it and it holds nobody.
+    pub const SNARE_ARMS: f32 = 0.5;
+    /// How long a trap holds whoever stepped on it, in seconds (Hajun:
+    /// "the person trapped is stuck there for 10seconds").
+    pub const SNARE_HOLDS: f32 = 10.0;
+    /// How far from its middle a trap's jaws reach, in metres: it is drawn
+    /// 1.3 m across (Hajun's model, made that size), under a body 0.9 m
+    /// across. And how far out from that the feet of whoever steps on it
+    /// may be: half a foot's length or so, so that someone who is seen from
+    /// over them to have a foot on it is held. Mine, both.
+    pub const SNARE_REACH: f32 = 0.65;
+    pub const SNARE_FOOT: f32 = 0.2;
+    /// How high over a trap someone's feet may be and still be stepping on
+    /// it, in metres: a step's height. Whoever jumps goes over it. Mine.
+    pub const SNARE_TALL: f32 = 0.5;
+    /// How many traps of one thrower's lie armed at once, at the most: a
+    /// fourth arming takes that thrower's oldest away (the integrator's,
+    /// 2026-12-05).
+    pub const SNARES_EACH: usize = 3;
+    /// How long after a trap lets someone go no other holds them, in
+    /// seconds: time to walk off one lying beside the first, so that
+    /// nobody is held by two in a row without a step between. Mine.
+    pub const SNARE_SPARE: f32 = 2.5;
+    /// How far someone held may be from where they are held, across the
+    /// ground, before whoever runs the game puts them back there, in
+    /// metres: a device that walked on anyway is put back as one that went
+    /// too fast is. Mine.
+    pub const SNARE_SLACK: f32 = 0.3;
+
+    /// A trap thrown ([`Snares`]): which it is, of its game's; who threw
+    /// it, by seat; its way from the hand to where it lies ([`Lob`], as a
+    /// stick of dynamite's is); and how far along it is.
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    pub struct Laid {
+        pub id: u32,
+        pub by: u8,
+        pub lob: Lob,
+        pub state: SnareState,
+    }
+
+    /// How far along a trap is: on its way through the air; lying where it
+    /// came down, for everyone to see, until it is armed ([`SNARE_ARMS`]);
+    /// or armed, seen by its thrower's team alone and holding whoever of
+    /// another steps on it.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum SnareState {
+        Flying,
+        Arming,
+        Armed,
+    }
+
+    impl Laid {
+        /// Where it lies, or will: where it comes down.
+        pub fn at(&self) -> Vec3 {
+            self.lob.to
+        }
+
+        /// Whose it is, by team.
+        pub fn team(&self) -> u8 {
+            arena_team(usize::from(self.by))
+        }
+
+        /// Whether it lies on the ground, armed or not yet.
+        pub fn lying(&self) -> bool {
+            self.state != SnareState::Flying
+        }
+
+        /// Whether it is armed.
+        pub fn armed(&self) -> bool {
+            self.state == SnareState::Armed
+        }
+
+        /// How long until it is armed, in seconds, its flight and the wait
+        /// after together.
+        pub fn arms_in(&self) -> f32 {
+            (self.lob.secs() + SNARE_ARMS - self.lob.age).max(0.0)
+        }
+    }
+
+    /// Someone a trap holds ([`Snares`]): where, for how much longer, in
+    /// seconds, and whose trap it was, by seat.
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    pub struct Hold {
+        pub at: Vec3,
+        pub left: f32,
+        pub by: u8,
+    }
+
+    /// Why a trap is gone ([`Snapped::gone`]): it came down where there was
+    /// nothing to lie on; someone stepped on it; a blast reached it; what
+    /// it lay on went from under it; or its thrower armed a fourth.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum SnareEnd {
+        Lost,
+        Sprung,
+        Blown,
+        Fell,
+        Crowded,
+    }
+
+    /// A trap that has shut on someone ([`Snapped::sprung`]): which, whose,
+    /// by seat, on whom, by seat, and where they are held.
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    pub struct Sprung {
+        pub id: u32,
+        pub by: u8,
+        pub seat: u8,
+        pub at: Vec3,
+    }
+
+    /// What has happened in a go of [`Snares::step`]: which traps have
+    /// armed; which have shut, and on whom; which are gone, and why (one
+    /// that shut among them); and who has been let go, by seat.
+    #[derive(Clone, PartialEq, Debug, Default)]
+    pub struct Snapped {
+        pub armed: Vec<u32>,
+        pub sprung: Vec<Sprung>,
+        pub gone: Vec<(u32, SnareEnd)>,
+        pub freed: Vec<usize>,
+    }
+
+    /// Every trap of a game and everyone one holds, with the rules of them
+    /// (since 2026-12-06; Hajun, 2026-12-05: "trap item - 2 amethyst
+    /// (similar ux as dynamite where u throw the trap at a certain place,
+    /// and when it lands, after 0.5s it activates and turns invisible (and
+    /// semi invisible for the team who threw it so u can see where u put ur
+    /// own trap) ... and when someone step on it, it gives alert to the
+    /// person who threw that trap that "Someone stepped on your trap!" and
+    /// the person trapped is stuck there for 10seconds, they can still
+    /// attack and rotate but not move.  can be used on bridge"): the
+    /// server's online, and the device's own in a game played offline, as
+    /// the [`Mint`] and the [`Outfits`] are.
+    ///
+    /// A trap is thrown as a stick of dynamite is ([`Snares::throw`]),
+    /// comes down, and with ground to lie on ([`caught`]) lies there for
+    /// everyone to see until it is armed. Armed, it holds the first of
+    /// another team than its thrower's to step on it ([`Snares::step`]):
+    /// one of the eight players, never a zombie, standing, not held
+    /// already nor let go a moment ago ([`SNARE_SPARE`]), with their feet
+    /// within its reach and no higher over it than a step. It is gone as
+    /// it shuts. Whoever it holds is held at its middle for
+    /// [`SNARE_HOLDS`]: whoever runs the game keeps them there, and a blow
+    /// that lands on them knocks them nowhere; they are let go as the time
+    /// runs out, as they die ([`Snares::release`]), or as what they stand
+    /// on goes from under them.
+    ///
+    /// One that comes down with nothing to lie on is lost. A blast that
+    /// reaches one lying takes it ([`Snares::blast`]), and so does the
+    /// going of what it lies on, a plank's with its bridge. A thrower's
+    /// fourth, arming, takes their oldest ([`SNARES_EACH`]). **Who is told
+    /// where one lies is not here**: whoever runs the game hides an armed
+    /// one from every team but its thrower's, and one on its way from
+    /// whoever is too far off to see it come down (the server sends it to
+    /// the devices of that team, and of those near enough, alone; a device
+    /// playing offline draws only its own team's once they are armed).
+    #[derive(Clone, PartialEq, Debug, Default)]
+    pub struct Snares {
+        laid: Vec<Laid>,
+        next: u32,
+        /// Whom a trap holds, by seat.
+        held: Vec<Option<Hold>>,
+        /// How long until each seat can be held again, in seconds.
+        spare: Vec<f32>,
+        /// Where each seat's feet were when last looked at, if they could
+        /// be held then and have not been put anywhere since
+        /// ([`Snares::moved`]): what they have walked over since is the
+        /// straight line from there.
+        was: Vec<Option<Vec3>>,
+    }
+
+    impl Snares {
+        /// Throws a trap along `lob`, for whoever is in seat `by`: which
+        /// it is, from now on.
+        pub fn throw(&mut self, by: usize, lob: Lob) -> u32 {
+            let id = self.next;
+            self.next = self.next.wrapping_add(1);
+            self.laid.push(Laid {
+                id,
+                by: by as u8,
+                lob,
+                state: SnareState::Flying,
+            });
+            id
+        }
+
+        /// Every trap there is, in the order they were thrown.
+        pub fn laid(&self) -> &[Laid] {
+            &self.laid
+        }
+
+        /// The trap numbered `id`, if it is still there.
+        pub fn get(&self, id: u32) -> Option<&Laid> {
+            self.laid.iter().find(|snare| snare.id == id)
+        }
+
+        /// What holds whoever is in `seat`, if anything does.
+        pub fn hold(&self, seat: usize) -> Option<Hold> {
+            self.held.get(seat).copied().flatten()
+        }
+
+        /// Everyone a trap holds, by seat.
+        pub fn holds(&self) -> impl Iterator<Item = (usize, Hold)> + '_ {
+            self.held.iter().enumerate().filter_map(|(seat, hold)| hold.map(|hold| (seat, hold)))
+        }
+
+        /// Lets go of whoever is in `seat`: they have died.
+        pub fn release(&mut self, seat: usize) -> bool {
+            if let Some(spare) = self.spare.get_mut(seat) {
+                *spare = 0.0;
+            }
+            if let Some(was) = self.was.get_mut(seat) {
+                *was = None;
+            }
+            self.held.get_mut(seat).and_then(Option::take).is_some()
+        }
+
+        /// A blast at `at` that reaches `radius` across the ground, a
+        /// stick of dynamite's or a fireball's, whoever threw it: every
+        /// trap lying with any of itself in it is gone. Which they were.
+        pub fn blast(&mut self, at: Vec3, radius: f32) -> Vec<u32> {
+            let reached = |snare: &Laid| {
+                let lies = snare.at();
+                snare.lying()
+                    && Vec2::new(lies.x - at.x, lies.z - at.z).length() <= radius + SNARE_REACH
+                    && (lies.y - at.y).abs() <= BLAST_HEIGHT
+            };
+            let blown: Vec<u32> = self.laid.iter().filter(|snare| reached(snare)).map(|snare| snare.id).collect();
+            self.laid.retain(|snare| !reached(snare));
+            blown
+        }
+
+        /// Forgets where the feet of whoever is in `seat` were when last
+        /// looked at: the game has put them somewhere (stood them up again
+        /// on their island, put them back where a trap holds them), and
+        /// the next look at them is where they are, not the end of a way
+        /// walked from there. Every other move, however long, is a way
+        /// walked, over whatever lies along it ([`Snares::step`]).
+        pub fn moved(&mut self, seat: usize) {
+            if let Some(was) = self.was.get_mut(seat) {
+                *was = None;
+            }
+        }
+
+        /// Moves every trap and every hold on by `dt` seconds. `feet` is
+        /// where each seat's feet are, of those who can be held now:
+        /// one of the players, standing, in the game and not lying flat;
+        /// `None` for anyone else. `ground` says how high the ground is at
+        /// a place, if there is any.
+        pub fn step(&mut self, dt: f32, feet: &[Option<Vec3>], ground: &dyn Fn(Vec2) -> Option<f32>) -> Snapped {
+            let mut snapped = Snapped::default();
+            let seats = feet.len().min(ARENA_SEATS);
+            if self.held.len() < seats {
+                self.held.resize(seats, None);
+                self.spare.resize(seats, 0.0);
+                self.was.resize(seats, None);
+            }
+            // Whether there is ground at a trap's own height for it to lie
+            // on where it is: under its middle or within a hand's reach of
+            // it, as a stick of dynamite lies.
+            let lies_on = |at: Vec3| caught(Vec2::new(at.x, at.z), |spot| ground(spot).is_some_and(|floor| (floor - at.y).abs() < 1.0));
+            // The holds: a moment nearer their end, and over with it, or
+            // with the ground they stand on.
+            for seat in 0..self.held.len() {
+                if self.spare[seat] > 0.0 {
+                    self.spare[seat] = (self.spare[seat] - dt).max(0.0);
+                }
+                let Some(mut hold) = self.held[seat] else {
+                    continue;
+                };
+                hold.left -= dt;
+                let stands = ground(Vec2::new(hold.at.x, hold.at.z)).is_some_and(|floor| (floor - hold.at.y).abs() < 1.0);
+                if hold.left <= 0.0 || !stands {
+                    self.held[seat] = None;
+                    self.spare[seat] = SNARE_SPARE;
+                    snapped.freed.push(seat);
+                } else {
+                    self.held[seat] = Some(hold);
+                }
+            }
+            // The traps: through the air, down, and armed.
+            let mut gone: Vec<(u32, SnareEnd)> = Vec::new();
+            for snare in &mut self.laid {
+                snare.lob.tick(dt);
+                if snare.state == SnareState::Flying && snare.lob.down() {
+                    if lies_on(snare.at()) {
+                        snare.state = SnareState::Arming;
+                    } else {
+                        gone.push((snare.id, SnareEnd::Lost));
+                        continue;
+                    }
+                }
+                if snare.lying() && !lies_on(snare.at()) {
+                    gone.push((snare.id, SnareEnd::Fell));
+                    continue;
+                }
+                if snare.state == SnareState::Arming && snare.arms_in() <= 0.0 {
+                    snare.state = SnareState::Armed;
+                    snapped.armed.push(snare.id);
+                }
+            }
+            self.laid.retain(|snare| !gone.iter().any(|(id, _)| *id == snare.id));
+            // No more of one thrower's armed than there may be: the oldest
+            // go, the order they were thrown in being the order they armed
+            // in all but never.
+            for id in snapped.armed.clone() {
+                let Some(by) = self.get(id).map(|snare| snare.by) else {
+                    continue;
+                };
+                let theirs: Vec<u32> = self.laid.iter().filter(|snare| snare.by == by && snare.armed()).map(|snare| snare.id).collect();
+                for old in theirs.iter().take(theirs.len().saturating_sub(SNARES_EACH)) {
+                    gone.push((*old, SnareEnd::Crowded));
+                }
+                self.laid.retain(|snare| !gone.iter().any(|(gone, _)| *gone == snare.id));
+            }
+            // Whoever has stepped on one that is armed, of another team
+            // than its thrower's: over the straight line from where their
+            // feet were when last looked at to where they are, however far
+            // that is, so that someone whose place comes a few times a
+            // second, or seldom, is not past one between two looks (until
+            // 2026-12-06, a move of more than 4 m was taken for one the
+            // game had made, and a device that said where it was less
+            // often walked over them); but not from where they were before
+            // the game put them somewhere ([`Snares::moved`]).
+            for seat in 0..seats {
+                let now = feet[seat];
+                let before = std::mem::replace(&mut self.was[seat], now);
+                let Some(now) = now else {
+                    continue;
+                };
+                if self.held[seat].is_some() || self.spare[seat] > 0.0 {
+                    continue;
+                }
+                let from = before.unwrap_or(now);
+                let team = arena_team(seat);
+                let stepped = self.laid.iter().position(|snare| snare.armed() && snare.team() != team && trodden(snare.at(), from, now));
+                let Some(index) = stepped else {
+                    continue;
+                };
+                let snare = self.laid.remove(index);
+                // Held at its middle, where there is ground under that;
+                // and where they stand, one lying with its middle past an
+                // edge.
+                let middle = snare.at();
+                let at = if ground(Vec2::new(middle.x, middle.z)).is_some_and(|floor| (floor - middle.y).abs() < 1.0) { middle } else { now };
+                self.held[seat] = Some(Hold {
+                    at,
+                    left: SNARE_HOLDS,
+                    by: snare.by,
+                });
+                self.was[seat] = Some(at);
+                snapped.sprung.push(Sprung {
+                    id: snare.id,
+                    by: snare.by,
+                    seat: seat as u8,
+                    at,
+                });
+                gone.push((snare.id, SnareEnd::Sprung));
+            }
+            snapped.gone = gone;
+            snapped
+        }
+    }
+
+    /// Whether feet that went straight from `from` to `to` stepped on a
+    /// trap lying at `lies`: at the nearest they came to its middle, across
+    /// the ground, they were within its reach and a foot's, and no higher
+    /// over it than a step ([`SNARE_TALL`]), nor under it.
+    pub fn trodden(lies: Vec3, from: Vec3, to: Vec3) -> bool {
+        let (a, b, middle) = (Vec2::new(from.x, from.z), Vec2::new(to.x, to.z), Vec2::new(lies.x, lies.z));
+        let along = b - a;
+        let share = if along.length_squared() > 1e-8 { ((middle - a).dot(along) / along.length_squared()).clamp(0.0, 1.0) } else { 1.0 };
+        let nearest = a + along * share;
+        let height = from.y + (to.y - from.y) * share;
+        nearest.distance(middle) <= SNARE_REACH + SNARE_FOOT && (-0.3..=SNARE_TALL).contains(&(height - lies.y))
     }
 
     /// What has happened in a go of [`Outfits::tick`]: who a heal pool has
@@ -4060,11 +4477,11 @@ pub fn arrival(venue: Venue, seat: usize) -> (Vec3, Quat) {
 }
 
 /// Where the person in `seat` stands on arriving on `venue`: in the town,
-/// where a seat is a plot ([`land::HOMES`]), in the middle of it
-/// ([`land::arrival`]); anywhere else, and in the town past its plots,
-/// where [`arrival`] has the seat. The town's
-/// own crowd, which each device runs for itself, arrives round the pond as
-/// it always has ([`arrival`]).
+/// where a seat is a plot ([`land::HOMES`]), in front of it, facing it
+/// ([`land::arrival`], since 2026-12-06; in the middle of it until then);
+/// anywhere else, and in the town past its plots, where [`arrival`] has
+/// the seat. The town's own crowd, which each device runs for itself,
+/// arrives round the pond as it always has ([`arrival`]).
 pub fn arrival_of_a_person(venue: Venue, seat: usize) -> (Vec3, Quat) {
     match venue {
         Venue::Town => land::arrival(seat).unwrap_or_else(|| arrival(venue, seat)),
@@ -4249,8 +4666,13 @@ pub mod rules {
     pub const ENTRY: u32 = 100;
     /// How long the lobby waits for people before the computer starts taking
     /// the empty seats, in seconds: online only (Hajun's choice, 2026-10-08).
-    /// Offline there is nobody to wait for.
+    /// Offline there is nobody to wait for. With people alone (since
+    /// 2026-12-06, [`crate::builder::COMPUTER`] off), how long it waits with
+    /// three or more of them before they go in ([`people_wait`]).
     pub const PEOPLE_WAIT: f32 = 10.0;
+    /// How long the lobby waits with two people in it before they go in, in
+    /// seconds (since 2026-12-06, [`people_wait`]).
+    pub const PAIR_WAIT: f32 = 15.0;
     /// How long the computer takes to fill the seats left, in seconds: one at
     /// a time, evenly over it, the last as it runs out.
     pub const QUEUE_FILL: f32 = 5.0;
@@ -4262,17 +4684,77 @@ pub mod rules {
     pub const VISIT_SECS: f32 = 15.0;
     /// The most stars a house can be given.
     pub const MOST_STARS: u8 = 5;
-    /// What each place pays, in coins, first to last: Hajun's of 2026-10-08
-    /// (500, 400, 300, 200, 100, 50, 25, nothing) with its top brought down
-    /// to 400 since 2026-11-29 (Hajun: "1st reward is 400 and also 3rd,2nd,
-    /// 1st should all make a positive return, whereas last place will be
-    /// just maybe 0"): the four places that come out ahead still do, the
-    /// fifth still has its fee back, and the bottom three are as he had
-    /// them (the 300, 200 and 150 mine).
+    /// What each place pays in a game of eight builders, in coins, first to
+    /// last ([`prize`] for fewer): Hajun's of 2026-10-08 (500, 400, 300,
+    /// 200, 100, 50, 25, nothing) with its top brought down to 400 since
+    /// 2026-11-29 (Hajun: "1st reward is 400 and also 3rd,2nd, 1st should
+    /// all make a positive return, whereas last place will be just maybe
+    /// 0"): the four places that come out ahead still do, the fifth still
+    /// has its fee back, and the bottom three are as he had them (the 300,
+    /// 200 and 150 mine).
     pub const PRIZES: [u32; super::GAME_SEATS] = [400, 300, 200, 150, 100, 50, 25, 0];
     /// How long the results are up, in seconds, before everyone who has not
     /// asked to play again is sent back to the town.
     pub const RESULTS_SECS: f32 = 15.0;
+
+    /// How long a lobby of people alone waits from the last time its wait
+    /// began again (someone joining or leaving, `crate::queue`) before they
+    /// go in, with `people` in it: never with fewer than two, 15 s with two,
+    /// 10 s with three or more, and at once with every seat taken (since
+    /// 2026-12-06; Hajun: "make it so the game can only start when there is
+    /// atleast 2 players, so when it reaches 2 player, after 15s of noone
+    /// else joining, and it will start the game after 10s if it reaches 3
+    /// players"; at once when full, mine).
+    pub fn people_wait(people: usize) -> Option<f32> {
+        match people {
+            0 | 1 => None,
+            2 => Some(PAIR_WAIT),
+            people if people >= super::GAME_SEATS => Some(0.0),
+            _ => Some(PEOPLE_WAIT),
+        }
+    }
+
+    /// What `place` (0 first) pays in a game of `seats` builders (since
+    /// 2026-12-06, when a game is two to eight people): [`PRIZES`]' first
+    /// places, as many as there are builders but one, and the last nothing,
+    /// by Hajun's rule of 2026-11-29 ("1st reward is 400 and also 3rd,2nd,
+    /// 1st should all make a positive return, whereas last place will be
+    /// just maybe 0"): of two 400 and nothing, of three 400, 300 and
+    /// nothing, of four 400, 300, 200 and nothing, of eight [`PRIZES`] as
+    /// it was. A place past the seats pays nothing.
+    pub fn prize(place: usize, seats: usize) -> u32 {
+        if place + 1 >= seats {
+            return 0;
+        }
+        PRIZES.get(place).copied().unwrap_or(0)
+    }
+}
+
+/// Whether the seat `seat` of a game is among those of `left`, as
+/// [`Stage::Over`] has them: one bit a seat.
+pub fn left_it(left: u8, seat: usize) -> bool {
+    seat < u8::BITS as usize && left & (1 << seat) != 0
+}
+
+/// Every seat of a game of `seats` builders in the order it came, first to
+/// last, and after them every seat it did not have: those who stayed to
+/// the end by their stars ([`standings`]), then those who left it before
+/// then (`left`, [`left_it`]), whatever their stars, in the same order
+/// among themselves (since 2026-12-06: with the computer gone it is people
+/// alone who rate, and someone who has left rates nobody, so that a house
+/// left behind would come ahead of the house of whoever stayed to rate it).
+/// With every seat a builder's and nobody gone, [`standings`] as it was.
+pub fn placings(stars: &[u32; GAME_SEATS], lot: u8, seats: usize, left: u8) -> [u8; GAME_SEATS] {
+    let order = standings(stars, lot);
+    let here = |plot: &&u8| usize::from(**plot) < seats;
+    let stayed = order.iter().filter(here).filter(|plot| !left_it(left, usize::from(**plot)));
+    let went = order.iter().filter(here).filter(|plot| left_it(left, usize::from(**plot)));
+    let absent = order.iter().filter(|plot| !here(plot));
+    let mut placed = order;
+    for (at, &plot) in stayed.chain(went).chain(absent).enumerate() {
+        placed[at] = plot;
+    }
+    placed
 }
 
 /// Every plot in the order it came, first to last: by its stars, most first,
@@ -4326,8 +4808,10 @@ pub enum Stage {
     Visit(u8),
     /// Done: the house on `winner` came first, and these are every house's
     /// stars, by plot, which the rest of the places are worked out from
-    /// ([`standings`]).
-    Over { winner: u8, stars: [u32; GAME_SEATS] },
+    /// ([`placings`]); `left`, one bit a seat ([`left_it`]), whoever left
+    /// the game before its end (since 2026-12-06), who came after everyone
+    /// who stayed and were paid nothing.
+    Over { winner: u8, stars: [u32; GAME_SEATS], left: u8 },
 }
 
 /// Everyone in a game of House Builder, in seat order: a builder's plot is
@@ -4587,6 +5071,49 @@ impl Blasted {
     }
 }
 
+/// A trap thrown in a game of Bridge Wars, on its way or lying where it
+/// came down (since 2026-12-06, [`bridge_wars::Snares`]): who threw it, by
+/// seat; where it left the hand and where it comes down
+/// ([`bridge_wars::Lob`], as a stick of [`Dynamite`]'s); and when it was
+/// thrown, by the server's clock, in seconds since 1970, which every
+/// device has (the game's `clock`), so that a device that is sent it late,
+/// coming into the game or back into it, has it lying where it lies and
+/// not thrown over again, and every device has it armed at the same
+/// moment ([`bridge_wars::SNARE_ARMS`] after it lands).
+///
+/// Sent as it is thrown to the devices of its thrower's team, and to those
+/// of anyone near enough its way to see it come down, as they come and go
+/// (since 2026-12-06; the whole room until then); and **from the moment it
+/// is armed to the devices of its thrower's team alone**: for anyone else
+/// it is gone then, as it is for everyone once it shuts on someone, is
+/// blown, or falls with what it lay on. A device of another team is never
+/// sent where an armed one lies, nor where one will lie but by being near
+/// enough to see it come down.
+#[derive(Component, Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[component(immutable)]
+pub struct Snare {
+    pub seat: u8,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub to_x: f32,
+    pub to_y: f32,
+    pub to_z: f32,
+    pub at: f64,
+}
+
+impl Snare {
+    /// Its way through the air, as it was `age` seconds after it was
+    /// thrown.
+    pub fn lob(&self, age: f32) -> bridge_wars::Lob {
+        bridge_wars::Lob {
+            from: Vec3::new(self.x, self.y, self.z),
+            to: Vec3::new(self.to_x, self.to_y, self.to_z),
+            age,
+        }
+    }
+}
+
 /// The builder a Bridge Builder has sent off, walking and laying its bridge
 /// (since 2026-11-14; Hajun: "right now, the bridge bot is not visible to
 /// other players, just the bridge that it creates. make your bridgebot
@@ -4620,6 +5147,25 @@ impl Flattened {
     }
 }
 
+/// Who in a game of Bridge Wars a trap holds (since 2026-12-06,
+/// [`bridge_wars::Snares`]): each by their seat, with until when, by the
+/// server's clock, in seconds since 1970, and where they are held. On the
+/// game's own entity beside its [`Flattened`], and sent to the room
+/// whenever it changes: someone held, or let go, or dead where they stood.
+/// A device draws the trap shut at the feet of each with the seconds left
+/// over them, and keeps its own player standing there, turning and
+/// fighting and going nowhere; the server puts back a device that walks
+/// anyway ([`Tell::PutBack`]).
+#[derive(Component, Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+pub struct Snared(pub Vec<(u8, f64, [f32; 3])>);
+
+impl Snared {
+    /// Until when whoever is in `seat` is held, and where, if they are.
+    pub fn hold(&self, seat: usize) -> Option<(f64, Vec3)> {
+        self.0.iter().find(|(held, ..)| usize::from(*held) == seat).map(|&(_, until, at)| (until, Vec3::from_array(at)))
+    }
+}
+
 /// Using what is on one of the buttons in Bridge Wars ([`Ask::Use`]).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 pub enum Use {
@@ -4633,6 +5179,10 @@ pub enum Use {
     /// Throw a stick of dynamite this way, as a [`Plank`] heads, to come
     /// down this far from me, in metres (since 2026-11-13).
     Dynamite { heading: f32, far: f32 },
+    /// Throw a trap this way, as a stick of dynamite is thrown, to come
+    /// down this far from me, in metres (since 2026-12-06,
+    /// [`Utility::Snare`]).
+    Snare { heading: f32, far: f32 },
 }
 
 // ---------------------------------------------------------------- friends
@@ -5294,8 +5844,15 @@ pub mod bag {
 
         /// What one is worth in coins, whatever it is sold for: its price,
         /// or for one sold for gems what its rarity costs in coins. What a
-        /// plot is ranked by (`land::worth`).
-        pub const fn worth(&self) -> u32 {
+        /// plot is ranked by (`land::worth`). **A house is worth what its
+        /// floors cost to unlock** ([`floors_worth`], since 2026-12-06,
+        /// when houses left the shop: one of one floor nothing, whatever it
+        /// was once bought for; mine), and the Wide Roof House, which has
+        /// the one floor, nothing.
+        pub fn worth(&self) -> u32 {
+            if is_house(self.kind) {
+                return house_of(self.kind).map_or(0, |(_, floors)| floors_worth(floors));
+            }
             match self.money {
                 Money::Coins => self.price,
                 Money::Gems => self.rarity.price(),
@@ -5481,9 +6038,12 @@ pub mod bag {
     /// How many gems everyone begins with.
     pub const GEMS: u32 = 10;
     /// The most of one kind of thing anyone owns, and the most things that
-    /// stand on one plot: what a plot is told of in one message.
+    /// stand on one plot: what a plot is told of in one message. Three
+    /// hundred may stand since 2026-12-05 (Hajun: "increase max # of
+    /// objects u can place in ur house to be 300 objects. i think its 100
+    /// right now").
     pub const MOST_OF_A_KIND: u16 = 99;
-    pub const MOST_STANDING: usize = 100;
+    pub const MOST_STANDING: usize = 300;
     /// How far from the middle of its plot a thing's own middle may stand,
     /// across the ground, in metres: half a plot, 24 m square, and a little
     /// (the game keeps the whole of it inside the plot; this only keeps
@@ -5533,6 +6093,13 @@ pub mod bag {
         /// A piggy bank with coins in it, which is not taken back into the
         /// bag until they are taken out ([`take_back`]).
         Banked,
+        /// A house, which is a setting of the plot and no thing to own
+        /// (since 2026-12-06): never bought, sold, held in a bag, stood out
+        /// of one or taken back into one ([`choose`]).
+        House,
+        /// Not a floor a house may have, or one may unlock: more than are
+        /// unlocked, or not the next one ([`choose`], [`Bag::unlock`]).
+        Floor,
     }
 
     /// Whether `at` is somewhere a thing may be said to stand: numbers, and
@@ -5550,8 +6117,10 @@ pub mod bag {
     }
 
     /// The most parts that are painted on one plot, and the longest name a
-    /// part goes by, in bytes.
-    pub const MOST_PAINTED: usize = 400;
+    /// part goes by, in bytes. Four to a thing that may stand there, as
+    /// it was when a hundred might: 1,200 since 2026-12-05, with
+    /// [`MOST_STANDING`] (mine).
+    pub const MOST_PAINTED: usize = 1_200;
     pub const PART_NAME: usize = 40;
 
     /// A colour a part of something standing on a plot has been painted
@@ -5632,16 +6201,23 @@ pub mod bag {
         }
 
         /// Lets go of the colours of whatever no longer stands among
-        /// `stands`. Whether any went.
+        /// `stands`, and of each part of a house on a floor it no longer has
+        /// (since 2026-12-06, the house of a plot being changed for one of
+        /// fewer floors in its settings: `plain_wall@3` of a house of two;
+        /// the brief: "a part that is gone lets go of its paint"). Both
+        /// sides fit a plot's colours so as [`choose`] has changed its
+        /// house. Whether any went.
         pub fn fit(&mut self, stands: &[Standing]) -> bool {
             let before = self.0.len();
-            self.0.retain(|paint| stands.iter().any(|stood| stood.id == paint.id));
+            self.0
+                .retain(|paint| stands.iter().find(|stood| stood.id == paint.id).is_some_and(|stood| on_a_floor_it_has(stood, &paint.part)));
             self.0.len() != before
         }
 
         /// The colours as they may be, with whatever was kept wrongly put
-        /// right: only of what stands among `stands`, one to a part, each
-        /// under a name a part may go by, and no more than a plot has.
+        /// right: only of what stands among `stands`, of a house only on the
+        /// floors it has ([`Paints::fit`]), one to a part, each under a name a
+        /// part may go by, and no more than a plot has.
         pub fn sane(self, stands: &[Standing]) -> Self {
             let mut sane = Paints::default();
             for paint in self.0 {
@@ -5649,7 +6225,26 @@ pub mod bag {
                     let _ = sane.set(stands, paint.id, &paint.part, paint.colour);
                 }
             }
+            sane.fit(stands);
             sane
+        }
+    }
+
+    /// Whether `part` of what stands as `stood` is on a floor of it that
+    /// there is: anything's that is not a house of a shape (whose floors
+    /// nothing here knows: the Wide Roof House's too), and of a house a
+    /// part on its lowest floor, which goes by its material's own name, or
+    /// on one over it no higher than its top (`plain_wall@2` on a house of
+    /// two floors and more; `build::paint` names them). Of anything else of
+    /// a model, a part that one shape has and the other has not, nothing
+    /// here can tell: those stay.
+    fn on_a_floor_it_has(stood: &Standing, part: &str) -> bool {
+        let Some((_, floors)) = house_of(&stood.kind) else {
+            return true;
+        };
+        match part.rsplit_once('@').and_then(|(_, floor)| floor.parse::<u32>().ok()) {
+            Some(floor) => floor <= u32::from(floors),
+            None => true,
         }
     }
 
@@ -5984,6 +6579,9 @@ pub mod bag {
     /// or put sth there").
     pub fn stow(bag: &mut Bag, workings: &mut Workings, stands: &[Standing], id: u32, slot: usize, kind: &str, count: u16) -> Result<(), No> {
         thing(kind).ok_or(No::Unknown)?;
+        if is_house(kind) {
+            return Err(No::House);
+        }
         let keeps = keeping(stands, id)?;
         if slot >= usize::from(keeps.slots) {
             return Err(No::Place);
@@ -6071,13 +6669,394 @@ pub mod bag {
         Ok(())
     }
 
+    // ------------------------------- the house of a plot (2026-12-06)
+
+    /// The two houses there are to choose between (since 2026-12-06; Hajun,
+    /// 2026-12-05: "i think for the house shape, remove it from the
+    /// inventory and shop. instead i will make it so its not an item, but
+    /// rather like a plot setting. so every plot will always have 1 house
+    /// shape ... a unclosable panel popups that has two options: square
+    /// house on the left and flat house on the right"): the Square House,
+    /// under its roof, and the Flat House, which is the Flat House's own
+    /// model with one floor and the Roof Terrace House's with more ("for
+    /// flat house, floor 1= flathouse model, and floor 2 = roof terrace
+    /// model and so on, but just keep the name same as Flat House").
+    ///
+    /// **A house is no thing to own.** It stands on its plot as anything
+    /// does ([`Standing`], its kind one of the houses among [`THINGS`], so
+    /// that it is carried, painted and seen by everyone as it was), but it
+    /// is never in a bag: not bought, not sold, not stood out of a bag nor
+    /// taken back into one ([`No::House`]). It comes to stand by being
+    /// chosen ([`choose`]), one to a plot, and is changed for another the
+    /// same way; what it may be is how many floors of its shape are
+    /// unlocked ([`Floors`], [`Bag::unlock`]).
+    #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+    pub enum Shape {
+        Square,
+        Flat,
+    }
+
+    /// The kind a Square House is with one floor, two, and so on to ten;
+    /// and a Flat House.
+    const SQUARE: [&str; MOST_FLOORS as usize] = [
+        "square_house",
+        "square_house_two_floor",
+        "square_house_three_floor",
+        "square_house_four_floor",
+        "square_house_five_floor",
+        "square_house_six_floor",
+        "square_house_seven_floor",
+        "square_house_eight_floor",
+        "square_house_nine_floor",
+        "square_house_ten_floor",
+    ];
+    const FLAT: [&str; MOST_FLOORS as usize] = [
+        "square_house_roofless",
+        "square_house_roofless_two_floor",
+        "square_house_roofless_three_floor",
+        "square_house_roofless_four_floor",
+        "square_house_roofless_five_floor",
+        "square_house_roofless_six_floor",
+        "square_house_roofless_seven_floor",
+        "square_house_roofless_eight_floor",
+        "square_house_roofless_nine_floor",
+        "square_house_roofless_ten_floor",
+    ];
+
+    /// The Wide Roof House: a house of neither shape, which nobody comes by
+    /// any more. One that stood on 2026-12-06 stands until its owner chooses
+    /// one of the two ([`choose`]), and never again after.
+    pub const WIDE_ROOF: &str = "wide_roof_house";
+
+    /// The most floors a house has.
+    pub const MOST_FLOORS: u8 = 10;
+
+    /// What unlocking each floor of a house costs, in coins, the second
+    /// first (Hajun, 2026-12-05: "the price for the floor upgrades should be
+    /// from 1->2 floor: 1000 coin, 2->3 floor: 3000coin, 3->4 floor: 5000
+    /// coin, 4->5floor: 10000 coin, 5->6 floor: 20000coin, 6->7 floor=
+    /// 30000coin, 7->8floor= 50000coin, 8->9floor= 75000coin, 9->10floor=
+    /// 100000coin"). The same for either shape, each unlocked by itself.
+    pub const UNLOCKS: [u32; MOST_FLOORS as usize - 1] = [1_000, 3_000, 5_000, 10_000, 20_000, 30_000, 50_000, 75_000, 100_000];
+
+    impl Shape {
+        /// The Square House first, on the left, as Hajun has them.
+        pub const ALL: [Shape; 2] = [Shape::Square, Shape::Flat];
+
+        /// The kind a house of this shape with so many floors is, one to
+        /// [`MOST_FLOORS`].
+        pub fn kind(self, floors: u8) -> Option<&'static str> {
+            let kinds = match self {
+                Shape::Square => &SQUARE,
+                Shape::Flat => &FLAT,
+            };
+            kinds.get(usize::from(floors).checked_sub(1)?).copied()
+        }
+    }
+
+    /// Which shape of house `kind` is, and with how many floors: nothing
+    /// for the Wide Roof House, which is of neither, and for what is no
+    /// house.
+    pub fn house_of(kind: &str) -> Option<(Shape, u8)> {
+        let floors = |kinds: &[&str]| kinds.iter().position(|of| *of == kind).map(|at| at as u8 + 1);
+        floors(&SQUARE).map(|floors| (Shape::Square, floors)).or_else(|| floors(&FLAT).map(|floors| (Shape::Flat, floors)))
+    }
+
+    /// Whether `kind` is a house: of either shape, or the Wide Roof House.
+    /// (Asked of everything that stands, again and again: what does not
+    /// begin as a house's kind does is told at once.)
+    pub fn is_house(kind: &str) -> bool {
+        kind == WIDE_ROOF || (kind.starts_with(SQUARE[0]) && house_of(kind).is_some())
+    }
+
+    /// What unlocking floor number `floor` costs ([`UNLOCKS`]): nothing to
+    /// be had for the first, which everyone has, nor past the tenth.
+    pub fn unlock_price(floor: u8) -> Option<u32> {
+        UNLOCKS.get(usize::from(floor).checked_sub(2)?).copied()
+    }
+
+    /// What a house of so many floors is worth: what they cost to unlock,
+    /// all together, and so nothing for one of one floor.
+    pub fn floors_worth(floors: u8) -> u32 {
+        UNLOCKS.iter().take(usize::from(floors).saturating_sub(1)).sum()
+    }
+
+    /// How many floors of each shape of house someone has unlocked: one of
+    /// each as everyone begins, and each shape by itself from there
+    /// ([`Bag::unlock`]). A house of a shape may be chosen with as many
+    /// floors as this, or fewer.
+    #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+    pub struct Floors {
+        pub square: u8,
+        pub flat: u8,
+    }
+
+    impl Default for Floors {
+        fn default() -> Self {
+            Self { square: 1, flat: 1 }
+        }
+    }
+
+    impl Floors {
+        /// How many floors of `shape` are unlocked.
+        pub fn of(&self, shape: Shape) -> u8 {
+            match shape {
+                Shape::Square => self.square,
+                Shape::Flat => self.flat,
+            }
+        }
+
+        fn of_mut(&mut self, shape: Shape) -> &mut u8 {
+            match shape {
+                Shape::Square => &mut self.square,
+                Shape::Flat => &mut self.flat,
+            }
+        }
+
+        /// The floors as they may be: one at the least of each shape, and
+        /// no more than a house has.
+        pub fn sane(self) -> Self {
+            Self {
+                square: self.square.clamp(1, MOST_FLOORS),
+                flat: self.flat.clamp(1, MOST_FLOORS),
+            }
+        }
+    }
+
+    /// Where a house first stands, chosen for a plot that has none: in the
+    /// middle of the plot, on its ground, its front out over the plot's
+    /// front. Its owner has it in hand from there, to put where they like
+    /// (the game's `build::house`).
+    pub const MIDDLE: At = At::Ground { x: 0.0, y: 0.0, z: 0.0, yaw: 0.0 };
+
+    /// Makes the house of `bag`'s plot one of `shape` with `floors` floors,
+    /// which have to be unlocked ([`No::Floor`]). `None` if nothing was
+    /// done; otherwise the coins its owner is to be paid back for the house
+    /// that went, **which whoever calls this pays in the same breath as
+    /// they keep the bag**: the price of a Wide Roof House, which was
+    /// bought and is gone for good (mine), and nothing for any other, of
+    /// which only the floors were ever paid for, and those stay unlocked.
+    ///
+    /// **With no house standing**, it is stood in the middle of the plot
+    /// ([`MIDDLE`]) under a number of its own, whatever else stands there,
+    /// and `back` and `moved` have to be empty. **With that very house
+    /// standing**, nothing is done, whatever else was asked: asking twice
+    /// is asking once.
+    ///
+    /// **With another standing, that one becomes this one**: the same
+    /// number, the same place and turn, so that its paint stays by part
+    /// (Hajun, 2026-12-05: "when u change it to 2 floor, all ur furnitures
+    /// that are in ur house stay (except the ones colliding with the new
+    /// staircase), and it goes to 2 floor, but when u change it to 1 floor,
+    /// the furnitures on floor 2 get removed and put into ur inven again").
+    /// Which things no longer fit is for whoever asks to work out, from the
+    /// shapes of the two houses, which nothing here knows: `back` is the
+    /// number of each thing to go back into the bag, and `moved` each thing
+    /// that stays but is kept differently in the new house, a door whose
+    /// wall has another number there. Each named has to stand, once, and
+    /// not be the house; one moved stays what it was, in a wall or on the
+    /// ground, somewhere a thing may stand. What goes back goes as anything
+    /// taken back does ([`take_back`]): with what is kept in it, and not at
+    /// all with coins in it, or with more in it than the bag has room for.
+    /// **Done whole or not at all**: refused, nothing is changed, and
+    /// nothing is ever lost or made twice. Nothing is paid for it: changing
+    /// shape is free (mine), and floors are paid for as they are unlocked.
+    /// The plot's colours are fitted to what it has done by whoever calls
+    /// it, as for anything else that changes what stands ([`Paints::fit`]):
+    /// with what went back into the bag, those of the floors the house no
+    /// longer has go.
+    pub fn choose(bag: &mut Bag, workings: &mut Workings, banked: &Banked, shape: Shape, floors: u8, back: &[u32], moved: &[(u32, At)]) -> Result<Option<u32>, No> {
+        let kind = shape.kind(floors).filter(|_| floors <= bag.floors.of(shape)).ok_or(No::Floor)?;
+        let Some((house, was)) = bag.house().map(|house| (house.id, house.kind.clone())) else {
+            if !(back.is_empty() && moved.is_empty()) {
+                return Err(No::Place);
+            }
+            let id = bag.next_id();
+            // Over and above what else may stand: a plot is never without
+            // room for its house.
+            bag.stands.push(Standing {
+                id,
+                kind: kind.to_string(),
+                at: MIDDLE,
+            });
+            return Ok(Some(0));
+        };
+        if was == kind {
+            return Ok(None);
+        }
+        // No more named than stand beside a house: nothing long is gone
+        // through for an ask that names the same thing over and over.
+        if back.len() + moved.len() > MOST_STANDING {
+            return Err(No::Full);
+        }
+        let (mut after, mut works) = (bag.clone(), workings.clone());
+        for &id in back {
+            take_back(&mut after, &mut works, banked, id)?;
+        }
+        for (place, &(id, at)) in moved.iter().enumerate() {
+            if id == house {
+                return Err(No::House);
+            }
+            if moved[..place].iter().any(|&(other, _)| other == id) || !sound(&at) {
+                return Err(No::Place);
+            }
+            let stood = after.stands.iter_mut().find(|stood| stood.id == id).ok_or(No::None)?;
+            if std::mem::discriminant(&stood.at) != std::mem::discriminant(&at) {
+                return Err(No::Place);
+            }
+            stood.at = at;
+        }
+        if let Some(stood) = after.stands.iter_mut().find(|stood| stood.id == house) {
+            stood.kind = kind.to_string();
+        }
+        (*bag, *workings) = (after, works);
+        let paid_back = if was == WIDE_ROOF { thing(WIDE_ROOF).map_or(0, |thing| thing.price) } else { 0 };
+        Ok(Some(paid_back))
+    }
+
+    /// What settling a bag came to ([`settle`]): the coins and gems paid
+    /// back for the houses that lay in it, which of them and how many of
+    /// each, and the house that stands on its plot, if one does.
+    #[derive(Clone, PartialEq, Eq, Debug, Default)]
+    pub struct Settled {
+        pub coins: u32,
+        pub gems: u32,
+        /// Each kind of house paid back and how many of it, out of the bag
+        /// and out of whatever kept things on the plot, in the order of the
+        /// things there are.
+        pub paid: Vec<(String, u32)>,
+        /// The house that stands, which is as it stood.
+        pub house: Option<String>,
+    }
+
+    impl Settled {
+        /// Whether nothing was paid back.
+        pub fn is_nothing(&self) -> bool {
+            self.coins == 0 && self.gems == 0
+        }
+
+        /// What was done, in a line, for a log or for whoever tries it on a
+        /// copy first.
+        pub fn says(&self) -> String {
+            let stands = match &self.house {
+                Some(kind) => format!("{kind} stands"),
+                None => "no house stands".to_string(),
+            };
+            if self.is_nothing() {
+                return format!("nothing to pay back; {stands}");
+            }
+            let what: Vec<String> = self.paid.iter().map(|(kind, count)| format!("{kind} x{count}")).collect();
+            format!("{} coins and {} gems paid back for {}; {stands}", self.coins, self.gems, what.join(", "))
+        }
+    }
+
+    /// A bag as it was kept, read: by the server out of an account's
+    /// document, by a device out of its own file. `floors` is how many
+    /// floors it was kept with unlocked: none, in one kept before
+    /// 2026-12-06, which has those of the house that stands on its plot and
+    /// one of the other shape.
+    ///
+    /// **As a bag is kept, the house of its plot is owned, once, as
+    /// everything that stands is** ([`Bag::owned_as_kept`]): so it was kept
+    /// while houses were bought, and so it is kept still, for whoever reads
+    /// it by the rules of that time (a server put back as it was for a
+    /// day), which let go of whatever stood unowned. Here it is taken out
+    /// of what is owned again, one of its kind, and whatever house is owned
+    /// besides is one that lay in the bag ([`settle`]). In a bag kept
+    /// before that day, a house that stands and is not owned never stood
+    /// for anyone, and does not now (in one kept since, it stands all the
+    /// same: no house is lost for want of being written among what is
+    /// owned); of two standing, which no device ever let be, the first is
+    /// the house of the plot and the second lies in the bag. The rest is put
+    /// right as any bag is ([`Bag::sane`]).
+    pub fn read_kept(gems: u32, owned: Vec<(String, u16)>, stands: Vec<Standing>, floors: Option<Floors>) -> Bag {
+        let owns = |kind: &str| owned.iter().any(|(of, count)| of == kind && *count > 0);
+        let stood = |standing: &Standing| floors.is_some() || !is_house(&standing.kind) || owns(&standing.kind);
+        let stands = stands.into_iter().filter(stood).collect();
+        let mut bag = Bag {
+            gems,
+            owned,
+            stands,
+            floors: floors.unwrap_or_default(),
+        }
+        .sane();
+        if let Some(kind) = bag.house().map(|house| house.kind.clone()) {
+            bag.set(&kind, bag.count(&kind).saturating_sub(1));
+        }
+        bag
+    }
+
+    /// Pays back every house that lies in `bag`, and in `workings`, what is
+    /// kept in the things on its plot: the bag without them, and what its
+    /// owner is to be paid, **which whoever calls this pays in the same
+    /// breath as they keep the bag and what works on its plot** (the bag
+    /// returned has the gems it had, and the coins are not its).
+    ///
+    /// Hajun's (2026-12-05): "so existing house should stay", and of the
+    /// rest, **only the house standing on a plot counts toward unlocked
+    /// floors, and every house lying in a bag is paid back in full**. The
+    /// house of the plot stands and is not among what is owned
+    /// ([`read_kept`]); so every house owned is one that lay in the bag,
+    /// bought while they were sold, and is paid back at its whole price, in
+    /// what it was sold for, coins or gems, and gone. So is any put away in
+    /// something that keeps things on this plot, which is emptied of it
+    /// (mine: what is kept is nobody's while it is kept, and this is whose
+    /// plot it is on); but nothing is paid for what was kept in nothing
+    /// that stands ([`Workings::sane`]). The house that stands is not paid
+    /// for, the Wide Roof House neither: that is, the day it is changed for
+    /// one of the two shapes ([`choose`]).
+    ///
+    /// **Nothing here goes by a mark that it has been done.** A house is
+    /// paid back by being taken out of what is owned, in the one write
+    /// with the coins, so that there is nothing left to pay a second time:
+    /// a bag may be brought here as often as it is read, from before or
+    /// since, and a server put back as it was for a day and brought forward
+    /// again pays nobody twice.
+    pub fn settle(mut bag: Bag, workings: &mut Workings) -> (Bag, Settled) {
+        *workings = std::mem::take(workings).sane(&bag.stands);
+        let mut settled = Settled {
+            house: bag.house().map(|house| house.kind.clone()),
+            ..Settled::default()
+        };
+        for thing in THINGS.iter().filter(|thing| is_house(thing.kind)) {
+            let mut count = u32::from(bag.count(thing.kind));
+            bag.set(thing.kind, 0);
+            for slot in workings.held.iter_mut().flat_map(|held| held.slots.iter_mut()) {
+                if slot.as_ref().is_some_and(|stack| stack.kind == thing.kind) {
+                    count += slot.take().map_or(0, |stack| u32::from(stack.count));
+                }
+            }
+            if count == 0 {
+                continue;
+            }
+            let back = thing.price.saturating_mul(count);
+            match thing.money {
+                Money::Coins => settled.coins = settled.coins.saturating_add(back),
+                Money::Gems => settled.gems = settled.gems.saturating_add(back),
+            }
+            settled.paid.push((thing.kind.to_string(), count));
+        }
+        workings.held.retain(|held| held.slots.iter().any(Option::is_some));
+        (bag, settled)
+    }
+
+    /// A bag as it was kept, read ([`read_kept`]) and settled ([`settle`]):
+    /// for whoever can pay what that comes to in the one write with the bag.
+    pub fn from_kept(gems: u32, owned: Vec<(String, u16)>, stands: Vec<Standing>, floors: Option<Floors>, workings: &mut Workings) -> (Bag, Settled) {
+        settle(read_kept(gems, owned, stands, floors), workings)
+    }
+
     /// One person's bag: their gems, how many of each kind of thing they
-    /// own, those standing on their plot among them, and what stands there.
+    /// own, those standing on their plot among them, what stands there,
+    /// and how many floors of each shape of house they have unlocked
+    /// (since 2026-12-06). **The house of their plot stands among what
+    /// stands and is not among what is owned** ([`Shape`]).
     #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
     pub struct Bag {
         pub gems: u32,
         pub owned: Vec<(String, u16)>,
         pub stands: Vec<Standing>,
+        pub floors: Floors,
     }
 
     impl Default for Bag {
@@ -6088,13 +7067,51 @@ pub mod bag {
 
     impl Bag {
         /// What everyone begins with: ten gems, one car and one street
-        /// lamp, and nothing on their plot.
+        /// lamp, nothing on their plot, no house chosen yet, and one floor
+        /// of each shape of house to choose.
         pub fn new() -> Self {
             Self {
                 gems: GEMS,
                 owned: vec![(LAMP.to_string(), 1), (CAR.to_string(), 1)],
                 stands: Vec::new(),
+                floors: Floors::default(),
             }
+        }
+
+        /// The house of the plot, if one has been chosen: one stands, and
+        /// no more.
+        pub fn house(&self) -> Option<&Standing> {
+            self.stands.iter().find(|stood| is_house(&stood.kind))
+        }
+
+        /// What is owned, as it is kept, by the server in an account's
+        /// document and by a device in its own file: **with the house of
+        /// the plot among it, one of its kind**, which it is not ([`Shape`]).
+        /// Whoever reads what was kept by the rules of before 2026-12-06 (a
+        /// server put back as it was for a day) lets go of whatever stands
+        /// unowned, and finds the house as it knew houses; [`read_kept`]
+        /// takes it out again.
+        pub fn owned_as_kept(&self) -> Vec<(String, u16)> {
+            let mut kept = self.clone();
+            if let Some(kind) = self.house().map(|house| house.kind.as_str()) {
+                kept.set(kind, self.count(kind).saturating_add(1).min(MOST_OF_A_KIND));
+            }
+            kept.owned
+        }
+
+        /// Unlocks floor number `floor` of `shape` with `coins` in hand,
+        /// for its price ([`unlock_price`]): what is left of them. Only the
+        /// next floor after those unlocked ([`No::Floor`]: said which, so
+        /// that asking twice is asking once, and never paying twice), and
+        /// none past the tenth.
+        pub fn unlock(&mut self, shape: Shape, floor: u8, coins: u32) -> Result<u32, No> {
+            if floor != self.floors.of(shape).saturating_add(1) {
+                return Err(No::Floor);
+            }
+            let price = unlock_price(floor).ok_or(No::Floor)?;
+            let left = coins.checked_sub(price).ok_or(No::Coins)?;
+            *self.floors.of_mut(shape) = floor;
+            Ok(left)
         }
 
         /// How many of `kind` are owned, those standing among them.
@@ -6140,9 +7157,12 @@ pub mod bag {
 
         /// Buys one of `kind` with `coins` in hand: what is left of them.
         /// One sold for gems is paid for out of the bag's own gems, and
-        /// leaves the coins as they were.
+        /// leaves the coins as they were. Never a house ([`No::House`]).
         pub fn buy(&mut self, kind: &str, coins: u32) -> Result<u32, No> {
             let thing = thing(kind).ok_or(No::Unknown)?;
+            if is_house(kind) {
+                return Err(No::House);
+            }
             let count = self.count(kind);
             if count >= MOST_OF_A_KIND {
                 return Err(No::Full);
@@ -6162,9 +7182,12 @@ pub mod bag {
         /// there is of them after. One that stands on the plot is not in
         /// the bag to be sold. One sold for gems fetches gems, half its
         /// price of them, into the bag (mine, 2026-11-25: what it was
-        /// bought with).
+        /// bought with). Never a house ([`No::House`]).
         pub fn sell(&mut self, kind: &str, coins: u32) -> Result<u32, No> {
             let thing = thing(kind).ok_or(No::Unknown)?;
+            if is_house(kind) {
+                return Err(No::House);
+            }
             if self.free(kind) == 0 {
                 return Err(No::None);
             }
@@ -6180,23 +7203,31 @@ pub mod bag {
 
         /// Stands one of `kind` on the plot at `at`, under the number `id`;
         /// or, if what stands under that number is one of that kind, moves
-        /// it there.
+        /// it there. **The house of the plot is moved so**, on the ground,
+        /// and never stood so ([`No::House`]: it is chosen, [`choose`]).
         pub fn put(&mut self, id: u32, kind: &str, at: At) -> Result<(), No> {
             let thing = thing(kind).ok_or(No::Unknown)?;
             if !thing.stands() || !sound(&at) {
                 return Err(No::Place);
             }
+            let house = is_house(kind);
             if let Some(stood) = self.stands.iter_mut().find(|stood| stood.id == id) {
-                if stood.kind != kind {
+                if stood.kind != kind || (house && !matches!(at, At::Ground { .. })) {
                     return Err(No::Place);
                 }
                 stood.at = at;
                 return Ok(());
             }
+            if house {
+                return Err(No::House);
+            }
             if self.free(kind) == 0 {
                 return Err(No::None);
             }
-            if self.stands.len() >= MOST_STANDING {
+            // As many as may stand beside the house, which is not one of
+            // them: a plot always has room for its house, and as much room
+            // for the rest with one as without.
+            if self.stands.len() - usize::from(self.house().is_some()) >= MOST_STANDING {
                 return Err(No::Full);
             }
             self.stands.push(Standing {
@@ -6207,8 +7238,13 @@ pub mod bag {
             Ok(())
         }
 
-        /// Takes what stands under the number `id` back into the bag.
+        /// Takes what stands under the number `id` back into the bag. Never
+        /// the house of the plot ([`No::House`]): it stands until another
+        /// is chosen in its place ([`choose`]).
         pub fn take(&mut self, id: u32) -> Result<(), No> {
+            if self.stands.iter().any(|stood| stood.id == id && is_house(&stood.kind)) {
+                return Err(No::House);
+            }
             let before = self.stands.len();
             self.stands.retain(|stood| stood.id != id);
             if self.stands.len() == before { Err(No::None) } else { Ok(()) }
@@ -6226,18 +7262,23 @@ pub mod bag {
         }
 
         /// How many more of `kind` the bag has room for: as many as one may
-        /// own at the most, less those owned; none of a kind there is not.
+        /// own at the most, less those owned; none of a kind there is not,
+        /// and none of a house, which no bag holds.
         pub fn room_for(&self, kind: &str) -> u16 {
-            if thing(kind).is_none() {
+            if thing(kind).is_none() || is_house(kind) {
                 return 0;
             }
             MOST_OF_A_KIND.saturating_sub(self.count(kind))
         }
 
         /// Takes `count` of `kind` into the bag, taken out of something that
-        /// keeps things ([`unstow`]), if it has room for them all.
+        /// keeps things ([`unstow`]), if it has room for them all. Never a
+        /// house ([`No::House`]).
         pub fn take_in(&mut self, kind: &str, count: u16) -> Result<(), No> {
             thing(kind).ok_or(No::Unknown)?;
+            if is_house(kind) {
+                return Err(No::House);
+            }
             if self.room_for(kind) < count {
                 return Err(No::Full);
             }
@@ -6256,7 +7297,14 @@ pub mod bag {
         /// breaks the rules above. Kinds there are no longer are let go of,
         /// with whatever of them stood; no more of a kind than may be owned;
         /// nothing standing that is not owned, that stands nowhere, or
-        /// twice under one number.
+        /// twice under one number. **The house of the plot stands without
+        /// being owned** (since 2026-12-06): the first house among what
+        /// stands, on the ground, and no second; and as many floors of its
+        /// shape are unlocked as it has, at the least. (A house among what
+        /// is owned is left where it is: nothing puts one there since that
+        /// day, nothing can be done with one, and one from before is paid
+        /// back by [`settle`], never dropped here. What was kept is read by
+        /// [`read_kept`], which has the house owned as it was kept.)
         pub fn sane(mut self) -> Self {
             let mut owned: Vec<(String, u16)> = Vec::new();
             for thing in THINGS {
@@ -6266,11 +7314,26 @@ pub mod bag {
                 }
             }
             self.owned = owned;
+            self.floors = self.floors.sane();
             let stood = std::mem::take(&mut self.stands);
             for standing in stood {
-                if self.stands.iter().all(|other| other.id != standing.id) {
-                    let _ = self.put(standing.id, &standing.kind, standing.at);
+                if self.stands.iter().any(|other| other.id == standing.id) {
+                    continue;
                 }
+                if !is_house(&standing.kind) {
+                    let _ = self.put(standing.id, &standing.kind, standing.at);
+                    continue;
+                }
+                if self.house().is_some() || !matches!(standing.at, At::Ground { .. }) || !sound(&standing.at) {
+                    continue;
+                }
+                if let Some((shape, floors)) = house_of(&standing.kind) {
+                    let unlocked = self.floors.of_mut(shape);
+                    *unlocked = (*unlocked).max(floors);
+                }
+                // Where it was among the rest, and whatever else stands: a
+                // plot is never without room for its house ([`choose`]).
+                self.stands.push(standing);
             }
             self
         }
@@ -6335,6 +7398,20 @@ pub mod bag {
         Deposit { who: u64, id: u32, coins: u32 },
         /// Take this many coins out of it, into my balance ([`withdraw`]).
         Withdraw { who: u64, id: u32, coins: u32 },
+        /// Make the house of my plot one of this shape with this many
+        /// floors ([`choose`], since 2026-12-06): stood in the middle of the
+        /// plot if none stands, and otherwise the one that stands changed
+        /// for it where it stands. `back` is each thing of mine that no
+        /// longer fits and is to come back into my bag, and `moved` each
+        /// that stays but is kept differently in the new house, a door by
+        /// the number its wall has there: worked out by the device, which
+        /// has the houses' shapes, and done whole or not at all.
+        House { shape: Shape, floors: u8, back: Vec<u32>, moved: Vec<(u32, At)> },
+        /// Unlock floor number `floor` of this shape of house for me, for
+        /// its price out of my coins ([`Bag::unlock`]): the next one after
+        /// those I have, said by its number so that the same ask twice is
+        /// paid for once.
+        Unlock { shape: Shape, floor: u8 },
     }
 
     /// Something told about a bag.
@@ -6398,7 +7475,12 @@ pub mod bag {
         /// A bag with these things in it, these of them standing under the
         /// numbers 1, 2, 3 and so on.
         fn bag_with(owned: &[(&str, u16)], standing: &[&str]) -> Bag {
-            let mut bag = Bag { gems: 0, owned: Vec::new(), stands: Vec::new() };
+            let mut bag = Bag {
+                gems: 0,
+                owned: Vec::new(),
+                stands: Vec::new(),
+                floors: Floors::default(),
+            };
             for &(kind, count) in owned {
                 bag.take_in(kind, count).unwrap();
             }
@@ -6622,15 +7704,754 @@ pub mod bag {
                 let back: Ask = postcard::from_bytes(&postcard::to_allocvec(&ask).unwrap()).unwrap();
                 assert_eq!(back, ask);
             }
-            // A plot with a hundred dressers, every slot full, is still one
-            // message, if a long one.
+            // A plot with three hundred dressers, every slot full, is still
+            // one message, if a long one (a hundred of them, and under
+            // 48,000 bytes, until 2026-12-05).
             let full = Workings {
                 held: (0..MOST_STANDING as u32)
                     .map(|id| Held { id, slots: vec![Some(Stack { kind: "square_house_roofless_ten_floor".into(), count: 99 }); 12] })
                     .collect(),
                 lit: Vec::new(),
             };
-            assert!(postcard::to_allocvec(&Tell::Workings { who: 1, workings: full }).unwrap().len() < 48_000);
+            assert!(postcard::to_allocvec(&Tell::Workings { who: 1, workings: full }).unwrap().len() < 144_000);
+        }
+    }
+
+    /// The house as a setting of the plot (2026-12-06): what a floor
+    /// costs, what is refused of a house, choosing and changing one with
+    /// nothing lost or made, and bags from before, settled once.
+    #[cfg(test)]
+    mod house_tests {
+        use super::*;
+
+        fn ground(x: f32, y: f32) -> At {
+            At::Ground { x, y, z: 0.0, yaw: 0.0 }
+        }
+
+        fn wall(wall: u8, along: f32) -> At {
+            At::Wall { wall, along, up: 0.0, face: 1 }
+        }
+
+        fn own(kinds: &[(&str, u16)]) -> Vec<(String, u16)> {
+            kinds.iter().map(|&(kind, count)| (kind.to_string(), count)).collect()
+        }
+
+        fn stand(id: u32, kind: &str, at: At) -> Standing {
+            Standing { id, kind: kind.into(), at }
+        }
+
+        fn stack(kind: &str, count: u16) -> Option<Stack> {
+            Some(Stack { kind: kind.into(), count })
+        }
+
+        /// How many of each kind of thing there are in all: owned, those
+        /// standing among them, and kept in whatever keeps things.
+        fn tally(bag: &Bag, works: &Workings) -> Vec<(&'static str, u32)> {
+            THINGS
+                .iter()
+                .map(|thing| {
+                    let kept: u32 = works
+                        .held
+                        .iter()
+                        .flat_map(|held| held.slots.iter().flatten())
+                        .filter(|stack| stack.kind == thing.kind)
+                        .map(|stack| u32::from(stack.count))
+                        .sum();
+                    (thing.kind, u32::from(bag.count(thing.kind)) + kept)
+                })
+                .filter(|(_, count)| *count > 0)
+                .collect()
+        }
+
+        fn houses(bag: &Bag) -> usize {
+            bag.stands.iter().filter(|stood| is_house(&stood.kind)).count()
+        }
+
+        #[test]
+        fn a_floor_is_unlocked_for_hajun_s_price_the_next_one_only_and_paid_for_once() {
+            // His table, 2026-12-05.
+            let prices = [1_000, 3_000, 5_000, 10_000, 20_000, 30_000, 50_000, 75_000, 100_000];
+            assert_eq!(UNLOCKS, prices);
+            for (floor, price) in (2..=10u8).zip(prices) {
+                assert_eq!(unlock_price(floor), Some(price), "floor {floor}");
+            }
+            assert_eq!((unlock_price(0), unlock_price(1), unlock_price(11)), (None, None, None));
+            // A house is worth what its floors cost to unlock.
+            let worth = [0, 0, 1_000, 4_000, 9_000, 19_000, 39_000, 69_000, 119_000, 194_000, 294_000];
+            for (floors, worth) in (0..=10u8).zip(worth) {
+                assert_eq!(floors_worth(floors), worth, "{floors} floors");
+            }
+            let mut bag = Bag::new();
+            assert_eq!(bag.floors, Floors { square: 1, flat: 1 });
+            // Not without the coins; with exactly them, yes.
+            assert_eq!(bag.unlock(Shape::Square, 2, 999), Err(No::Coins));
+            assert_eq!(bag.floors.square, 1);
+            assert_eq!(bag.unlock(Shape::Square, 2, 1_000), Ok(0));
+            assert_eq!(bag.floors, Floors { square: 2, flat: 1 });
+            // The same asked again is not the next floor: nothing is paid
+            // twice. Nor is one further on, the first, or none.
+            assert_eq!(bag.unlock(Shape::Square, 2, 1_000_000), Err(No::Floor));
+            for floor in [0, 1, 4, 10, 11, 255] {
+                assert_eq!(bag.unlock(Shape::Square, floor, 1_000_000), Err(No::Floor), "floor {floor}");
+            }
+            assert_eq!(bag.floors, Floors { square: 2, flat: 1 });
+            // Each shape by itself, all the way up, for the whole table.
+            let mut coins = 294_000;
+            for floor in 2..=10 {
+                coins = bag.unlock(Shape::Flat, floor, coins).unwrap();
+            }
+            assert_eq!((coins, bag.floors), (0, Floors { square: 2, flat: 10 }));
+            assert_eq!(bag.unlock(Shape::Flat, 11, u32::MAX), Err(No::Floor));
+            // And nothing else of the bag is touched by it.
+            assert_eq!((bag.gems, &bag.owned, bag.stands.len()), (GEMS, &Bag::new().owned, 0));
+        }
+
+        #[test]
+        fn a_house_is_one_of_two_shapes_with_one_floor_to_ten_or_the_wide_roof_house() {
+            let mut kinds = Vec::new();
+            for shape in Shape::ALL {
+                for floors in 1..=MOST_FLOORS {
+                    let kind = shape.kind(floors).unwrap();
+                    assert_eq!(house_of(kind), Some((shape, floors)));
+                    assert!(is_house(kind) && thing(kind).is_some_and(Thing::stands), "{kind}");
+                    kinds.push(kind);
+                }
+                assert_eq!((shape.kind(0), shape.kind(MOST_FLOORS + 1)), (None, None));
+            }
+            // Hajun's: the Flat House is its own model with one floor and
+            // the Roof Terrace House's with more.
+            assert_eq!(Shape::Square.kind(1), Some("square_house"));
+            assert_eq!(Shape::Square.kind(3), Some("square_house_three_floor"));
+            assert_eq!(Shape::Flat.kind(1), Some("square_house_roofless"));
+            assert_eq!(Shape::Flat.kind(2), Some("square_house_roofless_two_floor"));
+            assert_eq!(Shape::Flat.kind(10), Some("square_house_roofless_ten_floor"));
+            assert!(is_house(WIDE_ROOF) && house_of(WIDE_ROOF).is_none());
+            kinds.push(WIDE_ROOF);
+            // Those 21 and nothing else there is to own.
+            assert_eq!(kinds.len(), 21);
+            for thing in THINGS {
+                assert_eq!(is_house(thing.kind), kinds.contains(&thing.kind), "{}", thing.kind);
+            }
+            assert!(!is_house("a_castle") && !is_house("") && !is_house("square_house_eleven_floor"));
+            // Each worth what its floors cost to unlock, whatever it was
+            // sold for: one floor nothing.
+            for thing in THINGS.iter().filter(|thing| is_house(thing.kind)) {
+                let floors = house_of(thing.kind).map_or(1, |(_, floors)| floors);
+                assert_eq!(thing.worth(), floors_worth(floors), "{}", thing.kind);
+            }
+            let worth = |kind: &str| thing(kind).map(Thing::worth);
+            assert_eq!(worth("square_house"), Some(0));
+            assert_eq!(worth("square_house_three_floor"), Some(4_000));
+            assert_eq!(worth("square_house_five_floor"), Some(19_000));
+            assert_eq!(worth("square_house_roofless_ten_floor"), Some(294_000));
+            assert_eq!(worth(WIDE_ROOF), Some(0));
+            // And so is the land it stands on, with what else stands there.
+            let land = [stand(1, "square_house_three_floor", MIDDLE), stand(2, "singlebed", ground(1.0, 0.0))];
+            assert_eq!(crate::land::worth(&land), 4_000 + 150);
+        }
+
+        #[test]
+        fn no_house_is_bought_sold_held_stood_out_of_a_bag_or_taken_back() {
+            let mut bag = Bag { gems: 100_000, ..Bag::new() };
+            bag.buy("cabinet", 1_000).unwrap();
+            bag.put(1, "cabinet", ground(3.0, 0.0)).unwrap();
+            let mut works = Workings::default();
+            assert_eq!(choose(&mut bag, &mut works, &Banked::default(), Shape::Square, 1, &[], &[]), Ok(Some(0)));
+            let house = bag.house().unwrap().id;
+            let before = bag.clone();
+            for thing in THINGS.iter().filter(|thing| is_house(thing.kind)) {
+                let kind = thing.kind;
+                assert_eq!(bag.buy(kind, u32::MAX), Err(No::House), "{kind}");
+                assert_eq!(bag.sell(kind, 0), Err(No::House), "{kind}");
+                assert_eq!(bag.put(77, kind, ground(1.0, 0.0)), Err(No::House), "{kind}");
+                assert_eq!(bag.take_in(kind, 1), Err(No::House), "{kind}");
+                assert_eq!(bag.room_for(kind), 0, "{kind}");
+                assert_eq!(bag.give_up(kind, 1), Err(No::None), "{kind}");
+                assert_eq!(stow(&mut bag, &mut works, &before.stands, 1, 0, kind, 1), Err(No::House), "{kind}");
+                assert_eq!((bag.count(kind), bag.free(kind)), (0, 0), "{kind}");
+            }
+            // The one that stands is not taken back, by itself or as a
+            // thing with something kept in it is.
+            assert_eq!(bag.take(house), Err(No::House));
+            assert_eq!(take_back(&mut bag, &mut works, &Banked::default(), house), Err(No::House));
+            assert_eq!((&bag, works.is_empty()), (&before, true));
+            // It is moved, on the ground, and stays what it is.
+            assert_eq!(bag.put(house, "square_house", ground(-4.0, 0.0)), Ok(()));
+            assert_eq!(bag.house().map(|house| house.at), Some(ground(-4.0, 0.0)));
+            assert_eq!(bag.put(house, "square_house", wall(0, 1.0)), Err(No::Place));
+            assert_eq!(bag.put(house, "square_house_roofless", ground(1.0, 0.0)), Err(No::Place));
+            assert_eq!(bag.put(house, "cabinet", ground(1.0, 0.0)), Err(No::Place));
+            assert_eq!(houses(&bag), 1);
+            // Nothing was paid for any of it, nor are there gems to spend
+            // on one.
+            assert_eq!(bag.gems, 100_000);
+        }
+
+        #[test]
+        fn a_house_is_chosen_once_stands_in_the_middle_and_is_changed_where_it_stands() {
+            let (mut works, banked) = (Workings::default(), Banked::default());
+            let mut bag = Bag::new();
+            bag.put(1, LAMP, ground(5.0, 0.0)).unwrap();
+            assert!(bag.house().is_none());
+            // Only floors that are unlocked, of a house there is.
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Square, 2, &[], &[]), Err(No::Floor));
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 0, &[], &[]), Err(No::Floor));
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 11, &[], &[]), Err(No::Floor));
+            // With none standing there is nothing to take back or to move.
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 1, &[1], &[]), Err(No::Place));
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 1, &[], &[(1, MIDDLE)]), Err(No::Place));
+            assert_eq!(houses(&bag), 0);
+            // The Flat House: in the middle, under the next number, and
+            // nothing owned for it.
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 1, &[], &[]), Ok(Some(0)));
+            assert_eq!(bag.house(), Some(&stand(2, "square_house_roofless", MIDDLE)));
+            assert_eq!(MIDDLE, At::Ground { x: 0.0, y: 0.0, z: 0.0, yaw: 0.0 });
+            assert_eq!(bag.owned, Bag::new().owned);
+            // Asked again, nothing, whatever else is said with it.
+            let before = bag.clone();
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 1, &[], &[]), Ok(None));
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 1, &[99], &[(98, MIDDLE)]), Ok(None));
+            assert_eq!(bag, before);
+            // Moved, and changed for the Square House: the same number,
+            // where it stands, and still the one house.
+            let there = At::Ground { x: 2.0, y: 0.0, z: -3.0, yaw: 1.5 };
+            bag.put(2, "square_house_roofless", there).unwrap();
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Square, 1, &[], &[]), Ok(Some(0)));
+            assert_eq!(bag.house(), Some(&stand(2, "square_house", there)));
+            assert_eq!((houses(&bag), bag.stands.len()), (1, 2));
+            // Two floors once they are unlocked.
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Square, 2, &[], &[]), Err(No::Floor));
+            assert_eq!(bag.unlock(Shape::Square, 2, 1_000), Ok(0));
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Square, 2, &[], &[]), Ok(Some(0)));
+            assert_eq!(bag.house().map(|house| house.kind.as_str()), Some("square_house_two_floor"));
+            // The Flat House's floors are its own: one still. Changing
+            // shape costs nothing and unlocks nothing.
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 2, &[], &[]), Err(No::Floor));
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 1, &[], &[]), Ok(Some(0)));
+            assert_eq!(bag.house(), Some(&stand(2, "square_house_roofless", there)));
+            assert_eq!(bag.floors, Floors { square: 2, flat: 1 });
+            assert_eq!((houses(&bag), bag.stands.len()), (1, 2));
+            // A plot as full as a plot gets still has room for its house,
+            // and is read back as it was.
+            let kinds = ["cafechair", "circletable", "singlebed", "cabinet"];
+            let mut full = Bag::new();
+            for kind in kinds {
+                for _ in 0..90 {
+                    full.buy(kind, 1_000_000).unwrap();
+                }
+            }
+            for id in 1..=MOST_STANDING as u32 {
+                full.put(id, kinds[(id as usize - 1) / 90], ground(1.0, 0.0)).unwrap();
+            }
+            assert_eq!(full.put(999, "cabinet", ground(1.0, 0.0)), Err(No::Full));
+            assert_eq!(choose(&mut full, &mut works, &banked, Shape::Square, 1, &[], &[]), Ok(Some(0)));
+            assert_eq!((full.stands.len(), houses(&full)), (MOST_STANDING + 1, 1));
+            assert_eq!(full.clone().sane(), full);
+            // And as much room for the rest with the house there first.
+            let mut first = Bag::new();
+            choose(&mut first, &mut works, &banked, Shape::Flat, 1, &[], &[]).unwrap();
+            for kind in kinds {
+                for _ in 0..90 {
+                    first.buy(kind, 1_000_000).unwrap();
+                }
+            }
+            for id in 2..=MOST_STANDING as u32 + 1 {
+                first.put(id, kinds[(id as usize - 2) / 90], ground(1.0, 0.0)).unwrap();
+            }
+            assert_eq!(first.put(999, "cabinet", ground(1.0, 0.0)), Err(No::Full));
+            assert_eq!((first.stands.len(), houses(&first)), (MOST_STANDING + 1, 1));
+            assert_eq!(first.clone().sane(), first);
+        }
+
+        /// A Square House of two floors, chosen under the number 1, with a
+        /// bed downstairs (2), upstairs a cabinet with three cups of tea in
+        /// it (3), a chair (4) and a piggy bank (7), a door in one wall (5)
+        /// and a window in another (6).
+        fn furnished() -> (Bag, Workings) {
+            let mut bag = Bag::new();
+            for kind in ["singlebed", "cabinet", "cafechair", "classic_door", "square_window", PIGGY] {
+                bag.buy(kind, 1_000_000).unwrap();
+            }
+            for _ in 0..3 {
+                bag.buy("cup_of_tea", 1_000).unwrap();
+            }
+            bag.unlock(Shape::Square, 2, 1_000).unwrap();
+            let mut works = Workings::default();
+            choose(&mut bag, &mut works, &Banked::default(), Shape::Square, 2, &[], &[]).unwrap();
+            bag.put(2, "singlebed", ground(1.0, 0.1)).unwrap();
+            bag.put(3, "cabinet", ground(2.0, 2.9)).unwrap();
+            bag.put(4, "cafechair", ground(-1.0, 2.9)).unwrap();
+            bag.put(5, "classic_door", wall(0, 0.5)).unwrap();
+            bag.put(6, "square_window", wall(5, -1.0)).unwrap();
+            bag.put(7, PIGGY, ground(-2.0, 2.9)).unwrap();
+            let stands = bag.stands.clone();
+            stow(&mut bag, &mut works, &stands, 3, 0, "cup_of_tea", 3).unwrap();
+            (bag, works)
+        }
+
+        #[test]
+        fn a_house_changed_takes_back_what_no_longer_fits_and_nothing_is_lost_or_made() {
+            let (mut bag, mut works) = furnished();
+            let banked = Banked::default();
+            let (had, stood) = (tally(&bag, &works), bag.stands.len());
+            assert_eq!(bag.house().map(|house| house.id), Some(1));
+            // Down to one floor. What was upstairs comes back, the cabinet
+            // with its cups; so does the window, whose wall is gone; the
+            // door's wall is there by another number.
+            let back = [3, 4, 6, 7];
+            let moved = [(5, wall(2, 0.5))];
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Square, 1, &back, &moved), Ok(Some(0)));
+            assert_eq!(bag.stands, [stand(1, "square_house", MIDDLE), stand(2, "singlebed", ground(1.0, 0.1)), stand(5, "classic_door", wall(2, 0.5))]);
+            for (kind, free) in [("cabinet", 1), ("cafechair", 1), ("square_window", 1), (PIGGY, 1), ("cup_of_tea", 3), ("singlebed", 0), ("classic_door", 0)] {
+                assert_eq!(bag.free(kind), free, "{kind}");
+            }
+            assert!(works.is_empty());
+            // As many of everything as there were, and the one house.
+            assert_eq!(tally(&bag, &works), had);
+            assert_eq!((houses(&bag), bag.stands.len()), (1, stood - back.len()));
+            // Up again takes nothing back and moves nothing unasked.
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Square, 2, &[], &[]), Ok(Some(0)));
+            assert_eq!((bag.stands.len(), tally(&bag, &works)), (3, had.clone()));
+            // Across to the other shape, the door coming back.
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 1, &[5], &[]), Ok(Some(0)));
+            assert_eq!(bag.house(), Some(&stand(1, "square_house_roofless", MIDDLE)));
+            assert_eq!((bag.free("classic_door"), bag.stands.len(), houses(&bag)), (1, 2, 1));
+            assert_eq!(tally(&bag, &works), had);
+            assert_eq!(bag.clone().sane(), bag);
+        }
+
+        #[test]
+        fn a_change_of_house_is_done_whole_or_not_at_all() {
+            let (bag, works) = furnished();
+            let refused = |back: &[u32], moved: &[(u32, At)], banked: &Banked, why: No| {
+                let (mut after, mut kept) = (bag.clone(), works.clone());
+                assert_eq!(choose(&mut after, &mut kept, banked, Shape::Square, 1, back, moved), Err(why), "{back:?} {moved:?}");
+                assert_eq!((after, kept), (bag.clone(), works.clone()), "{back:?} {moved:?}");
+            };
+            let none = Banked::default();
+            // Something that does not stand; the same thing twice; the
+            // house itself, taken back or moved.
+            refused(&[3, 99], &[], &none, No::None);
+            refused(&[4, 3, 4], &[], &none, No::None);
+            refused(&[4, 1], &[], &none, No::House);
+            refused(&[4], &[(1, MIDDLE)], &none, No::House);
+            // Moved: what does not stand, what is taken back in the same
+            // breath, the same thing twice, to nowhere, a door onto the
+            // ground and a chair into a wall.
+            refused(&[], &[(99, wall(1, 0.0))], &none, No::None);
+            refused(&[5], &[(5, wall(1, 0.0))], &none, No::None);
+            refused(&[], &[(5, wall(1, 0.0)), (5, wall(2, 0.0))], &none, No::Place);
+            refused(&[], &[(5, At::Wall { wall: 1, along: f32::NAN, up: 0.0, face: 1 })], &none, No::Place);
+            refused(&[], &[(5, ground(1.0, 0.0))], &none, No::Place);
+            refused(&[], &[(4, wall(1, 0.0))], &none, No::Place);
+            // More named than could stand.
+            let many: Vec<u32> = (10..MOST_STANDING as u32 + 20).collect();
+            refused(&many, &[], &none, No::Full);
+            // A piggy bank with coins in it does not come back, and with
+            // it nothing does.
+            let mut coins = Banked::default();
+            coins.set(7, 40);
+            refused(&[3, 4, 6, 7], &[], &coins, No::Banked);
+            // Nor a cabinet with more in it than the bag has room for.
+            let (mut crowded, mut kept) = (bag.clone(), works.clone());
+            crowded.take_in("cup_of_tea", MOST_OF_A_KIND - 2).unwrap();
+            let before = (crowded.clone(), kept.clone());
+            assert_eq!(choose(&mut crowded, &mut kept, &none, Shape::Square, 1, &[3], &[]), Err(No::Full));
+            assert_eq!((crowded, kept), before);
+            // Floors that are not unlocked, with everything else right.
+            let (mut after, mut kept) = (bag.clone(), works.clone());
+            assert_eq!(choose(&mut after, &mut kept, &none, Shape::Flat, 2, &[3, 4, 6, 7], &[]), Err(No::Floor));
+            assert_eq!((after, kept), (bag.clone(), works.clone()));
+            // With the piggy bank left where it is, the rest goes.
+            let (mut after, mut kept) = (bag.clone(), works.clone());
+            assert_eq!(choose(&mut after, &mut kept, &coins, Shape::Square, 1, &[3, 4, 6], &[]), Ok(Some(0)));
+            assert_eq!((after.stands.len(), houses(&after)), (bag.stands.len() - 3, 1));
+            assert_eq!(tally(&after, &kept), tally(&bag, &works));
+        }
+
+        /// How many of `kind` are among `owned`.
+        fn of(owned: &[(String, u16)], kind: &str) -> u16 {
+            owned.iter().filter(|(of, _)| of == kind).map(|(_, count)| *count).sum()
+        }
+
+        /// `bag` kept and read again, with its floors or as by the rules of
+        /// before 2026-12-06, which kept none: the bag that comes back, what
+        /// works beside it, and what was paid back.
+        fn kept_and_read(bag: &Bag, works: &Workings, with_floors: bool) -> (Bag, Workings, Settled) {
+            let mut works = works.clone();
+            let (read, settled) = from_kept(bag.gems, bag.owned_as_kept(), bag.stands.clone(), with_floors.then_some(bag.floors), &mut works);
+            (read, works, settled)
+        }
+
+        #[test]
+        fn a_bag_from_before_keeps_the_house_that_stands_and_is_paid_back_every_other() {
+            // A Square House of three floors standing, furniture on each
+            // floor and a door in it; two spare houses and one bought with
+            // gems in the bag.
+            let owned = own(&[
+                (LAMP, 1),
+                ("singlebed", 3),
+                ("classic_door", 1),
+                ("square_house_three_floor", 1),
+                ("square_house", 1),
+                ("square_house_roofless_two_floor", 1),
+                ("square_house_five_floor", 1),
+                (CAR, 1),
+            ]);
+            let stands = vec![
+                stand(1, "square_house_three_floor", At::Ground { x: 1.0, y: 0.0, z: 2.0, yaw: 0.5 }),
+                stand(2, "singlebed", ground(1.0, 0.1)),
+                stand(3, "singlebed", ground(1.0, 2.9)),
+                stand(4, "singlebed", ground(1.0, 5.7)),
+                stand(5, "classic_door", wall(0, 0.5)),
+            ];
+            let mut works = Workings::default();
+            let (bag, settled) = from_kept(10, owned.clone(), stands.clone(), None, &mut works);
+            // In full, in what each was sold for: 50 coins for the Square
+            // House and 150 for the Roof Terrace House of two floors, 50
+            // gems for the Square House of five.
+            assert_eq!((settled.coins, settled.gems), (200, 50));
+            assert_eq!(settled.paid, [("square_house".to_string(), 1), ("square_house_five_floor".to_string(), 1), ("square_house_roofless_two_floor".to_string(), 1)]);
+            assert_eq!(settled.house.as_deref(), Some("square_house_three_floor"));
+            assert_eq!(
+                settled.says(),
+                "200 coins and 50 gems paid back for square_house x1, square_house_five_floor x1, square_house_roofless_two_floor x1; square_house_three_floor stands"
+            );
+            // Everything stands as it stood; its three floors are unlocked,
+            // and one of the other shape.
+            assert_eq!(bag.stands, stands);
+            assert_eq!(bag.floors, Floors { square: 3, flat: 1 });
+            // No house is owned, and everything else is as it was. The gems
+            // are as they were: what is paid back is for whoever keeps the
+            // bag to pay.
+            assert_eq!(bag.owned, own(&[(LAMP, 1), ("singlebed", 3), ("classic_door", 1), (CAR, 1)]));
+            assert_eq!(bag.gems, 10);
+            assert_eq!(bag.clone().sane(), bag);
+            // Kept, the house is among what is owned, once, and nothing
+            // else is other than it is.
+            let kept = bag.owned_as_kept();
+            assert_eq!((of(&kept, "square_house_three_floor"), kept.len()), (1, bag.owned.len() + 1));
+            assert!(bag.owned.iter().all(|(kind, count)| of(&kept, kind) == *count));
+            // Read again, as often as it is: nothing more is paid, and
+            // nothing is changed.
+            for _ in 0..3 {
+                assert_eq!(kept_and_read(&bag, &works, true), (bag.clone(), works.clone(), Settled { house: settled.house.clone(), ..Settled::default() }));
+            }
+            // Nor are floors unlocked since lost for the house standing
+            // with fewer.
+            let more = Bag { floors: Floors { square: 7, flat: 4 }, ..bag.clone() };
+            assert_eq!(kept_and_read(&more, &works, true).0, more);
+            // Settled a second time, by itself: nothing more, nothing
+            // changed.
+            let (twice, again) = settle(bag.clone(), &mut works);
+            assert!(again.is_nothing() && again.paid.is_empty());
+            assert_eq!(twice, bag);
+        }
+
+        #[test]
+        fn a_bag_from_before_with_no_house_standing_is_paid_back_all_of_them() {
+            // Four houses in the bag and none standing.
+            let owned = own(&[(LAMP, 1), ("square_house", 2), ("square_house_ten_floor", 1), ("square_house_roofless_seven_floor", 1), (CAR, 1)]);
+            let lamp = vec![stand(4, LAMP, ground(2.0, 0.0))];
+            let mut works = Workings::default();
+            let (bag, settled) = from_kept(3, owned, lamp.clone(), None, &mut works);
+            assert_eq!((settled.coins, settled.gems, settled.house.clone()), (100_100, 125, None));
+            assert_eq!(settled.paid, [("square_house".to_string(), 2), ("square_house_ten_floor".to_string(), 1), ("square_house_roofless_seven_floor".to_string(), 1)]);
+            assert_eq!((bag.owned.clone(), bag.stands.clone(), bag.floors, bag.gems), (own(&[(LAMP, 1), (CAR, 1)]), lamp.clone(), Floors::default(), 3));
+            assert!(bag.house().is_none());
+            assert_eq!(bag.owned_as_kept(), bag.owned);
+            // A bag with no house at all: nothing to pay, and it is as it
+            // was, with a floor of each shape to choose.
+            let (plain, settled) = from_kept(10, own(&[(LAMP, 1), (CAR, 1)]), lamp.clone(), None, &mut works);
+            assert!(settled.is_nothing() && settled.paid.is_empty() && settled.house.is_none());
+            assert_eq!(settled.says(), "nothing to pay back; no house stands");
+            assert_eq!(plain, Bag { stands: lamp, ..Bag::new() });
+            let (new, settled) = from_kept(10, Bag::new().owned, Vec::new(), None, &mut works);
+            assert!(settled.is_nothing());
+            assert_eq!(new, Bag::new());
+        }
+
+        #[test]
+        fn a_house_of_fewer_floors_lets_go_of_the_paint_of_the_floors_that_went() {
+            // The brief (2026-12-06): "a part that is gone lets go of its
+            // paint". A Square House of three floors, painted on each floor
+            // and a bed with it.
+            let mut bag = Bag {
+                floors: Floors { square: 3, flat: 2 },
+                ..Bag::new()
+            };
+            let mut works = Workings::default();
+            let banked = Banked::default();
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Square, 3, &[], &[]), Ok(Some(0)));
+            let house = bag.house().unwrap().id;
+            bag.buy("singlebed", 1_000).unwrap();
+            bag.put(7, "singlebed", ground(1.0, 0.0)).unwrap();
+            let mut paints = Paints::default();
+            for part in ["plain_wall", "plain_wall@2", "plain_wall@3", "plain_floor@3"] {
+                paints.set(&bag.stands, house, part, [1, 2, 3]).unwrap();
+            }
+            paints.set(&bag.stands, 7, "blanket", [4, 5, 6]).unwrap();
+            let parts = |paints: &Paints, id: u32| paints.of(id).map(|(part, _)| part.to_string()).collect::<Vec<_>>();
+            assert!(!paints.fit(&bag.stands), "three floors have all of it");
+            // Two floors: the third's go, the rest stay.
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Square, 2, &[], &[]), Ok(Some(0)));
+            assert!(paints.fit(&bag.stands));
+            assert_eq!(parts(&paints, house), ["plain_wall", "plain_wall@2"]);
+            assert_eq!(parts(&paints, 7), ["blanket"]);
+            // The other shape of as many floors keeps them (which parts its
+            // model has, nothing here knows); of one floor, the second's go.
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 2, &[], &[]), Ok(Some(0)));
+            assert!(!paints.fit(&bag.stands));
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 1, &[], &[]), Ok(Some(0)));
+            assert!(paints.fit(&bag.stands));
+            assert_eq!(parts(&paints, house), ["plain_wall"]);
+            // Up again, nothing comes back: those colours went.
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Square, 3, &[], &[]), Ok(Some(0)));
+            assert!(!paints.fit(&bag.stands));
+            assert_eq!(parts(&paints, house), ["plain_wall"]);
+            // Kept with a floor's the house has not, as a server before this
+            // kept it, the colours are read without it.
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Square, 1, &[], &[]), Ok(Some(0)));
+            let kept = Paints(
+                ["plain_wall", "plain_wall@2", "plain_wall@10", "plain_wall@x"]
+                    .iter()
+                    .map(|part| Paint {
+                        id: house,
+                        part: part.to_string(),
+                        colour: [9, 9, 9],
+                    })
+                    .collect(),
+            );
+            assert_eq!(parts(&kept.sane(&bag.stands), house), ["plain_wall", "plain_wall@x"]);
+            // The Wide Roof House, of neither shape, keeps whatever it has.
+            let wide = [Standing {
+                id: house,
+                kind: WIDE_ROOF.to_string(),
+                at: MIDDLE,
+            }];
+            let mut on_it = Paints::default();
+            on_it.set(&wide, house, "plain_wall@2", [1, 1, 1]).unwrap();
+            assert!(!on_it.fit(&wide));
+        }
+
+        #[test]
+        fn a_wide_roof_house_stays_and_is_paid_back_the_day_it_is_changed_for_another() {
+            // One standing with a bed and a door in it, and another in the
+            // bag.
+            let owned = own(&[(WIDE_ROOF, 2), ("singlebed", 1), ("glass_door", 1)]);
+            let stands = vec![stand(1, WIDE_ROOF, MIDDLE), stand(2, "singlebed", ground(1.0, 0.1)), stand(3, "glass_door", wall(1, 0.0))];
+            let mut works = Workings::default();
+            let (bag, settled) = from_kept(0, owned, stands.clone(), None, &mut works);
+            // 50 for the spare. The one that stands stays, and is not paid
+            // for while it does.
+            assert_eq!((settled.coins, settled.gems), (50, 0));
+            assert_eq!(settled.paid, [(WIDE_ROOF.to_string(), 1)]);
+            assert_eq!(settled.says(), "50 coins and 0 gems paid back for wide_roof_house x1; wide_roof_house stands");
+            assert_eq!((bag.stands.clone(), bag.floors), (stands, Floors::default()));
+            assert_eq!(bag.owned, own(&[("singlebed", 1), ("glass_door", 1)]));
+            // Kept and read again, with its floors or by the rules of
+            // before: nothing more, and it stands on.
+            for with_floors in [true, false] {
+                let (again, _, settled) = kept_and_read(&bag, &works, with_floors);
+                assert!(settled.is_nothing() && settled.paid.is_empty());
+                assert_eq!((again, settled.house.as_deref()), (bag.clone(), Some(WIDE_ROOF)));
+            }
+            // It is the house of the plot, moved as one is, until one of
+            // the two shapes is chosen in its place: its price is paid back
+            // then, once, and it is gone for good.
+            let (mut bag, banked) = (bag, Banked::default());
+            assert_eq!(bag.house().map(|house| house.kind.as_str()), Some(WIDE_ROOF));
+            assert_eq!(bag.put(1, WIDE_ROOF, ground(2.0, 0.0)), Ok(()));
+            let before = bag.clone();
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 2, &[3], &[]), Err(No::Floor));
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 1, &[3, 99], &[]), Err(No::None));
+            assert_eq!(bag, before);
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 1, &[3], &[]), Ok(Some(50)));
+            assert_eq!(bag.house(), Some(&stand(1, "square_house_roofless", ground(2.0, 0.0))));
+            assert_eq!((bag.free("glass_door"), bag.count(WIDE_ROOF)), (1, 0));
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Flat, 1, &[], &[]), Ok(None));
+            assert_eq!(choose(&mut bag, &mut works, &banked, Shape::Square, 1, &[], &[]), Ok(Some(0)));
+            assert_eq!(kept_and_read(&bag, &works, false).2.coins, 0);
+        }
+
+        #[test]
+        fn a_bag_from_before_kept_wrongly_is_settled_as_it_was_read_and_loses_nothing() {
+            // Two houses standing, which no device let be: the first stays
+            // and the second is paid back. One standing in a wall, and one
+            // standing that was never owned, stood for nobody and do not
+            // now. A hundred and fifty of one kind were ninety-nine.
+            let owned = own(&[
+                ("square_house_roofless_two_floor", 1),
+                ("square_house_four_floor", 2),
+                ("square_house_two_floor", 150),
+                ("cabinet", 1),
+                ("dresser", 1),
+            ]);
+            let stands = vec![
+                stand(1, "square_house_six_floor", MIDDLE),
+                stand(2, "square_house_four_floor", wall(0, 0.0)),
+                stand(3, "square_house_roofless_two_floor", ground(1.0, 0.0)),
+                stand(4, "square_house_four_floor", ground(5.0, 0.0)),
+                stand(5, "cabinet", ground(2.0, 0.1)),
+                stand(6, "dresser", ground(3.0, 0.1)),
+                stand(3, "square_house_two_floor", ground(4.0, 0.0)),
+            ];
+            // In the cabinet two houses of four floors, a gem house and a
+            // doll; in the dresser a house alone; and in something that
+            // never stood, a house nobody is paid for.
+            let mut works = Workings {
+                held: vec![
+                    Held { id: 5, slots: vec![stack("square_house_four_floor", 2), stack("doll", 1), None, stack("square_house_nine_floor", 1)] },
+                    Held { id: 6, slots: vec![None, stack("square_house", 3)] },
+                    Held { id: 77, slots: vec![stack("square_house_ten_floor", 9)] },
+                ],
+                lit: vec![9],
+            };
+            let (bag, settled) = from_kept(7, owned, stands, None, &mut works);
+            // The Roof Terrace House of two floors stays (the first that
+            // stood). Paid back: three Square Houses out of the dresser,
+            // 150; ninety-nine of two floors, 14,850; four of four floors,
+            // two owned and two in the cabinet, 4,000; and 750 gems for the
+            // one of nine.
+            assert_eq!(settled.house.as_deref(), Some("square_house_roofless_two_floor"));
+            assert_eq!(
+                settled.paid,
+                [
+                    ("square_house".to_string(), 3),
+                    ("square_house_two_floor".to_string(), 99),
+                    ("square_house_four_floor".to_string(), 4),
+                    ("square_house_nine_floor".to_string(), 1),
+                ]
+            );
+            assert_eq!((settled.coins, settled.gems), (150 + 99 * 150 + 4 * 1_000, 750));
+            assert_eq!(bag.stands, [stand(3, "square_house_roofless_two_floor", ground(1.0, 0.0)), stand(5, "cabinet", ground(2.0, 0.1)), stand(6, "dresser", ground(3.0, 0.1))]);
+            assert_eq!(bag.floors, Floors { square: 1, flat: 2 });
+            assert_eq!(bag.owned, own(&[("cabinet", 1), ("dresser", 1)]));
+            // The cabinet keeps its doll where it was, in its eight slots,
+            // and nothing else; the dresser, emptied, is not spoken of; and
+            // what was kept or lit in nothing that stood is gone, as it was
+            // for whoever read it before.
+            let mut slots = vec![None; 8];
+            slots[1] = stack("doll", 1);
+            assert_eq!(works.held, [Held { id: 5, slots }]);
+            assert!(works.lit.is_empty());
+            assert!(THINGS.iter().all(|thing| !is_house(thing.kind) || bag.count(thing.kind) == 0));
+            // Kept and read again, with its floors or without: nothing
+            // more to pay, and nothing changed.
+            for with_floors in [true, false] {
+                let (again, kept, settled) = kept_and_read(&bag, &works, with_floors);
+                assert!(settled.is_nothing() && settled.paid.is_empty(), "{settled:?}");
+                assert_eq!((again, kept), (bag.clone(), works.clone()));
+            }
+        }
+
+        #[test]
+        fn the_house_of_a_plot_is_kept_among_what_is_owned_and_read_out_of_it_again() {
+            let (mut works, banked) = (Workings::default(), Banked::default());
+            // Nothing chosen yet: kept as it is.
+            let mut bag = Bag::new();
+            assert_eq!(bag.owned_as_kept(), bag.owned);
+            assert_eq!(kept_and_read(&bag, &works, true).0, bag);
+            // A Flat House of three floors, with five of the Square's
+            // unlocked besides.
+            for floor in 2..=3 {
+                bag.unlock(Shape::Flat, floor, 10_000).unwrap();
+            }
+            for floor in 2..=5 {
+                bag.unlock(Shape::Square, floor, 100_000).unwrap();
+            }
+            choose(&mut bag, &mut works, &banked, Shape::Flat, 3, &[], &[]).unwrap();
+            bag.put(7, LAMP, ground(4.0, 0.0)).unwrap();
+            let kept = bag.owned_as_kept();
+            assert_eq!((of(&kept, "square_house_roofless_three_floor"), of(&bag.owned, "square_house_roofless_three_floor")), (1, 0));
+            // By the rules of before, everything that stands is owned: so
+            // is what is kept, the house too.
+            for stood in &bag.stands {
+                assert!(of(&kept, &stood.kind) >= bag.standing(&stood.kind), "{}", stood.kind);
+            }
+            // Read with its floors: as it was, nothing paid.
+            let (read, _, settled) = kept_and_read(&bag, &works, true);
+            assert!(settled.is_nothing());
+            assert_eq!(read, bag);
+            // Read after a server of before kept it again, without its
+            // floors: the house stands, nobody is paid for it, and the
+            // floors unlocked are its own three, one of the other shape
+            // (what was unlocked past the house is what such a day costs).
+            let (read, _, settled) = kept_and_read(&bag, &works, false);
+            assert!(settled.is_nothing() && settled.house.as_deref() == Some("square_house_roofless_three_floor"));
+            assert_eq!(read, Bag { floors: Floors { square: 1, flat: 3 }, ..bag.clone() });
+            // A house that server let its owner take back into the bag is
+            // one lying in a bag, and is paid back as one: the Rare one's
+            // 400 coins.
+            let lamp = vec![stand(7, LAMP, ground(4.0, 0.0))];
+            let (read, settled) = from_kept(bag.gems, kept.clone(), lamp.clone(), None, &mut works);
+            assert_eq!((settled.coins, settled.gems, settled.house.clone()), (400, 0, None));
+            assert_eq!((read.owned.clone(), read.stands.clone(), read.floors), (bag.owned.clone(), lamp, Floors::default()));
+            // In a bag kept since, a house stands whether or not it was
+            // written among what is owned: none is lost for want of that.
+            let (read, settled) = from_kept(bag.gems, bag.owned.clone(), bag.stands.clone(), Some(bag.floors), &mut works);
+            assert!(settled.is_nothing());
+            assert_eq!(read, bag);
+            // As many of a kind as may be owned are not made more by it.
+            let mut many = bag.clone();
+            many.owned.push(("square_house_roofless_three_floor".into(), MOST_OF_A_KIND));
+            assert_eq!(of(&many.owned_as_kept(), "square_house_roofless_three_floor"), MOST_OF_A_KIND);
+        }
+
+        #[test]
+        fn the_house_of_a_plot_stands_unowned_and_alone_as_a_bag_is_read() {
+            let kept = Bag {
+                gems: 1,
+                owned: own(&[(LAMP, 1)]),
+                stands: vec![
+                    stand(1, LAMP, ground(1.0, 0.0)),
+                    // A house in a wall is none; the first on the ground
+                    // stays; a second does not, nor one under a number
+                    // something else has.
+                    stand(2, "square_house_four_floor", wall(0, 0.0)),
+                    stand(3, "square_house_roofless_four_floor", MIDDLE),
+                    stand(4, "square_house", ground(3.0, 0.0)),
+                    stand(1, WIDE_ROOF, ground(3.0, 0.0)),
+                    stand(5, "square_house", At::Ground { x: 99.0, y: 0.0, z: 0.0, yaw: 0.0 }),
+                ],
+                floors: Floors { square: 0, flat: 2 },
+            };
+            let bag = kept.sane();
+            assert_eq!(bag.stands, [stand(1, LAMP, ground(1.0, 0.0)), stand(3, "square_house_roofless_four_floor", MIDDLE)]);
+            // As many floors unlocked as the house that stands has; none
+            // fewer than one, or more than a house has.
+            assert_eq!(bag.floors, Floors { square: 1, flat: 4 });
+            assert_eq!(bag.clone().sane(), bag);
+            let high = Bag { floors: Floors { square: 200, flat: 7 }, ..Bag::new() };
+            assert_eq!(high.sane().floors, Floors { square: MOST_FLOORS, flat: 7 });
+            // The house stays where it was among what stands.
+            let first = Bag { stands: vec![stand(9, "square_house", MIDDLE), stand(1, LAMP, ground(1.0, 0.0))], ..Bag::new() };
+            assert_eq!(first.clone().sane(), first);
+        }
+
+        #[test]
+        fn the_house_s_asks_go_over_the_wire_after_everything_else_of_the_bag_s() {
+            let number = |ask: &Ask| postcard::to_allocvec(ask).unwrap()[0];
+            let house = Ask::House { shape: Shape::Flat, floors: 3, back: vec![1, 2, u32::MAX], moved: vec![(5, wall(2, -1.5))] };
+            let unlock = Ask::Unlock { shape: Shape::Square, floor: 10 };
+            assert_eq!((number(&Ask::Withdraw { who: 1, id: 2, coins: 3 }), number(&house), number(&unlock)), (15, 16, 17));
+            for ask in [house, unlock] {
+                let back: Ask = postcard::from_bytes(&postcard::to_allocvec(&ask).unwrap()).unwrap();
+                assert_eq!(back, ask);
+            }
+            // A change of the fullest plot there is, everything on it named,
+            // is one message of no great length.
+            let all = Ask::House {
+                shape: Shape::Square,
+                floors: 10,
+                back: (0..150).map(|id| u32::MAX - id).collect(),
+                moved: (0..150).map(|id| (u32::MAX - 150 - id, At::Wall { wall: 39, along: -12.5, up: 44.5, face: -1 })).collect(),
+            };
+            assert!(postcard::to_allocvec(&all).unwrap().len() < 4_000);
+            // A bag is told with its floors.
+            let bag = Bag { floors: Floors { square: 4, flat: 10 }, ..Bag::new() };
+            let tell = Tell::Yours { asked: 9, bag };
+            assert_eq!(postcard::from_bytes::<Tell>(&postcard::to_allocvec(&tell).unwrap()).unwrap(), tell);
         }
     }
 }
@@ -6652,8 +8473,19 @@ pub struct Moved {
 #[derive(Message, Serialize, Deserialize, Clone, Debug)]
 pub enum Ask {
     /// The first thing a device says: where it already is, so that it is let
-    /// in there rather than moved.
-    Hello { venue: Venue, spot: Spot },
+    /// in there rather than moved; and `plot`, the plot of the town the
+    /// server last stood it by since the app was opened, none if it has
+    /// been stood nowhere yet (since 2026-12-06). With none, where it
+    /// stands is only where it guessed its plot to be before any server
+    /// said: it is left where it says it is only when its plot is that one
+    /// still, kept for it all the while, and otherwise stood where the
+    /// plot it has now arrives ([`land::arrival`]), wherever it says it
+    /// is. (Until then a device was let in wherever it said, unless within
+    /// two metres of the middle of some plot, and so was left on land that
+    /// was not its own whenever it had walked on before the answer came:
+    /// Hajun, 2026-12-05, "there was a bug where soemtime when i open the
+    /// app, i would be standing on a plot that is not my plot".)
+    Hello { venue: Venue, spot: Spot, plot: Option<u8> },
     /// Take me home, or back to the town.
     Travel(Venue),
     /// Pay, and join a game of House Builder: from the House Builder's offer,
@@ -6832,6 +8664,9 @@ pub enum Ask {
     /// ([`cars::PASSENGERS`]). Last, since 2026-12-03, as
     /// [`Ask::Passengers`] is.
     Ride(Option<u64>),
+    /// Something about land ([`land::Ask`], since 2026-12-06, protocol
+    /// 29): what the sign on my plot is to say.
+    Land(land::Ask),
 }
 
 /// Someone in a channel of the town who rides in a car someone else
@@ -7012,6 +8847,12 @@ pub enum Tell {
     /// the anchor to them. What it took comes as their health does
     /// ([`ArenaRound`]).
     Zapped { team: u8, seat: u8 },
+    /// In a game of Bridge Wars, a trap you threw has shut on whoever is
+    /// in `seat` (since 2026-12-06, `bridge_wars::Snares`): told to its
+    /// thrower alone, as it happens, for "Someone stepped on your trap!"
+    /// across their screen. Who is held, and where, everyone in the game
+    /// has ([`Snared`]).
+    Snapped { seat: u8 },
     /// Everyone in your channel of the town who rides in a car someone
     /// else drives, you among them, and with whom ([`Passenger`]): all of
     /// them, as you come into the channel and whenever any of it changes.
@@ -7020,6 +8861,10 @@ pub enum Tell {
     /// to an app that asked ([`Ask::Passengers`]). Last, since 2026-12-03,
     /// with no new protocol.
     Passengers(Vec<Passenger>),
+    /// Something about land ([`land::Tell`], since 2026-12-06, protocol
+    /// 29): what came of asking for your sign to say something. To
+    /// whoever asked.
+    Land(land::Tell),
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -7636,6 +9481,59 @@ mod tests {
     }
 
     #[test]
+    fn a_game_of_fewer_builders_places_only_its_own_and_whoever_left_it_after_whoever_stayed() {
+        let stars = [3, 12, 9, 0, 0, 0, 0, 0];
+        for lot in 0..=u8::MAX {
+            // Eight, nobody gone: the standings as they were.
+            assert_eq!(placings(&stars, lot, GAME_SEATS, 0), standings(&stars, lot), "lot {lot}");
+            // Three: theirs first, by their stars, the seats it had not after.
+            let order = placings(&stars, lot, 3, 0);
+            assert_eq!(order[..3], [1, 2, 0], "lot {lot}");
+            let mut rest = order[3..].to_vec();
+            rest.sort_unstable();
+            assert_eq!(rest, [3, 4, 5, 6, 7], "lot {lot}");
+            // The best house's builder gone: after the two who stayed,
+            // whatever their stars.
+            assert_eq!(placings(&stars, lot, 3, 0b010)[..3], [2, 0, 1], "lot {lot}");
+            assert_eq!(placings(&stars, lot, 3, 0b011)[..3], [2, 1, 0], "lot {lot}");
+        }
+        assert!(left_it(0b100, 2) && !left_it(0b100, 1) && !left_it(u8::MAX, 8));
+    }
+
+    #[test]
+    fn house_builder_pays_its_first_places_and_its_last_nothing_however_many_build() {
+        use rules::{PRIZES, prize};
+        let paid = |seats: usize| (0..seats).map(|place| prize(place, seats)).collect::<Vec<_>>();
+        assert_eq!(paid(2), [400, 0]);
+        assert_eq!(paid(3), [400, 300, 0]);
+        assert_eq!(paid(4), [400, 300, 200, 0]);
+        assert_eq!(paid(5), [400, 300, 200, 150, 0]);
+        assert_eq!(paid(6), [400, 300, 200, 150, 100, 0]);
+        assert_eq!(paid(7), [400, 300, 200, 150, 100, 50, 0]);
+        assert_eq!(paid(GAME_SEATS), [400, 300, 200, 150, 100, 50, 25, 0]);
+        assert_eq!(paid(GAME_SEATS), PRIZES);
+        // The first three always come out ahead of the fee (his "3rd,2nd,
+        // 1st"), each place pays less than the one before, the last
+        // nothing, and first what the card says.
+        for seats in 2..=GAME_SEATS {
+            assert_eq!(prize(0, seats), 400);
+            assert!((0..seats.min(4) - 1).all(|place| prize(place, seats) > rules::ENTRY), "{seats}");
+            assert!((1..seats - 1).all(|place| prize(place, seats) < prize(place - 1, seats)), "{seats}");
+            assert_eq!(prize(seats - 1, seats), 0);
+            assert_eq!(prize(seats, seats), 0);
+        }
+    }
+
+    #[test]
+    fn a_lobby_of_people_alone_waits_for_two_and_less_long_for_more() {
+        use rules::people_wait;
+        assert_eq!((people_wait(0), people_wait(1)), (None, None));
+        assert_eq!(people_wait(2), Some(15.0));
+        assert!((3..GAME_SEATS).all(|people| people_wait(people) == Some(10.0)));
+        assert_eq!(people_wait(GAME_SEATS), Some(0.0));
+    }
+
+    #[test]
     fn a_name_is_two_to_sixteen_plain_characters() {
         assert_eq!(profile::name("  Hajun  ").as_deref(), Some("Hajun"));
         assert_eq!(profile::name("Mochi 482").as_deref(), Some("Mochi 482"));
@@ -8004,9 +9902,11 @@ mod tests {
     fn the_shops_sell_what_the_file_says_for_what_it_says() {
         use bridge_wars::{Shop, buy, price, sold_at};
         let (bare, none) = (Kit::default(), Upgrades::default());
-        // The item shop: the bridge, three swords, three shields and six
-        // things for the buttons.
+        // The item shop: the bridge, three swords, three shields and the
+        // things for the buttons, the trap among them at two amethyst
+        // (Hajun, 2026-12-05: "trap item - 2 amethyst").
         for (ware, cost) in [
+            (Ware::Utility(Utility::Snare), (Item::Amethyst, 2)),
             (Ware::Utility(Utility::Dynamite), (Item::Amethyst, 1)),
             (Ware::Bridge, (Item::Silver, 4)),
             (Ware::Sword(1), (Item::Silver, 10)),
@@ -8052,6 +9952,11 @@ mod tests {
         assert!(price(Ware::Utility(Utility::Dynamite), &sticks, &none).is_some());
         assert_eq!(price(Ware::Utility(Utility::Dynamite), &sticks.holding(Utility::Dynamite, 3), &none), None);
         assert_eq!(bridge_wars::most_held(Utility::Dynamite), 3);
+        // And three traps, as many as lie armed at once.
+        let traps = bare.holding(Utility::Snare, 2);
+        assert!(price(Ware::Utility(Utility::Snare), &traps, &none).is_some());
+        assert_eq!(price(Ware::Utility(Utility::Snare), &traps.holding(Utility::Snare, 3), &none), None);
+        assert_eq!(usize::from(bridge_wars::most_held(Utility::Snare)), bridge_wars::SNARES_EACH);
         // What is aimed and what is drunk; and of what is drunk, what
         // lasts.
         for utility in Utility::ALL {
@@ -8059,6 +9964,7 @@ mod tests {
             assert!(!utility.lasts() || utility.drunk());
         }
         assert!(Utility::Fireball.aimed() && Utility::Builder.aimed() && Utility::Dynamite.aimed() && Utility::Healing.drunk());
+        assert!(Utility::Snare.aimed() && !Utility::Snare.lasts());
         // The healing potion gives half of one's health back ("instantly
         // heal 50% of your health").
         assert_eq!(bridge_wars::HEALING, 0.5);
@@ -8118,9 +10024,9 @@ mod tests {
             assert_eq!((kit.slot_of(utility), kit.held(utility)), (Some(slot), 1));
         }
         assert_eq!(kit.free_slot(), None);
-        // There are seven kinds and five buttons: with five kinds held,
+        // There are eight kinds and five buttons: with five kinds held,
         // another is not to be had until a button is empty.
-        assert_eq!(Utility::ALL.len(), UTILITY_SLOTS + 2);
+        assert_eq!(Utility::ALL.len(), UTILITY_SLOTS + 3);
         assert_eq!(price(Ware::Utility(Utility::Dynamite), &kit, &none), None);
         assert_eq!(price(Ware::Utility(Utility::Leap), &kit, &none), None);
         let held = purse;
@@ -8482,6 +10388,373 @@ mod tests {
         assert_eq!(Blasted::later_of(&[((0, 0, 0), 500.0)]), vec![(0, 0, 0, u16::MAX)]);
         let used = postcard::to_allocvec(&Use::Dynamite { heading: 1.0, far: 6.0 }).unwrap();
         assert_eq!(postcard::from_bytes::<Use>(&used).unwrap(), Use::Dynamite { heading: 1.0, far: 6.0 });
+    }
+
+    /// The ground the trap's tests are played on: a floor 0.25 m up as far
+    /// as 20 m from the middle each way, and off its east side, while
+    /// `plank` says it stands, a plank of a bridge at a plank's own height
+    /// from there to 30 m out. Nothing anywhere else.
+    fn snare_ground(plank: bool) -> impl Fn(Vec2) -> Option<f32> {
+        move |at: Vec2| {
+            if at.x.abs() <= 20.0 && at.y.abs() <= 20.0 {
+                Some(0.25)
+            } else if plank && at.x > 20.0 && at.x <= 30.0 && at.y.abs() <= 0.7 {
+                Some(nav::PLANK_TOP)
+            } else {
+                None
+            }
+        }
+    }
+
+    /// A sixtieth of a second, which the trap's tests go by.
+    const SNARE_FRAME: f32 = 1.0 / 60.0;
+
+    /// Throws a trap for whoever is in `by`, to lie at `spot`, and goes on
+    /// until it is armed, with nobody about: which it is.
+    fn armed_snare(snares: &mut bridge_wars::Snares, by: usize, spot: Vec3, ground: &dyn Fn(Vec2) -> Option<f32>) -> u32 {
+        let lob = bridge_wars::Lob::thrown(Vec3::new(spot.x, spot.y, spot.z + 6.0), 0.0, 6.0, spot.y);
+        assert!(lob.to.distance(spot) < 1e-3, "{:?}", lob.to);
+        let id = snares.throw(by, lob);
+        let nobody = [None; ARENA_SEATS];
+        for _ in 0..240 {
+            if snares.step(SNARE_FRAME, &nobody, ground).armed.contains(&id) {
+                return id;
+            }
+        }
+        panic!("the trap was never armed");
+    }
+
+    #[test]
+    fn a_trap_is_armed_half_a_second_after_it_lands_and_shuts_on_whoever_stands_on_it_then() {
+        use bridge_wars::{Hold, Lob, SNARE_ARMS, SNARE_HOLDS, SnareEnd, Snares, Sprung};
+        let ground = snare_ground(true);
+        // Thrown north, 6 m, at someone of another team who stands there
+        // and does not stir.
+        let lob = Lob::thrown(Vec3::new(0.0, 0.25, 8.0), 0.0, 6.0, 0.25);
+        let there = lob.to;
+        let mut snares = Snares::default();
+        let id = snares.throw(0, lob);
+        let mut standing = [None; ARENA_SEATS];
+        standing[1] = Some(there);
+        let (mut flown, mut landed) = (0.0, None);
+        let snapped = loop {
+            let snapped = snares.step(SNARE_FRAME, &standing, &ground);
+            flown += SNARE_FRAME;
+            if !snapped.sprung.is_empty() {
+                break snapped;
+            }
+            // Until it is armed it lies for everyone to see, and holds
+            // nobody.
+            assert!(flown < 5.0, "it never shut");
+            assert!(snapped.armed.is_empty() && snapped.gone.is_empty() && snapped.freed.is_empty());
+            assert!(snares.hold(1).is_none());
+            let snare = snares.get(id).expect("it is still there");
+            assert!(!snare.armed() && snare.arms_in() > 0.0);
+            assert!((snare.arms_in() - (lob.secs() + SNARE_ARMS - flown)).abs() < 1e-3);
+            if landed.is_none() && snare.lying() {
+                landed = Some(flown);
+            }
+        };
+        // Down when its throw says, and armed half a second after that
+        // (Hajun: "when it lands, after 0.5s it activates").
+        let landed = landed.expect("it came down before it shut");
+        assert!((landed - lob.secs()).abs() <= SNARE_FRAME + 1e-4, "down after {landed} s");
+        assert!((flown - landed - SNARE_ARMS).abs() <= SNARE_FRAME + 1e-4, "armed {} s after", flown - landed);
+        assert_eq!(SNARE_ARMS, 0.5);
+        // Armed, it shut that moment on the one standing on it, and is
+        // gone; they are held at its middle for ten seconds, by whoever
+        // threw it.
+        assert_eq!(snapped.armed, vec![id]);
+        assert_eq!(snapped.sprung, vec![Sprung { id, by: 0, seat: 1, at: there }]);
+        assert_eq!(snapped.gone, vec![(id, SnareEnd::Sprung)]);
+        assert!(snares.laid().is_empty() && snares.get(id).is_none());
+        assert_eq!(snares.hold(1), Some(Hold { at: there, left: SNARE_HOLDS, by: 0 }));
+        assert_eq!(snares.holds().collect::<Vec<_>>(), vec![(1, Hold { at: there, left: SNARE_HOLDS, by: 0 })]);
+        assert_eq!(SNARE_HOLDS, 10.0);
+    }
+
+    #[test]
+    fn whoever_a_trap_holds_is_held_ten_seconds_and_let_go_with_a_moment_to_walk_off() {
+        use bridge_wars::{SNARE_HOLDS, SNARE_SPARE, Snares};
+        let ground = snare_ground(true);
+        let spot = Vec3::new(3.0, 0.25, -4.0);
+        // Two traps of one thrower's, one on the other.
+        let mut snares = Snares::default();
+        let first = armed_snare(&mut snares, 2, spot, &ground);
+        let second = armed_snare(&mut snares, 2, spot, &ground);
+        // Someone of another team walks onto them: the older shuts on
+        // them, and is gone; the other lies there still.
+        let mut feet = [None; ARENA_SEATS];
+        feet[3] = Some(spot + Vec3::X * 0.5);
+        let snapped = snares.step(SNARE_FRAME, &feet, &ground);
+        assert_eq!(snapped.sprung.len(), 1);
+        assert_eq!((snapped.sprung[0].id, snapped.sprung[0].seat, snapped.sprung[0].by, snapped.sprung[0].at), (first, 3, 2, spot));
+        assert_eq!(snares.laid().iter().map(|snare| snare.id).collect::<Vec<_>>(), vec![second]);
+        // Held there, at its middle, for ten seconds, a little less each
+        // moment; and nothing else shuts on them meanwhile, though they
+        // stand on one.
+        feet[3] = Some(spot);
+        let (mut held, mut left) = (0.0, SNARE_HOLDS);
+        loop {
+            let snapped = snares.step(SNARE_FRAME, &feet, &ground);
+            held += SNARE_FRAME;
+            assert!(snapped.sprung.is_empty() && snapped.gone.is_empty(), "after {held} s");
+            if snapped.freed == vec![3] {
+                break;
+            }
+            assert!(snapped.freed.is_empty() && held < 60.0);
+            let hold = snares.hold(3).expect("held still");
+            assert!(hold.at == spot && hold.by == 2 && hold.left < left && hold.left > 0.0);
+            left = hold.left;
+        }
+        assert!((held - SNARE_HOLDS).abs() <= 2.0 * SNARE_FRAME, "held {held} s");
+        assert!(snares.hold(3).is_none() && snares.holds().next().is_none());
+        // Let go, they have a moment to walk off before the other one
+        // shuts on them; standing on it past that, they are held again.
+        let mut spared = 0.0;
+        let snapped = loop {
+            let snapped = snares.step(SNARE_FRAME, &feet, &ground);
+            spared += SNARE_FRAME;
+            if !snapped.sprung.is_empty() {
+                break snapped;
+            }
+            assert!(spared < 60.0 && snares.hold(3).is_none());
+        };
+        assert!((spared - SNARE_SPARE).abs() <= 2.0 * SNARE_FRAME, "spared {spared} s");
+        assert_eq!((snapped.sprung[0].id, snapped.sprung[0].seat), (second, 3));
+        assert!(snares.laid().is_empty() && snares.hold(3).is_some());
+        // Dead, they are held by nothing.
+        assert!(snares.release(3) && !snares.release(3));
+        assert!(snares.hold(3).is_none());
+    }
+
+    #[test]
+    fn a_trap_never_shuts_on_its_thrower_their_teammate_or_a_zombie() {
+        use bridge_wars::{SnareEnd, Snares};
+        let ground = snare_ground(true);
+        let spot = Vec3::new(-5.0, 0.25, 2.0);
+        let mut snares = Snares::default();
+        let id = armed_snare(&mut snares, 0, spot, &ground);
+        // Its thrower, the other of their team, and two zombies, whose
+        // seats are past the players' eight, all walk across it from 3 m
+        // to one side to 3 m to the other, and back: it lies there.
+        assert_eq!(arena_team(4), arena_team(0));
+        let mut feet = vec![None; ARENA_SEATS + 3];
+        for step in (0..=60).chain((0..=60).rev()) {
+            let at = spot + Vec3::X * (-3.0 + 0.1 * step as f32);
+            for seat in [0, 4, ARENA_SEATS, ARENA_SEATS + 2] {
+                feet[seat] = Some(at);
+            }
+            let snapped = snares.step(SNARE_FRAME, &feet, &ground);
+            assert!(snapped.sprung.is_empty() && snapped.gone.is_empty(), "at {at}");
+        }
+        assert!(snares.get(id).is_some_and(|snare| snare.armed()));
+        assert!(snares.holds().next().is_none());
+        // Someone of another team who jumps it goes over it.
+        let mut feet = [None; ARENA_SEATS];
+        for step in 0..=60 {
+            feet[5] = Some(spot + Vec3::new(-3.0 + 0.1 * step as f32, 1.0, 0.0));
+            assert!(snares.step(SNARE_FRAME, &feet, &ground).sprung.is_empty());
+        }
+        // Someone the game puts down far from where they were, as the dead
+        // are when they stand up again, has walked over nothing between
+        // (`Snares::moved`).
+        feet[6] = Some(spot - Vec3::X * 12.0);
+        assert!(snares.step(SNARE_FRAME, &feet, &ground).sprung.is_empty());
+        snares.moved(6);
+        feet[6] = Some(spot + Vec3::X * 12.0);
+        assert!(snares.step(SNARE_FRAME, &feet, &ground).sprung.is_empty());
+        // And someone whose place comes only a few times a second, on one
+        // side of it at one look and on the other at the next, walked
+        // across it and is held: at its middle. (Put on the near side by
+        // the game, from where their jump left them.)
+        snares.moved(5);
+        feet[5] = Some(spot - Vec3::X * 1.5);
+        assert!(snares.step(SNARE_FRAME, &feet, &ground).sprung.is_empty());
+        feet[5] = Some(spot + Vec3::X * 1.5);
+        let snapped = snares.step(SNARE_FRAME, &feet, &ground);
+        assert_eq!(snapped.sprung.len(), 1);
+        assert_eq!((snapped.sprung[0].seat, snapped.sprung[0].by, snapped.sprung[0].at), (5, 0, spot));
+        assert_eq!(snapped.gone, vec![(id, SnareEnd::Sprung)]);
+        assert!(snares.laid().is_empty());
+    }
+
+    #[test]
+    fn a_blast_takes_the_traps_lying_within_it() {
+        use bridge_wars::{BLAST_RADIUS, DYNAMITE_RADIUS, Lob, SNARE_REACH, Snares};
+        let ground = snare_ground(true);
+        let mut snares = Snares::default();
+        let near = armed_snare(&mut snares, 1, Vec3::new(2.0, 0.25, 0.0), &ground);
+        let edge = armed_snare(&mut snares, 1, Vec3::new(0.0, 0.25, DYNAMITE_RADIUS + SNARE_REACH - 0.05), &ground);
+        let past = armed_snare(&mut snares, 5, Vec3::new(0.0, 0.25, -(DYNAMITE_RADIUS + SNARE_REACH + 0.05)), &ground);
+        let far = armed_snare(&mut snares, 1, Vec3::new(9.0, 0.25, 0.0), &ground);
+        // One that lies and is not armed yet, and one still in the air
+        // over the place.
+        let nobody = [None; ARENA_SEATS];
+        let lying = snares.throw(3, Lob::thrown(Vec3::new(-1.0, 0.25, 6.0), 0.0, 6.0, 0.25));
+        while !snares.get(lying).expect("it is there").lying() {
+            snares.step(SNARE_FRAME, &nobody, &ground);
+        }
+        assert!(!snares.get(lying).expect("it is there").armed());
+        let flying = snares.throw(3, Lob::thrown(Vec3::new(1.0, 0.25, 6.0), 0.0, 6.0, 0.25));
+        // A blast far under them takes nothing.
+        assert!(snares.blast(Vec3::new(0.0, -8.0, 0.0), DYNAMITE_RADIUS).is_empty());
+        // A stick of dynamite blowing in the middle takes every one lying
+        // with any of itself within its reach, whoever threw it, armed or
+        // not; and none past that, nor one in the air.
+        assert_eq!(snares.blast(Vec3::new(0.0, 0.25, 0.0), DYNAMITE_RADIUS), vec![near, edge, lying]);
+        assert_eq!(snares.laid().iter().map(|snare| snare.id).collect::<Vec<_>>(), vec![past, far, flying]);
+        // A fireball's burst does as much.
+        assert_eq!(snares.blast(Vec3::new(9.5, 1.0, 0.5), BLAST_RADIUS), vec![far]);
+        assert_eq!(snares.laid().len(), 2);
+    }
+
+    #[test]
+    fn a_trap_falls_with_the_plank_it_lies_on_and_one_thrown_at_nothing_is_lost() {
+        use bridge_wars::{Lob, SnareEnd, Snares};
+        let (standing, taken) = (snare_ground(true), snare_ground(false));
+        let nobody = [None; ARENA_SEATS];
+        // One on a plank of a bridge, and one on the land the bridge
+        // leaves (Hajun: "can be used on bridge").
+        let on_plank = Vec3::new(25.0, nav::PLANK_TOP, 0.0);
+        let mut snares = Snares::default();
+        let bridge = armed_snare(&mut snares, 0, on_plank, &standing);
+        let land = armed_snare(&mut snares, 0, Vec3::new(18.0, 0.25, 0.0), &standing);
+        assert!(snares.step(SNARE_FRAME, &nobody, &standing).gone.is_empty());
+        // The plank goes, to a stick of dynamite, a fireball or the fall
+        // of its bridge: the trap on it goes with it, and the other lies.
+        assert_eq!(snares.step(SNARE_FRAME, &nobody, &taken).gone, vec![(bridge, SnareEnd::Fell)]);
+        assert_eq!(snares.laid().iter().map(|snare| snare.id).collect::<Vec<_>>(), vec![land]);
+        // Whoever one holds on a plank that goes is let go, to fall.
+        let held_on = armed_snare(&mut snares, 0, on_plank, &standing);
+        let mut feet = [None; ARENA_SEATS];
+        feet[1] = Some(on_plank);
+        let snapped = snares.step(SNARE_FRAME, &feet, &standing);
+        assert_eq!(snapped.gone, vec![(held_on, SnareEnd::Sprung)]);
+        assert!(snares.hold(1).is_some());
+        let snapped = snares.step(SNARE_FRAME, &feet, &taken);
+        assert_eq!(snapped.freed, vec![1]);
+        assert!(snares.hold(1).is_none());
+        // One thrown out over the void is lost as it comes down, never
+        // having lain.
+        let lob = Lob::thrown(Vec3::new(0.0, 0.25, -18.0), 0.0, 6.0, 0.25);
+        let lost = snares.throw(4, lob);
+        let mut flown = 0.0;
+        let gone = loop {
+            let snapped = snares.step(SNARE_FRAME, &nobody, &standing);
+            flown += SNARE_FRAME;
+            assert!(snapped.armed.is_empty() && flown < 5.0);
+            if !snapped.gone.is_empty() {
+                break snapped.gone;
+            }
+            assert!(!snares.get(lost).expect("in the air").lying());
+        };
+        assert_eq!(gone, vec![(lost, SnareEnd::Lost)]);
+        assert!((flown - lob.secs()).abs() <= SNARE_FRAME + 1e-4);
+        // One that comes down at the very edge, within a hand's reach of
+        // the ground, lies on it.
+        let edge = Lob::thrown(Vec3::new(0.0, 0.25, -14.3), 0.0, 6.0, 0.25);
+        assert!(edge.to.z < -20.0 && edge.to.z > -20.5);
+        let kept = snares.throw(4, edge);
+        for _ in 0..240 {
+            assert!(snares.step(SNARE_FRAME, &nobody, &standing).gone.is_empty());
+        }
+        assert!(snares.get(kept).is_some_and(|snare| snare.armed()));
+    }
+
+    #[test]
+    fn a_trap_shuts_on_whoever_went_over_it_between_two_looks_however_far_apart_and_not_on_whoever_the_game_put_past_it() {
+        use bridge_wars::Snares;
+        let ground = snare_ground(false);
+        let spot = Vec3::new(0.0, 0.25, 0.0);
+        let sprung = |snapped: &bridge_wars::Snapped| snapped.sprung.iter().map(|sprung| (sprung.id, sprung.seat)).collect::<Vec<_>>();
+        // Someone of another team whose device says where they are seldom
+        // (checked 2026-12-06): 9 m one side of it, and at the next look 9
+        // m the other. They went over it, and are held.
+        let mut snares = Snares::default();
+        let first = armed_snare(&mut snares, 0, spot, &ground);
+        let mut feet = [None; ARENA_SEATS];
+        feet[1] = Some(Vec3::new(-9.0, 0.25, 0.3));
+        assert!(snares.step(SNARE_FRAME, &feet, &ground).sprung.is_empty());
+        feet[1] = Some(Vec3::new(9.0, 0.25, -0.3));
+        assert_eq!(sprung(&snares.step(SNARE_FRAME, &feet, &ground)), [(first, 1)]);
+        // Another of another team, 9 m one side of the next one, whom the
+        // game puts 9 m the other (stood up again): they went over
+        // nothing. Walking back from there over it, a long way between
+        // two looks again, they are held.
+        let second = armed_snare(&mut snares, 0, spot, &ground);
+        let mut feet = [None; ARENA_SEATS];
+        feet[2] = Some(Vec3::new(-9.0, 0.25, 0.0));
+        assert!(snares.step(SNARE_FRAME, &feet, &ground).sprung.is_empty());
+        snares.moved(2);
+        feet[2] = Some(Vec3::new(9.0, 0.25, 0.0));
+        assert!(snares.step(SNARE_FRAME, &feet, &ground).sprung.is_empty());
+        assert!(snares.get(second).is_some_and(|snare| snare.armed()));
+        feet[2] = Some(Vec3::new(-6.0, 0.25, 0.5));
+        assert_eq!(sprung(&snares.step(SNARE_FRAME, &feet, &ground)), [(second, 2)]);
+        // A seat nobody has looked at yet is nothing to forget.
+        snares.moved(ARENA_SEATS + 3);
+    }
+
+    #[test]
+    fn no_more_than_three_of_one_throwers_traps_lie_armed_at_once() {
+        use bridge_wars::{Lob, SNARES_EACH, SnareEnd, Snares};
+        let ground = snare_ground(true);
+        let nobody = [None; ARENA_SEATS];
+        let mut snares = Snares::default();
+        let theirs: Vec<u32> = (0..SNARES_EACH).map(|k| armed_snare(&mut snares, 6, Vec3::new(-10.0 + 4.0 * k as f32, 0.25, 5.0), &ground)).collect();
+        let other = armed_snare(&mut snares, 2, Vec3::new(0.0, 0.25, -10.0), &ground);
+        assert_eq!((SNARES_EACH, snares.laid().len()), (3, 4));
+        // A fourth of that thrower's: all four lie until it is armed, and
+        // as it is, the oldest of theirs is gone. Nobody else's is.
+        let fourth = snares.throw(6, Lob::thrown(Vec3::new(10.0, 0.25, 11.0), 0.0, 6.0, 0.25));
+        let snapped = loop {
+            let snapped = snares.step(SNARE_FRAME, &nobody, &ground);
+            if !snapped.armed.is_empty() {
+                break snapped;
+            }
+            assert!(snapped.gone.is_empty() && snares.laid().len() == 5);
+        };
+        assert_eq!(snapped.armed, vec![fourth]);
+        assert_eq!(snapped.gone, vec![(theirs[0], SnareEnd::Crowded)]);
+        assert_eq!(snares.laid().iter().map(|snare| snare.id).collect::<Vec<_>>(), vec![theirs[1], theirs[2], other, fourth]);
+        assert!(snares.laid().iter().all(|snare| snare.armed()));
+        assert!(snares.step(SNARE_FRAME, &nobody, &ground).gone.is_empty());
+    }
+
+    #[test]
+    fn what_is_sent_of_a_trap_is_small_and_comes_back_as_it_went() {
+        let lob = bridge_wars::Lob::thrown(Vec3::new(3.0, 0.25, 130.0), 0.4, 7.0, 0.24);
+        let thrown = Snare {
+            seat: 5,
+            x: lob.from.x,
+            y: lob.from.y,
+            z: lob.from.z,
+            to_x: lob.to.x,
+            to_y: lob.to.y,
+            to_z: lob.to.z,
+            at: 1_794_000_000.25,
+        };
+        let sent = postcard::to_allocvec(&thrown).unwrap();
+        assert!(sent.len() <= 33, "{} bytes", sent.len());
+        assert_eq!(postcard::from_bytes::<Snare>(&sent).unwrap(), thrown);
+        // A device that has it late has its way through the air as old as
+        // it is by then.
+        let late = thrown.lob(0.3);
+        assert_eq!((late.from, late.to, late.age), (lob.from, lob.to, 0.3));
+        // Who is held: until when, and where.
+        let held = Snared(vec![(1, 1_794_000_010.25, [1.0, 0.25, -3.0]), (6, 1_794_000_012.5, [-40.0, 0.24, 7.5])]);
+        let sent = postcard::to_allocvec(&held).unwrap();
+        assert!(sent.len() <= 1 + 2 * 21, "{} bytes", sent.len());
+        assert_eq!(postcard::from_bytes::<Snared>(&sent).unwrap(), held);
+        assert_eq!(held.hold(6), Some((1_794_000_012.5, Vec3::new(-40.0, 0.24, 7.5))));
+        assert_eq!(held.hold(0), None);
+        assert_eq!(Snared::default().hold(1), None);
+        // Throwing one, and its thrower told that it has shut.
+        let used = postcard::to_allocvec(&Use::Snare { heading: 1.0, far: 6.0 }).unwrap();
+        assert_eq!(postcard::from_bytes::<Use>(&used).unwrap(), Use::Snare { heading: 1.0, far: 6.0 });
+        let told = postcard::to_allocvec(&Tell::Snapped { seat: 4 }).unwrap();
+        assert!(matches!(postcard::from_bytes::<Tell>(&told).unwrap(), Tell::Snapped { seat: 4 }));
     }
 
     #[test]
@@ -9576,7 +11849,11 @@ mod tests {
             };
             assert_eq!(thing.price, own, "{}", thing.kind);
             assert_eq!(thing.resale(), thing.price / 2, "{}", thing.kind);
-            assert_eq!(thing.worth(), thing.rarity.price(), "{}", thing.kind);
+            // A house is worth what its floors cost to unlock, since
+            // 2026-12-06 (`bag::house_tests`); the rest what they cost.
+            if !bag::is_house(thing.kind) {
+                assert_eq!(thing.worth(), thing.rarity.price(), "{}", thing.kind);
+            }
             assert_eq!(bag::thing(thing.kind), Some(thing));
             assert_eq!(THINGS.iter().filter(|other| other.kind == thing.kind).count(), 1, "{} twice", thing.kind);
             // A kind is said over the wire and kept: plain, short, lower case.
@@ -9604,26 +11881,19 @@ mod tests {
     }
 
     #[test]
-    fn a_thing_sold_for_gems_is_paid_for_in_gems_and_sells_back_for_half_of_them() {
-        use bag::{Bag, No};
-        let house = "square_house_five_floor";
-        // Ten gems, as everyone has: not enough for 50, whatever the coins.
-        let mut bag = Bag::new();
-        assert_eq!(bag.buy(house, 1_000_000), Err(No::Gems));
-        assert_eq!((bag.gems, bag.count(house)), (10, 0));
-        // With 60: bought for 50 of them, and the coins left as they were.
-        bag.gems = 60;
-        assert_eq!(bag.buy(house, 7), Ok(7));
-        assert_eq!((bag.gems, bag.count(house)), (10, 1));
-        // Sold back for 25 gems; the coins as they were again.
-        assert_eq!(bag.sell(house, 7), Ok(7));
-        assert_eq!((bag.gems, bag.count(house)), (35, 0));
-        // Half of 125 is 62.
-        let mut bag = Bag { gems: 125, ..Bag::new() };
-        bag.buy("square_house_seven_floor", 0).unwrap();
-        assert_eq!(bag.gems, 0);
-        assert_eq!(bag.sell("square_house_seven_floor", 0), Ok(0));
-        assert_eq!(bag.gems, 62);
+    fn nothing_is_sold_for_gems_since_the_houses_left_the_shop() {
+        use bag::{Bag, Money, No, THINGS};
+        // The six things his list marks "(gem)" are houses, and a house is
+        // a setting of the plot since 2026-12-06: none is bought or sold,
+        // whatever the gems and the coins (until then one of five floors
+        // was 50 gems and sold back for 25).
+        for thing in THINGS.iter().filter(|thing| thing.money == Money::Gems) {
+            assert!(bag::is_house(thing.kind), "{}", thing.kind);
+            let mut bag = Bag { gems: 1_000_000, ..Bag::new() };
+            assert_eq!(bag.buy(thing.kind, 1_000_000), Err(No::House), "{}", thing.kind);
+            assert_eq!(bag.sell(thing.kind, 7), Err(No::House), "{}", thing.kind);
+            assert_eq!((bag.gems, bag.count(thing.kind)), (1_000_000, 0));
+        }
         // And what is sold for coins spends no gems.
         let mut bag = Bag::new();
         assert_eq!(bag.buy("yang", 100_000), Ok(0));
@@ -9712,24 +11982,23 @@ mod tests {
         assert_eq!(bag.free(LAMP), 1);
         assert_eq!(bag.sell(LAMP, 0), Ok(1_250));
         // No more on a plot than a plot is told of at once.
+        // (Three hundred, of four kinds: no more than 99 of one are owned.)
         let mut full = Bag::new();
-        for _ in 0..2 {
-            for _ in 0..60 {
-                full.buy("cafechair", 50).unwrap_or_default();
+        let kinds = ["cafechair", "circletable", "singlebed", "cabinet"];
+        for kind in kinds {
+            for _ in 0..90 {
+                full.buy(kind, 1_000_000).unwrap();
             }
         }
-        for _ in 0..60 {
-            full.buy("circletable", 50).unwrap();
-        }
         let mut stood = 0;
-        for id in 1..=150 {
-            let kind = if id <= 90 { "cafechair" } else { "circletable" };
-            if full.put(id, kind, here).is_ok() {
+        for id in 1..=360_u32 {
+            if full.put(id, kinds[(id as usize - 1) / 90], here).is_ok() {
                 stood += 1;
             }
         }
         assert_eq!((stood, full.stands.len()), (MOST_STANDING, MOST_STANDING));
-        assert_eq!(full.put(999, "circletable", here), Err(No::Full));
+        assert_eq!(MOST_STANDING, 300);
+        assert_eq!(full.put(999, "cabinet", here), Err(No::Full));
     }
 
     #[test]
@@ -9755,6 +12024,7 @@ mod tests {
                 Standing { id: 10, kind: "cafechair".into(), at: At::Ground { x: 99.0, y: 0.0, z: 0.0, yaw: 0.0 } },
                 Standing { id: 11, kind: "cafechair".into(), at: here },
             ],
+            floors: bag::Floors::default(),
         };
         let bag = kept.sane();
         assert_eq!(bag.gems, 3);
@@ -10062,12 +12332,13 @@ mod tests {
         assert_eq!(bytes[0], 2, "after Yours and Theirs");
         assert_eq!(postcard::from_bytes::<bag::Tell>(&bytes).unwrap(), painted);
         assert_eq!(postcard::to_allocvec(&bag::Tell::Theirs { who: 1, stands: Vec::new() }).unwrap()[0], 1);
-        // A plot painted as much as it may be is a few kilobytes too.
+        // A plot painted as much as it may be is one message too, of some
+        // twenty kilobytes (a few, while 400 parts might be painted).
         let most: Vec<bag::Paint> = (0..bag::MOST_PAINTED as u32)
             .map(|n| bag::Paint { id: n + 1_000, part: "desktopedge".into(), colour: [200, 100, 50] })
             .collect();
         let bytes = postcard::to_allocvec(&Tell::Bag(bag::Tell::Painted { who: u64::MAX, asked: 0, paints: most })).unwrap();
-        assert!(bytes.len() < 8_000, "{} bytes", bytes.len());
+        assert!(bytes.len() < 24_000, "{} bytes", bytes.len());
         let tell = Tell::Bag(bag::Tell::Yours { asked: 3, bag: bag.clone() });
         let bytes = postcard::to_allocvec(&tell).unwrap();
         assert_eq!(bytes[0], 19, "Tell::Bag is the twentieth thing a device is told");
@@ -10081,7 +12352,8 @@ mod tests {
             panic!("a plot came back as something else");
         };
         assert_eq!((who, stands), (77, bag.stands.clone()));
-        // A plot as full as it may be is a few kilobytes: one message.
+        // A plot as full as it may be is some fifteen kilobytes: one
+        // message (five, while a hundred things might stand).
         let full: Vec<Standing> = (0..bag::MOST_STANDING as u32)
             .map(|id| Standing {
                 id: id + 1_000,
@@ -10090,6 +12362,6 @@ mod tests {
             })
             .collect();
         let bytes = postcard::to_allocvec(&Tell::Bag(bag::Tell::Theirs { who: u64::MAX, stands: full })).unwrap();
-        assert!(bytes.len() < 6_000, "{} bytes", bytes.len());
+        assert!(bytes.len() < 18_000, "{} bytes", bytes.len());
     }
 }

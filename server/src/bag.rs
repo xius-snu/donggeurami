@@ -79,12 +79,32 @@
 //! changed is told by how many ([`bag::Tell::Coins`]). A piggy bank with
 //! coins in it, or coins on their way into it or out of it, is not taken
 //! back into the bag.
+//!
+//! **The house of a plot** (since 2026-12-06; Hajun, 2026-12-05: "i think for
+//! the house shape, remove it from the inventory and shop. instead i will
+//! make it so its not an item, but rather like a plot setting. so every plot
+//! will always have 1 house shape"): a house is chosen and changed for
+//! another ([`bag::Ask::House`], `bag::choose`), never bought, sold or taken
+//! back, and what it may be is how many floors of its shape are unlocked
+//! ([`bag::Ask::Unlock`], a deal with the database as a purchase is). Which
+//! of what stands in a house still fits the one it is changed for is the
+//! device's to say, the shapes of things being its alone: **taken on trust**
+//! are which things it names to go back into the bag, and where each thing
+//! it names as kept differently stands in the new house (a door's wall and
+//! its place in it); everything else is the rules' own (`bag::choose`). And
+//! **every house that lay in a bag is paid back** as the server starts
+//! ([`settle_houses`]; Hajun's: "only the house standing on a plot counts
+//! toward unlocked floors; every house item lying in a bag is paid back in
+//! full"), a row at a time, the coins, the gems, the bag and what works on
+//! its plot in one transaction; what that would do to a document is
+//! [`settling`], which writes nothing, for whoever tries it on a copy first.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use bevy::prelude::*;
 use bevy_replicon::prelude::*;
-use roundtown_net::bag::{self, Bag, Banked, Paint, Paints, Standing, Workings};
+use postgres::Client;
+use roundtown_net::bag::{self, Bag, Banked, Floors, Paint, Paints, Standing, Workings};
 use roundtown_net::land::Lot;
 use roundtown_net::{Ask, Member, Tell};
 use serde::{Deserialize, Serialize};
@@ -94,22 +114,29 @@ use crate::players::{Account, Body, Everyone, Plays, Who, tell};
 use crate::rooms::{Room, Towns};
 
 /// A bag as it is kept with its account (`players.bag`): what is owned,
-/// what of it stands on the plot, and what of that is painted (nothing, in
-/// a bag kept before 2026-11-22). The gems are a column of their own.
+/// what of it stands on the plot, what of that is painted (nothing, in a
+/// bag kept before 2026-11-22), and how many floors of each shape of house
+/// are unlocked (none said, in one kept before 2026-12-06). The gems are a
+/// column of their own. **The house of the plot is kept among what is
+/// owned, once, as it was while houses were bought** (`Bag::owned_as_kept`):
+/// a server of before, put back for a day, finds it as it knew houses.
 #[derive(Serialize, Deserialize, Default)]
 struct Kept {
     owned: Vec<(String, u16)>,
     stands: Vec<Standing>,
     #[serde(default)]
     paints: Paints,
+    #[serde(default)]
+    floors: Option<Floors>,
 }
 
 /// `bag`, and the colours on its plot, as they are kept with their account.
 pub(crate) fn kept(bag: &Bag, paints: &Paints) -> String {
     let kept = Kept {
-        owned: bag.owned.clone(),
+        owned: bag.owned_as_kept(),
         stands: bag.stands.clone(),
         paints: paints.clone(),
+        floors: Some(bag.floors),
     };
     serde_json::to_string(&kept).unwrap_or_default()
 }
@@ -117,26 +144,180 @@ pub(crate) fn kept(bag: &Bag, paints: &Paints) -> String {
 /// The bag of an account with `gems` gems that keeps `kept` (`players.bag`),
 /// and the colours on its plot: with nothing kept, what everyone begins
 /// with; and whatever was kept wrongly, or cannot be read, put right
-/// ([`Bag::sane`], [`Paints::sane`]).
+/// (`bag::read_kept`, [`Paints::sane`]). **Nothing is paid back here**, where
+/// there is nobody to pay: a house that lay in a bag is paid back as the
+/// server starts ([`settle_houses`]), before any bag is read; and should one
+/// ever be read here all the same, it stays among what is owned, where
+/// nothing can be done with it, until the server next starts.
 pub(crate) fn read(gems: u32, kept: Option<&str>) -> (Bag, Paints) {
     let (bag, paints) = match kept.map(serde_json::from_str::<Kept>) {
-        Some(Ok(kept)) => (
-            Bag {
-                gems,
-                owned: kept.owned,
-                stands: kept.stands,
-            },
-            kept.paints,
-        ),
+        Some(Ok(kept)) => (bag::read_kept(gems, kept.owned, kept.stands, kept.floors), kept.paints),
         Some(Err(error)) => {
             warn!("a bag that will not read ({error}): begun afresh");
             (Bag { gems, ..Bag::new() }, Paints::default())
         }
         None => (Bag { gems, ..Bag::new() }, Paints::default()),
     };
-    let bag = bag.sane();
     let paints = paints.sane(&bag.stands);
     (bag, paints)
+}
+
+/// What settling the bag one account keeps comes to ([`settling`]): what is
+/// paid back, and the account's documents as they are to be kept with it.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct Settling {
+    /// Whether the bag was kept before 2026-12-06, with no floors said.
+    pub from_before: bool,
+    /// What its owner is paid back, and the house that stands.
+    pub settled: bag::Settled,
+    /// The floors unlocked from here on.
+    pub floors: Floors,
+    /// The bag as it is to be kept (`players.bag`).
+    pub bag: String,
+    /// What works on the plot as it is to be kept (`players.workings`), if
+    /// a house was paid back out of something there.
+    pub workings: Option<String>,
+    /// Whatever else of what was kept is not in the bag as it is read, and
+    /// was not before either, said for whoever tries this on a copy first:
+    /// of a kind there is not, more of a kind than may be owned, standing
+    /// unowned. Nothing, of a bag this server kept.
+    pub let_go: Vec<String>,
+}
+
+impl Settling {
+    /// What this does, in a line.
+    pub(crate) fn says(&self) -> String {
+        let mut line = format!("{}; floors unlocked: square {}, flat {}", self.settled.says(), self.floors.square, self.floors.flat);
+        if !self.from_before {
+            line.push_str(" (kept since 2026-12-06)");
+        }
+        if !self.let_go.is_empty() {
+            line.push_str(&format!("; NOT READ, AS IT WAS NOT BEFORE: {}", self.let_go.join(", ")));
+        }
+        line
+    }
+}
+
+/// What settling the houses of one account would do, which keeps the bag
+/// `kept` (`players.bag`) and, on its plot, `workings` (`players.workings`):
+/// **nothing is written here**. `Ok(None)` for a bag that is as it should
+/// be already, kept since 2026-12-06 with no house lying in it; an error,
+/// in words, for one that will not read, which is left as it is.
+///
+/// A bag from before is read as it always was and kept again with its
+/// floors, those of the house that stands on its plot, which stays as it is
+/// with everything in it; and every house that lies in a bag, from before or
+/// not, is paid back in full and gone (`bag::from_kept`). The colours are
+/// kept as they were, and what works on the plot too, but for a house put
+/// away in something there.
+pub(crate) fn settling(kept: &str, workings: Option<&str>) -> Result<Option<Settling>, String> {
+    let was: Kept = serde_json::from_str(kept).map_err(|error| error.to_string())?;
+    // What works there, if it reads: what does not is left as it is, and
+    // nothing is paid back out of it.
+    let works_were = workings.and_then(|workings| serde_json::from_str::<Workings>(workings).ok());
+    let mut works = works_were.clone().unwrap_or_default();
+    let (bag, settled) = bag::from_kept(0, was.owned.clone(), was.stands.clone(), was.floors, &mut works);
+    let from_before = was.floors.is_none();
+    if !from_before && settled.is_nothing() {
+        return Ok(None);
+    }
+    let paid_out_of_things = works_were.is_some_and(|were| were.sane(&bag.stands) != works);
+    // Whatever else is not as it was kept.
+    let mut let_go = Vec::new();
+    let mut kinds: Vec<&str> = was.owned.iter().map(|(kind, _)| kind.as_str()).collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    for kind in kinds.into_iter().filter(|kind| !bag::is_house(kind)) {
+        let had: u32 = was.owned.iter().filter(|(of, _)| of == kind).map(|(_, count)| u32::from(*count)).sum();
+        let has = u32::from(bag.count(kind));
+        if has < had {
+            let_go.push(format!("{} of {kind} owned", had - has));
+        }
+    }
+    for stood in &was.stands {
+        if !bag.stands.contains(stood) && !(bag::is_house(&stood.kind) && settled.paid.iter().any(|(kind, _)| *kind == stood.kind)) {
+            let_go.push(format!("the {} standing under {}", stood.kind, stood.id));
+        }
+    }
+    let paints = was.paints.clone().sane(&bag.stands);
+    if paints.0.len() < was.paints.0.len() {
+        let_go.push(format!("{} colours", was.paints.0.len() - paints.0.len()));
+    }
+    Ok(Some(Settling {
+        from_before,
+        floors: bag.floors,
+        bag: self::kept(&bag, &paints),
+        workings: paid_out_of_things.then(|| kept_workings(&works)),
+        settled,
+        let_go,
+    }))
+}
+
+/// What settling the houses of every account that keeps a bag would do
+/// ([`settling`]), by account, **with nothing written**: for whoever tries
+/// it on a copy of the database first, and what [`settle_houses`] goes by.
+pub(crate) fn would_settle(db: &mut Client) -> Result<Vec<(i64, String, Result<Option<Settling>, String>)>, postgres::Error> {
+    Ok(db
+        .query("SELECT id, bag, workings FROM players WHERE bag IS NOT NULL ORDER BY id", &[])?
+        .iter()
+        .map(|row| {
+            let (id, kept, workings): (i64, String, Option<String>) = (row.get(0), row.get(1), row.get(2));
+            let settling = settling(&kept, workings.as_deref());
+            (id, kept, settling)
+        })
+        .collect())
+}
+
+/// What is written against the coins paid back for houses (`coin_changes`).
+const PAID_BACK: &str = "houses paid back";
+
+/// Settles the houses of every account that keeps a bag, as the server
+/// starts and before anything is read of anyone's land (`accounts::set_up`):
+/// each bag kept before 2026-12-06 is kept again with its floors, and every
+/// house that lay in a bag is paid back in full, in coins or in gems, and
+/// gone ([`settling`]). **One transaction an account**: its coins, its gems,
+/// its bag, what works on its plot and the line saying why change together
+/// or not at all, and only if its bag is still what was read. A line is
+/// logged for each. How many were written, and the coins and gems paid.
+///
+/// Started again, it finds every bag as it should be and writes nothing:
+/// a house is paid back by being taken out of what is owned, so there is
+/// never one to pay for twice.
+pub(crate) fn settle_houses(db: &mut Client) -> Result<(usize, u64, u64), postgres::Error> {
+    let (mut written, mut coins, mut gems) = (0, 0u64, 0u64);
+    for (id, was, settling) in would_settle(db)? {
+        let settling = match settling {
+            Ok(Some(settling)) => settling,
+            Ok(None) => continue,
+            Err(error) => {
+                warn!("account {id}: a bag that will not read ({error}): left as it is");
+                continue;
+            }
+        };
+        let (paid, paid_gems) = (i64::from(settling.settled.coins), i64::from(settling.settled.gems));
+        let mut transaction = db.transaction()?;
+        let done = transaction.execute(
+            "UPDATE players SET coins = coins + $2, gems = gems + $3, bag = $4, workings = COALESCE($5, workings) WHERE id = $1 AND bag = $6",
+            &[&id, &paid, &paid_gems, &settling.bag, &settling.workings, &was],
+        )?;
+        if done != 1 {
+            transaction.rollback()?;
+            warn!("account {id}: its bag changed while its houses were being settled: left for the next start");
+            continue;
+        }
+        if paid != 0 {
+            transaction.execute("INSERT INTO coin_changes (player, amount, reason) VALUES ($1, $2, $3)", &[&id, &paid, &PAID_BACK])?;
+        }
+        transaction.commit()?;
+        info!("account {id}: {}", settling.says());
+        written += 1;
+        coins += u64::from(settling.settled.coins);
+        gems += u64::from(settling.settled.gems);
+    }
+    if written > 0 {
+        info!("the houses of {written} accounts were settled: {coins} coins and {gems} gems paid back");
+    }
+    Ok((written, coins, gems))
 }
 
 /// A person's bag, on their body, and the colours on their plot.
@@ -154,11 +335,15 @@ pub(crate) struct Holds {
 /// A purchase or a sale on its way to the database: the bag as it will be
 /// if it goes through, and the device that asked for it; or coins on their
 /// way into a piggy bank or out of one, the bag as it is: whose plot it is
-/// on, its number there, and how many go in (less than none, out).
+/// on, its number there, and how many go in (less than none, out). Or a
+/// house changed that its owner is paid back for (since 2026-12-06, the Wide
+/// Roof House alone): the bag after, and what works on the plot after, with
+/// whatever went back into the bag out of it.
 struct Dealing {
     after: Bag,
     by: Entity,
     piggy: Option<(u64, u32, i64)>,
+    works: Option<Workings>,
 }
 
 impl Holds {
@@ -169,6 +354,18 @@ impl Holds {
         self.bag.gems = self.bag.gems.saturating_add(gems);
         if let Some(dealing) = self.dealing.as_mut() {
             dealing.after.gems = dealing.after.gems.saturating_add(gems);
+        }
+    }
+
+    /// Tells the device `client` this bag as it stands, unasked, if it
+    /// asked to be told of bags (since 2026-12-06: the gems a season's close
+    /// gives, `rank`, were seen only as it next came online): the bag a
+    /// purchase's answer tells it, and as it sits down ([`tell_its_own`]),
+    /// with as many of its asks answered as have been, so that it takes it
+    /// unless one of its own is on its way, whose answer has the gems too.
+    pub(crate) fn tell_unasked(&self, client: Entity, watchers: &Watchers, tells: &mut MessageWriter<ToClients<Tell>>) {
+        if let Some(&asked) = watchers.0.get(&client) {
+            tell(tells, client, Tell::Bag(bag::Tell::Yours { asked, bag: self.bag.clone() }));
         }
     }
 
@@ -482,7 +679,7 @@ fn act(
                     let gems = i64::from(after.gems) - i64::from(holds.bag.gems);
                     let why = if buying { "bought a thing" } else { "sold a thing" };
                     bank.deal(who, amount, gems, why, kept(&after, &holds.paints));
-                    holds.dealing = Some(Dealing { after, by, piggy: None });
+                    holds.dealing = Some(Dealing { after, by, piggy: None, works: None });
                     return Came::Waits;
                 }
                 Ok(left) => {
@@ -495,6 +692,66 @@ fn act(
                 Err(no) => debug!("{who}: {ask:?} was not done: {no:?}"),
             }
             Came::Nothing
+        }
+        // A floor of a house, for its price: a deal as a purchase is, the
+        // coins and the bag with its floors together or not at all.
+        bag::Ask::Unlock { shape, floor } => {
+            let mut after = holds.bag.clone();
+            match after.unlock(*shape, *floor, body.coins) {
+                Ok(left) if bank.kept() => {
+                    let amount = i64::from(left) - i64::from(body.coins);
+                    bank.deal(who, amount, 0, "unlocked a floor of a house", kept(&after, &holds.paints));
+                    holds.dealing = Some(Dealing { after, by, piggy: None, works: None });
+                    return Came::Waits;
+                }
+                Ok(left) => {
+                    holds.bag = after;
+                    body.coins = left;
+                    if let Some(client) = body.client {
+                        tell(tells, client, Tell::Balance(left));
+                    }
+                }
+                Err(no) => debug!("{who}: {ask:?} was not done: {no:?}"),
+            }
+            Came::Nothing
+        }
+        // The house of the plot, chosen or changed for another: by the
+        // rules' own checks, and on the device's word for which things
+        // still fit it and where (`bag::choose`). Done at once, as standing
+        // a thing is, but where its owner is paid back for the house that
+        // went, the Wide Roof House alone: that is a deal, the coins and the
+        // bag together, and what works on the plot kept after it ([`dealt`]).
+        bag::Ask::House { shape, floors, back, moved } => {
+            let (mut after, mut workings) = (holds.bag.clone(), workshop.of(who));
+            match bag::choose(&mut after, &mut workings, &workshop.banked_for_taking(who), *shape, *floors, back, moved) {
+                Ok(None) => Came::Nothing,
+                Ok(Some(paid_back)) if paid_back > 0 && bank.kept() => {
+                    let mut paints = holds.paints.clone();
+                    paints.fit(&after.stands);
+                    bank.deal(who, i64::from(paid_back), 0, "a house paid back", kept(&after, &paints));
+                    holds.dealing = Some(Dealing { after, by, piggy: None, works: Some(workings) });
+                    return Came::Waits;
+                }
+                Ok(Some(paid_back)) => {
+                    holds.bag = after;
+                    holds.paints.fit(&holds.bag.stands);
+                    if workings != workshop.of(who) {
+                        workshop.works.insert(who, workings);
+                        worked = Some((who, true));
+                    }
+                    if paid_back > 0 {
+                        body.coins = body.coins.saturating_add(paid_back);
+                        if let Some(client) = body.client {
+                            tell(tells, client, Tell::Balance(body.coins));
+                        }
+                    }
+                    Came::Plot
+                }
+                Err(no) => {
+                    debug!("{who}: {ask:?} was not done: {no:?}");
+                    Came::Nothing
+                }
+            }
         }
         bag::Ask::Put { id, kind, at } => match holds.bag.put(*id, kind, *at) {
             Ok(()) => Came::Plot,
@@ -624,6 +881,7 @@ fn act(
                         after: holds.bag.clone(),
                         by,
                         piggy: Some((*whose, *id, into)),
+                        works: None,
                     });
                     return Came::Waits;
                 }
@@ -944,11 +1202,13 @@ fn tell_what_came(
     }
 }
 
-/// A purchase or a sale has been through the database: if it went through,
-/// the body's bag and coins are what it left them, and its device is told
-/// what it has; either way the device that asked is answered, and whatever
-/// was asked of the bag meanwhile is done now, in order, up to the next
-/// purchase or sale, which goes to the database in its turn.
+/// A purchase or a sale has been through the database (or a floor
+/// unlocked, or a house changed that its owner is paid back for): if it
+/// went through, the body's bag and coins are what it left them, and its
+/// device is told what it has; either way the device that asked is
+/// answered, and whatever was asked of the bag meanwhile is done now, in
+/// order, up to the next purchase or sale, which goes to the database in
+/// its turn.
 #[allow(clippy::too_many_arguments)]
 fn dealt(
     mut dealt: MessageReader<Dealt>,
@@ -982,7 +1242,25 @@ fn dealt(
             }
         }
         if let Some(left) = answered.left {
+            // A house changed: what stands on the plot is other than it
+            // was, the colours of whatever went back into the bag go, and
+            // what works there is as it is without what went back, kept now
+            // that the bag is (a server stopped between the two has the
+            // bag, and lets go of what was kept in nothing that stands).
+            let changed = holds.bag.stands != dealing.after.stands;
             holds.bag = dealing.after;
+            if changed {
+                let Holds { bag, paints, .. } = &mut *holds;
+                paints.fit(&bag.stands);
+                towns.record(holds.lot(own(&accounts, body, member)));
+                came.push(Came::Plot);
+            }
+            if let Some(works) = dealing.works
+                && works != workshop.of(answered.id)
+            {
+                bank.keep_workings(answered.id, kept_workings(&works), None);
+                workshop.works.insert(answered.id, works);
+            }
             body_of.coins = left;
             if let Some(client) = body_of.client {
                 tell(&mut tells, client, Tell::Balance(left));
@@ -1108,7 +1386,7 @@ fn seat_news(
 mod tests {
     use bevy::ecs::system::RunSystemOnce;
     use roundtown_net::At;
-    use roundtown_net::bag::{CAR, LAMP};
+    use roundtown_net::bag::{CAR, LAMP, Shape};
 
     use super::*;
 
@@ -1156,6 +1434,186 @@ mod tests {
         // And colours kept of what does not stand are let go of.
         let stray = r#"{"owned":[["streetlamp",1]],"stands":[],"paints":[{"id":4,"part":"lampostbody","colour":[1,2,3]}]}"#;
         assert_eq!(read(10, Some(stray)).1, Paints::default());
+    }
+
+    #[test]
+    fn the_house_of_a_plot_is_kept_among_what_is_owned_with_the_floors_unlocked() {
+        let mut bag = Bag::new();
+        bag.unlock(Shape::Square, 2, 5_000).unwrap();
+        bag.unlock(Shape::Flat, 2, 5_000).unwrap();
+        bag.unlock(Shape::Flat, 3, 5_000).unwrap();
+        assert_eq!(bag::choose(&mut bag, &mut Workings::default(), &Banked::default(), Shape::Square, 2, &[], &[]), Ok(Some(0)));
+        bag.put(9, LAMP, here()).unwrap();
+        let mut paints = Paints::default();
+        paints.set(&bag.stands, 1, "plain_wall@2", [1, 2, 3]).unwrap();
+        let document = kept(&bag, &paints);
+        assert!(document.contains(r#"["square_house_two_floor",1]"#), "{document}");
+        assert!(document.contains(r#""floors":{"square":2,"flat":3}"#), "{document}");
+        // Read back, it is as it was: the house standing, not owned.
+        let (read_back, painted) = read(10, Some(&document));
+        assert_eq!((&read_back, &painted), (&bag, &paints));
+        assert_eq!(read_back.count("square_house_two_floor"), 0);
+        // And kept again, the same document: as often as it is read.
+        assert_eq!(kept(&read_back, &painted), document);
+        // As a server of before 2026-12-06 read it: everything that stands
+        // is owned, the house too, so that it lets go of nothing.
+        let was: Kept = serde_json::from_str(&document).unwrap();
+        for stood in &was.stands {
+            assert!(was.owned.iter().any(|(kind, count)| *kind == stood.kind && *count >= 1), "{} stands unowned", stood.kind);
+        }
+    }
+
+    /// A bag as it was kept before 2026-12-06: what was owned, what stood
+    /// and what was painted, and nothing of floors.
+    fn kept_before(owned: &[(&str, u16)], stands: &[Standing], paints: &Paints) -> String {
+        serde_json::json!({ "owned": owned, "stands": stands, "paints": paints }).to_string()
+    }
+
+    fn stand(id: u32, kind: &str, at: At) -> Standing {
+        Standing { id, kind: kind.into(), at }
+    }
+
+    fn on_the_floor(x: f32, y: f32) -> At {
+        At::Ground { x, y, z: 0.5, yaw: 0.0 }
+    }
+
+    /// A Square House of three floors standing, a bed on each floor and a
+    /// door in it, the wall of its second floor painted and a blanket; two
+    /// spare houses and one bought with gems in the bag.
+    fn three_floors_and_spares() -> (String, Vec<Standing>, Paints) {
+        let stands = vec![
+            stand(1, "square_house_three_floor", At::Ground { x: 1.0, y: 0.0, z: 2.0, yaw: 0.5 }),
+            stand(2, "singlebed", on_the_floor(1.0, 0.1)),
+            stand(3, "singlebed", on_the_floor(1.0, 5.1)),
+            stand(4, "singlebed", on_the_floor(1.0, 10.1)),
+            stand(5, "classic_door", At::Wall { wall: 0, along: 0.5, up: 0.1, face: 1 }),
+        ];
+        let paints = Paints(vec![
+            Paint { id: 1, part: "plain_wall@2".into(), colour: [10, 20, 30] },
+            Paint { id: 3, part: "blanket".into(), colour: [1, 2, 3] },
+        ]);
+        let owned = [
+            (LAMP, 1),
+            ("singlebed", 3),
+            ("classic_door", 1),
+            ("square_house", 1),
+            ("square_house_roofless_two_floor", 1),
+            ("square_house_three_floor", 1),
+            ("square_house_five_floor", 1),
+            (CAR, 1),
+        ];
+        (kept_before(&owned, &stands, &paints), stands, paints)
+    }
+
+    #[test]
+    fn a_bag_from_before_keeps_its_house_and_everything_in_it_and_is_paid_back_every_house_in_the_bag() {
+        let (document, stands, paints) = three_floors_and_spares();
+        let settling = settling(&document, None).unwrap().expect("a bag from before");
+        // 50 for the Square House and 150 for the Roof Terrace House of two
+        // floors; 50 gems for the Square House of five.
+        assert!(settling.from_before);
+        assert_eq!((settling.settled.coins, settling.settled.gems), (200, 50));
+        assert_eq!(settling.floors, Floors { square: 3, flat: 1 });
+        assert_eq!(settling.workings, None);
+        assert!(settling.let_go.is_empty(), "{:?}", settling.let_go);
+        assert_eq!(
+            settling.says(),
+            "200 coins and 50 gems paid back for square_house x1, square_house_five_floor x1, square_house_roofless_two_floor x1; square_house_three_floor stands; floors unlocked: square 3, flat 1"
+        );
+        // Kept, it is everything that stood, where it stood, painted as it
+        // was; nothing owned of houses but the one that stands, as kept;
+        // and everything else owned as it was.
+        let (bag, painted) = read(7, Some(&settling.bag));
+        assert_eq!((&bag.stands, &painted, bag.floors, bag.gems), (&stands, &paints, Floors { square: 3, flat: 1 }, 7));
+        assert_eq!(bag.owned, vec![(LAMP.to_string(), 1), ("singlebed".to_string(), 3), ("classic_door".to_string(), 1), (CAR.to_string(), 1)]);
+        // Settled again, there is nothing to do: not a coin more.
+        assert_eq!(super::settling(&settling.bag, None), Ok(None));
+    }
+
+    #[test]
+    fn bags_from_before_with_no_house_standing_a_wide_roof_house_and_no_house_at_all() {
+        // Nothing standing but a lamp, and four houses in the bag.
+        let lamp = [stand(4, LAMP, here())];
+        let four = kept_before(
+            &[(LAMP, 1), ("square_house", 2), ("square_house_ten_floor", 1), ("square_house_roofless_seven_floor", 1), (CAR, 1)],
+            &lamp,
+            &Paints::default(),
+        );
+        let settling = super::settling(&four, None).unwrap().unwrap();
+        assert_eq!((settling.settled.coins, settling.settled.gems, settling.settled.house.clone()), (100_100, 125, None));
+        assert_eq!(settling.floors, Floors::default());
+        let (bag, _) = read(10, Some(&settling.bag));
+        assert_eq!((bag.owned.clone(), bag.stands.clone(), bag.house()), (Bag::new().owned, lamp.to_vec(), None));
+        assert_eq!(super::settling(&settling.bag, None), Ok(None));
+        // A Wide Roof House standing with a bed and a door in it, and
+        // another in the bag: 50 for the one in the bag; the one that
+        // stands stays as it is, to be paid back the day it is changed.
+        let wide = [stand(1, bag::WIDE_ROOF, bag::MIDDLE), stand(2, "singlebed", on_the_floor(1.0, 0.1)), stand(3, "glass_door", At::Wall { wall: 1, along: 0.0, up: 0.1, face: 1 })];
+        let document = kept_before(&[(bag::WIDE_ROOF, 2), ("singlebed", 1), ("glass_door", 1)], &wide, &Paints::default());
+        let settling = super::settling(&document, None).unwrap().unwrap();
+        assert_eq!((settling.settled.coins, settling.settled.gems, settling.settled.house.as_deref()), (50, 0, Some(bag::WIDE_ROOF)));
+        assert_eq!(settling.floors, Floors::default());
+        let (bag, _) = read(10, Some(&settling.bag));
+        assert_eq!((bag.stands.clone(), bag.count(bag::WIDE_ROOF)), (wide.to_vec(), 0));
+        assert_eq!(super::settling(&settling.bag, None), Ok(None));
+        // No house at all: kept again with a floor of each shape to
+        // choose, nothing paid, nothing else changed; and then left alone.
+        let plain = kept_before(&[(LAMP, 1), (CAR, 1)], &lamp, &Paints::default());
+        let settling = super::settling(&plain, None).unwrap().unwrap();
+        assert!(settling.from_before && settling.settled.is_nothing() && settling.let_go.is_empty());
+        assert_eq!(settling.says(), "nothing to pay back; no house stands; floors unlocked: square 1, flat 1");
+        assert_eq!(read(10, Some(&settling.bag)), read(10, Some(&plain)));
+        assert_eq!(super::settling(&settling.bag, None), Ok(None));
+        // One that will not read is left as it is, and said.
+        assert!(super::settling("{not json", None).is_err());
+    }
+
+    #[test]
+    fn a_house_put_away_in_a_cabinet_is_paid_back_to_whose_plot_it_is_on_and_one_left_in_a_bag_since_too() {
+        // A cabinet standing with two houses and a doll in it.
+        let stands = [stand(1, "square_house", bag::MIDDLE), stand(2, "cabinet", on_the_floor(2.0, 0.1))];
+        let document = kept_before(&[("square_house", 1), ("cabinet", 1)], &stands, &Paints::default());
+        let works = Workings {
+            held: vec![bag::Held {
+                id: 2,
+                slots: vec![
+                    Some(bag::Stack { kind: "square_house_four_floor".into(), count: 2 }),
+                    Some(bag::Stack { kind: "doll".into(), count: 1 }),
+                ],
+            }],
+            lit: Vec::new(),
+        };
+        let settling = super::settling(&document, Some(&kept_workings(&works))).unwrap().unwrap();
+        assert_eq!((settling.settled.coins, settling.settled.gems), (2_000, 0));
+        assert_eq!(settling.settled.paid, [("square_house_four_floor".to_string(), 2)]);
+        // What works there is kept without them, the doll where it was.
+        let after: Workings = serde_json::from_str(settling.workings.as_deref().expect("what works there, changed")).unwrap();
+        assert_eq!(after.slots(2)[1], Some(bag::Stack { kind: "doll".into(), count: 1 }));
+        assert!(after.slots(2).iter().flatten().all(|stack| !bag::is_house(&stack.kind)));
+        // Settled again with what was kept of both: nothing.
+        assert_eq!(super::settling(&settling.bag, settling.workings.as_deref()), Ok(None));
+        // With nothing of houses in it, what works there is left as it is.
+        let dolls = Workings { held: vec![bag::Held { id: 2, slots: vec![Some(bag::Stack { kind: "doll".into(), count: 3 })] }], lit: Vec::new() };
+        assert_eq!(super::settling(&document, Some(&kept_workings(&dolls))).unwrap().unwrap().workings, None);
+        // And what works there that will not read is left as it is.
+        assert_eq!(super::settling(&document, Some("{not json")).unwrap().unwrap().workings, None);
+        // A bag kept since with a house lying in it, which nothing puts
+        // there: paid back all the same, and then there is none.
+        let mut since: Kept = serde_json::from_str(&settling.bag).unwrap();
+        since.owned.push(("square_house_six_floor".into(), 1));
+        since.owned.push(("square_house".into(), 2));
+        let since = serde_json::to_string(&since).unwrap();
+        let again = super::settling(&since, None).unwrap().expect("a house lying in a bag");
+        assert!(!again.from_before);
+        assert_eq!((again.settled.coins, again.settled.paid.clone()), (2_600, vec![("square_house".to_string(), 2), ("square_house_six_floor".to_string(), 1)]));
+        assert_eq!(read(0, Some(&again.bag)).0.stands, stands);
+        assert_eq!(super::settling(&again.bag, None), Ok(None));
+        // What was never read is said, and is not in the bag as it is kept:
+        // a kind there is not, and something standing that was not owned.
+        let odd = kept_before(&[("a_castle", 2), (LAMP, 1)], &[stand(1, "singlebed", here()), stand(2, LAMP, here())], &Paints::default());
+        let settling = super::settling(&odd, None).unwrap().unwrap();
+        assert_eq!(settling.let_go, ["2 of a_castle owned", "the singlebed standing under 1"]);
+        assert!(settling.says().ends_with("; NOT READ, AS IT WAS NOT BEFORE: 2 of a_castle owned, the singlebed standing under 1"), "{}", settling.says());
     }
 
     /// A server with no database, one channel of the town, and `people`
@@ -1355,18 +1813,17 @@ mod tests {
         assert!(matches!(&heard[1], Tell::Bag(bag::Tell::Yours { asked: 4, .. })), "{heard:?}");
         // With no database the bag is remembered for when they are back.
         assert!(!app.world().resource::<Remembered>().0[&100].0.has_car());
-        // A house sold for gems (since 2026-11-25): not with ten gems; with
-        // sixty, for fifty of them, the coins as they were.
-        let house = "square_house_five_floor";
-        ask(&mut app, devices[0], bag::Ask::Buy(house.into()));
-        assert_eq!((bag_of(&app, bodies[0]).count(house), bag_of(&app, bodies[0]).gems), (0, 10));
+        // No house is bought (since 2026-12-06), for coins or for gems,
+        // whatever there is of either: answered, and nothing changed.
         app.world_mut().get_mut::<Holds>(bodies[0]).unwrap().bag.gems = 60;
         let _ = told(&mut app, devices[0]);
-        ask(&mut app, devices[0], bag::Ask::Buy(house.into()));
-        assert_eq!((bag_of(&app, bodies[0]).count(house), bag_of(&app, bodies[0]).gems), (1, 10));
-        assert_eq!(app.world().get::<Body>(bodies[0]).unwrap().coins, 8_350);
-        let heard = told(&mut app, devices[0]);
-        assert!(matches!(&heard[..], [Tell::Balance(8_350), Tell::Bag(bag::Tell::Yours { bag, .. })] if bag.gems == 10), "{heard:?}");
+        for house in ["square_house", "square_house_five_floor", bag::WIDE_ROOF] {
+            ask(&mut app, devices[0], bag::Ask::Buy(house.into()));
+            assert_eq!((bag_of(&app, bodies[0]).count(house), bag_of(&app, bodies[0]).gems), (0, 60));
+            assert_eq!(app.world().get::<Body>(bodies[0]).unwrap().coins, 8_350);
+            let heard = told(&mut app, devices[0]);
+            assert!(matches!(&heard[..], [Tell::Bag(bag::Tell::Yours { bag, .. })] if bag.gems == 60), "{heard:?}");
+        }
     }
 
     #[test]
@@ -1906,6 +2363,494 @@ mod tests {
         app.world_mut().run_system_once(dealt).unwrap();
         assert_eq!((coins_of(&app, bodies[1]), app.world().resource::<Workshop>().banked_of(100)), (750, Banked(vec![(1, 250)])));
         assert!(app.world().resource::<Workshop>().pending.is_empty());
+    }
+
+    /// What `told` says stands on `who`'s plot, the last time it was said.
+    fn stands_told(told: &[Tell], who: u64) -> Option<Vec<Standing>> {
+        told.iter().rev().find_map(|tell| match tell {
+            Tell::Bag(bag::Tell::Theirs { who: whose, stands }) if *whose == who => Some(stands.clone()),
+            _ => None,
+        })
+    }
+
+    /// The bag `told` says is the device's own, the last time it was said.
+    fn bag_told(told: &[Tell]) -> Option<Bag> {
+        told.iter().rev().find_map(|tell| match tell {
+            Tell::Bag(bag::Tell::Yours { bag, .. }) => Some(bag.clone()),
+            _ => None,
+        })
+    }
+
+    fn choose(shape: Shape, floors: u8, back: &[u32], moved: &[(u32, At)]) -> bag::Ask {
+        bag::Ask::House {
+            shape,
+            floors,
+            back: back.to_vec(),
+            moved: moved.to_vec(),
+        }
+    }
+
+    #[test]
+    fn a_house_is_chosen_unlocked_and_changed_and_the_channel_is_told_and_none_is_bought_or_taken_back() {
+        let (mut app, bodies, devices) = town(2);
+        give(&mut app, bodies[0], "singlebed", 1);
+        give(&mut app, bodies[0], "classic_door", 1);
+        // The Flat House, chosen: in the middle of the plot, for nothing,
+        // and the other is told what stands there.
+        ask(&mut app, devices[0], choose(Shape::Flat, 1, &[], &[]));
+        let house = bag_of(&app, bodies[0]).house().cloned().expect("a house");
+        assert_eq!((house.kind.as_str(), house.at), ("square_house_roofless", bag::MIDDLE));
+        assert_eq!(coins_of(&app, bodies[0]), 1_000);
+        assert_eq!(bag_told(&told(&mut app, devices[0])).and_then(|bag| bag.house().cloned()), Some(house.clone()));
+        assert_eq!(stands_told(&told(&mut app, devices[1]), 100), Some(vec![house.clone()]));
+        // Asked again, it is answered and nobody else is told anything.
+        ask(&mut app, devices[0], choose(Shape::Flat, 1, &[], &[]));
+        assert_eq!(told(&mut app, devices[0]).len(), 1);
+        assert!(told(&mut app, devices[1]).is_empty());
+        // A bed in it and a door in its wall; the house moved, as anything
+        // is.
+        let moved_to = At::Ground { x: 2.0, y: 0.0, z: -1.0, yaw: 1.5 };
+        ask(&mut app, devices[0], bag::Ask::Put { id: house.id, kind: house.kind.clone(), at: moved_to });
+        ask(&mut app, devices[0], bag::Ask::Put { id: 7, kind: "singlebed".into(), at: here() });
+        let in_wall = |wall: u8| At::Wall { wall, along: 0.5, up: 0.1, face: 1 };
+        ask(&mut app, devices[0], bag::Ask::Put { id: 8, kind: "classic_door".into(), at: in_wall(0) });
+        assert_eq!(bag_of(&app, bodies[0]).stands.len(), 3);
+        told(&mut app, devices[0]);
+        told(&mut app, devices[1]);
+        // No house is bought, sold, stood out of a bag or taken back:
+        // answered each time, and nothing changes.
+        let before = (bag_of(&app, bodies[0]), coins_of(&app, bodies[0]));
+        for refused in [
+            bag::Ask::Buy("square_house".into()),
+            bag::Ask::Buy("square_house_five_floor".into()),
+            bag::Ask::Sell(house.kind.clone()),
+            bag::Ask::Put { id: 99, kind: "square_house".into(), at: here() },
+            bag::Ask::Take { id: house.id },
+            // Nor two floors chosen that are not unlocked, nor the third
+            // unlocked before the second, nor the Square House with the bed
+            // taken back twice.
+            choose(Shape::Flat, 2, &[], &[]),
+            bag::Ask::Unlock { shape: Shape::Flat, floor: 3 },
+            choose(Shape::Square, 1, &[7, 7], &[]),
+        ] {
+            ask(&mut app, devices[0], refused.clone());
+            assert_eq!((bag_of(&app, bodies[0]), coins_of(&app, bodies[0])), before, "{refused:?}");
+            assert_eq!(told(&mut app, devices[0]).len(), 1, "{refused:?}");
+            assert!(told(&mut app, devices[1]).is_empty(), "{refused:?}");
+        }
+        // The second floor of the Square House, unlocked for its thousand
+        // coins: told the balance and the bag, and nobody else anything.
+        ask(&mut app, devices[0], bag::Ask::Unlock { shape: Shape::Square, floor: 2 });
+        assert_eq!((coins_of(&app, bodies[0]), bag_of(&app, bodies[0]).floors), (0, Floors { square: 2, flat: 1 }));
+        let heard = told(&mut app, devices[0]);
+        assert!(matches!(&heard[..], [Tell::Balance(0), Tell::Bag(bag::Tell::Yours { bag, .. })] if bag.floors.square == 2), "{heard:?}");
+        assert!(told(&mut app, devices[1]).is_empty());
+        // Asked again, it is not the next floor, and nothing is paid twice;
+        // nor is the third, for which there are no coins.
+        for again in [2, 3] {
+            ask(&mut app, devices[0], bag::Ask::Unlock { shape: Shape::Square, floor: again });
+            assert_eq!((coins_of(&app, bodies[0]), bag_of(&app, bodies[0]).floors.square), (0, 2));
+        }
+        told(&mut app, devices[0]);
+        // Changed for the Square House of two floors, the bed going back
+        // into the bag and the door kept under another wall's number: the
+        // same house where it stood, and the other is told the plot.
+        ask(&mut app, devices[0], choose(Shape::Square, 2, &[7], &[(8, in_wall(4))]));
+        let bag = bag_of(&app, bodies[0]);
+        let stands = vec![stand(house.id, "square_house_two_floor", moved_to), stand(8, "classic_door", in_wall(4))];
+        assert_eq!((&bag.stands, bag.free("singlebed"), bag.free("classic_door")), (&stands, 1, 0));
+        assert_eq!(coins_of(&app, bodies[0]), 0);
+        assert_eq!(bag_told(&told(&mut app, devices[0])), Some(bag.clone()));
+        assert_eq!(stands_told(&told(&mut app, devices[1]), 100), Some(stands));
+        // With no database it is remembered with the bag, and the town
+        // knows the land by it.
+        assert_eq!(app.world().resource::<Remembered>().0[&100].0, bag);
+        assert_eq!(app.world().resource::<Towns>().land_of(100).map(|lot| lot.stands.len()), Some(2));
+    }
+
+    /// A bank that keeps, and what it is asked to do: nothing listens at
+    /// the other end of it here, and its answers are written by hand.
+    fn with_a_database(app: &mut App) -> std::sync::mpsc::Receiver<crate::accounts::Job> {
+        let (sent, jobs) = std::sync::mpsc::channel();
+        let (answers, done) = std::sync::mpsc::channel();
+        // Kept open, as the database's thread keeps its end.
+        std::mem::forget(answers);
+        app.insert_resource(Bank::Database { jobs: sent, done: std::sync::Mutex::new(done) });
+        jobs
+    }
+
+    #[test]
+    fn with_a_database_a_floor_unlocked_is_a_deal_and_what_is_asked_meanwhile_waits() {
+        let (mut app, bodies, devices) = town(2);
+        let jobs = with_a_database(&mut app);
+        ask(&mut app, devices[0], choose(Shape::Flat, 1, &[], &[]));
+        assert!(matches!(jobs.try_recv(), Ok(crate::accounts::Job::Bag { id: 100, .. })));
+        told(&mut app, devices[0]);
+        told(&mut app, devices[1]);
+        // The second floor: sent to the database with the bag as it will
+        // be, its floors in it; nothing changes and nothing is said yet.
+        ask(&mut app, devices[0], bag::Ask::Unlock { shape: Shape::Flat, floor: 2 });
+        let Ok(crate::accounts::Job::Deal { id: 100, amount: -1_000, gems: 0, bag: document, .. }) = jobs.try_recv() else {
+            panic!("no deal went to the database");
+        };
+        assert!(document.contains(r#""floors":{"square":1,"flat":2}"#) && document.contains(r#"["square_house_roofless",1]"#), "{document}");
+        assert_eq!((coins_of(&app, bodies[0]), bag_of(&app, bodies[0]).floors.flat), (1_000, 1));
+        assert!(told(&mut app, devices[0]).is_empty());
+        // Two floors chosen meanwhile wait behind it, and are done once it
+        // has gone through, on the bag it left.
+        ask(&mut app, devices[0], choose(Shape::Flat, 2, &[], &[]));
+        assert_eq!(bag_of(&app, bodies[0]).house().map(|house| house.kind.clone()).as_deref(), Some("square_house_roofless"));
+        answer_the_deal(&mut app, Some(0));
+        let bag = bag_of(&app, bodies[0]);
+        assert_eq!((coins_of(&app, bodies[0]), bag.floors.flat), (0, 2));
+        assert_eq!(bag.house().map(|house| house.kind.as_str()), Some("square_house_roofless_two_floor"));
+        assert!(matches!(jobs.try_recv(), Ok(crate::accounts::Job::Bag { id: 100, .. })));
+        let heard = told(&mut app, devices[0]);
+        assert!(matches!(heard[0], Tell::Balance(0)), "{heard:?}");
+        assert_eq!(bag_told(&heard), Some(bag.clone()));
+        assert_eq!(stands_told(&told(&mut app, devices[1]), 100).map(|stands| stands[0].kind.clone()).as_deref(), Some("square_house_roofless_two_floor"));
+        // One the database turns down changes nothing, and is answered.
+        app.world_mut().get_mut::<Body>(bodies[0]).unwrap().coins = 3_000;
+        ask(&mut app, devices[0], bag::Ask::Unlock { shape: Shape::Flat, floor: 3 });
+        assert!(matches!(jobs.try_recv(), Ok(crate::accounts::Job::Deal { amount: -3_000, .. })));
+        answer_the_deal(&mut app, None);
+        assert_eq!((coins_of(&app, bodies[0]), bag_of(&app, bodies[0])), (3_000, bag));
+        assert_eq!(told(&mut app, devices[0]).len(), 1);
+        // And one the rules turn down never goes there.
+        ask(&mut app, devices[0], bag::Ask::Unlock { shape: Shape::Flat, floor: 5 });
+        assert!(jobs.try_recv().is_err());
+    }
+
+    /// The first of `bodies` given a Wide Roof House from before, standing,
+    /// with a cabinet in it that has two hamburgers in it.
+    fn with_a_wide_roof_house(app: &mut App, body: Entity) {
+        let stands = [stand(1, bag::WIDE_ROOF, bag::MIDDLE), stand(2, "cabinet", on_the_floor(2.0, 0.1))];
+        let document = kept_before(&[(bag::WIDE_ROOF, 1), ("cabinet", 1), (LAMP, 1)], &stands, &Paints(vec![Paint { id: 2, part: "wood".into(), colour: [9, 9, 9] }]));
+        let (bag, paints) = read(10, Some(&document));
+        assert_eq!(bag.house().map(|house| house.kind.as_str()), Some(bag::WIDE_ROOF));
+        let mut holds = app.world_mut().get_mut::<Holds>(body).unwrap();
+        (holds.bag, holds.paints) = (bag, paints);
+        let mut works = Workings::default();
+        let mut hamburgers = Bag::new();
+        hamburgers.take_in("hamburger", 2).unwrap();
+        bag::stow(&mut hamburgers, &mut works, &stands, 2, 0, "hamburger", 2).unwrap();
+        app.world_mut().resource_mut::<Workshop>().works.insert(100, works);
+    }
+
+    #[test]
+    fn a_wide_roof_house_changed_is_paid_back_its_price_once_with_what_went_back_into_the_bag() {
+        // With no database: at once.
+        let (mut app, bodies, devices) = town(2);
+        with_a_wide_roof_house(&mut app, bodies[0]);
+        ask(&mut app, devices[0], choose(Shape::Square, 1, &[2], &[]));
+        let bag = bag_of(&app, bodies[0]);
+        assert_eq!(bag.stands, [stand(1, "square_house", bag::MIDDLE)]);
+        assert_eq!((bag.free("cabinet"), bag.count("hamburger"), bag.count(bag::WIDE_ROOF)), (1, 2, 0));
+        assert_eq!(coins_of(&app, bodies[0]), 1_050);
+        assert!(app.world().resource::<Workshop>().of(100).is_empty());
+        assert!(app.world().get::<Holds>(bodies[0]).unwrap().paints.0.is_empty());
+        let heard = told(&mut app, devices[0]);
+        assert!(heard.iter().any(|tell| matches!(tell, Tell::Balance(1_050))), "{heard:?}");
+        assert_eq!(stands_told(&told(&mut app, devices[1]), 100).map(|stands| stands.len()), Some(1));
+        // Changed again, for the other shape: nothing more is paid.
+        ask(&mut app, devices[0], choose(Shape::Flat, 1, &[], &[]));
+        assert_eq!(coins_of(&app, bodies[0]), 1_050);
+
+        // With a database: a deal, the coins and the bag together, and
+        // nothing changed until it answers.
+        let (mut app, bodies, devices) = town(2);
+        let jobs = with_a_database(&mut app);
+        with_a_wide_roof_house(&mut app, bodies[0]);
+        ask(&mut app, devices[0], bag::Ask::Workings);
+        told(&mut app, devices[0]);
+        let before = bag_of(&app, bodies[0]);
+        ask(&mut app, devices[0], choose(Shape::Square, 1, &[2], &[]));
+        let Ok(crate::accounts::Job::Deal { id: 100, amount: 50, gems: 0, why, bag: document }) = jobs.try_recv() else {
+            panic!("no deal went to the database");
+        };
+        assert_eq!(why, "a house paid back");
+        // The bag as it will be: the Square House standing, kept among
+        // what is owned, the Wide Roof House nowhere, the cabinet's colour
+        // gone with it into the bag.
+        assert!(document.contains(r#"["square_house",1]"#) && !document.contains(bag::WIDE_ROOF) && !document.contains("wood"), "{document}");
+        assert_eq!((bag_of(&app, bodies[0]), coins_of(&app, bodies[0])), (before.clone(), 1_000));
+        assert!(!app.world().resource::<Workshop>().of(100).is_empty());
+        assert!(told(&mut app, devices[0]).is_empty() && told(&mut app, devices[1]).is_empty());
+        // Turned down, nothing changes.
+        answer_the_deal(&mut app, None);
+        assert_eq!((bag_of(&app, bodies[0]), coins_of(&app, bodies[0])), (before, 1_000));
+        assert!(!app.world().resource::<Workshop>().of(100).is_empty());
+        assert!(jobs.try_recv().is_err());
+        told(&mut app, devices[0]);
+        // Gone through: the house, the cabinet and its hamburgers in the
+        // bag, the coins as the database says, what works on the plot kept
+        // after the bag, and everyone told.
+        ask(&mut app, devices[0], choose(Shape::Square, 1, &[2], &[]));
+        assert!(matches!(jobs.try_recv(), Ok(crate::accounts::Job::Deal { amount: 50, .. })));
+        answer_the_deal(&mut app, Some(1_050));
+        let bag = bag_of(&app, bodies[0]);
+        assert_eq!(bag.stands, [stand(1, "square_house", bag::MIDDLE)]);
+        assert_eq!((bag.free("cabinet"), bag.count("hamburger"), coins_of(&app, bodies[0])), (1, 2, 1_050));
+        assert!(app.world().resource::<Workshop>().of(100).is_empty());
+        assert!(app.world().get::<Holds>(bodies[0]).unwrap().paints.0.is_empty());
+        assert!(matches!(jobs.try_recv(), Ok(crate::accounts::Job::Workings { owner: 100, bag: None, .. })));
+        assert!(jobs.try_recv().is_err());
+        let heard = told(&mut app, devices[0]);
+        assert!(matches!(heard[0], Tell::Balance(1_050)), "{heard:?}");
+        assert_eq!(bag_told(&heard), Some(bag));
+        assert_eq!(workings_told(&heard, 100), [Workings::default()]);
+        assert_eq!(stands_told(&told(&mut app, devices[1]), 100).map(|stands| stands.len()), Some(1));
+        assert_eq!(app.world().resource::<Towns>().land_of(100).map(|lot| lot.stands.len()), Some(1));
+    }
+
+    /// The database a test is to be run on, named by `RT_TEST_DB` (as
+    /// `RT_DB` is written), which has to be called something ending in
+    /// `_scratch`, as `accounts`' own tests have it: these change accounts.
+    fn scratch() -> Client {
+        let url = std::env::var("RT_TEST_DB").expect("RT_TEST_DB: a scratch database");
+        let mut db = crate::accounts::connect(&url).expect("the scratch database");
+        let name: String = db.query_one("SELECT current_database()", &[]).expect("its name").get(0);
+        assert!(name.ends_with("_scratch"), "{name} is not a scratch database: its name has to end in _scratch");
+        db
+    }
+
+    /// Everything of every account that settling its houses may touch, and
+    /// what it must not: its number, name, look, coins, gems, bag, what
+    /// works on its plot and the coins in its piggy banks.
+    type Row = (i64, String, String, i64, i64, Option<String>, Option<String>, Option<String>);
+
+    fn rows(db: &mut Client) -> Vec<Row> {
+        db.query("SELECT id, name, look, coins, gems, bag, workings, banked FROM players ORDER BY id", &[])
+            .expect("players")
+            .iter()
+            .map(|row| (row.get(0), row.get(1), row.get(2), row.get(3), row.get(4), row.get(5), row.get(6), row.get(7)))
+            .collect()
+    }
+
+    /// The lines written against coins paid back for houses, by account.
+    fn paid_back(db: &mut Client) -> Vec<(i64, i64)> {
+        db.query("SELECT player, amount FROM coin_changes WHERE reason = $1 ORDER BY player, id", &[&PAID_BACK])
+            .expect("the lines")
+            .iter()
+            .map(|row| (row.get(0), row.get(1)))
+            .collect()
+    }
+
+    /// Made-up accounts with bags as they were kept before 2026-12-06,
+    /// taken through the server's start, twice, against a real Postgres: an
+    /// empty database nobody else is using, its name ending in `_scratch`,
+    /// named by `RT_TEST_DB`, which this empties, fills and leaves filled.
+    #[test]
+    #[ignore = "needs a scratch Postgres: RT_TEST_DB"]
+    fn the_database_s_houses_are_settled_as_the_server_starts_once_and_whole() {
+        let mut db = scratch();
+        db.batch_execute("DROP TABLE IF EXISTS messages, friend_requests, friends, coin_changes, devices, players CASCADE;").expect("emptied");
+        db.batch_execute(crate::accounts::SCHEMA).expect("the tables");
+        let none = Paints::default();
+        let lamp = [stand(4, LAMP, here())];
+        let (three_floors, stood, painted) = three_floors_and_spares();
+        let four = kept_before(&[(LAMP, 1), ("square_house", 2), ("square_house_ten_floor", 1), ("square_house_roofless_seven_floor", 1), (CAR, 1)], &lamp, &none);
+        let wide = [stand(1, bag::WIDE_ROOF, bag::MIDDLE), stand(2, "singlebed", on_the_floor(1.0, 0.1))];
+        let wide_roof = kept_before(&[(bag::WIDE_ROOF, 2), ("singlebed", 1)], &wide, &none);
+        let plain = kept_before(&[(LAMP, 1), (CAR, 1)], &lamp, &none);
+        let cabinet = [stand(1, "square_house", bag::MIDDLE), stand(2, "cabinet", on_the_floor(2.0, 0.1))];
+        let with_a_cabinet = kept_before(&[("square_house", 1), ("cabinet", 1)], &cabinet, &none);
+        let in_it = kept_workings(&Workings {
+            held: vec![bag::Held {
+                id: 2,
+                slots: vec![Some(bag::Stack { kind: "square_house_four_floor".into(), count: 2 }), Some(bag::Stack { kind: "doll".into(), count: 1 })],
+            }],
+            lit: Vec::new(),
+        });
+        let people: [(&str, i64, i64, Option<&str>, Option<&str>); 7] = [
+            ("Mochi", 1_000, 10, Some(&three_floors), None),
+            ("Dubu", 5, 0, Some(&four), None),
+            ("Kong", 77, 3, Some(&wide_roof), None),
+            ("Bobby", 12, 10, Some(&plain), None),
+            ("Nari", 0, 10, None, None),
+            ("Sol", 9, 1, Some(&with_a_cabinet), Some(&in_it)),
+            ("Odd", 1, 1, Some("{not json"), None),
+        ];
+        for (name, coins, gems, kept, workings) in people {
+            db.execute(
+                "INSERT INTO players (name, look, coins, gems, bag, workings) VALUES ($1, 'boy', $2, $3, $4, $5)",
+                &[&name, &coins, &gems, &kept, &workings],
+            )
+            .expect("an account");
+        }
+        let before = rows(&mut db);
+        // What it would do, with nothing written.
+        let would = would_settle(&mut db).expect("read");
+        assert_eq!(rows(&mut db), before);
+        assert_eq!(would.len(), 6);
+        // The server starts.
+        let first = crate::accounts::set_up(&mut db).expect("set up");
+        let after = rows(&mut db);
+        let of = |rows: &[Row], name: &str| rows.iter().find(|row| row.1 == name).cloned().expect("the account");
+        // Coins and gems: each as it was and what was paid back.
+        let money = |name: &str| (of(&after, name).3, of(&after, name).4);
+        assert_eq!(money("Mochi"), (1_200, 60));
+        assert_eq!(money("Dubu"), (100_105, 125));
+        assert_eq!(money("Kong"), (127, 3));
+        assert_eq!(money("Bobby"), (12, 10));
+        assert_eq!(money("Nari"), (0, 10));
+        assert_eq!(money("Sol"), (2_009, 1));
+        assert_eq!(money("Odd"), (1, 1));
+        // A line for each account paid coins, and no other.
+        let id = |name: &str| of(&after, name).0;
+        assert_eq!(paid_back(&mut db), [(id("Mochi"), 200), (id("Dubu"), 100_100), (id("Kong"), 50), (id("Sol"), 2_000)]);
+        // The bags: every one that read is kept with its floors; the one
+        // that kept none still keeps none; the one that would not read is
+        // as it was.
+        for name in ["Mochi", "Dubu", "Kong", "Bobby", "Sol"] {
+            let kept: Kept = serde_json::from_str(of(&after, name).5.as_deref().expect("a bag")).expect("it reads");
+            assert!(kept.floors.is_some(), "{name}");
+        }
+        assert_eq!((of(&after, "Nari").5, of(&after, "Odd").5.as_deref()), (None, Some("{not json")));
+        // The house that stood stands, with everything in it where it was
+        // and painted as it was, and its floors are unlocked; no house is
+        // owned.
+        let (bag, paints) = read(of(&after, "Mochi").4 as u32, of(&after, "Mochi").5.as_deref());
+        assert_eq!((&bag.stands, &paints, bag.floors, bag.gems), (&stood, &painted, Floors { square: 3, flat: 1 }, 60));
+        assert!(bag.owned.iter().all(|(kind, _)| !bag::is_house(kind)));
+        let (bag, _) = read(0, of(&after, "Dubu").5.as_deref());
+        assert_eq!((bag.house(), bag.stands.as_slice(), bag.owned.clone()), (None, &lamp[..], Bag::new().owned));
+        let (bag, _) = read(0, of(&after, "Kong").5.as_deref());
+        assert_eq!((bag.stands.as_slice(), bag.count(bag::WIDE_ROOF), bag.floors), (&wide[..], 0, Floors::default()));
+        assert_eq!(read(0, of(&after, "Bobby").5.as_deref()), read(0, Some(&plain)));
+        // The cabinet keeps its doll, and nothing of houses.
+        let works: Workings = serde_json::from_str(of(&after, "Sol").6.as_deref().expect("what works")).unwrap();
+        assert_eq!(works.slots(2)[1], Some(bag::Stack { kind: "doll".into(), count: 1 }));
+        assert!(works.slots(2).iter().flatten().all(|stack| !bag::is_house(&stack.kind)));
+        // Nothing else of anyone changed.
+        for (was, is) in before.iter().zip(&after) {
+            assert_eq!((was.0, &was.1, &was.2, &was.7), (is.0, &is.1, &is.2, &is.7));
+        }
+        // Everyone's land is read as it is now.
+        assert_eq!(first.lands.len(), 6);
+        let land = first.lands.iter().find(|land| land.name == "Mochi").unwrap();
+        assert_eq!(lot_kept(land.id, &land.name, &land.look, &land.bag).stands, stood);
+        // Started again, and again: nothing changes, not a coin.
+        for _ in 0..2 {
+            assert_eq!(crate::accounts::set_up(&mut db).expect("set up again"), first);
+            assert_eq!(rows(&mut db), after);
+            assert_eq!(settle_houses(&mut db).expect("settled again"), (0, 0, 0));
+            assert_eq!(paid_back(&mut db).len(), 4);
+        }
+        assert!(would_settle(&mut db).expect("read").iter().all(|(_, _, would)| matches!(would, Ok(None) | Err(_))));
+        // A server of before 2026-12-06, put back for a day, keeps a bag
+        // again by its own rules: everything it read, without the floors.
+        // Brought forward, that bag is kept again with its floors, the
+        // house standing, and nobody is paid a second time.
+        let kept: Kept = serde_json::from_str(of(&after, "Mochi").5.as_deref().unwrap()).unwrap();
+        let as_before = serde_json::json!({ "owned": kept.owned, "stands": kept.stands, "paints": kept.paints }).to_string();
+        db.execute("UPDATE players SET bag = $2 WHERE id = $1", &[&id("Mochi"), &as_before]).expect("kept as before");
+        assert_eq!(settle_houses(&mut db).expect("brought forward"), (1, 0, 0));
+        assert_eq!(rows(&mut db), after);
+        // And had its owner taken the house back into the bag that day,
+        // which that server let them: it is one lying in a bag, paid back
+        // as one, the Rare one's 400 coins.
+        let in_the_bag = serde_json::json!({ "owned": kept.owned, "stands": kept.stands[1..], "paints": kept.paints }).to_string();
+        db.execute("UPDATE players SET bag = $2 WHERE id = $1", &[&id("Mochi"), &in_the_bag]).expect("kept as before");
+        assert_eq!(settle_houses(&mut db).expect("brought forward"), (1, 400, 0));
+        assert_eq!(of(&rows(&mut db), "Mochi").3, 1_600);
+        assert_eq!(settle_houses(&mut db).expect("settled again"), (0, 0, 0));
+    }
+
+    /// What settling the houses of the accounts there are would do, **with
+    /// nothing written**: for a copy of the server's own database, its name
+    /// ending in `_scratch` (`RT_TEST_DB`), to be looked at before anything
+    /// is deployed. A line for each account whose bag would be written,
+    /// by its number and nothing of whose it is; run with `--nocapture`.
+    #[test]
+    #[ignore = "needs a copy of the database: RT_TEST_DB"]
+    fn what_settling_the_houses_of_the_accounts_there_are_would_do() {
+        let mut db = scratch();
+        let before = rows(&mut db);
+        let would = would_settle(&mut db).expect("read");
+        let (mut written, mut coins, mut gems, mut odd) = (0, 0u64, 0u64, 0);
+        for (id, _, would) in &would {
+            match would {
+                Ok(None) => {}
+                Ok(Some(settling)) => {
+                    println!("account {id}: {}", settling.says());
+                    written += 1;
+                    coins += u64::from(settling.settled.coins);
+                    gems += u64::from(settling.settled.gems);
+                    odd += usize::from(!settling.let_go.is_empty());
+                }
+                Err(error) => println!("account {id}: a bag that will not read ({error}): left as it is"),
+            }
+        }
+        println!(
+            "{} accounts, {} of them keeping a bag: {written} bags would be written, {coins} coins and {gems} gems paid back; {odd} with something that was never read",
+            before.len(),
+            would.len()
+        );
+        assert_eq!(rows(&mut db), before, "something was written");
+    }
+
+    /// The accounts there are, taken through the settling of their houses:
+    /// for a copy of the server's own database, its name ending in
+    /// `_scratch` (`RT_TEST_DB`), before the server is first started on the
+    /// real one with houses as a setting of the plot. **It writes to the
+    /// copy** what starting the server would. Every account has what it
+    /// had and what was paid back, to the coin; whatever stood stands;
+    /// nothing else of it changed; and a second time changes nothing.
+    #[test]
+    #[ignore = "needs a copy of the database: RT_TEST_DB"]
+    fn the_accounts_there_are_have_their_houses_settled_once() {
+        let mut db = scratch();
+        db.batch_execute(crate::accounts::SCHEMA).expect("the tables");
+        let before = rows(&mut db);
+        let lines_before = paid_back(&mut db).len();
+        let would = would_settle(&mut db).expect("read");
+        let (written, coins, gems) = settle_houses(&mut db).expect("settled");
+        let after = rows(&mut db);
+        assert_eq!(before.len(), after.len(), "an account came or went");
+        let mut paid_lines = 0;
+        for (was, is) in before.iter().zip(&after) {
+            let id = was.0;
+            // Its name, its look and the coins in its piggy banks, never.
+            assert_eq!((was.0, &was.1, &was.2, &was.7), (is.0, &is.1, &is.2, &is.7), "account {id}");
+            let settling = would.iter().find(|(of, ..)| *of == id).and_then(|(_, _, would)| would.as_ref().ok().cloned().flatten());
+            let Some(settling) = settling else {
+                assert_eq!(was, is, "account {id} was to be left as it is");
+                continue;
+            };
+            assert_eq!(is.3, was.3 + i64::from(settling.settled.coins), "account {id}: its coins");
+            assert_eq!(is.4, was.4 + i64::from(settling.settled.gems), "account {id}: its gems");
+            assert_eq!(is.5.as_deref(), Some(settling.bag.as_str()), "account {id}: its bag");
+            assert_eq!(is.6, settling.workings.clone().or(was.6.clone()), "account {id}: what works on its plot");
+            paid_lines += usize::from(settling.settled.coins > 0);
+            // What stood stands, where it stood, but what was never read;
+            // the house of the plot among it, and no other house anywhere.
+            let was_kept: Kept = serde_json::from_str(was.5.as_deref().expect("a bag")).expect("it read");
+            let (bag, _) = read(0, is.5.as_deref());
+            for stood in &was_kept.stands {
+                let never_read = settling.let_go.iter().any(|gone| *gone == format!("the {} standing under {}", stood.kind, stood.id));
+                let second_house = bag::is_house(&stood.kind) && bag.house() != Some(stood);
+                assert!(bag.stands.contains(stood) || never_read || second_house, "account {id}: the {} under {} no longer stands", stood.kind, stood.id);
+            }
+            assert!(bag.owned.iter().all(|(kind, _)| !bag::is_house(kind)), "account {id}: a house is still owned");
+            assert_eq!(bag.house().map(|house| house.kind.clone()), settling.settled.house, "account {id}: its house");
+            // Everything owned that is no house, as many as there were.
+            for (kind, count) in &was_kept.owned {
+                if !bag::is_house(kind) && roundtown_net::bag::thing(kind).is_some() {
+                    assert_eq!(bag.count(kind), (*count).min(bag::MOST_OF_A_KIND), "account {id}: its {kind}");
+                }
+            }
+        }
+        assert_eq!(paid_back(&mut db).len(), lines_before + paid_lines, "the lines saying why");
+        println!("{} accounts: {written} bags written, {coins} coins and {gems} gems paid back", before.len());
+        // A second time, and the whole start after it: nothing.
+        assert_eq!(settle_houses(&mut db).expect("settled again"), (0, 0, 0));
+        assert_eq!(rows(&mut db), after);
+        crate::accounts::set_up(&mut db).expect("set up");
+        let started: Vec<Row> = rows(&mut db);
+        for (was, is) in after.iter().zip(&started) {
+            assert_eq!((was.3, was.4, &was.5, &was.6), (is.3, is.4, &is.5, &is.6), "account {}", was.0);
+        }
     }
 
     #[test]

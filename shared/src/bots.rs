@@ -32,7 +32,7 @@ use crate::bridge_wars::{
     AIR_DRAG, BLIND_SIGHT, BOT_PUNCH_EVERY, BRIDGE_A_BUY, BUILDER_METRES, BUS_HALF_LENGTH, BUS_HALF_WIDTH, BUS_SPEED, BUSES,
     DRINK_SECS, DRINK_SLOW, DYNAMITE_FURTHEST, DYNAMITE_FUSE, DYNAMITE_NEAREST, DYNAMITE_RADIUS, FAST, LANES, Traffic,
     crossing_at, FIREBALL_RANGE, FORGE_SPEED, ANCHOR_HEALTH, HURT_TIME, anchor_most,
-    GROUND_DRAG, HUNT_RADIUS, KNOCK_BACK, KNOCK_UP, Mint, Outfits, REACH, RUN_SPEED, SPRINT_BONUS, builder_speed, interval,
+    GROUND_DRAG, HUNT_RADIUS, KNOCK_BACK, KNOCK_UP, Laid, Mint, Outfits, REACH, RUN_SPEED, SPRINT_BONUS, builder_speed, interval,
     leap_speed, price,
 };
 use crate::nav::{BODY, Gap, Nav, Region, Span};
@@ -172,6 +172,124 @@ const STICK_WAKES: (f32, f32) = (0.75, 2.0);
 const STICK_WAKES_SOONER: (f32, f32) = (0.4, 1.0);
 const STICK_BUSY: f32 = 0.25;
 const STICK_AHEAD: f32 = 0.5;
+/// A bot and the traps (since 2026-12-06, `bridge_wars::Snares`; Hajun,
+/// 2026-12-05: "some ai should be updated so they use it too"), every
+/// number of it a spread thrown afresh for each life, each trap or each
+/// throw (his rule for them), and all of them mine. What each is for is
+/// [`SnareWays`]'s, which has them thrown for a life: how far off it sees
+/// one of another team's come down, in metres; how near the line it walks
+/// it lets the middle of one it knows of come; how likely it is to jump
+/// one on its way rather than go round it, for all the jumping about it
+/// does ([`Temper::bouncy`]); how far into the stretch it could take off
+/// from and clear one it takes off ([`snare_cleared`]); how likely it is
+/// to step off one it stands by, over what it reads of a game
+/// ([`Temper::wits`]), and how long after it knew of it, in seconds, for
+/// one that reads a game least; how far from another of its team's it
+/// lays one, in metres; how near its anchor someone of another team is
+/// for it to lay one for them there, and how slowly they go for it to
+/// lay it at their feet, in metres a second; how fast someone coming over
+/// a bridge at it comes for it to lay one ahead of them; from how near to
+/// how far behind it, how fast and how straight at it someone comes after
+/// it for it to lay one on its own way, and how hurt it is (a share of
+/// its health); and how far off everyone is for it to lay one at the
+/// mouth of a bridge with nothing else to do. Then how long after
+/// throwing one it may throw the next, in seconds; and how many times a
+/// second, about, it throws one where one would do something, as it
+/// comes upon such a place, and at the mouth of a bridge onto its island
+/// ([`Squad::snare_spot`]).
+const SNARE_SEEN: (f32, f32) = (18.0, 40.0);
+const SNARE_SHY: (f32, f32) = (1.3, 2.0);
+const SNARE_LEAPS: (f32, f32) = (0.05, 0.55);
+const SNARE_TAKE_OFF: (f32, f32) = (0.15, 0.55);
+const SNARE_MINDS: (f32, f32) = (0.35, 0.65);
+const SNARE_WAKES: (f32, f32) = (0.2, 1.8);
+const SNARE_APART: (f32, f32) = (2.2, 4.0);
+const SNARE_GUARD: (f32, f32) = (10.0, 18.0);
+const SNARE_STILL: (f32, f32) = (0.9, 2.2);
+const SNARE_COMES: (f32, f32) = (1.2, 3.0);
+const SNARE_CHASED: [(f32, f32); 2] = [(7.0, 11.0), (18.0, 28.0)];
+const SNARE_CHASER: (f32, f32) = (2.2, 4.0);
+const SNARE_STRAIGHT: (f32, f32) = (0.55, 0.85);
+const SNARE_HURT: (f32, f32) = (0.4, 0.75);
+const SNARE_ALONE: (f32, f32) = (18.0, 32.0);
+const SNARE_AGAIN: (f32, f32) = (6.0, 14.0);
+const SNARE_KEEN: f32 = 2.5;
+const SNARE_IDLE: f32 = 0.25;
+
+/// How a bot goes about the traps this life ([`SNARE_SEEN`] and the rest
+/// have what each is for): thrown the first time it has need of them
+/// ([`Squad::snare_ways`]), and again each time it stands up (since
+/// 2026-12-06; until the coordinator's checker found them fixed that day,
+/// all but the first two were the same for every bot always).
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct SnareWays {
+    sight: f32,
+    shy: f32,
+    leaps: f32,
+    take_off: f32,
+    minds: f32,
+    wakes: (f32, f32),
+    apart: f32,
+    guard: f32,
+    still: f32,
+    comes: f32,
+    chased: (f32, f32),
+    chaser: f32,
+    straight: f32,
+    hurt: f32,
+    alone: f32,
+}
+
+impl SnareWays {
+    fn throw(dice: &mut Dice, temper: Temper) -> Self {
+        let mut around = |(low, high): (f32, f32)| dice.around(low, high);
+        // Quicker to step off the more it reads a game: a Grandmaster in
+        // about half the time.
+        let slow = 1.0 - 0.5 * temper.wits;
+        Self {
+            sight: around(SNARE_SEEN),
+            shy: around(SNARE_SHY),
+            leaps: around(SNARE_LEAPS) * (0.4 + temper.bouncy),
+            take_off: around(SNARE_TAKE_OFF),
+            minds: (around(SNARE_MINDS) + 0.35 * temper.wits).min(1.0),
+            wakes: (SNARE_WAKES.0 * slow, SNARE_WAKES.1 * slow),
+            apart: around(SNARE_APART),
+            guard: around(SNARE_GUARD),
+            still: around(SNARE_STILL),
+            comes: around(SNARE_COMES),
+            chased: (around(SNARE_CHASED[0]), around(SNARE_CHASED[1])),
+            chaser: around(SNARE_CHASER),
+            straight: around(SNARE_STRAIGHT),
+            hurt: around(SNARE_HURT),
+            alone: around(SNARE_ALONE),
+        }
+    }
+}
+
+/// A trap of another team's that a bot saw come down ([`Squad::see_snares`]),
+/// by number (`bridge_wars::Laid::id`), and what it means to do about it,
+/// thrown as it saw it: whether, on its way, it jumps it where it could go
+/// round it; and whether, standing by it, it steps off it, and from when,
+/// by the game's time.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Known {
+    id: u32,
+    jumps: bool,
+    wakes: Option<f32>,
+}
+
+/// From how long after a body leaves the ground in a jump of its own until
+/// how long after, in seconds, its feet are over the reach of a trap
+/// (`bridge_wars::SNARE_TALL`): a jump begun with the trap's reach ahead
+/// of it by as far as it goes in the first, and ended with that reach
+/// behind it by as far as it goes in the second, has cleared it.
+fn snare_cleared() -> (f32, f32) {
+    let tall = crate::bridge_wars::SNARE_TALL;
+    let up = (JUMP_UP - (JUMP_UP * JUMP_UP - 2.0 * RISE_GRAVITY * tall).max(0.0).sqrt()) / RISE_GRAVITY;
+    let top = JUMP_UP * JUMP_UP / (2.0 * RISE_GRAVITY);
+    (up, JUMP_UP / RISE_GRAVITY + (2.0 * (top - tall) / FALL_GRAVITY).max(0.0).sqrt())
+}
+
 /// A bot and someone who keeps coming at its base ([`Vigil`]), every
 /// number of it a spread that each time is thrown from: how long it looks
 /// after them when they step back, before it has had enough of them, in
@@ -1044,13 +1162,13 @@ pub struct Persona {
     /// personality so more diverse interaction"): its leaning to each
     /// kind, as odds ([`KINDS`]: a fireball, a speed potion, an
     /// invisibility potion, a healing potion, a Bridge Builder, since
-    /// 2026-11-13 a stick of dynamite and, since 2026-11-15, a leap
-    /// potion), and
+    /// 2026-11-13 a stick of dynamite, since 2026-11-15 a leap potion
+    /// and, since 2026-12-06, a trap), and
     /// how many kinds it carries, at the least and at the most. Which of
     /// them, and in what order it buys them, is thrown by these each life
     /// ([`Persona::loadout`]): the likeliest mostly first. (One kind a
     /// life until then, there being one button.)
-    pub carries: [f32; 7],
+    pub carries: [f32; 8],
     pub pockets: [u8; 2],
     /// How much it is one for being out and about, from 0 to 1, when
     /// there is nothing it has to do: out over its team's bridges to look
@@ -1149,7 +1267,8 @@ impl Persona {
     /// each thrown by its leanings from the kinds not yet taken. Fireballs
     /// by the handful for one that leans to them, two healing potions for
     /// one that leans on those, two sticks of dynamite for one a fifth of
-    /// whose leanings are to it, and one of anything else.
+    /// whose leanings are to it, two traps for one that leans to them, and
+    /// one of anything else.
     fn loadout(&self, dice: &mut Dice, more: i8) -> Vec<(Utility, u8)> {
         // No more kinds than there are buttons for them; `more` (or fewer)
         // by its level.
@@ -1160,9 +1279,13 @@ impl Persona {
         let many = (least + (dice.roll() * f32::from(most - least + 1)) as u8).min(most);
         // (How many of a kind it keeps goes by its leaning to that kind
         // as a share of its leanings to the six there were before the
-        // leap potion, which came after and takes nothing from the rest.)
+        // leap potion, which came after and takes nothing from the rest;
+        // the leap potion's as a share of those seven, the trap coming
+        // after it in its turn, 2026-12-06; and the trap's of all eight.)
+        let leaning = |kind: Utility| KINDS.iter().position(|other| *other == kind).map_or(0.0, |place| self.carries[place]);
         let all = self.carries.iter().sum::<f32>().max(1e-3);
-        let before = (all - self.carries[KINDS.len() - 1]).max(1e-3);
+        let seven = (all - leaning(Utility::Snare)).max(1e-3);
+        let before = (seven - leaning(Utility::Leap)).max(1e-3);
         let mut odds = self.carries;
         // (One for coming at anchors unseen carries the potion for it the
         // oftener: [`Persona::sneaks`], since 2026-11-30.)
@@ -1173,13 +1296,19 @@ impl Persona {
                 break;
             }
             let which = pick(dice, &odds);
-            let share = self.carries[which] / if KINDS[which] == Utility::Leap { all } else { before };
+            let share = self.carries[which]
+                / match KINDS[which] {
+                    Utility::Snare => all,
+                    Utility::Leap => seven,
+                    _ => before,
+                };
             let count = match KINDS[which] {
                 Utility::Fireball if share >= 0.35 => 3,
                 Utility::Fireball if share >= 0.15 => 2,
                 Utility::Healing if share >= 0.45 => 2,
                 Utility::Dynamite if share >= 0.2 => 2,
                 Utility::Leap if share >= 0.25 => 2,
+                Utility::Snare if share >= 0.15 => 2,
                 _ => 1,
             };
             carried.push((KINDS[which], count));
@@ -1223,7 +1352,7 @@ fn more_pockets(competence: f32) -> i8 {
 
 /// The kinds of thing there are to carry on a button, in the order a
 /// kind's leanings to them are written ([`Persona::carries`]).
-pub const KINDS: [Utility; 7] = [
+pub const KINDS: [Utility; 8] = [
     Utility::Fireball,
     Utility::Speed,
     Utility::Invisibility,
@@ -1231,6 +1360,7 @@ pub const KINDS: [Utility; 7] = [
     Utility::Builder,
     Utility::Dynamite,
     Utility::Leap,
+    Utility::Snare,
 ];
 
 /// Which of `odds` comes up: each as likely as it is big.
@@ -1256,7 +1386,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.8, 0.05, 0.15],
         middle_from: 0.0,
         spends: [1.3, 0.6, 1.6, 0.5, 0.5, 0.9],
-        carries: [0.5, 0.35, 0.1, 0.05, 0.05, 0.3, 0.3],
+        carries: [0.5, 0.35, 0.1, 0.05, 0.05, 0.3, 0.3, 0.1],
         roams: 0.8,
         zeal: 0.2,
         schemes: 0.3,
@@ -1285,7 +1415,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.7, 0.1, 0.2],
         middle_from: 60.0,
         spends: [0.9, 0.6, 1.8, 0.5, 0.5, 0.6],
-        carries: [0.15, 0.2, 0.6, 0.05, 0.1, 0.35, 0.25],
+        carries: [0.15, 0.2, 0.6, 0.05, 0.1, 0.35, 0.25, 0.45],
         roams: 0.8,
         zeal: 0.0,
         schemes: 0.45,
@@ -1313,7 +1443,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.75, 0.05, 0.2],
         middle_from: 0.0,
         spends: [1.5, 1.0, 0.8, 1.1, 0.8, 1.5],
-        carries: [0.4, 0.4, 0.25, 0.15, 0.15, 0.15, 0.2],
+        carries: [0.4, 0.4, 0.25, 0.15, 0.15, 0.15, 0.2, 0.1],
         roams: 0.5,
         zeal: 0.95,
         schemes: 0.5,
@@ -1341,7 +1471,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.35, 0.4, 0.25],
         middle_from: 90.0,
         spends: [1.0, 0.7, 1.5, 0.9, 0.7, 0.8],
-        carries: [0.45, 0.2, 0.3, 0.05, 0.3, 0.4, 0.35],
+        carries: [0.45, 0.2, 0.3, 0.05, 0.3, 0.4, 0.35, 0.5],
         roams: 0.7,
         zeal: 0.3,
         schemes: 0.9,
@@ -1370,7 +1500,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.7, 0.1, 0.2],
         middle_from: 60.0,
         spends: [1.1, 1.1, 0.8, 1.2, 1.3, 1.3],
-        carries: [0.2, 0.3, 0.05, 0.45, 0.1, 0.05, 0.1],
+        carries: [0.2, 0.3, 0.05, 0.45, 0.1, 0.05, 0.1, 0.15],
         roams: 0.5,
         zeal: 0.4,
         schemes: 0.3,
@@ -1398,7 +1528,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.55, 0.25, 0.2],
         middle_from: 45.0,
         spends: [0.9, 0.7, 1.5, 0.7, 0.7, 0.7],
-        carries: [0.2, 0.55, 0.2, 0.05, 0.1, 0.15, 0.6],
+        carries: [0.2, 0.55, 0.2, 0.05, 0.1, 0.15, 0.6, 0.1],
         roams: 1.0,
         zeal: 0.1,
         schemes: 0.5,
@@ -1426,7 +1556,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.8, 0.05, 0.15],
         middle_from: 0.0,
         spends: [1.3, 1.2, 0.7, 1.0, 1.0, 1.2],
-        carries: [0.35, 0.25, 0.0, 0.4, 0.05, 0.1, 0.1],
+        carries: [0.35, 0.25, 0.0, 0.4, 0.05, 0.1, 0.1, 0.0],
         roams: 0.5,
         zeal: 0.7,
         schemes: 0.1,
@@ -1455,7 +1585,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.65, 0.15, 0.2],
         middle_from: 120.0,
         spends: [1.0, 1.3, 0.9, 1.1, 1.6, 1.0],
-        carries: [0.1, 0.15, 0.05, 0.7, 0.1, 0.2, 0.05],
+        carries: [0.1, 0.15, 0.05, 0.7, 0.1, 0.2, 0.05, 0.45],
         roams: 0.15,
         zeal: 0.2,
         schemes: 0.1,
@@ -1483,7 +1613,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.35, 0.25, 0.4],
         middle_from: 150.0,
         spends: [1.4, 1.3, 0.7, 1.6, 1.0, 1.4],
-        carries: [0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.2],
+        carries: [0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.2, 0.3],
         roams: 0.35,
         zeal: 0.6,
         schemes: 0.7,
@@ -1512,7 +1642,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.3, 0.3, 0.4],
         middle_from: 180.0,
         spends: [0.9, 0.9, 1.3, 1.7, 1.1, 0.9],
-        carries: [0.4, 0.2, 0.25, 0.15, 0.45, 0.4, 0.3],
+        carries: [0.4, 0.2, 0.25, 0.15, 0.45, 0.4, 0.3, 0.45],
         roams: 0.3,
         zeal: 0.3,
         schemes: 0.8,
@@ -1540,7 +1670,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.4, 0.4, 0.2],
         middle_from: 240.0,
         spends: [0.9, 1.3, 0.9, 1.1, 1.6, 0.8],
-        carries: [0.1, 0.1, 0.1, 0.7, 0.1, 0.3, 0.05],
+        carries: [0.1, 0.1, 0.1, 0.7, 0.1, 0.3, 0.05, 0.55],
         roams: 0.2,
         zeal: 0.2,
         schemes: 0.2,
@@ -1568,7 +1698,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.3, 0.45, 0.25],
         middle_from: 300.0,
         spends: [0.7, 1.2, 1.0, 1.2, 1.3, 0.6],
-        carries: [0.05, 0.25, 0.3, 0.4, 0.1, 0.1, 0.2],
+        carries: [0.05, 0.25, 0.3, 0.4, 0.1, 0.1, 0.2, 0.15],
         roams: 0.45,
         zeal: 0.0,
         schemes: 0.3,
@@ -1596,7 +1726,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.8, 0.05, 0.15],
         middle_from: 0.0,
         spends: [1.2, 1.3, 0.7, 1.2, 1.2, 1.0],
-        carries: [0.15, 0.1, 0.0, 0.75, 0.05, 0.05, 0.0],
+        carries: [0.15, 0.1, 0.0, 0.75, 0.05, 0.05, 0.0, 0.0],
         roams: 0.25,
         zeal: 0.5,
         schemes: 0.0,
@@ -1625,7 +1755,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.1, 0.8, 0.1],
         middle_from: 420.0,
         spends: [0.8, 1.5, 0.9, 1.5, 1.7, 0.6],
-        carries: [0.05, 0.05, 0.0, 0.9, 0.3, 0.25, 0.05],
+        carries: [0.05, 0.05, 0.0, 0.9, 0.3, 0.25, 0.05, 0.45],
         roams: 0.1,
         zeal: 0.1,
         schemes: 0.2,
@@ -1654,7 +1784,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.6, 0.2, 0.2],
         middle_from: 60.0,
         spends: [1.5, 0.8, 1.0, 0.7, 0.6, 0.9],
-        carries: [0.35, 0.35, 0.2, 0.1, 0.05, 0.15, 0.25],
+        carries: [0.35, 0.35, 0.2, 0.1, 0.05, 0.15, 0.25, 0.1],
         roams: 0.85,
         zeal: 0.3,
         schemes: 0.4,
@@ -1683,7 +1813,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.35, 0.45, 0.2],
         middle_from: 150.0,
         spends: [0.9, 1.0, 1.3, 0.9, 1.0, 0.7],
-        carries: [0.1, 0.4, 0.3, 0.2, 0.1, 0.1, 0.4],
+        carries: [0.1, 0.4, 0.3, 0.2, 0.1, 0.1, 0.4, 0.1],
         roams: 0.95,
         zeal: 0.0,
         schemes: 0.3,
@@ -2206,6 +2336,15 @@ pub struct Bot {
     comer: Option<Comer>,
     heeded: u32,
     comer_sight: Option<f32>,
+    /// The traps of other teams' it has seen come down (since 2026-12-06,
+    /// [`Squad::see_snares`]), as long as they are there: where it knows
+    /// one lies, and what it means to do about it ([`Known`]). How it goes
+    /// about them this life, once it has had need of that
+    /// ([`SnareWays`]); and when it may throw one of its own next
+    /// ([`SNARE_AGAIN`]).
+    snares_seen: Vec<Known>,
+    snare_ways: Option<SnareWays>,
+    snare_at: f32,
 }
 
 impl Bot {
@@ -2352,6 +2491,10 @@ impl Bot {
             comer: None,
             heeded: 0,
             comer_sight: None,
+            // (Nothing thrown for these here either.)
+            snares_seen: Vec::new(),
+            snare_ways: None,
+            snare_at: 0.0,
         }
     }
 
@@ -2589,7 +2732,11 @@ fn patience_of(persona: &Persona, dice: &mut Dice) -> u8 {
 /// are standing, in play, unseen, a person, and what share of their
 /// health they have. And whether a bus has run them over and they lie
 /// flat on the road, to be hit and unable to do a thing about it (since
-/// 2026-11-16, [`Bus`]): of a bot's own seat, it lies there itself.
+/// 2026-11-16, [`Bus`]): of a bot's own seat, it lies there itself. And
+/// where a trap holds them, if one does (since 2026-12-06,
+/// [`crate::bridge_wars::Snares`]): standing there, turning and fighting
+/// and going nowhere, and knocked nowhere by a blow; of a bot's own seat,
+/// it is held there itself.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub struct Seen {
     pub at: Vec3,
@@ -2599,6 +2746,7 @@ pub struct Seen {
     pub person: bool,
     pub health: f32,
     pub flat: bool,
+    pub held: Option<Vec3>,
 }
 
 /// The game as the bots see it, for one frame.
@@ -2614,6 +2762,15 @@ pub struct View<'a> {
     pub anchors: [f32; ARENA_TEAMS],
     /// Every stick of dynamite thrown and not yet blown.
     pub sticks: &'a [Stick],
+    /// Every trap thrown that is still there, whoever's (since 2026-12-06,
+    /// [`crate::bridge_wars::Snares::laid`]). **A bot goes by its own
+    /// team's, and by those of another team's that it saw come down, and
+    /// by no other**: an armed one is seen by nobody but its thrower's
+    /// team, and what a bot was not there to see land it does not know of
+    /// ([`Squad::mind_snares`]). The game hands them all over, as it hands
+    /// over everyone who is unseen ([`Seen::unseen`]), for the bots to keep
+    /// to that themselves.
+    pub snares: &'a [Laid],
     /// The buses, as the game has them going this frame, and its clock
     /// (since 2026-11-16, [`Traffic`]): so that the bots mind the buses
     /// where the game has them. With none there are no buses to mind.
@@ -2635,6 +2792,9 @@ pub struct Order {
     /// Throw a stick of dynamite, as a plank heads, to come down this far
     /// off, in metres.
     pub blast: Option<(f32, f32)>,
+    /// Throw a trap, as a plank heads, to come down this far off, in
+    /// metres (since 2026-12-06).
+    pub snare: Option<(f32, f32)>,
     /// This potion, off its button, is drunk.
     pub drink: Option<Utility>,
     /// A Bridge Builder is sent off: one comes off its button. Its bridge
@@ -2884,6 +3044,7 @@ impl Squad {
         bot.comer = None;
         bot.heeded = 0;
         bot.comer_sight = None;
+        bot.snare_ways = None;
         if let Some(vigil) = &mut bot.vigil {
             vigil.stand = None;
         }
@@ -3123,6 +3284,7 @@ impl Squad {
             mint: view.mint,
             anchors: view.anchors,
             sticks: view.sticks,
+            snares: view.snares,
             traffic: view.traffic,
         };
         self.watch(view);
@@ -3143,6 +3305,9 @@ impl Squad {
             self.bots[seat] = Some(bot);
             return order;
         }
+        // Where it has seen another team's trap come down, and those it
+        // knows of that are gone.
+        self.see_snares(&mut bot, view);
         // Run over by a bus: flat on the road where it was, doing nothing
         // and moved by nothing, a knock least of all, until it is up
         // again; and then it thinks afresh.
@@ -3185,6 +3350,26 @@ impl Squad {
         // Its legs are its own in the air and with a knock on it, as
         // anyone's are.
         let walk = self.act(&mut bot, view, dt, &mut order);
+        // Held by a trap (since 2026-12-06, `bridge_wars::Snares`; Hajun:
+        // "the person trapped is stuck there for 10seconds, they can still
+        // attack and rotate but not move"): it stands where the trap holds
+        // it, whatever it meant to do with its legs, carried nowhere by a
+        // knock and off the ground by nothing; turned as it would be
+        // standing; and its fists and what is on its buttons are its own.
+        if let Some(held) = me.held {
+            bot.body.at = held;
+            bot.body.shove = Vec2::ZERO;
+            bot.body.lift = 0.0;
+            if let Some(face) = bot.face.take() {
+                bot.body.yaw = face;
+            }
+            bot.speed = 0.0;
+            // Held is not getting nowhere: the way it was going is still
+            // its way once it is let go.
+            bot.progress = (held.xz(), view.elapsed);
+            self.bots[seat] = Some(bot);
+            return order;
+        }
         bot.body.step(view.nav, walk, dt);
         // A bus is solid to it: walked or knocked into the side of one,
         // it is out at that side (its front is the game's to see to,
@@ -3884,6 +4069,240 @@ impl Squad {
             Some(to) => (to - here).normalize_or_zero() * pace,
             None => (here - stick.at).normalize_or(-heading) * pace,
         }
+    }
+
+    /// How the bot goes about the traps this life ([`SnareWays`]), thrown
+    /// the first time it has need of them.
+    fn snare_ways(&mut self, bot: &mut Bot) -> SnareWays {
+        let temper = bot.temper;
+        *bot.snare_ways.get_or_insert_with(|| SnareWays::throw(&mut self.dice, temper))
+    }
+
+    /// Takes note of the traps of other teams' that the bot sees come down
+    /// (since 2026-12-06, `bridge_wars::Snares`): one in the air, or lying
+    /// for everyone to see until it is armed, within as far as it sees one
+    /// this life ([`SnareWays`]), and no further than it sees anything
+    /// while it is blind; and forgets those that are gone. **What it did
+    /// not see come down it does not know of**: an armed one is seen by its
+    /// thrower's team alone, and the game hands every trap there is to the
+    /// bots ([`View::snares`]), as it hands over whoever is unseen, for them
+    /// to keep to that themselves. Its own team's it knows of without
+    /// looking, as people see theirs faint, and never minds. What it means
+    /// to do about one is thrown as it sees it ([`Known`]): whether it
+    /// jumps it on its way where it could go round it, the likelier the
+    /// more it jumps about this life; and whether it steps off it standing
+    /// by it, the likelier the more it reads a game, and how soon.
+    fn see_snares(&mut self, bot: &mut Bot, view: &View) {
+        if view.snares.is_empty() {
+            bot.snares_seen.clear();
+            return;
+        }
+        bot.snares_seen.retain(|known| view.snares.iter().any(|snare| snare.id == known.id));
+        let team = arena_team(bot.seat);
+        let here = bot.body.at.xz();
+        let blind = view.outfits.kit(bot.seat).blind;
+        for snare in view.snares {
+            if snare.team() == team || snare.armed() || bot.snares_seen.iter().any(|known| known.id == snare.id) {
+                continue;
+            }
+            let ways = self.snare_ways(bot);
+            let sight = if blind { BLIND_SIGHT } else { ways.sight };
+            // On its way down, or lying where it came down.
+            let at = if snare.lying() { snare.at() } else { snare.lob.at() };
+            if at.xz().distance(here) <= sight {
+                let jumps = self.dice.roll() < ways.leaps;
+                let wakes = (self.dice.roll() < ways.minds).then(|| view.elapsed + self.dice.around(ways.wakes.0, ways.wakes.1));
+                bot.snares_seen.push(Known { id: snare.id, jumps, wakes });
+            }
+        }
+    }
+
+    /// Keeps the bot off the traps of other teams' that it knows of
+    /// ([`Squad::see_snares`]), `walk` being the way it was going. On its
+    /// way: of those lying ahead of it within a stride or two, the nearest
+    /// that the line it walks passes nearer than it lets one come this
+    /// life ([`SnareWays`]) it goes round, beside it on whichever side it
+    /// is already the more, or failing that the other, where there is
+    /// ground it can walk straight to; or it jumps it, where there is no
+    /// room to go round, out on a bridge, or where it means to
+    /// ([`Known::jumps`]), from as far short of it as clears it at its
+    /// pace and this life's way ([`snare_cleared`]); too near for that by
+    /// then, it goes round after all where it can. Standing still, it
+    /// steps off one under it or beside it once it has thought to, if it
+    /// does ([`Known::wakes`]): which, one shutting half a second after it
+    /// lands, is sometimes too late.
+    fn mind_snares(&mut self, bot: &mut Bot, view: &View, walk: Vec2) -> Vec2 {
+        if bot.snares_seen.is_empty() {
+            return walk;
+        }
+        let nav = view.nav;
+        let here = bot.body.at.xz();
+        let ways = self.snare_ways(bot);
+        let level = bot.body.at.y;
+        let known = |id: u32| bot.snares_seen.iter().find(|known| known.id == id).copied();
+        let lying = view.snares.iter().filter(|snare| snare.lying() && (snare.at().y - level).abs() < 1.5).filter_map(|snare| Some((snare.at().xz(), known(snare.id)?)));
+        // Standing: off the nearest it has thought to step off, by
+        // whichever way there is ground it can walk straight to, the
+        // nearest to straight away from it first.
+        if walk.length_squared() < 1e-4 {
+            let by = lying
+                .filter(|(at, known)| at.distance(here) < ways.shy && known.wakes.is_some_and(|wakes| view.elapsed >= wakes))
+                .map(|(at, _)| at)
+                .min_by(|a, b| a.distance_squared(here).total_cmp(&b.distance_squared(here)));
+            let Some(at) = by else {
+                return walk;
+            };
+            let away = (here - at).normalize_or(Vec2::X);
+            let off = [0.0f32, 0.8, -0.8, 1.6, -1.6, std::f32::consts::PI]
+                .into_iter()
+                .map(|turn| at + Vec2::from_angle(turn).rotate(away) * (ways.shy + 0.4))
+                .find(|&to| nav.walkable_at(to) && nav.line(here, to));
+            return off.map_or(walk, |to| (to - here).normalize_or_zero() * RUN_SPEED * 0.6);
+        }
+        let pace = walk.length();
+        let way = walk / pace;
+        let ahead = (pace * 0.6).clamp(2.5, 6.0);
+        let lies = lying
+            .filter_map(|(at, known)| {
+                let off = at - here;
+                let along = off.dot(way);
+                (along > -0.2 && along < ahead && way.perp_dot(off).abs() < ways.shy).then_some((along, at, known.jumps))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((along, at, jumps)) = lies else {
+            return walk;
+        };
+        // Over one it means to jump, it keeps to the line it took off on.
+        if jumps && !bot.body.free(nav) {
+            return walk;
+        }
+        // Where a jump begun clears it, at this pace: from no nearer than
+        // its reach and as far as the feet go before they are over it,
+        // and no further than the feet come down past its reach.
+        let reach = crate::bridge_wars::SNARE_REACH + crate::bridge_wars::SNARE_FOOT;
+        let (over, down) = snare_cleared();
+        let (soonest, latest) = (reach + pace * over, pace * down - reach);
+        let leaps = soonest < latest && along >= soonest;
+        let aside = way.perp();
+        let first = if aside.dot(at - here) > 0.0 { -aside } else { aside };
+        let round = [first, -first].into_iter().map(|side| at + side * ways.shy).find(|&by| nav.walkable_at(by) && nav.line(here, by));
+        match round {
+            Some(by) if !(jumps && leaps) => (by - here).normalize_or(way) * pace,
+            _ => {
+                if leaps && along <= soonest + ways.take_off * (latest - soonest) {
+                    bot.body.jump(nav);
+                }
+                walk
+            }
+        }
+    }
+
+    /// Where the bot would have a trap of its own lie just now, if
+    /// anywhere (since 2026-12-06; Hajun, 2026-12-05: "some ai should be
+    /// updated so they use it too"): the first of these that there is, and
+    /// then only by a throw of the dice, the oftener the more it is one for
+    /// it ([`SNARE_KEEN`]). At the feet of someone of another team at its
+    /// team's anchor, to shut as it arms, or on the way between them and
+    /// the anchor; on the planks ahead of someone of another team coming
+    /// over a bridge toward it, where they will be as it arms; on its own
+    /// way behind it, with someone of another team after it from far
+    /// enough back to come onto it armed; and, at home with nobody about,
+    /// now and then, at the mouth of a bridge onto its island
+    /// ([`SNARE_IDLE`]). Never near where one of its team's lies already,
+    /// nor where there is nothing to lie on, nor nearer or further than a
+    /// throw goes. How near, how slow, how fast, how far, how hurt: this
+    /// life's ([`SnareWays`]). Whether it has one, and may throw it, is the
+    /// caller's.
+    fn snare_spot(&mut self, bot: &Bot, ways: &SnareWays, view: &View, dt: f32) -> Option<Vec2> {
+        let nav = view.nav;
+        let seat = bot.seat;
+        let team = arena_team(seat);
+        let here = bot.body.at.xz();
+        let fits = |at: Vec2| {
+            (DYNAMITE_NEAREST + 0.3..=DYNAMITE_FURTHEST - 0.3).contains(&at.distance(here))
+                && nav.ground(at).is_some_and(|ground| (ground - bot.body.at.y).abs() < 1.5)
+                && !view.snares.iter().any(|snare| snare.team() == team && snare.at().xz().distance(at) < ways.apart)
+        };
+        // How long one thrown that far takes to be armed, about: in the
+        // air about as long as it is far, and then the wait.
+        let arms = |far: f32| 0.45 + 0.04 * far + crate::bridge_wars::SNARE_ARMS;
+        let foes: Vec<(usize, Vec2, Vec2)> = view
+            .seats
+            .iter()
+            .enumerate()
+            .filter(|&(other, seen)| {
+                other < ARENA_SEATS && seen.alive && seen.in_play && !seen.unseen && !seen.flat && seen.held.is_none() && arena_team(other) != team
+            })
+            .map(|(other, seen)| {
+                let going = self.tracks.get(other).filter(|track| track.known).map_or(Vec2::ZERO, |track| track.velocity);
+                (other, seen.at.xz(), going)
+            })
+            .collect();
+        if foes.is_empty() && !matches!(bot.goal, Goal::Idle | Goal::Guard | Goal::Defend) {
+            return None;
+        }
+        let wits = 0.4 + 0.6 * bot.temper.wits;
+        // At its anchor, while it stands.
+        let anchor = ARENA_ANCHORS[usize::from(team) % ARENA_TEAMS];
+        if view.anchors[usize::from(team) % ARENA_TEAMS] > 0.0 {
+            let at_it = foes
+                .iter()
+                .filter(|(_, at, _)| at.distance(anchor) < ways.guard)
+                .map(|&(_, at, going)| if going.length() < ways.still { at } else { anchor + (at - anchor).normalize_or_zero() * self.dice.between(1.2, 2.4) })
+                .find(|at| fits(*at));
+            if let Some(at) = at_it {
+                return (self.dice.roll() < dt * SNARE_KEEN * (0.6 + 0.4 * bot.temper.zeal + 0.4 * bot.temper.wits)).then_some(at);
+            }
+        }
+        // Ahead of someone coming over a bridge at it.
+        let crossing = foes
+            .iter()
+            .filter(|(_, at, going)| out_over_the_void(nav, *at) && going.length() > ways.comes && going.dot(here - *at) > 0.0)
+            .filter_map(|&(other, at, _)| {
+                let ahead = self.foresee(nav, other, at, arms(at.distance(here)));
+                (nav.on_plank(ahead) && ahead.distance(here) < at.distance(here) && fits(ahead)).then_some(ahead)
+            })
+            .next();
+        if let Some(at) = crossing {
+            return (self.dice.roll() < dt * SNARE_KEEN * wits).then_some(at);
+        }
+        // On its own way behind it, with someone after it.
+        let after_it = foes
+            .iter()
+            .filter(|(_, at, going)| {
+                let away = here.distance(*at);
+                (ways.chased.0..ways.chased.1).contains(&away) && going.length() > ways.chaser && going.dot((here - *at) / away) > ways.straight * going.length()
+            })
+            .min_by(|a, b| a.1.distance_squared(here).total_cmp(&b.1.distance_squared(here)));
+        if let Some(&(_, at, _)) = after_it
+            && (matches!(bot.goal, Goal::Retreat) || view.seats.get(seat).is_some_and(|me| me.health < ways.hurt))
+        {
+            let behind = here + (at - here).normalize_or_zero() * self.dice.between(2.8, 4.0);
+            if fits(behind) {
+                return (self.dice.roll() < dt * SNARE_KEEN * wits).then_some(behind);
+            }
+        }
+        // At home with nothing else to do: the mouth of a bridge onto its
+        // island, a pace or so in from where it comes ashore.
+        let home = Region::Team(team);
+        let grid = nav.grid();
+        let at_home = grid.region(here) == Some(home) && !nav.on_plank(here);
+        let nobody_near = foes.iter().all(|(_, at, _)| at.distance(here) > ways.alone);
+        if !(matches!(bot.goal, Goal::Idle | Goal::Guard | Goal::Defend) && at_home && nobody_near && self.dice.roll() < dt * SNARE_IDLE) {
+            return None;
+        }
+        let inland = self.dice.between(0.6, 1.4);
+        nav.planks()
+            .filter_map(|(a, b)| {
+                let ashore = |at: Vec2| grid.height(at).is_some() && grid.region(at) == Some(home);
+                match (ashore(a), ashore(b)) {
+                    (true, false) => Some(a + (a - b).normalize_or_zero() * inland),
+                    (false, true) => Some(b + (b - a).normalize_or_zero() * inland),
+                    _ => None,
+                }
+            })
+            .filter(|at| nav.walkable_at(*at) && fits(*at))
+            .min_by(|a, b| a.distance_squared(here).total_cmp(&b.distance_squared(here)))
     }
 
     /// Minds the zombies of sudden death (since the night of 2026-11-16;
@@ -5761,6 +6180,9 @@ impl Squad {
         // hurts one, so there is only getting away from it.
         let walk = self.mind_zombies(bot, view, walk);
         let walk = self.mind_sticks(bot, view, walk);
+        // And another team's trap that it knows of on its way (since
+        // 2026-12-06), round it or over it.
+        let walk = self.mind_snares(bot, view, walk);
         // And a bridge coming down from under it before either.
         let walk = self.mind_falling(bot, view, walk, order);
         if bot.leaping.is_some() || bot.flight.is_some() {
@@ -6008,6 +6430,19 @@ impl Squad {
                 bot.burns = false;
                 bot.cuts = false;
                 bot.cutting = None;
+            }
+        }
+
+        // A trap (since 2026-12-06): where one would do something a throw
+        // away, by who it is ([`Squad::snare_spot`]); not with a potion at
+        // its mouth, a plank in its arms or its feet off the ground, and
+        // not again for a while after.
+        if kit.held(Utility::Snare) > 0 && now >= bot.snare_at && bot.drinking.is_none() && bot.laying.is_none() && bot.body.free(nav) {
+            let ways = self.snare_ways(bot);
+            if let Some(at) = self.snare_spot(bot, &ways, view, dt) {
+                let off = at - here;
+                order.snare = Some(((-off.x).atan2(-off.y), off.length()));
+                bot.snare_at = now + self.dice.around(SNARE_AGAIN.0, SNARE_AGAIN.1);
             }
         }
 
@@ -7698,7 +8133,7 @@ fn shopping(
     let mut kinds: Vec<Utility> = Vec::new();
     for &(kind, keeps) in loadout {
         let kind = match kind {
-            Utility::Speed | Utility::Invisibility | Utility::Builder | Utility::Dynamite | Utility::Leap if stuck => Utility::Healing,
+            Utility::Speed | Utility::Invisibility | Utility::Builder | Utility::Dynamite | Utility::Leap | Utility::Snare if stuck => Utility::Healing,
             other => other,
         };
         if kinds.contains(&kind) {
@@ -7711,6 +8146,10 @@ fn shopping(
             Utility::Speed | Utility::Invisibility | Utility::Dynamite | Utility::Leap => {
                 has(Item::Amethyst) > 0 || (keen && elapsed > 60.0)
             }
+            // A trap, at two amethyst, once it holds what one costs: the
+            // rest of what amethyst buys comes first for most, by the order
+            // it carries them in ([`Persona::loadout`]).
+            Utility::Snare => has(Item::Amethyst) >= 2,
             // Bought for a bridge it is short of, before anything.
             Utility::Builder => false,
         };
@@ -7818,6 +8257,7 @@ mod tests {
             person: true,
             health: 1.0,
             flat: false,
+            held: None,
         };
         let mut told = Crossing {
             fell: None,
@@ -7842,6 +8282,7 @@ mod tests {
                 person: false,
                 health: 1.0,
                 flat: false,
+                held: None,
             };
             if body.at.y < -5.0 {
                 told.fell = Some(now - (until - secs));
@@ -7857,6 +8298,7 @@ mod tests {
                 anchors: [120.0; ARENA_TEAMS],
                 sticks: &[],
                 traffic: None,
+                snares: &[],
             };
             squad.step(seat, &view, dt);
             let bot = squad.bot(seat).expect("seated");
@@ -8136,13 +8578,14 @@ mod tests {
 
     #[test]
     fn what_each_carries_on_its_buttons_goes_by_who_it_is() {
-        let place = |kind: Utility| KINDS.iter().position(|other| *other == kind).expect("one of the seven");
+        let place = |kind: Utility| KINDS.iter().position(|other| *other == kind).expect("one of the eight");
         let mut dice = Dice::new(11);
         let mut builders = std::collections::HashMap::new();
         let mut sticks = std::collections::HashMap::new();
         // Every kind there is to carry is one of them, each once: the
         // leap potion too, since 2026-11-15 (until then it was not theirs
-        // to carry: none of them knew what to do with it).
+        // to carry: none of them knew what to do with it), and the trap,
+        // since 2026-12-06.
         assert_eq!(KINDS.len(), Utility::ALL.len());
         assert!(Utility::ALL.iter().all(|kind| KINDS.contains(kind)));
         for persona in &PERSONAS {
@@ -8160,7 +8603,7 @@ mod tests {
                     assert!(loadout[..turn].iter().all(|(other, _)| other != kind), "{}: {loadout:?}", persona.name);
                     assert!(persona.carries[place(*kind)] > 0.0, "{}: {loadout:?}", persona.name);
                     assert!(*keeps >= 1 && *keeps <= crate::bridge_wars::most_held(*kind).min(3), "{}: {loadout:?}", persona.name);
-                    assert!(*keeps == 1 || matches!(kind, Utility::Fireball | Utility::Healing | Utility::Dynamite | Utility::Leap));
+                    assert!(*keeps == 1 || matches!(kind, Utility::Fireball | Utility::Healing | Utility::Dynamite | Utility::Leap | Utility::Snare));
                 }
                 firsts[place(loadout[0].0)] += 1;
                 fullest = fullest.max(loadout.len());
@@ -8302,6 +8745,7 @@ mod tests {
                 person: false,
                 health: 1.0,
                 flat: false,
+                held: None,
             };
         }
         let spare = |nav: &Nav, name: &str, elapsed: f32| {
@@ -8319,6 +8763,7 @@ mod tests {
                 anchors: [120.0; ARENA_TEAMS],
                 sticks: &[],
                 traffic: None,
+                snares: &[],
             };
             squad.spare_span(&bot, &view)
         };
@@ -8385,6 +8830,7 @@ mod tests {
                 person: true,
                 health: 1.0,
                 flat: false,
+                held: None,
             };
         }
         let dt = 1.0 / 60.0;
@@ -8399,6 +8845,7 @@ mod tests {
                 person: false,
                 health,
                 flat: false,
+                held: None,
             };
             let order = {
                 let view = View {
@@ -8411,6 +8858,7 @@ mod tests {
                     anchors: [120.0; ARENA_TEAMS],
                     sticks: &[],
                     traffic: None,
+                    snares: &[],
                 };
                 squad.step(seat, &view, dt)
             };
@@ -8595,6 +9043,9 @@ mod tests {
         flat: Vec<usize>,
         /// Where each zombie is, in the seats past the players'.
         zombies: Vec<Vec2>,
+        /// Every trap there is (since 2026-12-06), the bot's own among
+        /// them as it throws them, each stepped on by the frame.
+        snares: Vec<Laid>,
     }
 
     impl Rig {
@@ -8622,6 +9073,7 @@ mod tests {
                 buses: far_buses(),
                 flat: Vec::new(),
                 zombies: Vec::new(),
+                snares: Vec::new(),
             }
         }
 
@@ -8655,6 +9107,7 @@ mod tests {
                 person,
                 health: 1.0,
                 flat: false,
+                held: None,
             };
             let mut seen = vec![Seen::default(); ARENA_SEATS];
             if let Some(at) = person {
@@ -8688,9 +9141,31 @@ mod tests {
                     anchors: [120.0; ARENA_TEAMS],
                     sticks: &self.sticks,
                     traffic: self.clock.map(|clock| Traffic { buses: self.buses, clock }),
+                    snares: &self.snares,
                 };
                 self.squad.step(self.seat, &view, Self::FRAME)
             };
+            for snare in &mut self.snares {
+                snare.lob.tick(Self::FRAME);
+                if snare.lob.down() && snare.state == crate::bridge_wars::SnareState::Flying {
+                    snare.state = crate::bridge_wars::SnareState::Arming;
+                }
+                if snare.state == crate::bridge_wars::SnareState::Arming && snare.arms_in() <= 0.0 {
+                    snare.state = crate::bridge_wars::SnareState::Armed;
+                }
+            }
+            if let Some((heading, far)) = order.snare {
+                let feet = self.bot().body.at;
+                let aimed = crate::bridge_wars::Lob::thrown(feet, heading, far, feet.y);
+                let floor = self.nav.ground(aimed.to.xz()).unwrap_or(feet.y);
+                let id = self.snares.len() as u32 + 100;
+                self.snares.push(Laid {
+                    id,
+                    by: self.seat as u8,
+                    lob: crate::bridge_wars::Lob::thrown(feet, heading, far, floor),
+                    state: crate::bridge_wars::SnareState::Flying,
+                });
+            }
             for &(chain, index, at, _) in &order.rungs {
                 self.nav.hear(self.seat as u8, chain, index, at);
                 self.rungs += 1;
@@ -8700,6 +9175,196 @@ mod tests {
             }
             order
         }
+    }
+
+    /// A trap of seat 0's, of another team than the bot's in seat 5's,
+    /// numbered `id`, come down `at` and as far along as `state` says.
+    fn snare_of_theirs(id: u32, at: Vec3, state: crate::bridge_wars::SnareState) -> Laid {
+        let lob = crate::bridge_wars::Lob {
+            from: at + Vec3::new(0.0, 1.2, 2.5),
+            to: at,
+            age: 0.0,
+        };
+        let age = if state == crate::bridge_wars::SnareState::Flying { 0.0 } else { lob.secs() + 0.1 };
+        Laid {
+            id,
+            by: 0,
+            lob: crate::bridge_wars::Lob { age, ..lob },
+            state,
+        }
+    }
+
+    #[test]
+    fn a_bot_knows_of_another_team_s_trap_only_if_it_saw_it_come_down_and_goes_round_it_or_over_it_or_steps_off_it() {
+        use crate::bridge_wars::SnareState::{Armed, Arming, Flying};
+        let nav = bridged();
+        let span = two_islands().1;
+        let mut squad = Squad::new(3, Skill::MODERATE);
+        squad.seat(5, Vec3::new(-3.0, 0.25, 0.5), 0.0);
+        assert!(squad.cast(5, "ISTP"));
+        let mut bot = squad.bots[5].take().expect("seated");
+        let mut outfits = Outfits::default();
+        outfits.seat(ARENA_SEATS);
+        let mint = Mint::new(0.0, &mut || 0.5);
+        let purses = [[0u16; 4]; ARENA_SEATS];
+        let seats = vec![Seen::default(); ARENA_SEATS];
+        let looks = |squad: &mut Squad, bot: &mut Bot, snares: &[Laid]| {
+            let view = View {
+                elapsed: 200.0,
+                nav: &nav,
+                seats: &seats,
+                purses: &purses,
+                outfits: &outfits,
+                mint: &mint,
+                anchors: [120.0; ARENA_TEAMS],
+                sticks: &[],
+                traffic: None,
+                snares,
+            };
+            squad.see_snares(bot, &view);
+        };
+        // One lying armed a few metres off when it came to look: it never
+        // saw it come down, and knows nothing of it. One of its own
+        // team's it never minds. One coming down 48 m off it does not
+        // see; one coming down nearby, and one lying there not yet armed,
+        // it does.
+        let mut ours = snare_of_theirs(4, Vec3::new(1.0, 0.25, 2.0), Arming);
+        ours.by = 1;
+        let mut snares = vec![
+            snare_of_theirs(1, Vec3::new(2.0, 0.25, 0.5), Armed),
+            ours,
+            snare_of_theirs(2, Vec3::new(45.0, 0.25, 0.0), Flying),
+            snare_of_theirs(3, Vec3::new(4.0, 0.25, -2.5), Arming),
+            snare_of_theirs(5, span.rung(5).extend(PLANK).xzy(), Flying),
+        ];
+        looks(&mut squad, &mut bot, &snares);
+        assert_eq!(bot.snares_seen.iter().map(|known| known.id).collect::<Vec<_>>(), [3, 5]);
+        // On its island, walking at the one it knows of and meaning to go
+        // round it, it goes round it; at the one it never saw, it walks on
+        // as it was going.
+        for known in &mut bot.snares_seen {
+            known.jumps = false;
+        }
+        let walk = Vec2::X * RUN_SPEED;
+        bot.body.at = Vec3::new(1.5, 0.25, -2.5);
+        let round = squad.mind_snares(&mut bot, &View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares }, walk);
+        assert!(round.y.abs() > 0.3 * RUN_SPEED && round.x > 0.0, "{round}");
+        assert!((round.length() - RUN_SPEED).abs() < 1e-3);
+        bot.body.at = Vec3::new(-0.5, 0.25, 0.5);
+        let on = squad.mind_snares(&mut bot, &View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares }, walk);
+        assert_eq!(on, walk);
+        // Meaning to jump the one it knows of, with room to go round it all
+        // the same, it keeps on at it, and jumps it from where that clears
+        // it; come too near to clear it, it goes round after all.
+        bot.snares_seen[0].jumps = true;
+        let view = View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares };
+        bot.body.at = Vec3::new(-0.5, 0.25, -2.5);
+        assert_eq!(squad.mind_snares(&mut bot, &view, walk), walk);
+        assert_eq!(bot.body.lift, 0.0, "not yet");
+        bot.body.at = Vec3::new(2.2, 0.25, -2.5);
+        assert_eq!(squad.mind_snares(&mut bot, &view, walk), walk);
+        assert!(bot.body.lift > 0.0, "it jumps it");
+        bot.body.lift = 0.0;
+        bot.body.at = Vec3::new(3.0, 0.25, -2.5);
+        assert!(squad.mind_snares(&mut bot, &view, walk).y.abs() > 0.3 * RUN_SPEED, "too near to jump it, round it");
+        // Standing beside it, once it has thought to, it steps off it, away
+        // from its middle; before then, or never thinking to, it stands.
+        bot.body.at = Vec3::new(4.5, 0.25, -2.0);
+        bot.snares_seen[0].wakes = Some(201.0);
+        assert_eq!(squad.mind_snares(&mut bot, &view, Vec2::ZERO), Vec2::ZERO);
+        bot.snares_seen[0].wakes = Some(199.5);
+        let off = squad.mind_snares(&mut bot, &view, Vec2::ZERO);
+        assert!(off.length() > 1.0 && off.dot(Vec2::new(0.5, 0.5)) > 0.0, "{off}");
+        bot.snares_seen[0].wakes = None;
+        assert_eq!(squad.mind_snares(&mut bot, &view, Vec2::ZERO), Vec2::ZERO);
+        // What it means to do about one is thrown as it sees it, by who it
+        // is: of a hundred bots of one kind and level, some jump one on
+        // their way and the rest go round, and some step off one they
+        // stand by and the rest do not, not all as soon.
+        let (mut jumps, mut minds, mut soonest, mut latest) = (0, 0, f32::MAX, 0.0f32);
+        for seed in 0..100 {
+            let mut squad = Squad::new(seed, Skill::MODERATE);
+            squad.seat(5, Vec3::new(-3.0, 0.25, 0.5), 0.0);
+            assert!(squad.cast(5, "ISTP"));
+            let mut bot = squad.bots[5].take().expect("seated");
+            looks(&mut squad, &mut bot, &snares[3..4]);
+            let [known] = bot.snares_seen.as_slice() else {
+                panic!("it saw it");
+            };
+            jumps += u32::from(known.jumps);
+            if let Some(wakes) = known.wakes {
+                minds += 1;
+                soonest = soonest.min(wakes - 200.0);
+                latest = latest.max(wakes - 200.0);
+            }
+        }
+        assert!((5..60).contains(&jumps), "{jumps} of 100 jump it");
+        assert!((25..95).contains(&minds), "{minds} of 100 step off it");
+        assert!(soonest < 0.8 && latest > 1.0, "after {soonest} to {latest} s");
+        // Out on the bridge, with no room to go round the one lying on
+        // the planks ahead, it jumps it from a couple of metres short of
+        // it, and not from further off.
+        snares[4].lob.age = snares[4].lob.secs() + 0.1;
+        snares[4].state = Armed;
+        let lies = snares[4].at();
+        let way = (span.rung(6) - span.rung(4)).normalize();
+        bot.body.at = (lies.xz() - way * 4.0).extend(PLANK).xzy();
+        assert!(bot.body.free(&nav));
+        let view = View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares };
+        assert_eq!(squad.mind_snares(&mut bot, &view, way * RUN_SPEED), way * RUN_SPEED);
+        assert_eq!(bot.body.lift, 0.0, "not yet");
+        bot.body.at = (lies.xz() - way * 1.8).extend(PLANK).xzy();
+        assert_eq!(squad.mind_snares(&mut bot, &view, way * RUN_SPEED), way * RUN_SPEED);
+        assert!(bot.body.lift > 0.0, "it jumps it");
+        // Gone, they are forgotten.
+        looks(&mut squad, &mut bot, &snares[..1]);
+        assert!(bot.snares_seen.is_empty());
+    }
+
+    #[test]
+    fn a_bot_with_a_trap_lays_it_on_the_planks_ahead_of_someone_coming_over_a_bridge_at_it() {
+        // (Thrown in 13 of 20 on 2026-12-06: from its island's shore, or
+        // from the bridge, having gone out on it at them; and in 9 of the
+        // same 20 once every number a bot goes by with traps was thrown
+        // for each life, the dice going otherwise from the first frame. A
+        // throw is a chance a frame, by how well it reads a game: so forty
+        // now, and a third of them; 19 of the 40 were. One that counts
+        // itself alone with them still far enough off, this life, may lay
+        // one at the mouth of the bridge first, as it would with nobody
+        // about, ahead of them all the same: 1 of the 40.)
+        let span = two_islands().1;
+        let (mut threw, mut mouths, mut runs) = (0, 0, 0);
+        for who in ["INFJ", "ENTP", "ISFJ", "INTP", "ESFP"] {
+            for seed in 0..8 {
+                runs += 1;
+                let mut rig = Rig::new(bridged(), seed, who, Vec2::new(2.0, 0.0), 200.0);
+                rig.outfits.kits[5] = Kit::default().holding(Utility::Snare, 2);
+                // Someone coming over from the middle at a walk.
+                let mut them = span.rung(span.planks());
+                let way = (span.rung(0) - them).normalize();
+                for _ in 0..240 {
+                    them += way * 6.0 * Rig::FRAME;
+                    let before = rig.snares.len();
+                    rig.step(Some(them));
+                    if rig.snares.len() > before {
+                        let lies = rig.snares[before].at().xz();
+                        // Ahead of them on their way, where they will be as
+                        // it arms: between them and the bot, or, with them
+                        // all but on it, past it.
+                        assert!(lies.x < them.x - 2.0, "{who}, seed {seed}: at {lies}, them at {them}, it at {}", rig.at());
+                        if rig.nav.grid().height(lies).is_some() && lies.distance(span.rung(0)) < 2.0 {
+                            mouths += 1;
+                        } else {
+                            assert!(rig.nav.on_plank(lies) && rig.nav.grid().height(lies).is_none(), "{who}, seed {seed}: at {lies}");
+                            threw += 1;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        eprintln!("thrown in {threw} of {runs}, and at the bridge's mouth in {mouths}");
+        assert!(threw * 3 >= runs, "thrown in {threw} of {runs}");
     }
 
     #[test]
@@ -9280,6 +9945,7 @@ mod tests {
                     anchors: [120.0; ARENA_TEAMS],
                     sticks: &rig.sticks,
                     traffic: None,
+                    snares: &[],
                 };
                 let walk = rig.squad.walk_to(&mut bot, &view, to, RUN_SPEED, 1.0);
                 bot.body.step(&nav, walk, Rig::FRAME);
@@ -9327,6 +9993,7 @@ mod tests {
                     person: false,
                     health: 1.0,
                     flat: false,
+                    held: None,
                 };
                 let order = {
                     let view = View {
@@ -9339,6 +10006,7 @@ mod tests {
                         anchors: [120.0; ARENA_TEAMS],
                         sticks: &rig.sticks,
                         traffic: None,
+                        snares: &[],
                     };
                     rig.squad.step(seat, &view, Rig::FRAME)
                 };
@@ -9404,6 +10072,7 @@ mod tests {
                     anchors: [120.0; ARENA_TEAMS],
                     sticks: &rig.sticks,
                     traffic: None,
+                    snares: &[],
                 };
                 let walk = rig.squad.walk_to(&mut bot, &view, to, RUN_SPEED, 1.0);
                 bot.body.step(&nav, walk, Rig::FRAME);
@@ -9730,6 +10399,7 @@ mod tests {
                 person: false,
                 health: 1.0,
                 flat: false,
+                held: None,
             })
             .collect()
     }
@@ -9770,6 +10440,7 @@ mod tests {
                 anchors,
                 sticks: &[],
                 traffic: None,
+                snares: &[],
             };
             let mut counts = [0u32; 3];
             for _ in 0..600 {
@@ -9968,6 +10639,7 @@ mod tests {
                     anchors: [120.0; ARENA_TEAMS],
                     sticks: &[],
                     traffic: None,
+                    snares: &[],
                 };
                 if let Some(scheme) = squad.scheme(&mut bot, &view, free) {
                     // Kept to, once settled on.
@@ -10183,6 +10855,7 @@ mod tests {
             person,
             health: 1.0,
             flat: false,
+            held: None,
         };
         // How many of forty, five kinds eight times each, standing `at`
         // in `seat`, think a stick worth throwing to come down `down`,
@@ -10211,6 +10884,7 @@ mod tests {
                         anchors: [120.0; ARENA_TEAMS],
                         sticks: &[],
                         traffic: None,
+                        snares: &[],
                     };
                     yes += u32::from(squad.worth_blowing(&bot, &view, down, unmanned));
                 }
@@ -10297,6 +10971,7 @@ mod tests {
                     anchors: [120.0; ARENA_TEAMS],
                     sticks: &[],
                     traffic: None,
+                    snares: &[],
                 };
                 squad.step(seat, &view, dt)
             };
@@ -10395,6 +11070,7 @@ mod tests {
                     anchors: [120.0; ARENA_TEAMS],
                     sticks: &rig.sticks,
                     traffic: None,
+                    snares: &[],
                 };
                 let walk = rig.squad.walk_to(&mut bot, &view, to, RUN_SPEED, 1.0);
                 bot.body.step(&nav, walk, Rig::FRAME);

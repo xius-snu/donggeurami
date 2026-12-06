@@ -488,7 +488,11 @@ fn watch(
     mut commands: Commands,
 ) {
     let you = me.single().ok().map(|(at, &venue, dead)| (at.translation, venue, dead));
-    let inside = shop_open(&fighting, dialog.0, you, &shops, &stalls);
+    // Whether you stand in it is asked as though no dialog were up, so
+    // that one coming and going (the back button's box, since 2026-12-06)
+    // puts the shop away meanwhile without forgetting that you had shut
+    // it, which it did: shut, then the box and Cancel, and it was up again.
+    let inside = shop_open(&fighting, false, you, &shops, &stalls);
     let up = windows.iter().next();
     let Some((venue, shop)) = inside else {
         if let Some((window, _)) = up {
@@ -505,7 +509,7 @@ fn watch(
             shut: false,
         };
     }
-    if counter.shut {
+    if counter.shut || dialog.0 {
         if let Some((window, _)) = up {
             commands.entity(window).despawn();
         }
@@ -589,14 +593,17 @@ pub(crate) fn bridge_wars_stall(shop: Shop, outfit: &Outfit, held: &Purse) -> St
 /// What each shop sells, a row of cards to a kind of thing.
 fn shelves(shop: Shop) -> Vec<Vec<Ware>> {
     match shop {
-        // What builds bridges, and the swords; the shields, and the
-        // tracker; and what is thrown, then what is drunk. (Seven things
-        // go on the buttons since the leap potion, 2026-11-14: a row of
-        // seven cards would reach under the buttons on the right, so the
-        // Bridge Builder stands beside the bridge it builds.)
+        // What builds bridges, and the swords; the shields, the tracker
+        // and the trap; and what is thrown, then what is drunk. (Seven
+        // things go on the buttons since the leap potion, 2026-11-14: a
+        // row of seven cards would reach under the buttons on the right,
+        // so the Bridge Builder stands beside the bridge it builds. And
+        // eight since the trap, 2026-12-06, which for the same reason
+        // stands beside the tracker, the other thing that is for finding
+        // and stopping people, and not in the row of what is thrown.)
         Shop::Items => vec![
             vec![Ware::Bridge, Ware::Utility(Utility::Builder), Ware::Sword(1), Ware::Sword(2), Ware::Sword(3)],
-            vec![Ware::Shield(1), Ware::Shield(2), Ware::Shield(3), Ware::Compass],
+            vec![Ware::Shield(1), Ware::Shield(2), Ware::Shield(3), Ware::Compass, Ware::Utility(Utility::Snare)],
             [
                 Utility::Fireball,
                 Utility::Dynamite,
@@ -656,7 +663,8 @@ pub(crate) struct Offer {
 /// The picture of something for the second button, and the colour it is
 /// tinted: on its card here, and on the button (`utility`). The
 /// dynamite's is in two colours of its own, and tinted white, which
-/// leaves it as it is (`hud::Picture::in_its_own_colours`).
+/// leaves it as it is (`hud::Picture::in_its_own_colours`). The trap's
+/// is the trap lying open, seen from over it.
 pub(crate) fn look_of(utility: Utility) -> (Picture, Color) {
     let colours = ui().colours;
     match utility {
@@ -667,6 +675,7 @@ pub(crate) fn look_of(utility: Utility) -> (Picture, Color) {
         Utility::Healing => (Picture::Flask, colours.arena.potion_healing),
         Utility::Dynamite => (Picture::Dynamite, Color::WHITE),
         Utility::Leap => (Picture::Flask, colours.arena.potion_leap),
+        Utility::Snare => (Picture::Snare, colours.arena.snare),
     }
 }
 
@@ -737,6 +746,7 @@ pub(crate) fn offer(ware: Ware, outfit: &Outfit, held: &Purse) -> Offer {
                         &[("times", &whole(rules::LEAP)), ("seconds", &whole(rules::LEAP_SECS))],
                     ),
                 ),
+                Utility::Snare => (&words.snare, fill(&words.snare_stat, &[("seconds", &whole(rules::SNARE_HOLDS))])),
             };
             (picture, tint, name.clone(), stat, None)
         }
@@ -1319,12 +1329,14 @@ mod tests {
         // anchor's two came, 2026-11-30), no row longer than six cards: a
         // row of six is of narrower cards, so that it is no more than a
         // card's width wider than a row of five was, and ends short of
-        // the second button on a screen of sixteen by nine. Seven things
+        // the second button on a screen of sixteen by nine. Eight things
         // go on the buttons: the Bridge Builder stands beside the bridge,
-        // and the other six are a row.
+        // six are a row, and the Trap (since 2026-12-06) is the fifth of
+        // the row between, beside the Tracker: a seventh in the row of six
+        // would reach under the buttons.
         let (items, upgrades) = (shelves(Shop::Items), shelves(Shop::Upgrades));
         assert_eq!((items.len(), upgrades.len()), (3, 2));
-        assert_eq!(items.iter().map(Vec::len).sum::<usize>(), 15);
+        assert_eq!(items.iter().map(Vec::len).collect::<Vec<_>>(), [5, 5, 6]);
         assert_eq!(upgrades.iter().map(Vec::len).collect::<Vec<_>>(), [4, 4]);
         for ware in [Ware::AnchorLaser, Ware::FortifyAnchor] {
             assert!(upgrades.iter().flatten().any(|sold| *sold == ware), "{ware:?} is not sold");
@@ -1396,6 +1408,20 @@ mod tests {
         assert_eq!(offer(Ware::Sword(1), &bare, &[9, 0, 0, 0]).stat, "+5 dmg");
         assert_eq!(offer(Ware::Shield(3), &bare, &[0; 4]).stat, "-22% dmg");
         assert_eq!(offer(Ware::Utility(Utility::Speed), &bare, &[0; 4]).stat, "+40% 45s");
+        // The trap, the last of that row: 2 amethyst (Hajun, 2026-12-05:
+        // "trap item - 2 amethyst"), three to a button as a stick of
+        // dynamite is, and its card says how long it holds whoever steps
+        // on it.
+        assert_eq!(items[1].last(), Some(&Ware::Utility(Utility::Snare)));
+        let trap = offer(Ware::Utility(Utility::Snare), &bare, &[0, 0, 0, 2]);
+        assert_eq!((trap.name.as_str(), trap.picture, trap.stat.as_str()), ("Trap", Picture::Snare, "Holds 10s"));
+        assert_eq!(trap.state, State::Buy { item: Item::Amethyst, cost: 2, able: true });
+        assert_eq!(offer(Ware::Utility(Utility::Snare), &bare, &[0, 0, 0, 1]).state, State::Buy { item: Item::Amethyst, cost: 2, able: false });
+        let laden = Outfit {
+            kit: Kit::default().holding(Utility::Snare, 3),
+            ..bare
+        };
+        assert_eq!(offer(Ware::Utility(Utility::Snare), &laden, &[0, 0, 0, 9]).state, State::Max);
         // The compass, beside the shields: 2 amethyst, and yours until you
         // die, with nothing more of it to buy.
         assert!(items[1].contains(&Ware::Compass));

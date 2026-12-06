@@ -6,6 +6,11 @@
 
 ## Contents
 
+000000. The fix pass of 2026-12-06: the aim waits for the computer's thinking, knock offs go to whoever went into them, and who knocked whom onto breaking ice is said
+00000. Later still on 2026-12-06: the computer's players see the turn, take what is there, and each plays as its kind, by chance; they walk to their places before the game
+0000. Later on 2026-12-06: knock offs in the results where the turns survived were, and a few SR for them (`docs/ranks.md`)
+000. 2026-12-06: the ice breaks differently every game and every turn, how much and where thrown
+000. 2026-12-06: the buttons: the check where the jump button was, the jump button to its left and the chat's over that, the three round buttons one size, the meter a fifth bigger
 00. 2026-12-03: everyone at the table is called by their rank (`docs/ranks.md`)
 0. 2026-11-30: the ice breaks most at first and less and less after, and the computer's players are bolder; games over a turn shorter
 1. Later on 2026-11-27: a jump button, and the power column and Ready over it; everyone hops, the computer's players now and then; APK 62, deployed, never seen running
@@ -16,6 +21,486 @@
 6. Later still on 2026-11-18, after a play-test: the camera comes in as the ice breaks, a hit is felt, nothing stands over the play, the ice breaks into pieces, and whoever wins has a moment
 7. Later on 2026-11-18, after a check of it: the last person to leave is paid for their place online too, where you came is the game's own word for it, a device that comes back is held ready if it was, and every slide begins on every device the moment it begins
 8. Since 2026-11-18 Knock Off is a game people play, online and offline: four on a disc of ice in the sea, everyone aiming at once in secret and sliding at once, the ice breaking a metre a turn
+
+## 2026-12-06, the fix pass: the aim waits for the computer's thinking, knock offs go to whoever went into them, and who knocked whom onto breaking ice is said
+
+An independent check of the two entries below (the knock offs and the
+computer's players) read the change and ran it; its findings and the
+coordinator's decisions on them, with what came of each:
+
+- **Pressing Ready early cut the computer's thinking short**, most of
+  all at Grandmaster (readying at half a second left it about 300 slides,
+  fewer guesses than Bronze's). **The aim now ends, once every person is
+  ready, no sooner than every one of the computer's players still on the
+  ice has thought the turn through** (`Game::aim_may_end`'s person branch,
+  `Mind::through_at`: when it began plus all it weighs over
+  `THINK_A_SECOND`; the server and every device the same, the game's own
+  rules). The one Hajun describes, readying 0.3 s into every aim
+  (`RT_READY=0.3`, new, in the stand-ins), 300 games a level: wins 20.5 /
+  18.3 / 18.3 / 15.3 % (Bronze / Gold / Diamond / Grandmaster) before,
+  21.3 / 17.3 / 11.3 / 11.0 % after, as it does readying 1.5 to 4 s in
+  (21.0 / 17.3 / 11.0 / 11.3 %); readying early no longer pays. Those
+  aims went on to 0.30 s at Bronze (half of them; all by 0.43), 0.68 at
+  Gold (0.97), 1.35 at Diamond (1.83) and 2.07 at Grandmaster (2.52).
+- **Someone knocked onto ice that breaks is said to be by whom**: "Latte
+  knocked Tester onto breaking ice" (`words.knock_off.knocked_onto_breaking`
+  in `ui.ron`), where it read "The ice broke under Tester" while the
+  results counted it as Latte's (13% of falls); two who knocked each other
+  there, one line (`knocked_each_other_onto_breaking`, mine, as for the
+  sea), from this device's own play of the slide (`screen::what_is_said`,
+  `Said::KnockedOnto`, `EachOtherOnto`).
+- **A knock off goes only to whoever went into them**: a body is credited
+  to the other only if the other was going into it faster than
+  `slide::FELT` (0.3 m/s) along the line between them, measured before
+  the hit (`Slide::bounce`). Two going at each other are still each
+  other's, and down a line (A into B into C) C is still B's; but **one who
+  runs into someone standing and bounces into the sea is nobody's** (it
+  was the one run into's: my call of the entry below, reversed), and one
+  only in the way of someone knocked flying knocks nobody off. Where
+  everyone ends is as it was, to the bit (the slide's golden stands). The
+  careful stand-in, which stands still three turns in four and otherwise
+  makes the smallest move well inside, was credited 0.29 / 0.19 / 0.23 /
+  0.22 knock offs a game; now 0.15 / 0.16 / 0.12 / 0.17. Not near
+  nothing: of its 46 to 52 a level, 1 to 3 come of its own moves and 28
+  to 40 of its being knocked into someone as it stood (A into B into C,
+  which the decision kept), the rest of its moving and being hit as well
+  (the stand-ins' new column). The full-charger's falls with nobody to
+  blame went from 45 to 55% of its games at Grandmaster, its rams that
+  bounce back. The computer's players weigh "knocked off by me" by the
+  same rule (`judge`), which only sharpens what they call a shove.
+- **Small moves on small ice: kept.** Power 1 to 3 is 43 / 54 / 56 / 63 %
+  of the computer's moves at someone on small ice (the check's 66% at
+  Grandmaster), nearly all of them the knock off at the least power that
+  does it. Hajun's complaint was that a small charge made a player of the
+  computer's an easy win for a full charger; the full-charger stand-in
+  wins 4.8% of its games at Grandmaster (5.2% in the entry below; a fair
+  share is 25%). His to judge when he plays.
+- **"All but certain" knock offs, counted strictly**: taken 24 / 25 / 28
+  / 27 % of the time (the entry below led with the lenient count, 37 to
+  44%). **The measure is unsound in principle**, and was not made sounder:
+  everyone moves at once, so a target who sidesteps escapes nearly any
+  charge, and a test against every reply would call next to nothing
+  certain; of those taken, only 39 / 36 / 33 / 31 % knocked the target off
+  and left the taker on, and going for those passed up would have worked
+  36 / 29 / 25 / 25 % of the time and put it in 39 / 40 / 41 / 40 %. The
+  clean position (at the edge, nobody near) is the measure to lean on:
+  taken 88 times in 100 at Grandmaster and 70 at Bronze on the test's 40
+  seeds (95 and 66 in the entry below: the dice have moved), 89 to 91 and
+  70 to 72 over 300 seeds.
+- **Every threshold a spread**: what is small ice (a disc 4.6 m out) is
+  thrown for each decision from 4.0 to 5.2 m (`computer::SMALL`,
+  `Temper::small`), and how near the line of a move someone has to be for
+  it to be at them (a metre past touching) from 0.6 to 1.4 m (`AIMED`,
+  `Temper::aimed`), as the rest of a turn's temper is.
+- **The spread test counts the moves chosen**: in one position, 120
+  decisions of each kind at Grandmaster, which way (of sixteen) and how
+  hard each went; no one move more than four times in five and four
+  powers or more, or it fails. It finds the commonest move chosen 30 to
+  50 times in 120, 19 to 29 moves and 5 to 7 powers a kind.
+- **The sheet's break**: a break keeps about 51 to 97% of the ice's size
+  (thrown from 55 to 95%, then drawn back toward what the ice used to be
+  in that turn, and never over 97%: `PULL`, `MOST_KEPT`), not 55 to 95%.
+
+**Found on the way**: the test that nobody shoves on small ice
+(`on_small_ice_nobody_shoves`, 9 in 360 on its seeds) had been passing by
+luck: drawing the two thresholds above moved every dice after them, and
+it found 21; over ten times its seeds, 4 to 5% of the decisions were
+shoves, every one of them a Bronze player's at power 1. Its hand is
+shaky, and it weighed a move's push with its hand as heavy as it is apt
+to be (a step of power in hand by the edge), sure of a knock off it had
+a step more for. On small ice it now weighs the push as light as its
+hand is apt to be too (`Alone::Light`, a last guess of everyone
+standing, played if the aim leaves time): 0 shoves in 3,600, and in the
+stand-ins' whole games 6 / 5 / 3 / 1 % of its moves at someone there
+leave them on (14 / 7 / 2 / 1 % in the entry below), its hand's misses.
+The server's test of an aim both people end by Ready waits for the
+computer's thinking now (`nobody_s_aim_is_sent_before_the_reveal...`).
+With the aim waiting for them, the higher levels think every turn
+through, and play harder: the sensible stand-in wins 31.5 / 29.3 / 27.0
+/ 20.8 % (39.5 / 29.3 / 28.2 / 26.0 % in the entry below).
+
+**Stand-ins**, 300 games a level, seeds 5000 on, wins (after C, in the
+entry below / now): the one Hajun describes 21.7 / 21.0, 15.5 / 17.3,
+14.0 / 11.0, 13.6 / 11.3; the careful one 15.3 / 11.6, 3.5 / 7.4, 2.7 /
+4.0, 3.9 / 2.0; the corner-sitter 25.5 / 20.2, 18.7 / 14.5, 13.2 / 11.0,
+11.3 / 12.0; the full-charger 12.0 / 10.7, 5.8 / 8.0, 7.3 / 5.8, 5.2 /
+4.8; sensible 39.5 / 31.5, 29.3 / 29.3, 28.2 / 27.0, 26.0 / 20.8.
+
+**Checked**: the three suites (728, 361 and 171 unit tests), among them
+`a_person_ready_at_once_does_not_cut_the_computer_s_thinking_short`,
+`whoever_is_only_in_the_way_knocks_nobody_off` and the bystander and the
+glancing ram in `a_knock_off_is_whoever_hit_them_last`,
+`whoever_runs_into_the_careful_one_standing_and_goes_off_is_not_its` (60
+games: 12 knock offs, none of its own move, 8 of its being knocked into
+someone; 4 ran into it standing and went off, none of them its),
+`whoever_is_knocked_onto_ice_that_breaks_is_said_to_be_by_whom`; the
+stand-ins above. A hidden run offline, three games with a picture at
+every break (`scratch-knockoff/scripts/chat-offline.txt`, pictures in
+`scratch-knockoff/fixchat/off/`): in the third, "Jjang slid into the
+sea", "Latte knocked Tester onto breaking ice", "Latte knocked Cookie
+onto breaking ice", and Latte's two knock offs in the results; every aim
+the person readied at once ending a fraction of a second later.
+Not on a phone; online not run.
+
+**Mine**: the second line for two who knock each other onto breaking
+ice; the light guess only on small ice, played last; the spreads of the
+two thresholds; sixteen directions in the spread test.
+
+## 2026-12-06, later still: the computer's players see the turn, take what is there, and each plays as its kind, by chance
+
+Hajun (2026-12-05): "i tried playing knockoff with various bots and i
+think the knock off's bots are very unskilled throughout the tiers. this
+is a game of prediction, risk/reward management. u can also see where u
+will land so it makes no sense to go off the map or go on the breaking
+ice portion when there is no visible reward for it - unless there is a
+chance for some reward like knocking off a player through prediction, and
+also there is not much variance in playstyle - like if im right next to a
+bot, it will almost 100% full charge at me, and also there are some bots
+that always just plays safe and move slightly. ... at like turn 6 or 7
+when the map is so small where it doesnt make sense to just do a small
+charge but rather full charge, it sometime just do a small charge so its
+like guaranteed win for me against the bots in the shrunk map. also the
+bots dont rly reactively and strategically and varyingly choose their
+start position and seem to walk slowly. and in general, i dont find them
+challenging so me and my friend both reached grandmaster in short time.
+upgrade their intelligence, similar to how i architected the bridge wars
+AI bots, but targeted at this specific type of game." And on approving
+the plan: "even tho im making them better, it should still be a bit
+random and probabilities rather than deterministic, especially regarding
+risk/reward ratio, for each decision, so that it isnt always going for
+the middle risk/reward ratio but somtime more risky, sometime less
+risky."
+
+`shared/src/knock_off/computer.rs` and `loiter.rs` written again; the
+module docs have the whole of it.
+
+- **Six kinds** (`computer::PERSONAS`): the hunter, the sniper, the
+  dodger, the counter, the feinter and the wildcard, dealt to a table's
+  seats by its seed, no two alike (`persona_for`; the device and the
+  server alike). Each has its own range of boldness, the chance of a knock
+  off it wants before it risks itself, how much it goes at people and at
+  whoever is near the edge, keeps in, steps aside, stands, expects to be
+  gone at, does what it did not do last time, and how shaky its hand is.
+- **It weighs some dozens of moves a turn** (`Mind::plan`): standing; at
+  each of the others at the least power that knocks them off if they
+  stand, a step or two more, and as hard as there is, and a shove on ice
+  that is not small; at where it guesses each will go; for the middle of
+  what will be left; aside or back from the two nearest; and eight ways
+  all round at three powers. **Against guesses at the whole turn**
+  (`reckon`): what each of the others may do, each as likely as where
+  they stand and what they have done this game make it (`Habits`): stand,
+  make for the middle (the likelier the nearer the edge), get out of the
+  way, go at someone (whoever is near them and near the edge, the further
+  the less likely; as hard as they have been seen to, or now and then as
+  hard as there is), or anything; seldom anything that would put them in
+  the sea by themselves; and what they did after what they did last time.
+  Each move is played out against each guess by the game's own slide.
+- **How a slide is scored** (`judge`): a knock off is one; going in costs
+  two, times how careful it is this turn (2.2 at its most careful, 0.45
+  at its boldest), and whoever it takes with it then counts for nothing;
+  standing well inside what will be left and clear of the others, leaving
+  them near its edge, and being the one left, a little. (Counting the
+  knock offs made while going in, as it did at first, had them throw
+  themselves at each other and lose to any careful person.)
+- **Never off for nothing**: a move that would leave it in the sea or on
+  ice that goes, everyone else standing, it never makes unless it is aimed
+  at someone with the chance of a knock off it wants this turn (thrown by
+  its kind and how bold it is), and a shaky hand counts its overshoot.
+  **On small ice it never shoves**: at someone it goes hard enough to
+  knock them off, or not at all.
+- **Risk and reward are thrown for every decision** (Hajun's note): how
+  bold it is, within its kind's range and one time in eight anywhere at
+  all, and with it what going in costs it and the chance it wants; it
+  takes one of its good moves by chance, the better likelier; and it
+  misses as its hand does.
+- **Its level is how well it sees** (`Sight`), not how much of a machine
+  it is: from Bronze to Grandmaster, from half the moves to all of them,
+  the knock off that is there six times in ten to always, four guesses at
+  the turn to twenty, nothing to all of what each has done this game, and
+  a hand near three times as shaky as its kind's to a third of it.
+- **It thinks while everyone aims**, 600 slides a second of the game's
+  clock (`Mind::ponder`, `decides_at`), and makes up its mind at a moment
+  thrown for it once it has thought it through, or with what it has as
+  the aim ends; someone leaving, it thinks again without them. Whatever
+  the steps of the game, it has got as far at each moment of the clock.
+- **Before the game it walks as people do** (`Loiter`, by the game's
+  seed: the server's and the device's own), from the moment it is on the
+  ice: as fast as a person, now and then a little slower, to where its
+  kind would stand, thrown: the middle;
+  away from everyone; beside a person, to go at them in the first turn;
+  or on the side away from the first bite (the going ice is drawn while
+  the table counts down). In the last one to two seconds some think
+  again: whoever has walked up to a dodger finds it gone, and a hunter
+  comes to whoever has come near. It steps out of the way of whoever walks
+  into it, goes round whoever is in its way, and never across the sea.
+
+**Stand-ins for people** (`shared/src/knock_off/stand_ins.rs`, `cargo
+test -p roundtown_net stand_ins -- --ignored --nocapture`; the brief's
+four, scripted, and a fifth of mine, "sensible", who looks one move
+ahead over six things the others may do): each one's share of wins
+against three of the computer's players, 300 games a level, seeds 5000
+on:
+
+| stand-in: wins, before / after A / after C | Bronze | Gold | Diamond | Grandmaster |
+|---|---|---|---|---|
+| the one Hajun describes | 39.3 / 40.1 / **21.7** | 27.9 / 23.0 / **15.5** | 18.2 / 20.8 / **14.0** | 18.2 / 17.7 / **13.6** |
+| the careful one | 32.0 / 40.5 / **15.3** | 11.7 / 14.5 / **3.5** | 4.3 / 6.3 / **2.7** | 7.0 / 8.0 / **3.9** |
+| the corner-sitter | 63.3 / 51.8 / **25.5** | 33.2 / 27.3 / **18.7** | 20.3 / 17.9 / **13.2** | 24.7 / 18.5 / **11.3** |
+| the full-charger | 12.3 / 12.0 / **12.0** | 4.2 / 3.0 / **5.8** | 4.7 / 3.3 / **7.3** | 2.3 / 2.7 / **5.2** |
+| sensible (mine) | 41.0 / 40.7 / **39.5** | 37.3 / 38.5 / **29.3** | 39.2 / 41.9 / **28.2** | 40.2 / 33.0 / **26.0** |
+
+The computer's players in those games, by level (Bronze / Gold / Diamond / Grandmaster), before (the base) and after:
+
+- moves that end its own turn off the ice that stays (knocked off too, which they are the more for going at each other more): 38.7 / 23.3 / 20.2 / 19.7 % before, 31.0 / 27.2 / 24.9 / 23.8 % after; aimed there by itself: 21.3 / 5.2 / 2.8 / 1.9 %, now 6.4 / 3.1 / 2.1 / 1.3 %; **for nothing** (aimed off, touching nobody, nobody near its line): 11.7 / 2.9 / 1.7 / 1.1 %, now 1.98 / 1.03 / 0.85 / 0.16 %
+- all but certain knock offs (a move straight at someone that knocks them off whatever of six simple things they do but one, everyone else standing), counted strictly (gone at with a move that does it, not merely left standing on ice that goes), taken 24 / 25 / 27 / 27 % (as the base's were counted, leniently: 33 / 40 / 40 / 42 % before, 37 / 40 / 44 / 44 % after; the fix pass, above, has why the measure is unsound). **In a whole game they are far from certain**: of those passed up, going all the same, everyone else doing what they did, would have knocked them off and left it on 36 / 30 / 26 / 24 % of the time, and put it in 38 / 40 / 39 / 40 %; so it passes most of them up, rightly. In the unit test's clean position, at the edge with nobody near, Grandmaster takes it 95 times in 100 and Bronze 66
+- on small ice, its moves at someone that leave them on it (shoves, a hand's miss): 14 / 7 / 2 / 1 % of those at someone; power 1 to 3 is 51 / 52 / 60 / 60 % of its moves at someone there, which on ice that small (a power-3 slide is 6.6 m, the ice as much as a disc 9.2 m across or less) is the knock off, at the least power that does it
+- beside a person (within 4 m), full charges at them: 5 to 6 % of its moves before, 11 / 12 / 14 / 15 % after, its powers there spread from 1 to 10
+
+**Checked**: the game's own tests in `computer.rs` and `loiter.rs`:
+a knock off all but certain, at the edge with nobody near, taken 95
+times in 100 at Grandmaster and 66 at Bronze
+(`a_knock_off_all_but_certain_is_taken_by_the_strong_nearly_always_and_by_the_weak_often`);
+nobody sliding off for nothing in 756 decisions over sixty positions
+(`nobody_slides_off_for_nothing`); on small ice 9 shoves in 360 moves,
+each a shaky hand's (`on_small_ice_nobody_shoves`); every kind's
+boldness thrown from nearly nothing to nearly all, and its risk spread
+decision by decision, the boldest third of decisions going in 0.21 of
+the time and knocking someone off 0.76, the most careful third 0.14 and
+0.45 (`how_bold_is_thrown_for_every_decision_and_the_choices_spread`);
+with one other left, the hunter going at them 34 times in 100 and the
+dodger never; the levels differing in the moves and guesses they see and
+in their hands, at the same heat; a turn laid out in 0.5 ms, its longest
+step of thinking 0.2 ms and the whole of it 13 ms, thought through 2.2 s
+into the aim (on this PC's test build); four of the computer's own over
+400 whole games, over in 4.8 turns, the median 5 (4.9 and 5 before), the
+higher levels placing better, 1.92, 1.52, 1.40 and 1.08 from Bronze up;
+the walk as fast as a person's and no faster, every one that walked far
+at a walking pace on the way, on the ice and apart, the kinds standing
+differently (the hunter beside the person in 48 games of 95, the dodger
+13 of 110, and no seat on the same spot game after game), 26 in 120
+moving again in the last seconds; on the server, nobody walking while
+the table searches and all three as it counts down. The stand-ins above. The three suites (727, 358 and 171 unit
+tests). Hidden runs of the walk before a game: offline (`scratch/knockoff/walk-offline.txt`, pictures in
+`scratch-knockoff/walk/off/`), the three coming out one after another
+and walking off, one to stand beside the person and two to the end of
+the island away from the first bite, one of those moving on again in
+the last seconds; with one copy against a server on this PC
+(`walk-online.txt`, `walkon/a/`), all three crossing from their seats'
+sides in the first second of the countdown, two to stand beside the
+person and one by the middle; and positions logged offline as often as
+a hidden run logs them (`walk-pace-offline.txt`, `pace/off/`), up to
+6.5 m a second between two lines. **Found on the way**: online they had
+set off while the table searched, from where nobody was yet, and been
+put back where they begin as everyone went in, so that through the
+countdown they all but stood (the base's did too); the server's walk
+begins as the countdown does now (`KnockOff::idle`). And the driver's
+`ko walk` lets go of the stick as it arrives (its `stick off` leaves the
+stick held). Not on a phone; and
+how they feel to play against, not known until Hajun plays them.
+
+**Mine**: the six kinds and every number of theirs; the score's units
+(a knock off one, going in two times a thrown care, nothing for what is
+taken along); the chance of a knock off wanted, by kind and boldness;
+boldness from anywhere one time in eight; choosing among the moves within
+four heats of the best, at half the kinds' heats; what anyone is guessed
+to do before they are seen (going at someone the likeliest, the further
+the less, a third of it as hard as there is); how a level sees; 600
+slides a second; the walk's pace and spots and the last seconds' second
+thoughts; the stand-ins' scripts and the sensible one.
+
+## 2026-12-06, later: knock offs in the results, and a few SR for them
+
+Hajun (2026-12-05): "in the knock off minigame results panel, it shows
+"turns survived" but instead u should show "knock offs" which is the amount
+of ppl u knocked off directly, and that should be considered in ur sr
+gain/sr loss slightly too".
+
+- **A knock off** is a fall whose `by` is you (`Event::Fell`): you were
+  the last to hit them in the slide in which they went into the sea, or
+  onto ice that broke at that turn's end. A hit, not a brush
+  (`slide::FELT`); nobody's for someone who slid off alone; down a line,
+  A into B into C, C's fall is B's. A hit is both bodies', so two who hit
+  each other and both go in are each other's (the chat says "knocked each
+  other into the sea"), and whoever rams someone and bounces back into
+  the sea is the one they rammed's (reversed in the fix pass that day,
+  above: only whoever went into them). Counted for every seat, the
+  computer's too (`Game::knock_offs`).
+- **The results' score is the knock offs** (`Game::outcome`), with
+  "knock offs" over the column (`words.knock_off.score` in `ui.ron`, its
+  value alone changed); the turns survived are no longer counted. The
+  places go as they did, by who lasted longest; nothing splits equal
+  places by the score (the rows are ordered by place and then seat, and
+  the prizes are shared by place).
+- **+3 SR for each knock off, +9 at most a game** (`knock_off::sr_for`,
+  `SR_A_KNOCK_OFF`, `SR_FOR_KNOCK_OFFS_MOST`; the integrator's numbers for
+  "slightly", when a place moves SR by up to 30), on top of what the
+  place does, won or lost, the SR alone and never the MMR: `rank::apply`'s
+  `bonus`, which the tables' `Rules::bonus` gives `tables::played` as a
+  game is over (Knock Off's from its game; every other game's nothing).
+  **A game given up gives nothing for its knock offs** (mine:
+  `tables::given_up`, a table closed while it was played, rates its people
+  last as a quit, and is left as it was; a game of Knock Off nobody is
+  connected to is played out after ten seconds and finished, not given up,
+  so its knock offs count).
+- The server's log says, as a game is over, "knock offs [..], SR on top
+  of the place [..]" by seat, and who knocked whom onto ice that broke.
+  Nothing new is sent (the results' scores were sent already, and the SR
+  change is the plate's as before) and nothing new is kept.
+- **Not done here** (the `controls` lane's file): the chat's line for
+  someone knocked onto ice that then breaks still says "The ice broke
+  under X" (`src/knock_off/screen.rs`), though the fall is the knocker's
+  knock off and the results count it.
+
+- **Checked**: the game's own tests (`a_knock_off_is_whoever_hit_them_last`:
+  into the sea, down a line, onto ice that breaks, and sliding off alone;
+  `knock_offs_give_a_little_sr_and_no_more_than_nine`; and every whole
+  game of the computer's checks each seat's count against the falls it
+  told); the server's (a table played to its end: the score is each
+  one's knock offs, `Rules::bonus` is `sr_for` of them, and
+  `tables::played` hands the ranks that bonus). Two copies against a
+  server on this PC, hidden (`scratch/knockoff/two-a.txt`, `two-b.txt`;
+  pictures in `scratch-knockoff/ab-on/`): the two people walked up to each
+  other and knocked each other in, the chat saying "knocked each other
+  into the sea", the server's log "knock offs [1, 1, 0, 0], SR on top of
+  the place [3, 3, 0, 0]", the results window "knock offs" over 0, 0, 1,
+  1, and back in the town the plate "633 SR (+33)" for the one who came
+  fourth. Offline by night (`ice-offline.txt`): the results read "knock
+  offs", the computer's two who had knocked someone in at 1. Not on a
+  phone.
+
+## 2026-12-06: the ice breaks differently every game and every turn
+
+Hajun (2026-12-05): "also right now, the knock off map becomes smaller at
+the same rate each game, but i think it should be random, so sometimes it
+shrinks a bunch, sometimes it shrinks normal, and also the center of the
+region it shrinks can also be random each time so sometimes just the top
+region shrinks, somtime right, sometime center/all equally, etc, rly
+randomly."
+
+- **Every break is thrown, turn by turn** (`shared/src/knock_off/floe.rs`;
+  per turn and not once a game, the integrator's, so that nobody can plan
+  a game from its first turn): an island (`Floe::thrown`) holds the
+  outline of its ice in each of its thirteen turns, made with the island
+  (`Floe::rim_in`, `across`, `middle`, `holds`, by turn). Each outline is
+  the one before with every point of its rim brought in along its own ray
+  from the island's middle by a share of its own. **How much**: what a
+  break keeps of the ice's size is thrown between 0.95 and 0.55
+  (`GENTLEST`, `HARSHEST`), most often nearer the gentle end, drawn a
+  quarter of the way back toward what the ice was in that turn until now
+  (`PULL`, `size_in`), held between 0.72 and 1.3 times that (`BAND`), and
+  never over 0.97 (`MOST_KEPT`). **Where**: so much of what goes goes
+  evenly all round (`EVENLY`: about one break in six all even, one in five
+  all bite, the rest some of each), the rest as a bite out of one side, a
+  way thrown, from a fifth of the way round to a whole side wide
+  (`BITE_WIDE`), 40 to 80% of the way in at its middle and fading to
+  nothing at its ends (`BITE_DEEP`); now and then two bites (`TWO_BITES`)
+  or a straight cut (`CUTS`); never nearer the middle than about a third
+  of the way (`CORE`, `CUT_LEAVES`). All the numbers mine.
+- **The first turn is the whole island, and its break is mild** (mine,
+  for "never an island so thin somewhere in turn 1 or 2 that someone
+  begins on ice already going"): it keeps at least 0.8 of the size
+  (`FIRST_KEEPS`), with one bite no more than half way in or a cut no
+  nearer than half way (`FIRST_DEEP`, `FIRST_CUT_LEAVES`); and the spots
+  everyone arrives at are on what that break leaves (`waiting_spot`).
+- **The same everywhere, nothing sent**: the breaks are thrown from the
+  island's own seed by dice of their own (`seed ^ BREAKS`), so the island
+  a seed throws is to the bit the one it threw before (its goldens
+  untouched), with integer dice and nothing but `+ - * /` and the square
+  root (no `sin`, `cos`, `powf`: a phone's maths library differs from a
+  PC's). The server, the PC and the phones make the same outlines;
+  `KnockRound` is as it was, its `size` and `next_size` now the turn's
+  and the next turn's `across`. New goldens hold the breaks to the bit
+  (`GOLDEN_BREAKS`, `GOLDEN_ROUND_BREAKS`). A round island (`Floe::round`,
+  the tests' disc) breaks evenly at 85% as before. There was no golden of
+  a whole game to pin again: the only goldens are the island's and one
+  slide's, both untouched.
+- **Every outline lies inside the one before, in one piece, round its own
+  middle**, the rim never crossing itself, each point only coming in
+  along its own ray (a test over thousands of islands and every turn).
+- **Everything that asked how big the ice was asks the turn's own
+  outline**: the slide, the game's break (`Game::slide_over`), the
+  computer's players (`computer.rs`), the stroll before the game
+  (`loiter.rs`), the server's free spots, the device's camera, and the
+  cracks, the thin ice and the pieces that break off (`ice.rs`): **the
+  island is drawn again at each break as its true outline**, where it was
+  scaled. What goes at the turn's end is drawn thin and cracked from the
+  turn's beginning, whatever its shape, and **the first turn's going ice
+  is drawn while the table waits and counts down** (`ice::SHOWN_BEFORE`,
+  mine, on), so that where to begin is chosen by what is seen.
+- **As long a game as before**: four of the computer's, 400 games (`the_computer_plays_whole_games_that_end_close_and_varied`):
+  over in 5.1 turns on average, the median 5 (4.9 and 5 before), ending
+  in each turn [4, 59, 65, 52, 63, 50, 45, 29, 13, 7, 5, 3, 5] (before
+  [3, 64, 65, 63, 60, 51, 32, 26, 17, 12, 4, 3, 0]), a first shared in 4
+  of them (5 before).
+- **Checked**: the game's tests (the island's goldens untouched, the
+  breaks' goldens, every outline inside the last in one piece over
+  thousands of islands, the first break mild); hidden runs of the
+  desktop build (`scratch/knockoff/ice-offline.txt`, a game watched turn
+  by turn from the aim to the break): offline by day
+  (`scratch-knockoff/ice-day/`) and by night (`ice-night/`), the thin,
+  cracked ice by the true outline before it goes, a bite one turn and an
+  even break the next, the pieces breaking off, and the island after it
+  the ice that was left, looked at enlarged by night; and two copies
+  against a server on this PC (`ab-on/`): both devices' logs give the
+  same ice for every turn, and their pictures of a turn show one outline,
+  turned as each one's camera looks from where they stand. Not on a
+  phone: that a phone makes the very same outlines rests on the
+  arithmetic being `+ - * /` and the square root, as the slide's always
+  has.
+
+## 2026-12-06: the buttons: the check where the jump button was, the jump button to its left and the chat's over that, the three round buttons one size, the meter a fifth bigger
+
+Hajun, 2026-12-05 (`todotasks.txt`): "in knock off minigame, for the ui
+buttons, i want the check button to be the default size for all these
+other buttons: jump, up, down. and move the jump button directly left side
+of the check button, put chat button above the jump button, and slightly
+scale the  charge meter and also move all of it down a bit so that the
+check button sits where the current jump button is sitting."
+
+- **Where each is** (`knock_off::screen`'s constants, `spawn_bar`; shares
+  of the screen's short side, in the box round the town's jump button):
+  the check (13 across, as it was) with its middle on the middle of where
+  the jump button stood; the jump button 13 across, where it was the
+  town's 22, directly to the check's left and level with it, 2.5 apart;
+  the chat's speech bubble (9, as it was) over the middle of the jump
+  button, 2 above it; and over the check, in this order, the down arrow
+  (13, where it was 10), the bar of ten steps, its number, and the up
+  arrow (13, where it was 10). The top of the up arrow is 81 parts in a
+  hundred up the screen, where it was 89.5.
+- **The meter is a fifth bigger**: 7.8 by 18 where it was 6.5 by 15, its
+  number 4.8 where it was 4, the gaps between its steps and the roundness
+  of its corners with it.
+- **The press on the jump button** is looked for where the button is
+  drawn: `KNOCK_OFF_JUMP` in `src/lib.rs` is the one number the button's
+  place and `hud_layout`'s circle both go by (a finger within a fifth more
+  than its radius, as every jump button's). The places round the buttons
+  where a finger takes no stick are the buttons' own boxes as they are
+  laid out (`hud::Presses::near`), so they went with them.
+- **The safe area**: these buttons are not moved for a camera's hole or an
+  island, and were not before (`src/safe.rs`: "What does not: the stick
+  and the buttons round the jump button"): on a screen 874 across the
+  check's right edge is 70 points in, and an island's safe area ends 62
+  in. Looked at with `RT_SAFE_AREA=0,40` and `62,62`: in the same places,
+  clear of both.
+
+Calls that were mine: the fifth; the gaps (2.5 between the jump button and
+the check, as between Bridge Wars' jump and its sword; 2 over a round
+button; 1.5 between the down arrow and the bar, where 1 looked cramped
+under a bigger arrow); the chat's bubble left at its size.
+
+Checked: `the_buttons_on_the_right_are_clear_of_each_other`, which now
+also holds the three sizes, the check on the old jump button's middle, the
+order up the column, the fifth, and on screens of 874 by 402, 1280 by 540
+and 1024 by 768 that all of it is on the screen, no higher than nine
+tenths of the way up, clear of the stick, and that the circle a finger is
+looked for in is the disc drawn; 727 of the game's unit tests pass. Seen
+in hidden runs of the desktop build, offline, a table of the computer's
+(`scratch/controls/a_aim.txt`), the aim with every button up, by day and
+by night at 874 by 402, at 1040 by 432 and at 1024 by 768, the corner
+enlarged beside the same corner before the change. One test in
+`src/knock_off.rs` said the jump button was the town's, in the town's
+place: it says now that it is smaller and to the left of there. Not
+checked: a finger on any of it, a phone.
 
 ## 2026-12-03: everyone at the table is called by their rank
 

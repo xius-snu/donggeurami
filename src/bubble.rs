@@ -30,7 +30,15 @@
 //! three dots (to talk, to open), someone sat on a chair, someone lying on
 //! a bed (`rest`); and since 2026-11-27 a chest (something that keeps
 //! things), a bulb (a light switched by hand) and a drop of water (the
-//! sink's tap), for `working`.
+//! sink's tap), for `working`; a car (`passenger`, since 2026-12-03), and a
+//! pencil over your own plot's sign, to write on it (`land`, since
+//! 2026-12-06).
+//!
+//! **Every bubble is as big as every other** ([`RADIUS`]) but the one over
+//! a car someone drives, which is [`Bubble::size`] times as big, and is
+//! tapped over all of that (since 2026-12-06; Hajun, 2026-12-05: "make the
+//! car riding proximity button slightly bigger and also the range a bit
+//! too, right now it feels a bit small and hard to press"; `passenger`).
 //!
 //! **E on desktop is a tap on the bubble nearest you** (since 2026-11-27,
 //! when there came to be three kinds of thing to use beside someone to
@@ -106,19 +114,24 @@ pub(crate) enum Says {
     /// A car: someone's, to ride in with them (`passenger`, since
     /// 2026-12-03).
     Ride,
+    /// A pencil: your own plot's sign, to write on (`land`, since
+    /// 2026-12-06).
+    Edit,
 }
 
 impl Says {
-    pub(crate) const ALL: [Says; 8] =
-        [Says::Dots, Says::Sit, Says::Lie, Says::Store, Says::Light, Says::Water, Says::Piggy, Says::Ride];
+    pub(crate) const ALL: [Says; 9] =
+        [Says::Dots, Says::Sit, Says::Lie, Says::Store, Says::Light, Says::Water, Says::Piggy, Says::Ride, Says::Edit];
 }
 
 /// A bubble in the world: the point of the world its tail's point is on,
-/// and how long it has been up.
+/// how long it has been up, and how many times as big as a bubble is it
+/// is drawn and tapped ([`Looks::bubble_sized`]; 1, but over a car).
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Bubble {
     pub(crate) tip: Vec3,
     age: f32,
+    pub(crate) size: f32,
 }
 
 /// A bubble was tapped: this one.
@@ -144,9 +157,15 @@ impl Looks {
     /// nothing to look at until it has been turned to the camera
     /// ([`face_the_camera`]), the frame after.
     pub(crate) fn bubble(&self, says: Says, tip: Vec3, venue: Venue) -> impl Bundle {
+        self.bubble_sized(says, tip, venue, 1.0)
+    }
+
+    /// A bubble as [`Looks::bubble`] has it, `size` times as big, its tail's
+    /// point on `tip` all the same: it is bigger up and away from there.
+    pub(crate) fn bubble_sized(&self, says: Says, tip: Vec3, venue: Venue, size: f32) -> impl Bundle {
         let paint = &self.paints[Says::ALL.iter().position(|&one| one == says).unwrap_or(0)];
         (
-            Bubble { tip, age: 0.0 },
+            Bubble { tip, age: 0.0, size },
             Name::new("Bubble"),
             venue,
             Mesh3d(self.sheet.clone()),
@@ -220,11 +239,12 @@ fn circle_from_tip() -> Vec2 {
     -TAIL_TIP * RADIUS
 }
 
-/// How a bubble whose point is on `tip` stands to a camera turned as `eye`
-/// is, `age` seconds after it came up: facing it squarely, the point of
-/// its tail on `tip` whatever its size.
-fn stood(tip: Vec3, eye: Quat, age: f32) -> Transform {
-    let size = popped(age);
+/// How a bubble whose point is on `tip`, `big` times as big as a bubble
+/// is ([`Bubble::size`]), stands to a camera turned as `eye` is, `age`
+/// seconds after it came up: facing it squarely, the point of its tail on
+/// `tip` whatever its size.
+fn stood(tip: Vec3, eye: Quat, age: f32, big: f32) -> Transform {
+    let size = popped(age) * big;
     Transform {
         translation: tip + eye * (middle_from_tip() * size).extend(0.0),
         rotation: eye,
@@ -248,7 +268,7 @@ fn face_the_camera(
         if bubble.age < POP_SECS {
             bubble.age = (bubble.age + dt).min(POP_SECS);
         }
-        let now = stood(bubble.tip, eye.rotation, bubble.age);
+        let now = stood(bubble.tip, eye.rotation, bubble.age, bubble.size);
         if *place != now {
             *place = now;
         }
@@ -297,7 +317,9 @@ fn tap(
         .iter()
         .filter(|(.., shown)| shown.get())
         .filter_map(|(entity, bubble, _)| {
-            let size = popped(bubble.age);
+            // As big as it is drawn: a bigger bubble takes taps over all of
+            // itself.
+            let size = popped(bubble.age) * bubble.size;
             let middle = bubble.tip + eye.rotation * (circle_from_tip() * size).extend(0.0);
             let rim = middle + eye.rotation * Vec3::X * (RADIUS * size);
             let at = camera.world_to_viewport(&view, middle).ok()?;
@@ -441,6 +463,19 @@ fn mark_distance(says: Says, at: Vec2) -> f32 {
             let hubs = wheels.iter().map(|&wheel| from(wheel) - 0.06).fold(f32::INFINITY, f32::min);
             body.min(cabin).max(-window).max(-arches).min(tyres).max(-hubs)
         }
+        // A pencil leaning to the upper right, its point at the lower left,
+        // as the button by the left edge that begins changing your plot
+        // has it (`hud::pencil`): its shaft, a band across it near its top
+        // left white, and its point. Drawn along itself (`along`, up its
+        // shaft) and across.
+        Says::Edit => {
+            let axis = Vec2::new(std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2);
+            let local = Vec2::new(at.perp_dot(axis), at.dot(axis));
+            let shaft = rounded_box(local - v(0.0, 0.2), v(0.17, 0.42), 0.04);
+            let point = hud::triangle_distance(local, v(0.0, -0.62), v(-0.17, -0.22), v(0.17, -0.22));
+            let band = rounded_box(local - v(0.0, 0.36), v(0.2, 0.03), 0.0);
+            shaft.min(point).max(-band)
+        }
     }
 }
 
@@ -522,9 +557,9 @@ mod tests {
         // Where the tail's point is on the sheet, from its middle.
         let point = -middle_from_tip().extend(0.0);
         for eye in [Quat::IDENTITY, Quat::from_rotation_y(2.1), Quat::from_euler(EulerRot::YXZ, -0.7, -1.2, 0.0)] {
-            for age in [0.0, POP_SECS * 0.5, POP_SECS, 9.0] {
-                let place = stood(tip, eye, age);
-                assert!(place.transform_point(point).distance(tip) < 1e-5, "{age}");
+            for (age, big) in [(0.0, 1.0), (POP_SECS * 0.5, 1.0), (POP_SECS, 1.0), (9.0, 1.0), (0.0, 1.35), (9.0, 1.35)] {
+                let place = stood(tip, eye, age, big);
+                assert!(place.transform_point(point).distance(tip) < 1e-5, "{age} {big}");
                 // Square to the camera: its face along the way the camera
                 // looks back, and upright as the camera is.
                 assert!((place.rotation * Vec3::Z).dot(eye * Vec3::Z) > 0.9999);
@@ -533,7 +568,10 @@ mod tests {
         }
         // As big as it is, whatever the camera does: its circle the same
         // metres across once it has popped up.
-        assert_eq!(stood(tip, Quat::IDENTITY, 9.0).scale, Vec3::ONE);
+        assert_eq!(stood(tip, Quat::IDENTITY, 9.0, 1.0).scale, Vec3::ONE);
+        // A bigger one is as many times as big, and its circle's middle as
+        // many times as far up from its point.
+        assert_eq!(stood(tip, Quat::IDENTITY, 9.0, 1.35).scale, Vec3::splat(1.35));
         assert_eq!(popped(POP_SECS), 1.0);
         assert!(popped(0.0) < 0.7 && popped(POP_SECS * 0.7) > 1.0);
         // And its circle's middle is over its point, up and to the right.
@@ -565,6 +603,7 @@ mod tests {
                 Says::Water => Vec2::new(0.1, -0.2),
                 Says::Piggy => Vec2::new(-0.1, -0.12),
                 Says::Ride => Vec2::new(0.0, -0.1),
+                Says::Edit => Vec2::new(0.07, 0.07),
             };
             assert_eq!(at(&data, on_it.x, on_it.y), (0, 255), "{says:?}");
             // Nothing of a mark reaches the outline.

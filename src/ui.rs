@@ -872,6 +872,10 @@ pub(crate) struct BagColours {
     /// its alpha says.
     #[serde(deserialize_with = "colour")]
     pub editing_edge: Color,
+    /// The line round the card of the house that stands on your plot, in
+    /// its settings (`build::house`, since 2026-12-06).
+    #[serde(deserialize_with = "colour")]
+    pub house_chosen: Color,
 }
 
 impl BagColours {
@@ -1581,6 +1585,13 @@ pub(crate) struct ArenaColours {
     pub blast_outline: Color,
     #[serde(deserialize_with = "colour")]
     pub blast_fill: Color,
+    /// The trap that is thrown (`snare`, since 2026-12-06): what its
+    /// picture is tinted on its card and its button; and the seconds
+    /// left written over whoever one holds.
+    #[serde(deserialize_with = "colour")]
+    pub snare: Color,
+    #[serde(deserialize_with = "colour")]
+    pub snared: Color,
     #[serde(deserialize_with = "colour")]
     pub heal_pool: Color,
     #[serde(deserialize_with = "colour")]
@@ -1740,17 +1751,32 @@ pub(crate) struct RankWords {
     pub searching: String,
     pub searching_other: String,
     pub unranked: String,
+    /// Over the badge in the Top 100: your place in it (`{place}`; since
+    /// 2026-12-06, Hajun's "Top 2").
     pub top: String,
     pub sr: String,
     /// Under the SR on a card (since 2026-12-03): how much more (`{sr}`)
-    /// the tier over yours (`{tier}`) wants.
+    /// the tier over yours (`{tier}`) wants; and (since 2026-12-06) how far
+    /// over the line of the tier you are in you are, where the next is
+    /// more than 125 off. In the Top 100, `{tier}` is a place, as `top`
+    /// writes it.
     pub more_to: String,
+    pub above: String,
     pub group: String,
     pub offline: String,
     pub ends_days: String,
     pub ends_day: String,
     pub ends_hours: String,
     pub ends_soon: String,
+    /// A season that ended while the app was open, said across the screen
+    /// (`rank::say_season`, since 2026-12-06): `season_over` (`{season}`)
+    /// over the title it gave you (`season_title`, `{title}`), how many
+    /// (`season_titles`, `{count}`), or the season begun (`season_begun`,
+    /// `{season}`).
+    pub season_over: String,
+    pub season_title: String,
+    pub season_titles: String,
+    pub season_begun: String,
     pub bronze: String,
     pub silver: String,
     pub gold: String,
@@ -1766,10 +1792,14 @@ pub(crate) struct RankWords {
     pub promoted: String,
     pub demoted: String,
     pub changed: String,
+    /// A season's title (`{season}`, `{tier}`, `{game}`): "S1 Grandmaster
+    /// Bridge Wars"; and in the Top 100 at its end (`{season}`, `{place}`,
+    /// `{game}`): "S1 Top 2 Bridge Wars" (Hajun's, 2026-12-05).
     pub title_tier: String,
     pub title_top: String,
     /// The title of your rank in a game as it is now (`{tier}`, `{game}`;
-    /// since 2026-12-03): "Gold Bridge Wars".
+    /// since 2026-12-03, turned off since 2026-12-06,
+    /// `roundtown_net::rank::RANK_TITLES`): "Gold Bridge Wars".
     pub title_rank: String,
 }
 
@@ -1828,6 +1858,10 @@ pub(crate) struct HouseWords {
     pub visitors_week: String,
     pub ratings: String,
     pub average: String,
+    /// The card to the right of the stars on average, a house's Popularity
+    /// (`roundtown_net::house::popularity`, since 2026-12-06, Hajun's word
+    /// for it), the number the board goes by and shows on each row.
+    pub popularity: String,
     pub ratings_heading: String,
     pub no_ratings: String,
     pub board_heading: String,
@@ -1878,6 +1912,28 @@ pub(crate) struct BagWords {
     pub editing: String,
     /// Over the window a colour to paint with is chosen in (`customize`).
     pub paint_title: String,
+    /// The house of your plot (`build::house`, since 2026-12-06): over the
+    /// window it is first chosen in, and over its settings; the names of its
+    /// two shapes; how many floors a card shows (`{count}`, one and more);
+    /// the button that unlocks the next, and what is said at ten; the box
+    /// that asks before things go back into the bag (one, and `{count}`),
+    /// and its two buttons.
+    pub choose_house: String,
+    pub house_title: String,
+    pub square_house: String,
+    pub flat_house: String,
+    pub floor: String,
+    pub floors: String,
+    pub unlock_next: String,
+    pub all_unlocked: String,
+    pub goes_back: String,
+    pub go_back: String,
+    /// The same, when what is kept in any of the things goes back with it
+    /// (since 2026-12-06): one thing, and `{count}` things.
+    pub goes_back_holding: String,
+    pub go_back_holding: String,
+    pub cancel: String,
+    pub change: String,
     pub names: Vec<(String, String)>,
 }
 
@@ -1926,12 +1982,22 @@ pub(crate) struct StorageWords {
 /// what someone of the computer's goes by who walks the land of a real
 /// person who is not here (`resident`, since 2026-11-24; Hajun: "if the
 /// npc is named after a real person, it should say like "bunnihihi's
-/// bot""), `{name}` being that person.
+/// bot""), `{name}` being that person. And the box your own sign's words
+/// are typed into (`land::sign`, since 2026-12-06): its title, what it
+/// says under them when they have a common swear word in them, when they
+/// do not fit on the board, and when the server has not answered Save, and
+/// its two buttons.
 #[derive(Deserialize, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LandWords {
     pub sign: String,
     pub bot: String,
+    pub sign_title: String,
+    pub sign_refused: String,
+    pub sign_long: String,
+    pub sign_unsaved: String,
+    pub cancel: String,
+    pub save: String,
 }
 
 /// The tables the four games of 2026-11-18 are played at (`table`): what
@@ -1941,7 +2007,9 @@ pub(crate) struct LandWords {
 /// it wants before it can begin, one or `{count}`; what it says as it
 /// counts down (`{seconds}`); the button under it that leaves, and the
 /// results' two; the results' title (`{game}`), the line under them
-/// (`{time}`), and the places, first to fourth.
+/// (`{time}`), and the places, first to fourth. And the box the phone's
+/// back button opens in any game (`back`, since 2026-12-06): what it asks,
+/// and its Cancel, its Leave being the table's.
 #[derive(Deserialize, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct TableWords {
@@ -1956,6 +2024,8 @@ pub(crate) struct TableWords {
     pub results: String,
     pub back_in: String,
     pub places: [String; 4],
+    pub leave_match: String,
+    pub cancel: String,
 }
 
 /// Blend In's own words (`blend_in`, since 2026-11-18), each game's in a
@@ -2048,6 +2118,8 @@ pub(crate) struct KnockOffWords {
     pub knocked_in: String,
     pub knocked_each_other: String,
     pub broke_under: String,
+    pub knocked_onto_breaking: String,
+    pub knocked_each_other_onto_breaking: String,
     pub left: String,
     pub won: String,
     pub won_together: String,
@@ -2441,6 +2513,11 @@ pub(crate) struct ArenaWords {
     /// the team whose trap it was.
     pub blinded: String,
     pub trap_sprung: String,
+    /// The lines said across the screen as a trap that was thrown shuts
+    /// on someone (`snare`, since 2026-12-06): to whoever threw it, in
+    /// Hajun's words, and to whoever it holds.
+    pub snare_sprung: String,
+    pub snared: String,
     /// The line said when your team's anchor has been hit and still
     /// stands, no oftener than every few seconds (`arena`).
     pub anchor_attacked: String,
@@ -2580,6 +2657,11 @@ pub(crate) struct MarketWords {
     /// The leap potion (`{times}` as high, for `{seconds}`).
     pub leap: String,
     pub leap_stat: String,
+    /// The trap that is thrown (`{seconds}` is how long it holds whoever
+    /// steps on it; since 2026-12-06). The team's Blindness Trap is
+    /// `trap`, below.
+    pub snare: String,
+    pub snare_stat: String,
     pub forge: [String; 4],
     pub forge_stats: [String; 4],
     pub stronger_swords: String,

@@ -57,7 +57,7 @@ use crate::accounts::{Bank, Loaded, Record};
 use crate::arena::{Arenas, Return};
 use crate::builder::Games;
 use crate::rank::Ranks;
-use crate::rooms::{ClientRoom, InRoom, NotFor, Room, Towns};
+use crate::rooms::{ClientRoom, InRoom, NotFor, Room, Seating, Towns};
 use crate::social::Social;
 use crate::tables::{self, Tables};
 
@@ -100,6 +100,12 @@ const NAMES: &[&str] = &[
 /// How often the town's channels are looked over, in seconds
 /// ([`mind_the_town`]).
 const MIND_EVERY: f32 = 0.5;
+
+/// How soon after the last change to an account's sign another is taken, in
+/// seconds: one asked sooner is let be and answered with what the sign says
+/// (since 2026-12-06; each change is written to the database and told to
+/// the whole channel).
+const SIGN_AGAIN: f64 = 1.0;
 
 /// A new player's name: "Mochi 482".
 pub(crate) fn new_name() -> String {
@@ -207,6 +213,9 @@ fn who(transport: &NetcodeServerTransport, network: &NetworkId, kept: bool) -> O
 struct Hello {
     venue: Venue,
     spot: Spot,
+    /// The plot of the town it says the server last stood it by, if any
+    /// since its app was opened ([`Ask::Hello`], [`stays`]).
+    plot: Option<u8>,
 }
 
 /// A device whose account is being loaded.
@@ -521,6 +530,7 @@ fn hear(
     time: Res<Time>,
     mut tells: MessageWriter<ToClients<Tell>>,
     mut commands: Commands,
+    mut signed: Local<HashMap<u64, f64>>,
 ) {
     for ask in asks.read() {
         let Some(client) = ask.client_id.entity() else {
@@ -530,10 +540,11 @@ fn hear(
             continue;
         };
         match (&ask.message, plays) {
-            (Ask::Hello { venue, spot }, None) => {
+            (Ask::Hello { venue, spot, plot }, None) => {
                 commands.entity(client).insert(Hello {
                     venue: *venue,
                     spot: *spot,
+                    plot: *plot,
                 });
             }
             (Ask::Travel(to), Some(&Plays(body))) => {
@@ -612,6 +623,46 @@ fn hear(
                     towns.stir(channel);
                 }
                 tell(&mut tells, client, Tell::Welcome { me: member });
+            }
+            // What the sign on their plot is to say (`land::Ask::Sign`,
+            // since 2026-12-06): their own and nobody else's, there being
+            // no other to name; held to the rule here whatever their
+            // device's box let through (`land::sign`: cleaned, measured,
+            // refused with a swear word in it); kept with the account, and
+            // the channel their plot is in told at once, as of anything
+            // else about whose a plot is ([`tell_channels`]). Answered
+            // either way, for the box to go or to say why not; and within
+            // a second of the last change let be ([`SIGN_AGAIN`]), answered
+            // with what the sign says.
+            (Ask::Land(roundtown_net::land::Ask::Sign(words)), Some(&Plays(body))) => {
+                let Ok((body_of, ..)) = bodies.get(body) else {
+                    continue;
+                };
+                let who = body_of.who.0;
+                let now = time.elapsed_secs_f64();
+                let written = match roundtown_net::land::sign(words) {
+                    Ok(_) if signed.get(&who).is_some_and(|&then| now - then < SIGN_AGAIN) => {
+                        debug!("{who}'s sign asked again too soon, and let be");
+                        Ok(towns.sign_of(who).map(str::to_string))
+                    }
+                    Ok(sign) => {
+                        if towns.write(who, sign.clone()) {
+                            info!("{who}'s sign says {sign:?}");
+                            bank.keep_sign(who, sign.clone());
+                            if let Some(channel) = towns.channel_of(body) {
+                                towns.stir(channel);
+                            }
+                            signed.retain(|_, then| now - *then < SIGN_AGAIN);
+                            signed.insert(who, now);
+                        }
+                        Ok(sign)
+                    }
+                    Err(why) => {
+                        warn!("{who}'s sign cannot say what {client:?} sent ({why:?})");
+                        Err(why)
+                    }
+                };
+                tell(&mut tells, client, Tell::Land(roundtown_net::land::Tell::Signed(written)));
             }
             // Fallen off the town into the void: back where its seat
             // arrives, as a fresh arrival, so that the leap back is not a
@@ -1058,8 +1109,9 @@ pub(crate) fn place(
     at: Option<Spot>,
     now: f64,
 ) {
-    // Everyone the server puts anywhere is a person: in the town, in the
-    // middle of their own plot (`land`, since 2026-11-20).
+    // Everyone the server puts anywhere is a person: in the town, in
+    // front of their own plot, facing it (`land::arrival`, since
+    // 2026-12-06; in the middle of it from 2026-11-20 until then).
     *spot = at.unwrap_or_else(|| {
         let (at, turn) = arrival_of_a_person(to, usize::from(seat));
         Spot::of(at, turn)
@@ -1097,15 +1149,46 @@ pub(crate) fn place(
     }
 }
 
-/// The room a device that says it is on `venue` is let into, and its seat
-/// there: the town or home, where it already is. Anywhere else, the middle
-/// of a game of House Builder or Bridge Wars, or of one of the four played
-/// at tables (2026-11-18), that it was playing offline, it is brought to
-/// the town: online, a game is the server's, and whoever is back for a game
-/// of the server's finds it by their body, which the game kept for them
-/// ([`admit`]).
+/// Whether a device let into the town is left standing where it says it
+/// stands, and not stood where its plot arrives (`land::arrival`): only
+/// when it `said` it is in the town, by the plot the server last stood it
+/// by (`had`: [`Ask::Hello`]'s `plot`), and that is the plot it has now,
+/// **kept for it all the while** (`seating`, `Towns::seat`). So someone
+/// whose phone only put the app away, back within `land::GRACE`, is where
+/// they were, their land as it was. And **whoever is seated afresh is
+/// stood at their own arrival, wherever they said they were**: back after
+/// their plot was let go of, the channel's plots thrown again since, or
+/// seated in another channel; and so is a device whose app has only just
+/// been opened, which stands where it guessed its plot to be before any
+/// server said, however far it has walked from there since, whether or
+/// not a plot was kept for it (`had` none: closed and opened again within
+/// the while, it has a plot kept and stands by some other).
+///
+/// Until 2026-12-06 a device was left wherever it said it stood unless
+/// that was within two metres of the middle of some plot
+/// (`land::just_arrived`, a guess at "has only just opened"), which left
+/// on someone else's land, or on nobody's, whoever had walked two metres
+/// before the server answered, and whoever was back after their plot had
+/// been given up (Hajun, 2026-12-05: "there was a bug where soemtime when i
+/// open the app, i would be standing on a plot that is not my plot, so fix
+/// that"; `docs/online.md` has how each was seen). Nothing a device says
+/// here gets it anything a walk would not: where it stands in the town is
+/// its own to say (`moves`).
+fn stays(said: Venue, had: Option<u8>, seating: Seating) -> bool {
+    said == Venue::Town && seating.kept && had == Some(seating.plot)
+}
+
+/// The room a device that says it is on `venue` is let into, its seat
+/// there, and whether it is left standing where it says it stands: the
+/// town, by the plot it says it was last stood by (`had`) if that is its
+/// plot still ([`stays`]), or home, where it already is. Anywhere else, the
+/// middle of a game of House Builder or Bridge Wars, or of one of the four
+/// played at tables (2026-11-18), that it was playing offline, it is
+/// brought to the town: online, a game is the server's, and whoever is
+/// back for a game of the server's finds it by their body, which the game
+/// kept for them ([`admit`]).
 fn room_for(
-    venue: Venue,
+    (venue, had): (Venue, Option<u8>),
     id: u64,
     body: Entity,
     rather: Option<u16>,
@@ -1121,8 +1204,8 @@ fn room_for(
         | Venue::KnockOff
         | Venue::BridgeRace
         | Venue::LastStand => {
-            let (channel, seat) = towns.sit(body, id, rather);
-            (Room::Town(channel), Venue::Town, seat, venue == Venue::Town)
+            let seating = towns.seat(body, id, rather);
+            (Room::Town(seating.channel), Venue::Town, seating.plot, stays(venue, had, seating))
         }
     }
 }
@@ -1329,9 +1412,12 @@ fn admit(
                 tables.walk_out(kept.room, body);
                 undisguise(&mut commands, body, &accounts);
             }
-            // Let in where it says it is, as it is.
+            // Let in where it says it is, if that is by the plot it was
+            // last stood by and has still ([`stays`]); and out of a game
+            // it has given up, where its plot arrives, as anyone a game
+            // lets go of is stood.
             let town = kept.town;
-            let (room, at, seat, keeps) = room_for(hello.venue, member.id, body, town, &mut towns);
+            let (room, at, seat, stays) = room_for((hello.venue, hello.plot), member.id, body, town, &mut towns);
             if let Room::Town(channel) = room {
                 kept.town = Some(channel);
             }
@@ -1343,7 +1429,7 @@ fn admit(
                 room,
                 at,
                 seat,
-                keeps.then_some(hello.spot),
+                (stays && !in_game).then_some(hello.spot),
                 now,
             );
             info!("{} is back, in {room:?}", member.name);
@@ -1400,18 +1486,16 @@ fn admit(
             .mates(who.0)
             .into_iter()
             .find_map(|mate| everyone.0.get(&Who(mate)).and_then(|&mate| towns.channel_of(mate)));
-        let (room, venue, seat, keeps) = room_for(hello.venue, who.0, body, with, &mut towns);
+        let (room, venue, seat, stays) = room_for((hello.venue, hello.plot), who.0, body, with, &mut towns);
         let town = match room {
             Room::Town(channel) => Some(channel),
             _ => None,
         };
-        // Let in where it stands; but a device in the town that has only
-        // just opened stands in the middle of the plot of the seat it
-        // guessed at, the first, and is stood on the plot of the seat it
-        // has (`land::just_arrived`): where it stood is someone else's.
-        let stands = hello.spot.translation();
-        let guessed = venue == Venue::Town && hello.spot.aboard.is_none() && land::just_arrived(stands.xz());
-        let spot = (keeps && !guessed).then_some(hello.spot);
+        // Left where it says it stands only by the plot it was last stood
+        // by, kept for it ([`stays`]); a device that has only just opened,
+        // or whose plot is another now, is stood where the plot it has
+        // arrives: where it stood is someone else's land, or nobody's.
+        let spot = stays.then_some(hello.spot);
         let placed = spot.unwrap_or_else(|| {
             let (at, turn) = arrival_of_a_person(venue, usize::from(seat));
             Spot::of(at, turn)
@@ -2016,6 +2100,121 @@ mod tests {
     }
 
     #[test]
+    fn a_sign_says_what_its_owner_asks_if_the_rule_lets_it_and_the_channel_is_told_at_once() {
+        use bevy::ecs::system::RunSystemOnce;
+        use roundtown_net::land::{self, Unwritten};
+        let mut world = town();
+        world.init_resource::<Messages<FromClient<Ask>>>();
+        world.insert_resource(Bank::Memory);
+        let (mine, asker) = seated(&mut world, 1, None);
+        let (_, other) = seated(&mut world, 2, None);
+        world.entity_mut(asker).insert((ConnectedClient { max_size: 1_200 }, Plays(mine), Watching));
+        world.entity_mut(other).insert(Watching);
+        world.run_system_once(tell_channels).unwrap();
+        world.resource_mut::<Messages<ToClients<Tell>>>().clear();
+        let hear = world.register_system(hear);
+        // What the asker is answered, and what each device of the channel
+        // is told the two signs say, if it is told of the plots at all.
+        let ask = |world: &mut World, words: &str| {
+            world.resource_mut::<Messages<FromClient<Ask>>>().write(FromClient {
+                client_id: ClientId::Client(asker),
+                message: Ask::Land(land::Ask::Sign(words.into())),
+            });
+            world.run_system(hear).expect("the ask is heard");
+            world.run_system_once(tell_channels).unwrap();
+            let told: Vec<ToClients<Tell>> = world.resource_mut::<Messages<ToClients<Tell>>>().drain().collect();
+            let to = |device: Entity| move |told: &&ToClients<Tell>| matches!(told.targets, SendTargets::Single(ClientId::Client(target)) if target == device);
+            let answers: Vec<Result<Option<String>, Unwritten>> = told
+                .iter()
+                .filter(to(asker))
+                .filter_map(|told| match &told.message {
+                    Tell::Land(land::Tell::Signed(answer)) => Some(answer.clone()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(answers.len(), 1, "answered once, and the asker alone: {words:?}");
+            assert!(!told.iter().filter(to(other)).any(|told| matches!(told.message, Tell::Land(_))));
+            let plots = |device: Entity| {
+                told.iter().filter(to(device)).find_map(|told| match &told.message {
+                    Tell::Plots(deeds) => Some(deeds.iter().map(|deed| (deed.who, deed.sign.clone())).collect::<Vec<_>>()),
+                    _ => None,
+                })
+            };
+            (answers[0].clone(), plots(asker), plots(other))
+        };
+        // Written: cleaned, kept, and both devices told of it at once, on
+        // the asker's own deed and no other.
+        let said = |sign: &str| Some(vec![(1, Some(sign.to_string())), (2, None)]);
+        assert_eq!(ask(&mut world, "  Hajun \n Shop  "), (Ok(Some("Hajun\nShop".into())), said("Hajun\nShop"), said("Hajun\nShop")));
+        assert_eq!(world.resource::<Towns>().sign_of(1), Some("Hajun\nShop"));
+        // The same again: answered, and nobody told anything, nothing
+        // having changed.
+        assert_eq!(ask(&mut world, "Hajun\nShop"), (Ok(Some("Hajun\nShop".into())), None, None));
+        // Refused, whatever the device's box let through, and the sign
+        // says what it said: too long, three lines, a swear word.
+        for (words, why) in [("WWWWWWWWWWWWWWWWWWW", Unwritten::Long), ("a\nb\nc", Unwritten::Long), ("Hajun's\nshitty shop", Unwritten::Rude)] {
+            assert_eq!(ask(&mut world, words), (Err(why), None, None), "{words:?}");
+            assert_eq!(world.resource::<Towns>().sign_of(1), Some("Hajun\nShop"));
+        }
+        // Nothing, or nothing the game writes: whose land it is again (a
+        // second on, [`SIGN_AGAIN`]).
+        world.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f64(SIGN_AGAIN));
+        let plain = Some(vec![(1, None), (2, None)]);
+        assert_eq!(ask(&mut world, " \n "), (Ok(None), plain.clone(), plain));
+        assert_eq!(world.resource::<Towns>().sign_of(1), None);
+        // The other's sign was never the asker's to write.
+        assert_eq!(world.resource::<Towns>().sign_of(2), None);
+    }
+
+    #[test]
+    fn a_sign_changed_again_within_a_second_of_the_last_change_is_let_be_and_answered_with_what_it_says() {
+        use bevy::ecs::system::RunSystemOnce;
+        use roundtown_net::land::{self, Unwritten};
+        let mut world = town();
+        world.init_resource::<Messages<FromClient<Ask>>>();
+        world.insert_resource(Bank::Memory);
+        let (mine, asker) = seated(&mut world, 1, None);
+        world.entity_mut(asker).insert((ConnectedClient { max_size: 1_200 }, Plays(mine), Watching));
+        world.run_system_once(tell_channels).unwrap();
+        world.resource_mut::<Messages<ToClients<Tell>>>().clear();
+        let hear = world.register_system(hear);
+        // The answer, and whether the channel was told of the plots again,
+        // `after` seconds on.
+        let ask = |world: &mut World, after: f64, words: &str| {
+            world.resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f64(after));
+            world.resource_mut::<Messages<FromClient<Ask>>>().write(FromClient {
+                client_id: ClientId::Client(asker),
+                message: Ask::Land(land::Ask::Sign(words.into())),
+            });
+            world.run_system(hear).expect("the ask is heard");
+            world.run_system_once(tell_channels).unwrap();
+            let told: Vec<ToClients<Tell>> = world.resource_mut::<Messages<ToClients<Tell>>>().drain().collect();
+            let answers: Vec<Result<Option<String>, Unwritten>> = (told.iter())
+                .filter_map(|told| match &told.message {
+                    Tell::Land(land::Tell::Signed(answer)) => Some(answer.clone()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(answers.len(), 1, "answered once: {words:?}");
+            let stirred = told.iter().any(|told| matches!(told.message, Tell::Plots(_)));
+            (answers[0].clone(), stirred, world.resource::<Towns>().sign_of(1).map(str::to_string))
+        };
+        let says = |sign: &str| Some(sign.to_string());
+        assert_eq!(ask(&mut world, 5.0, "Hajun"), (Ok(says("Hajun")), true, says("Hajun")));
+        // Half a second on: let be, answered with what the sign says, and
+        // nobody told anything.
+        assert_eq!(ask(&mut world, 0.5, "Mochi"), (Ok(says("Hajun")), false, says("Hajun")));
+        // Words the rule refuses are answered as ever.
+        assert_eq!(ask(&mut world, 0.1, "a\nb\nc"), (Err(Unwritten::Long), false, says("Hajun")));
+        // A second after the change, not after what was let be: written.
+        assert_eq!(ask(&mut world, 0.4, "Mochi"), (Ok(says("Mochi")), true, says("Mochi")));
+        assert_eq!(ask(&mut world, 0.9, "Dubu"), (Ok(says("Mochi")), false, says("Mochi")));
+        assert_eq!(ask(&mut world, 0.1, "Dubu"), (Ok(says("Dubu")), true, says("Dubu")));
+        // The same words again soon after: nothing changes either way.
+        assert_eq!(ask(&mut world, 0.1, "Dubu"), (Ok(says("Dubu")), false, says("Dubu")));
+    }
+
+    #[test]
     fn a_body_that_is_gone_leaves_its_plot_kept_as_it_was_and_everyone_is_told_whose_each_is() {
         use bevy::ecs::system::RunSystemOnce;
         use roundtown_net::land::Holder;
@@ -2051,6 +2250,81 @@ mod tests {
         // Nothing is told while nothing changes.
         world.run_system_once(tell_channels).unwrap();
         assert!(plots(&mut world).is_none());
+    }
+
+    #[test]
+    fn a_device_is_left_where_it_says_it_stands_only_by_the_plot_it_was_stood_by_kept_for_it() {
+        let seating = |plot: u8, kept: bool| Seating { channel: 0, plot, kept };
+        // By the plot the server last stood it by, kept for it: left.
+        assert!(stays(Venue::Town, Some(4), seating(4, true)));
+        // Seated afresh, on whichever plot: stood where it arrives.
+        assert!(!stays(Venue::Town, Some(4), seating(4, false)));
+        assert!(!stays(Venue::Town, Some(4), seating(9, false)));
+        // Its plot another now than it was stood by (moved to its group's
+        // channel, and never heard so): stood where that one arrives.
+        assert!(!stays(Venue::Town, Some(4), seating(9, true)));
+        // Its app only just opened: it stands where it guessed, and is
+        // stood by its plot, kept for it or not.
+        assert!(!stays(Venue::Town, None, seating(4, true)));
+        assert!(!stays(Venue::Town, None, seating(4, false)));
+        // Brought to the town from a game it played offline.
+        for said in [Venue::Arena, Venue::Lobby, Venue::Plot(2), Venue::KnockOff, Venue::BlendIn, Venue::BridgeRace, Venue::LastStand] {
+            assert!(!stays(said, Some(4), seating(4, true)), "{said:?}");
+        }
+    }
+
+    #[test]
+    fn whoever_is_let_in_is_stood_by_their_own_plot_unless_they_stand_where_they_were_left() {
+        let entity = |n: u32| Entity::from_raw_u32(n).unwrap();
+        let lot = |who: u64| land::Lot {
+            who,
+            name: format!("Person {who}"),
+            look: "boy".into(),
+            stands: Vec::new(),
+            paints: Vec::new(),
+        };
+        let mut towns = Towns::default();
+        let town = |plot: u8, stays: bool| (Room::Town(0), Venue::Town, plot, stays);
+        // The app opened: it says where it guessed, and no plot. Stood by
+        // the plot it is given.
+        assert_eq!(room_for((Venue::Town, None), 7, entity(1), None, &mut towns), town(0, false));
+        assert_eq!(room_for((Venue::Town, None), 8, entity(2), None, &mut towns), town(1, false));
+        // Its connection gone and back before the server knew, its body
+        // still here: by its plot still, and left where it has walked to.
+        assert_eq!(room_for((Venue::Town, Some(1)), 8, entity(2), Some(0), &mut towns), town(1, true));
+        // The app closed and opened again in that moment: it guessed
+        // again, and is stood by its plot.
+        assert_eq!(room_for((Venue::Town, None), 8, entity(2), Some(0), &mut towns), town(1, false));
+        // Its body gone with its connection, the app only put away: back
+        // within the while in a body made anew, its plot kept, it is left
+        // where it stands; opened again instead, stood by its plot; and
+        // saying another plot than it has, stood by the one it has.
+        towns.tick(10.0);
+        towns.leave(entity(2), Some(lot(8)));
+        assert_eq!(room_for((Venue::Town, Some(1)), 8, entity(3), None, &mut towns), town(1, true));
+        towns.leave(entity(3), Some(lot(8)));
+        assert_eq!(room_for((Venue::Town, None), 8, entity(4), None, &mut towns), town(1, false));
+        towns.leave(entity(4), Some(lot(8)));
+        assert_eq!(room_for((Venue::Town, Some(5)), 8, entity(5), None, &mut towns), town(1, false));
+        // Back after the while, the plot let go of: seated afresh, and
+        // stood where the plot arrives, the same one or not, wherever it
+        // says it is.
+        towns.leave(entity(5), Some(lot(8)));
+        towns.tick(11.0 + land::GRACE);
+        let (_, _, plot, stays) = room_for((Venue::Town, Some(1)), 8, entity(6), None, &mut towns);
+        assert!(!stays, "plot {plot}");
+        // And so with everyone gone and the channel shut and opened again,
+        // though the plot's number is the one it had, the order of a
+        // test's channels being the numbers'.
+        towns.leave(entity(6), Some(lot(8)));
+        towns.leave(entity(1), Some(lot(7)));
+        towns.tick(12.0 + 2.0 * land::GRACE);
+        assert_eq!(towns.counts(), vec![0]);
+        assert_eq!(room_for((Venue::Town, Some(0)), 7, entity(7), None, &mut towns), town(0, false));
+        // From a game it was playing offline: to the town, by its plot.
+        assert_eq!(room_for((Venue::KnockOff, Some(0)), 7, entity(7), None, &mut towns), town(0, false));
+        // Home is where it already is.
+        assert_eq!(room_for((Venue::Home, None), 7, entity(7), None, &mut towns), (Room::Home(7), Venue::Home, 0, true));
     }
 
     fn spot(x: f32, y: f32, z: f32) -> Spot {

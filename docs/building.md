@@ -7,6 +7,79 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 84: the eighteen asks of 2026-12-05; and the server of protocol 29 deployed
+
+2026-12-06, 14:56 here (05:56 UTC), at Hajun's "ship when everything
+passes", given before the work began. What is in it: the entries of
+2026-12-06 at the tops of `docs/bridge-wars.md`, `docs/knock-off.md`,
+`docs/town-hud.md`, `docs/minigames.md`, `docs/house-builder.md`,
+`docs/ranks.md`, `docs/house.md`, `docs/land.md`, `docs/vehicles.md`,
+`docs/bag.md` and `docs/online.md`, and the entry just below this one
+(`MainActivity` takes the back button, here first through Gradle).
+
+- **The server first** (`docs/online.md`, at the top): deployed at
+  05:45:38 UTC and checked with this PC's own account, and only then the
+  library built. Protocol 29: **APK 83 and older are told to update** and
+  stay offline until this one is put on.
+- **From Hajun's checkout**, the work squashed into it from the branch it
+  was put together on (`todo-1205`), the index that branch's tree to the
+  byte, and nobody else at work in it. `src/lib.rs` and
+  `shared/src/lib.rs` touched first. One build at a time: nothing else
+  was building. `versionCode` 84, read back with `aapt dump badging`;
+  `apksigner verify` passes it. cargo ndk 2 m 59 s (`release-android`),
+  stripped from 209.1 MB to 113.3 MB (113,255,792 bytes),
+  `GameActivity_onCreate` and the eleven `MainActivity` methods in it
+  (`backPressed` new; every native the Java declares), and in it by name
+  "Someone stepped on your trap", "Leave the match?", "knock offs",
+  "Choose your house", "Unlock Next Floor", "Edit Sign", "Popularity"
+  and "above {tier}", with none of the names of the throwaway driver the
+  lanes' runs were driven with. Each font in it once.
+- Gradle 26 s. **144,086,681 bytes**, 1,210 entries: 318 of the game's
+  files under `assets/`, each equal byte for byte to the one on disk, the
+  two trap models new (`trap_hold.glb`, `trap_active.glb`, the game's
+  scaled ones; Hajun's own beside them as `*.original.*`, which
+  `assets-left-out.txt` leaves out), nothing gone or changed; of all else
+  only the library, the manifest and the Java (`classes2.dex`) differ from
+  APK 83's. The library is 1,085,600 bytes bigger than APK 83's, and the
+  APK 1,091,482. The library in the APK equal to the stripped one;
+  `assets/`, 640 files, hashed the same before the build and after
+  Gradle, and `ui.ron` the same.
+- **Before it, on the tree as committed**: the unit tests (766 of `cargo
+  test --lib`, 399 of `-p roundtown_net`, 203 of `-p roundtown_server`),
+  the iPhone's type-check, every database test on copies of the live
+  database on the VM, and each part's hidden runs on the desktop
+  (offline and in one, two and three copies against a server on this PC,
+  by day and by night; each entry above says what was looked at), and a
+  cross-check of all of it together in the merged tree. The library
+  compiling at all is the first check of this work for Android; the Java
+  of the back button had not been through Gradle until now.
+- Committed and pushed in one commit with this entry.
+- **Not installed on a phone from here**: none was attached, and nothing
+  of it has been seen on one, nor the back button, nor a phone's
+  keyboard in the sign's box.
+
+## 2026-12-06: MainActivity takes the back button, and a test holds its natives to the game's exports (no APK)
+
+For "Leave the match?" (`docs/town-hud.md`, 2026-12-06). `MainActivity.java`'s
+`onKeyDown` takes `KEYCODE_BACK`, its first press and not the repeats, and
+calls `backPressed()`, a native method the game exports
+(`Java_town_donggeurami_MainActivity_backPressed` in `src/back.rs`, which
+counts the press for the next frame), in a `try` so that a library without
+it cannot throw. It returns true, so the activity is not finished, and
+`onKeyUp` does the same for that key. The manifest says why its
+`<application>` must not opt into `android:enableOnBackInvokedCallback`:
+with it, back would no longer come as a key.
+
+A native method the library does not export throws `UnsatisfiedLinkError`
+only as it is called, on a phone. So **a test now reads `MainActivity.java`
+and the game's sources as text** (nothing here compiles the Java) and
+fails if any `native` method there has no `Java_town_donggeurami_MainActivity_<name>`
+in the game (`back::tests::every_native_method_of_the_activity_is_exported_by_the_game`).
+It finds the eleven there were and `backPressed`.
+
+Not built: no APK was made, so the Java has not been through Gradle. None
+of it has been seen on a phone, nor has a phone's back gesture.
+
 ## APK 83: your name alone on its plate, your house on your profile, the houses' board, Blend In's tab off; each font in the library once, 6.3 MB less
 
 2026-12-04, 10:46 here (01:46 UTC), at Hajun's "build apk and push". What

@@ -7,6 +7,142 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## 2026-12-06: your name changed on your profile; your title's plate tapped; Popularity on your house's page
+
+Hajun, in `todotasks.txt` on 2026-12-05: "in your profile panel, make it so
+tapping ur title also brings up the edit title popup, not just pressing
+the edit button. also in the profile panel, next to ur username, put a
+pencil icon too, and that should bring up the change username popup - rn
+that option is in settings -> accounts. remove it from there and put it in
+ur profile page. also in ur profile page, for the house stats, i think the
+number of objects and number of rating stat box is unnecessary. instead,
+on the right side of the star avg box, put a Popularity box". Popularity
+itself, and the houses' board, are at the top of `docs/house.md`. Nothing
+for the server here (the board's order is: `docs/house.md`).
+
+- **A pencil beside your name on your profile**, as the one beside your
+  title, the name staying in the middle (`profile::pencil_beside`): it, or a
+  tap on the name itself (mine, as the title's plate now is), brings up
+  **"Edit name" over the profile's window**: the box the Accounts tab had,
+  moved, not written again (`settings::rename_box`, `settings::rename`,
+  `settings::light_rename_save`, which both use): your name in it to type
+  into, "Pick another name." under it for a name with a swear word in it,
+  Cancel, and Save, grey while what is typed is no name. Save, or Enter,
+  makes it your name everywhere, as it did: on your profile, on the plate
+  top left, over your head, and online with the server, which keeps it and
+  tells everyone in your channel. Cancel, the dark round the box (over the
+  whole window, its cross too) or `Escape` goes back to the window with the
+  name as it was; a tap off the window shuts both.
+- **Settings' Accounts tab has no row for your name**
+  (`settings::EDIT_NAME`, off; with it on, the row and its pencil are back
+  as they were, and the name may be changed from either): Sign in with
+  Google and with Apple, blocked out, and Delete account.
+- **A tap on your title's plate** brings up "Choose your title", as its
+  pencil does.
+- **Your house's page under your coins has five cards**: worth, visitors,
+  past 7 days, average and, to its right, Popularity; how many things and
+  how many ratings are off (`friends::house::COUNT_CARDS`), how many
+  ratings being over the list ("Ratings (12)").
+- **Checked**: the game's unit tests (the window's layout with the longest
+  name there can be, its tag and the pencil inside the window; the cards);
+  hidden runs against a server on this PC with its database
+  (`scratch/ranks/e_profile_a.txt`, `e_profile_b.txt`), by day and by night:
+  the profile, its title's plate tapped (the chooser), the name's pencil
+  (the box with "Mochi" in it), "shitty" typed ("Pick another name.", Save
+  grey), "Mochiko" saved (on the profile, on the plate top left, in the
+  database's `players.name` with the tag as it was, and over her head on the
+  second copy, its "Rate Mochiko's house" too), the box from a tap on the
+  name itself, Settings' Accounts tab without the row; and with the title's
+  box up, the name's pencil taking it down and bringing up its own, Cancel
+  back to the window as it was (`e_name_over_chooser.txt`, by day); `Escape`
+  and a tap on the dark back to the window, and a tap off it shutting both,
+  the name as it was (`e_name_ways_back.txt`, by day); the pictures
+  enlarged. **Not checked**: a phone, its keyboard over the box (which
+  slides up out from under it, as it did in Settings), a real finger.
+- **Mine**: the name itself tapped as well as its pencil; the whole row
+  off in Settings, not only its pencil; with the title's box up, the
+  name's pencil taking it down and bringing its own up.
+
+## 2026-12-06: the back button: "Leave the match?" in every game, at any time
+
+Hajun, 2026-12-05: "even if u pressed watch after u got eliminated early,
+pressing your phones back button should open a exit panel that has
+"Cancel" or "Leave" so u can leave the match." Asked where, he said every
+game, at any time, and that leaving while you still play counts as
+quitting.
+
+- **`src/back.rs`** reads the phone's back button and the desktop's
+  Escape in one place, as each frame begins. In any game (at a table, in
+  Bridge Wars from its waiting room on, in House Builder from its lobby
+  to its results; playing, watching after you are out, or with the
+  results up) a press opens a small box in the middle of the screen,
+  drawn as every window is and with nothing dimmed round it: "Leave the
+  match?" (`words.table.leave_match`), Cancel on the left in the quiet
+  dark of the Delete account box's Cancel, and Leave in its dark red
+  (`words.table.cancel`, `words.table.leave`). A press off the box, or
+  back or Escape again, is Cancel. The box holds `hud::DialogUp`.
+- **With a window up** (the bag, settings, friends, the selector, a
+  Bridge Wars shop, a box typed into) back closes that window as Escape
+  does, and the next press opens the box. **In the town**, while a game
+  is searched for (the bar has its Cancel), at the sign-up and under the
+  black screens, back does nothing. On the desktop, Escape while the
+  mouse turns the camera lets the cursor go first, as it always has.
+- **Leave is each game's own leave**: at a table `table::Ask::Leave`
+  (before the play, the fee back; after, quitting, placed as the table's
+  game places whoever leaves); Knock Off offline, out and watching, plays
+  the rest out at once; Bridge Wars in its waiting room or countdown
+  gives the fee back. **In the fight, still in play, a body is stood in
+  your place** (the server's `arena::stand_in`, `Game::stand_ins`): it
+  can be hit and killed as anyone can, your team is paid and rated as it
+  ends, and you are never put back. Out already and looking on, Leave
+  is Exit. Left while the connection is gone, the game ends here at once
+  and the leave is asked of the server as the connection comes back and
+  it puts you back in the fight (`arena::LeftAway`, `leave_on_return`,
+  after an independent check found it would have kept you there; a unit
+  test, not run against a server: the connection cannot be cut from the
+  scripted driver). House Builder lets you go at any stage (`docs/house-builder.md`).
+- **A Bridge Wars shop you have shut stays shut through the box**
+  (`market::watch`): the shop forgot that it was shut while a dialog was
+  up, and came back on Cancel. Seen in a hidden run before and after.
+- **The iPhone has no back button**, so every game needs a way out on
+  the screen. The table's board has Leave and Bridge Wars has Exit, but
+  Knock Off had none while you watch once you are out. It has one now: a
+  Leave low in the middle (`knock_off::screen::watch_leave`).
+- **Android**: `MainActivity.onKeyDown` takes `KEYCODE_BACK` (its first
+  press, not the repeats), calls the game's `backPressed()` and returns
+  true, so the activity does not finish (`docs/building.md`).
+
+Checked: 733, 350 and 172 unit tests (the game's, `roundtown_net`'s and
+the server's), among them the server's of the body stood in (it stands in
+the fight, the seat is not kept for the person, they are paid 1,400 coins
+as their team comes second). The desktop build was run hidden
+with a scripted driver (`scratch/controls/b_*.txt`, lines in
+`src/arena/scratch/controls.rs`). Offline Knock Off: the box at the table
+before play, Cancel, Escape twice, Leave (900 coins back to 1,000);
+Cancel while aiming; out, Watch, the new Leave on the screen, back, Leave,
+the town. Offline Bridge Wars, by night and by day: Leave in the waiting
+room (the fee back); a shop open, back shuts it, back again opens the box,
+Cancel, and the shop stays shut; out, Spectate, back, Leave. Online, one
+copy against a server on this PC: back while searching does nothing;
+Leave at a Knock Off table in its countdown (the fee back), Cancel while
+aiming, Watch, back, Leave (placed 3rd, paid 150, its SR); Bridge Wars,
+Leave in the waiting room (the fee back), Cancel and Escape in the fight
+and then Leave (the server: "left still in the fight, and a body stands
+in their place"), Spectate, back, Leave. The pictures were looked at
+enlarged.
+
+**Not checked: anything on a phone.** No APK was built, so the Java has
+not been compiled. Whether Android's back button reaches the game through
+`MainActivity`, and whether a phone's own gesture for back comes as that
+key, are for a phone to show. The iPhone's Leave while watching Knock Off
+was pressed on the desktop only.
+
+Mine: the box's size and place; Cancel quiet rather than green; a press
+off the box as Cancel; a window up closing before the box opens; nothing
+in the town (the app is not closed by back); Escape letting the cursor go
+first; two presses within 0.25 s from two sources as one; the body stood
+in; Knock Off's Leave while watching.
+
 ## 2026-12-04: your name alone on its plate top left; your house under your coins on your profile
 
 Hajun, with APK 81 out: "i think in the top left corner nametag should not

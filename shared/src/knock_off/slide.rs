@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 use bevy::math::{Vec2, Vec3};
 
-use super::{BODY, BOUNCE, FALL, Floe, ICE, ON_THE_LINE, SLIDE_MOST, STEP, STOPPED, SUNK};
+use super::{BODY, BOUNCE, FALL, Floe, ICE, SLIDE_MOST, STEP, STOPPED, SUNK};
 
 /// The most steps a slide is played for before it is over whatever is
 /// still moving: [`SLIDE_MOST`] of them.
@@ -41,7 +41,8 @@ const PASSES: usize = 6;
 /// both come to rest is no hit to raise dust for, and one that only brushes
 /// someone already sliding into the sea on their own is not what put them
 /// there. Only a hit is anyone's to be credited with ([`Slide::hit_by`],
-/// "Mochi knocked Dubu in"): the two part a little either way however
+/// "Mochi knocked Dubu in"), and only by whoever went into the other at
+/// that speed or more: the two part a little either way however
 /// slowly they meet, but a brush slower than this changes how fast either
 /// goes by less than a third of a metre a second, which moves a body
 /// standing still a centimetre (mine).
@@ -70,7 +71,7 @@ struct Disc {
     sinking: f32,
     place: Place,
     /// Whoever hit it last in this slide: by a hit that counts as one
-    /// ([`FELT`]), not a brush.
+    /// ([`FELT`]), not a brush, and by moving into it ([`Slide::bounce`]).
     by: Option<usize>,
 }
 
@@ -107,14 +108,11 @@ pub struct Ending {
 #[derive(Clone, Debug)]
 pub struct Slide {
     discs: Vec<Disc>,
-    /// The island, and how big its ice is ([`super::size_in`]): a body is
-    /// on it while [`Floe::holds`] says so, asked as it is here, by the
-    /// island at its whole size and each body's middle made as much bigger
-    /// as the ice is smaller (`grow`), its slack ([`ON_THE_LINE`]) with it.
+    /// The island, and the turn whose ice it is played on (since
+    /// 2026-12-06 every turn's ice has an outline of its own): a body is on
+    /// it while [`Floe::holds`] says so.
     floe: Arc<Floe>,
-    size: f32,
-    grow: f32,
-    slack: f32,
+    turn: u16,
     /// How many steps it has gone, and at which of them it was over
     /// (stepped on after that, only whatever went over moves, dropping).
     steps: u32,
@@ -128,9 +126,9 @@ impl Slide {
     /// whoever is out already), each setting off at their launch
     /// (`launches`, by seat, a velocity across the ice in metres a second;
     /// one missing, or anything not a number in it, is standing still),
-    /// on `floe` at `size` (a share of the whole island; none is no ice).
-    /// Anyone already past its edge goes over as it begins.
-    pub fn new(start: &[Option<Vec2>], launches: &[Vec2], floe: &Arc<Floe>, size: f32) -> Self {
+    /// on the ice `floe` has in `turn` (counted from 1; after the last there
+    /// is no ice). Anyone already past its edge goes over as it begins.
+    pub fn new(start: &[Option<Vec2>], launches: &[Vec2], floe: &Arc<Floe>, turn: u16) -> Self {
         let discs = start
             .iter()
             .enumerate()
@@ -142,13 +140,10 @@ impl Slide {
                 }
             })
             .collect();
-        let grow = if size > 0.0 { 1.0 / size } else { 0.0 };
         let mut slide = Self {
             discs,
             floe: Arc::clone(floe),
-            size,
-            grow,
-            slack: ON_THE_LINE * grow,
+            turn,
             steps: 0,
             done: false,
             done_at: 0,
@@ -161,8 +156,8 @@ impl Slide {
 
     /// A slide played out to its end: where everyone came to rest, who went
     /// over and when, and how long it took.
-    pub fn play_out(start: &[Option<Vec2>], launches: &[Vec2], floe: &Arc<Floe>, size: f32) -> Ending {
-        let mut slide = Self::new(start, launches, floe, size);
+    pub fn play_out(start: &[Option<Vec2>], launches: &[Vec2], floe: &Arc<Floe>, turn: u16) -> Ending {
+        let mut slide = Self::new(start, launches, floe, turn);
         while !slide.done {
             slide.step();
         }
@@ -235,16 +230,29 @@ impl Slide {
                     let (mut a, mut b) = (a, b);
                     let closing = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
                     if closing > 0.0 {
+                        // How fast each was going into the other along the
+                        // line between them, before they meet.
+                        let a_into = a.vx * nx + a.vz * nz;
+                        let b_into = -(b.vx * nx + b.vz * nz);
                         let impulse = (1.0 + BOUNCE) * 0.5 * closing;
                         a.vx -= impulse * nx;
                         a.vz -= impulse * nz;
                         b.vx += impulse * nx;
                         b.vz += impulse * nz;
-                        // A hit, which each is the other's to be credited
-                        // with; a brush is neither's.
+                        // A hit; a brush is no one's. Each is credited to
+                        // the other only if the other was going into it
+                        // (since 2026-12-06: whoever stood still, or was
+                        // only in the way, knocks nobody off, however hard
+                        // they were hit; two going at each other are each
+                        // other's, and down a line each is the one's that
+                        // went into it).
                         if closing > FELT {
-                            a.by = Some(other);
-                            b.by = Some(one);
+                            if b_into > FELT {
+                                a.by = Some(other);
+                            }
+                            if a_into > FELT {
+                                b.by = Some(one);
+                            }
                             self.hits.push(Hit {
                                 time,
                                 seats: (one, other),
@@ -269,13 +277,13 @@ impl Slide {
     }
 
     /// Whatever on the ice has its middle past the edge goes over, this
-    /// step (by more than a hair, [`ON_THE_LINE`]); on ice that is all gone,
-    /// everything does. The very sum [`Floe::holds`] does.
+    /// step (by more than a hair, [`super::ON_THE_LINE`]); on ice that is
+    /// all gone, everything does. [`Floe::holds`] says, of this turn's own
+    /// outline, by `+ - * /` alone.
     fn edge(&mut self) {
         let steps = self.steps;
-        let gone = self.size.is_nan() || self.size <= 0.0;
         for disc in &mut self.discs {
-            if disc.place == Place::On && (gone || !self.floe.holds_whole(disc.x * self.grow, disc.z * self.grow, self.slack)) {
+            if disc.place == Place::On && !self.floe.holds(Vec2::new(disc.x, disc.z), self.turn) {
                 disc.place = Place::Over(steps);
             }
         }
@@ -360,7 +368,9 @@ impl Slide {
     }
 
     /// Whoever last hit the body in `seat` in this slide, if anyone has: by
-    /// a hit ([`Slide::hits`]), not a brush.
+    /// a hit ([`Slide::hits`]), not a brush, going into it faster than
+    /// [`FELT`] along the line between them (one it ran into standing, or
+    /// that was only in its way, is nobody's).
     pub fn hit_by(&self, seat: usize) -> Option<usize> {
         self.discs.get(seat)?.by
     }
@@ -424,9 +434,9 @@ mod tests {
 
     use super::*;
     use crate::bots::Dice;
-    use crate::knock_off::{METRES_A_POWER, MOST_POWER, RADIUS, launch};
+    use crate::knock_off::{LAST_TURN, METRES_A_POWER, MOST_POWER, RADIUS, launch};
 
-    /// A round island `radius` out, at its whole size.
+    /// A round island `radius` out: whole in its first turn.
     fn ice(radius: f32) -> Arc<Floe> {
         Arc::new(Floe::round(radius))
     }
@@ -448,7 +458,7 @@ mod tests {
             for way in [Vec2::X, Vec2::NEG_Y, Vec2::new(0.6, 0.8), Vec2::new(-0.28, 0.96)] {
                 // From the far side, so that even the most stays on.
                 let from = -way * 13.0;
-                let ending = Slide::play_out(&[Some(from)], &[launch(way, power)], &ice(40.0), 1.0);
+                let ending = Slide::play_out(&[Some(from)], &[launch(way, power)], &ice(40.0), 1);
                 let went = ending.at[0].expect("on the ice").distance(from);
                 let meant = f32::from(power) * METRES_A_POWER;
                 assert!((went - meant).abs() < 0.02 * meant, "power {power} went {went} m, not {meant}");
@@ -462,7 +472,7 @@ mod tests {
             }
         }
         // Standing still, it stays, and that is over at once.
-        let ending = Slide::play_out(&[Some(Vec2::new(3.0, -2.0))], &[Vec2::ZERO], &ice(RADIUS), 1.0);
+        let ending = Slide::play_out(&[Some(Vec2::new(3.0, -2.0))], &[Vec2::ZERO], &ice(RADIUS), 1);
         assert_eq!(ending.at[0], Some(Vec2::new(3.0, -2.0)));
         assert_eq!(ending.secs, 0.0);
     }
@@ -477,7 +487,7 @@ mod tests {
             // The one at the other, give or take; the other going anywhere.
             let at = (other - one).normalize() + Vec2::new(dice.bell(), dice.bell()) * 0.15;
             let launches = [launch(at, 3 + (dice.roll() * 8.0) as u8), Vec2::new(dice.between(-3.0, 3.0), dice.between(-3.0, 3.0))];
-            let mut slide = Slide::new(&[Some(one), Some(other)], &launches, &ice(100.0), 1.0);
+            let mut slide = Slide::new(&[Some(one), Some(other)], &launches, &ice(100.0), 1);
             let both = |slide: &Slide| slide.velocity(0).unwrap() + slide.velocity(1).unwrap();
             while !slide.done() {
                 // What the two would have between them after the ice had
@@ -505,7 +515,7 @@ mod tests {
     fn a_body_hitting_one_standing_head_on_hands_it_nearly_all_its_speed() {
         // One sliding at another standing still, straight at it: just
         // before they meet, and just after.
-        let mut slide = Slide::new(&[Some(Vec2::new(-5.0, 0.0)), Some(Vec2::ZERO)], &[launch(Vec2::X, 6), Vec2::ZERO], &ice(RADIUS), 1.0);
+        let mut slide = Slide::new(&[Some(Vec2::new(-5.0, 0.0)), Some(Vec2::ZERO)], &[launch(Vec2::X, 6), Vec2::ZERO], &ice(RADIUS), 1);
         let mut coming = 0.0;
         while slide.hits().is_empty() {
             coming = slide.velocity(0).unwrap().x;
@@ -525,7 +535,7 @@ mod tests {
         // two touch.
         let meet = |arriving: f32| {
             let speed = (arriving * arriving + 2.0 * ICE * 0.8).sqrt();
-            let mut slide = Slide::new(&[Some(Vec2::new(-2.0, 0.0)), Some(Vec2::ZERO)], &[Vec2::new(speed, 0.0), Vec2::ZERO], &ice(RADIUS), 1.0);
+            let mut slide = Slide::new(&[Some(Vec2::new(-2.0, 0.0)), Some(Vec2::ZERO)], &[Vec2::new(speed, 0.0), Vec2::ZERO], &ice(RADIUS), 1);
             while !slide.done() {
                 slide.step();
             }
@@ -538,10 +548,37 @@ mod tests {
         assert!(brushed.hits().is_empty(), "{:?}", brushed.hits());
         assert_eq!((brushed.hit_by(0), brushed.hit_by(1)), (None, None));
         assert_eq!(brushed.ending().by, vec![None, None]);
-        // Coming on at a run: a hit, each the other's.
+        // Coming on at a run: a hit, the one standing the other's, and the
+        // one that ran into it nobody's (since 2026-12-06; each the other's
+        // until then).
         let hit = meet(1.5);
         assert_eq!(hit.hits().len(), 1);
-        assert_eq!((hit.hit_by(0), hit.hit_by(1)), (Some(1), Some(0)));
+        assert_eq!((hit.hit_by(0), hit.hit_by(1)), (None, Some(0)));
+    }
+
+    #[test]
+    fn whoever_is_only_in_the_way_knocks_nobody_off() {
+        let slid = |start: &[Option<Vec2>], launches: &[Vec2]| {
+            let mut slide = Slide::new(start, launches, &ice(RADIUS), 1);
+            while !slide.done() {
+                slide.step();
+            }
+            slide
+        };
+        // 0 sends 1 flying, and 1 clips 2, standing, on its way out: 1 is
+        // 0's, not 2's; 2 is 1's, which went into it.
+        let start = [Some(Vec2::new(-3.0, 0.0)), Some(Vec2::ZERO), Some(Vec2::new(2.5, 0.9))];
+        let clipped = slid(&start, &[launch(Vec2::X, MOST_POWER), Vec2::ZERO, Vec2::ZERO]);
+        assert!(clipped.hits().iter().any(|hit| hit.seats == (1, 2)), "{:?}", clipped.hits());
+        assert_eq!(clipped.ending().by, vec![None, Some(0), Some(1)]);
+        // Two going at each other: each the other's.
+        let start = [Some(Vec2::new(-3.0, 0.0)), Some(Vec2::new(3.0, 0.0))];
+        let met = slid(&start, &[launch(Vec2::X, 4), launch(-Vec2::X, 4)]);
+        assert_eq!(met.ending().by, vec![Some(1), Some(0)]);
+        // Down a line, 0 into 1 into 2: 2 is 1's, 1 is 0's.
+        let start = [Some(Vec2::new(-4.0, 0.0)), Some(Vec2::ZERO), Some(Vec2::new(3.0, 0.0))];
+        let line = slid(&start, &[launch(Vec2::X, MOST_POWER), Vec2::ZERO, Vec2::ZERO]);
+        assert_eq!(line.ending().by, vec![None, Some(0), Some(1)]);
     }
 
     #[test]
@@ -550,8 +587,8 @@ mod tests {
         // stepping it by the clock steps it while whoever went in drops.
         let start = [Some(Vec2::new(8.0, 0.0)), Some(Vec2::new(10.5, 0.0))];
         let launches = [launch(Vec2::X, 4), Vec2::ZERO];
-        let ending = Slide::play_out(&start, &launches, &ice(RADIUS), 1.0);
-        let mut slide = Slide::new(&start, &launches, &ice(RADIUS), 1.0);
+        let ending = Slide::play_out(&start, &launches, &ice(RADIUS), 1);
+        let mut slide = Slide::new(&start, &launches, &ice(RADIUS), 1);
         slide.step_to(SLIDE_MOST * 2.0);
         assert!(slide.time() > ending.secs + 1.0, "{} s, over at {} s", slide.time(), ending.secs);
         assert_eq!(slide.ending(), ending);
@@ -571,7 +608,7 @@ mod tests {
                 }
             }
             let launches: Vec<Vec2> = (0..4).map(|_| Vec2::new(dice.between(-14.0, 14.0), dice.between(-14.0, 14.0))).collect();
-            let mut slide = Slide::new(&start, &launches, &ice(RADIUS), 1.0);
+            let mut slide = Slide::new(&start, &launches, &ice(RADIUS), 1);
             for _ in 0..MOST_STEPS {
                 slide.step();
                 for one in 0..4 {
@@ -597,7 +634,7 @@ mod tests {
         // along the same line, which would have hit it on the ice.
         let start = [Some(Vec2::new(8.0, 0.0)), Some(Vec2::new(10.5, 0.0)), Some(Vec2::new(2.0, 0.0))];
         let launches = [launch(Vec2::X, 4), Vec2::ZERO, launch(Vec2::X, 10)];
-        let mut slide = Slide::new(&start, &launches, &ice(RADIUS), 1.0);
+        let mut slide = Slide::new(&start, &launches, &ice(RADIUS), 1);
         while !slide.done() {
             slide.step();
         }
@@ -640,16 +677,16 @@ mod tests {
                 .map(|seat| (seat != 3 || dice.roll() < 0.7).then(|| Vec2::new(dice.between(-8.0, 8.0), dice.between(-8.0, 8.0))))
                 .collect();
             let launches: Vec<Vec2> = (0..4).map(|_| Vec2::new(dice.between(-15.0, 15.0), dice.between(-15.0, 15.0))).collect();
-            // On an island thrown for it, at a size thrown too.
+            // On an island thrown for it, in a turn thrown too.
             let floe = Arc::new(Floe::thrown(dice.roll().to_bits().into()));
-            let size = dice.between(0.25, 1.0);
-            let (mut one, mut other) = (Slide::new(&start, &launches, &floe, size), Slide::new(&start, &launches, &floe, size));
+            let turn = 1 + (dice.roll() * 9.0) as u16;
+            let (mut one, mut other) = (Slide::new(&start, &launches, &floe, turn), Slide::new(&start, &launches, &floe, turn));
             for _ in 0..MOST_STEPS + 30 {
                 one.step();
                 other.step();
                 assert_eq!(bits(&one), bits(&other));
             }
-            assert_eq!(Slide::play_out(&start, &launches, &floe, size), Slide::play_out(&start, &launches, &floe, size));
+            assert_eq!(Slide::play_out(&start, &launches, &floe, turn), Slide::play_out(&start, &launches, &floe, turn));
         }
         // And a slide written down to the bit, four sliding into a pile in
         // the middle: what it came to on the machine the game was made on,
@@ -664,7 +701,7 @@ mod tests {
             launch(Vec2::new(1.0, 1.1), 5),
             launch(Vec2::new(1.0, -0.8), 7),
         ];
-        let mut slide = Slide::new(&start, &launches, &ice(RADIUS), 1.0);
+        let mut slide = Slide::new(&start, &launches, &ice(RADIUS), 1);
         while !slide.done() {
             slide.step();
         }
@@ -712,8 +749,8 @@ mod tests {
                     _ => Vec2::new(dice.between(-16.0, 16.0), dice.between(-16.0, 16.0)),
                 })
                 .collect();
-            let size = [1.0, 0.25, 0.0625, 0.0][(dice.roll() * 4.0) as usize];
-            let mut slide = Slide::new(&start, &launches, &ice(RADIUS), size);
+            let turn = [1, 9, LAST_TURN, LAST_TURN + 1][(dice.roll() * 4.0) as usize];
+            let mut slide = Slide::new(&start, &launches, &ice(RADIUS), turn);
             for _ in 0..MOST_STEPS + 10 {
                 slide.step();
             }
@@ -729,10 +766,10 @@ mod tests {
 
     #[test]
     fn whoever_stands_past_the_edge_as_it_begins_goes_over_and_all_go_on_no_ice() {
-        let ending = Slide::play_out(&[Some(Vec2::new(5.0, 0.0)), Some(Vec2::new(1.0, 0.0)), None], &[], &ice(3.0), 1.0);
+        let ending = Slide::play_out(&[Some(Vec2::new(5.0, 0.0)), Some(Vec2::new(1.0, 0.0)), None], &[], &ice(3.0), 1);
         assert_eq!(ending.at, vec![None, Some(Vec2::new(1.0, 0.0)), None]);
         assert_eq!(ending.fell, vec![Some(0.0), None, None]);
-        let ending = Slide::play_out(&[Some(Vec2::ZERO), Some(Vec2::new(0.3, 0.0))], &[], &ice(RADIUS), 0.0);
+        let ending = Slide::play_out(&[Some(Vec2::ZERO), Some(Vec2::new(0.3, 0.0))], &[], &ice(RADIUS), LAST_TURN + 1);
         assert_eq!(ending.at, vec![None, None]);
     }
 }

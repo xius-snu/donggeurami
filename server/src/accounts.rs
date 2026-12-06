@@ -109,6 +109,7 @@ ALTER TABLE players ADD COLUMN IF NOT EXISTS gems BIGINT NOT NULL DEFAULT 10 CHE
 ALTER TABLE players ADD COLUMN IF NOT EXISTS bag TEXT;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS workings TEXT;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS banked TEXT;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS sign TEXT;
 ";
 
 /// What is made once every account has its tag ([`give_tags`]): no two
@@ -172,14 +173,18 @@ pub(crate) fn set_up(db: &mut Client) -> Result<Snapshot, postgres::Error> {
         info!("{given} accounts were given their tags");
     }
     db.batch_execute(SCHEMA_AFTER)?;
+    // Every house that lay in a bag, paid back (`bag`, since 2026-12-06):
+    // before anyone's land is read.
+    crate::bag::settle_houses(db)?;
     let snapshot = Snapshot::read(db)?;
     info!(
-        "{} accounts, {} friendships, {} requests and {} messages waiting, {} bags kept",
+        "{} accounts, {} friendships, {} requests and {} messages waiting, {} bags kept, {} signs written",
         snapshot.people.len(),
         snapshot.friends.len(),
         snapshot.requests.len(),
         snapshot.letters.len(),
-        snapshot.lands.len()
+        snapshot.lands.len(),
+        snapshot.signs.len()
     );
     Ok(snapshot)
 }
@@ -244,6 +249,12 @@ pub(crate) struct Snapshot {
     /// with when their owners are not there (`rooms::Towns`, since
     /// 2026-11-23).
     pub lands: Vec<Land>,
+    /// What every account that has written its own plot's sign has on it
+    /// (`players.sign`, since 2026-12-06): by account, the words as they
+    /// are kept, a new line between two lines. An account with none has
+    /// the sign every plot begins with, and is not here. Whether or not it
+    /// keeps a bag: a sign stands on the plot of whoever is in the town.
+    pub signs: Vec<(u64, String)>,
 }
 
 /// One account's land as it is kept: who, what they go by and how they
@@ -337,12 +348,18 @@ impl Snapshot {
                 banked: row.get(5),
             })
             .collect();
+        let signs = db
+            .query("SELECT id, sign FROM players WHERE sign IS NOT NULL ORDER BY id", &[])?
+            .iter()
+            .map(|row| (account(row.get(0)), row.get(1)))
+            .collect();
         Ok(Self {
             people,
             friends,
             requests,
             letters,
             lands,
+            signs,
         })
     }
 }
@@ -498,6 +515,18 @@ impl Bank {
             let _ = jobs.send(Job::Workings { owner, workings, bag });
         }
     }
+
+    /// Keeps what the account `id` has written on its plot's sign, `sign`,
+    /// checked already (`roundtown_net::land::sign`), or that it has
+    /// nothing of its own on it (`None`: `players.sign`, since 2026-12-06,
+    /// empty for every account until it first writes one). The game's loop
+    /// has gone by it already (`rooms::Towns`), and reads it again only as
+    /// the server next starts. Nothing comes back.
+    pub(crate) fn keep_sign(&self, id: u64, sign: Option<String>) {
+        if let Self::Database { jobs, .. } = self {
+            let _ = jobs.send(Job::Sign { id, sign });
+        }
+    }
 }
 
 /// One player's account.
@@ -614,6 +643,10 @@ pub(crate) enum Job {
         bank: u32,
         into: i64,
         why: &'static str,
+    },
+    Sign {
+        id: u64,
+        sign: Option<String>,
     },
 }
 
@@ -733,6 +766,13 @@ fn work(url: &str, jobs: &Receiver<Job>, done: &Sender<Done>) {
                     error!("could not keep what works on {owner}'s plot, nor {:?}'s bag with it", bag.map(|(id, _)| id));
                     None
                 }
+                Job::Sign { id, .. } => {
+                    // The same: the game's loop holds it until the server
+                    // starts again, and then the sign says what was last
+                    // kept.
+                    error!("could not keep what {id}'s sign says");
+                    None
+                }
             };
         }
         if let Some(answer) = answer
@@ -850,6 +890,10 @@ fn run(db: &mut Client, job: &Job) -> Result<Option<Done>, postgres::Error> {
         }
         Job::Bag { id, ref bag } => {
             db.execute("UPDATE players SET bag = $2 WHERE id = $1", &[&(id as i64), bag])?;
+            Ok(None)
+        }
+        Job::Sign { id, ref sign } => {
+            db.execute("UPDATE players SET sign = $2 WHERE id = $1", &[&(id as i64), sign])?;
             Ok(None)
         }
         Job::Workings {
@@ -1192,6 +1236,20 @@ mod tests {
         assert_eq!(lines(&mut db, c), vec![(-25, "put coins in a piggy bank".to_string())]);
         // A deal for an account that is not there changes nothing.
         assert!(matches!(done(&mut db, Job::Deal { id: 999_999, amount: 5, gems: 0, why: "sold a thing", bag: "{}".into() }), Some(Done::Dealt(Dealt { left: None, .. }))));
+        // What a sign says (`players.sign`, since 2026-12-06): nobody's
+        // until it is written; kept as written, a new line and Hangul with
+        // it, and read back as the server starts, whether or not the
+        // account keeps a bag; another's beside it; taken off again; and
+        // nothing kept for an account that is not there.
+        assert!(Snapshot::read(&mut db).expect("read back").signs.is_empty());
+        done(&mut db, Job::Sign { id: c, sign: Some("Hajun\n\u{AC00}\u{AC8C}".into()) });
+        done(&mut db, Job::Sign { id: b, sign: Some("Mochi Shop".into()) });
+        done(&mut db, Job::Sign { id: 999_999, sign: Some("Nobody's".into()) });
+        assert_eq!(Snapshot::read(&mut db).expect("read back").signs, [(b, "Mochi Shop".to_string()), (c, "Hajun\n\u{AC00}\u{AC8C}".to_string())]);
+        done(&mut db, Job::Sign { id: b, sign: None });
+        assert_eq!(Snapshot::read(&mut db).expect("read back").signs, [(c, "Hajun\n\u{AC00}\u{AC8C}".to_string())]);
+        // Starting again leaves it as it is.
+        assert_eq!(set_up(&mut db).expect("set up again").signs, [(c, "Hajun\n\u{AC00}\u{AC8C}".to_string())]);
         // An account deleted takes its friends, what it asked and what was
         // written to and by it with it.
         db.execute("DELETE FROM players WHERE id = $1", &[&(c as i64)]).expect("delete");
@@ -1246,12 +1304,23 @@ mod tests {
         let count = |db: &mut Client, table: &str| -> i64 {
             db.query_one(&format!("SELECT count(*) FROM {table}"), &[]).expect("a count").get(0)
         };
-        let before = rows(&mut db);
+        let mut before = rows(&mut db);
         let (devices, changes) = (count(&mut db, "devices"), count(&mut db, "coin_changes"));
+        // Starting up pays back every house that lay in a bag (`bag`, since
+        // 2026-12-06): those coins, with a line for each account paid, and
+        // no others.
+        let mut paid = 0;
+        for (id, _, settling) in crate::bag::would_settle(&mut db).expect("the bags") {
+            let coins = settling.ok().flatten().map_or(0, |settling| i64::from(settling.settled.coins));
+            if let Some(row) = before.iter_mut().find(|row| row.0 == id) {
+                row.3 += coins;
+            }
+            paid += i64::from(coins > 0);
+        }
         let first = set_up(&mut db).expect("set up");
         assert_eq!(rows(&mut db), before, "an account's name, look or coins changed, or an account came or went");
         assert_eq!(count(&mut db, "devices"), devices, "a device came or went");
-        assert_eq!(count(&mut db, "coin_changes"), changes, "a coin change came or went");
+        assert_eq!(count(&mut db, "coin_changes"), changes + paid, "a coin change came or went");
         assert_eq!(first.people.len(), before.len());
         // Everyone's land comes with them, for the town's plots to be
         // filled with (since 2026-11-23): every account that keeps a bag,

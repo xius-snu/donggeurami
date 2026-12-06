@@ -231,7 +231,7 @@ pub(super) struct Model {
     pub(super) floors: Vec<(Vec3, Vec3)>,
     pub(super) fixtures: Vec<(Vec3, Vec3)>,
     pub(super) triangles: Vec<[Vec3; 3]>,
-    shell: Vec<[Vec3; 3]>,
+    pub(super) shell: Vec<[Vec3; 3]>,
     /// The names its parts are painted by (`super::paint::parts`): of a
     /// house, each material on each floor it is on.
     pub(super) parts: Vec<String>,

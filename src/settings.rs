@@ -7,9 +7,12 @@
 //! of controls. and put a music selector, and put a music volume and a sound
 //! effects bar that u can drag from 0~100%"), with the music chosen by the
 //! arrows either side of its name, and a bar for how loud it plays and one
-//! for the sound effects (`sound::Audio`); and Accounts, with your name and a pencil at the end of its row to
-//! change it, Sign in with Google and Sign in with Apple, blocked out until
-//! there is a sign-in to be had, and Delete account. From 2026-10-08 until
+//! for the sound effects (`sound::Audio`); and Accounts, with Sign in with
+//! Google and Sign in with Apple, blocked out until there is a sign-in to
+//! be had, and Delete account. **Your name, with a pencil at the end of its
+//! row to change it, stood over them until 2026-12-06** ([`EDIT_NAME`]):
+//! it is changed on your profile now, by the pencil beside your name
+//! there (`profile`), in the same box. From 2026-10-08 until
 //! then your account was a round button beside your balance, shown online
 //! only; the gear was top right for an hour, until Hajun's sketch of the
 //! screen put it beside your name (`hud`).
@@ -28,7 +31,9 @@
 //! The pencil brings a box up over the window, "Edit name", with your name
 //! in it to type into (`signup::NameBox`) and Save, which makes it your name
 //! everywhere the sign-up's did (`signup::wear`): in the town's room, over
-//! your head, and, online, with the server.
+//! your head, and, online, with the server. The box and what Save does are
+//! the profile's too, which brings them up over its own window
+//! ([`rename_box`], [`rename`], [`light_rename_save`]).
 //!
 //! Deleting asks once more, in a box over the window, then asks the login to
 //! forget the account and everything kept about it (`login::delete`): Apple
@@ -73,6 +78,17 @@ pub(crate) use graphics::Graphics;
 const CHOICE_WIDTH: f32 = 38.0;
 const RENAME_WIDTH: f32 = 62.0;
 const SURE_WIDTH: f32 = 62.0;
+
+/// Whether the Accounts tab has your name on a row of its own, with the
+/// pencil that changes it at the row's end, over the sign-ins. Off since
+/// 2026-12-06 (Hajun, 2026-12-05: "in the profile panel, next to ur
+/// username, put a pencil icon too, and that should bring up the change
+/// username popup - rn that option is in settings -> accounts. remove it
+/// from there and put it in ur profile page"): the name is changed on your
+/// profile (`profile`), in this module's box ([`rename_box`]), and the tab
+/// has the sign-ins and Delete account. On, the row is back as it was, and
+/// the name may be changed from either.
+pub(crate) const EDIT_NAME: bool = false;
 
 /// The Audio tab's, as shares of the short side of the screen: the words
 /// down its left, wide enough for "Sound Effects"; the number at the end of
@@ -463,17 +479,61 @@ fn window(commands: &mut Commands, assets: &AssetServer, view: &View) -> Entity 
         Tab::Controls => {}
     }
     match view.over {
-        Some(Over::Rename) => renaming(commands, panel, view),
+        Some(Over::Rename) => rename_box(commands, panel, view.typed, view.saves, Choice::CancelRename, Choice::SaveName),
         Some(Over::Delete) => sure(commands, panel),
         None => {}
     }
     root
 }
 
-/// The Accounts tab: who you are, on a row as a friend is on theirs, with
-/// the pencil at its end to change your name; the sign-ins to come, blocked
-/// out; and, at the foot of the window, Delete account.
+/// The Accounts tab: with [`EDIT_NAME`], who you are, on a row as a friend
+/// is on theirs, with the pencil at its end to change your name; the
+/// sign-ins to come, blocked out; and, at the foot of the window, Delete
+/// account.
 fn accounts(commands: &mut Commands, assets: &AssetServer, body: Entity, view: &View) {
+    let ui = ui();
+    let words = &ui.words.settings;
+    if EDIT_NAME {
+        name_row(commands, assets, body, view);
+    }
+    commands.spawn((
+        ChildOf(body),
+        Node {
+            column_gap: Val::VMin(2.0),
+            margin: UiRect::top(Val::VMin(if EDIT_NAME { 1.6 } else { 0.4 })),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        Pickable::IGNORE,
+        children![
+            window::choice_wide(words.sign_in_google.clone(), Look::Blocked, CHOICE_WIDTH),
+            window::choice_wide(words.sign_in_apple.clone(), Look::Blocked, CHOICE_WIDTH),
+        ],
+    ));
+    // Whatever room is left, so that Delete account stands at the foot of
+    // the window, away from the rest.
+    commands.spawn((
+        ChildOf(body),
+        Node {
+            flex_grow: 1.0,
+            ..default()
+        },
+        Pickable::IGNORE,
+    ));
+    commands.spawn((
+        ChildOf(body),
+        Node {
+            flex_shrink: 0.0,
+            ..default()
+        },
+        Pickable::IGNORE,
+        children![(Choice::Delete, window::choice_wide(words.delete_account.clone(), Look::No, CHOICE_WIDTH))],
+    ));
+}
+
+/// The Accounts tab's first row, with [`EDIT_NAME`]: who you are, as a
+/// friend is on theirs, and the pencil at its end to change your name.
+fn name_row(commands: &mut Commands, assets: &AssetServer, body: Entity, view: &View) {
     let ui = ui();
     let (colours, words) = (ui.colours.window, &ui.words.settings);
     // The name you chose, which the server takes on a moment after it is
@@ -514,39 +574,6 @@ fn accounts(commands: &mut Commands, assets: &AssetServer, body: Entity, view: &
             ),
             (Choice::Rename, window::round(view.pencil.clone(), window::ROW_BUTTON, true)),
         ],
-    ));
-    commands.spawn((
-        ChildOf(body),
-        Node {
-            column_gap: Val::VMin(2.0),
-            margin: UiRect::top(Val::VMin(1.6)),
-            flex_shrink: 0.0,
-            ..default()
-        },
-        Pickable::IGNORE,
-        children![
-            window::choice_wide(words.sign_in_google.clone(), Look::Blocked, CHOICE_WIDTH),
-            window::choice_wide(words.sign_in_apple.clone(), Look::Blocked, CHOICE_WIDTH),
-        ],
-    ));
-    // Whatever room is left, so that Delete account stands at the foot of
-    // the window, away from the rest.
-    commands.spawn((
-        ChildOf(body),
-        Node {
-            flex_grow: 1.0,
-            ..default()
-        },
-        Pickable::IGNORE,
-    ));
-    commands.spawn((
-        ChildOf(body),
-        Node {
-            flex_shrink: 0.0,
-            ..default()
-        },
-        Pickable::IGNORE,
-        children![(Choice::Delete, window::choice_wide(words.delete_account.clone(), Look::No, CHOICE_WIDTH))],
     ));
 }
 
@@ -876,19 +903,23 @@ fn follow_the_bars(
     }
 }
 
-/// The box that changes your name, up over the window: the name in a box
-/// to type into, a line that says so when the name typed cannot be had,
-/// Cancel, and Save. On a phone it slides up out from under the keyboard
-/// (`signup::LiftsForKeyboard`), as the friends' boxes do.
-fn renaming(commands: &mut Commands, panel: Entity, view: &View) {
+/// The box that changes your name, up over the window `panel`: the name in
+/// a box to type into (`typed`, what is in it so far), a line that says so
+/// when the name typed cannot be had, Cancel, and Save, green if `saves`
+/// and grey if not ([`light_rename_save`] keeps it so as you type). A press
+/// on Cancel or on the dark round the box is `cancel`'s, on Save `save`'s:
+/// the Accounts tab's, with [`EDIT_NAME`], and the profile's
+/// (`profile`, since 2026-12-06). On a phone it slides up out from under
+/// the keyboard (`signup::LiftsForKeyboard`), as the friends' boxes do.
+pub(crate) fn rename_box<C: Component + Copy>(commands: &mut Commands, panel: Entity, typed: &str, saves: bool, cancel: C, save: C) {
     let ui = ui();
     let (colours, words) = (ui.colours.window, &ui.words.settings);
-    let within = window::popup(commands, panel, RENAME_WIDTH, true, Choice::CancelRename);
+    let within = window::popup(commands, panel, RENAME_WIDTH, true, cancel);
     commands.spawn((ChildOf(within), window::words(words.edit_name.clone(), window::TITLE, colours.title)));
     commands.spawn((
         ChildOf(within),
         signup::field(
-            view.typed,
+            typed,
             Node {
                 height: Val::VMin(window::FIELD_HEIGHT),
                 padding: UiRect::horizontal(Val::VMin(2.4)),
@@ -912,8 +943,8 @@ fn renaming(commands: &mut Commands, panel: Entity, view: &View) {
         ChildOf(within),
         window::choices(),
         children![
-            (Choice::CancelRename, window::choice(words.cancel.clone(), Look::No)),
-            (Save, Choice::SaveName, window::choice(words.save.clone(), save_look(view.saves))),
+            (cancel, window::choice(words.cancel.clone(), Look::No)),
+            (Save, save, window::choice(words.save.clone(), save_look(saves))),
         ],
     ));
 }
@@ -978,16 +1009,9 @@ fn edit_name(
             name_box.open(&profile.name);
         }
         Some(Choice::SaveName) if renaming => {
-            let Some(name) = name_box.name() else {
+            if !rename(&mut name_box, &mut profile, &mut lobby, &mut me, &assets) {
                 return;
-            };
-            if name != profile.name {
-                profile.name = name;
-                profile.save();
-                info!("now {}", profile.name);
-                signup::wear(&profile, &mut lobby, &mut me, &assets);
             }
-            name_box.close();
             settings.over = None;
         }
         Some(Choice::CancelRename) if renaming => {
@@ -997,6 +1021,35 @@ fn edit_name(
         _ => return,
     }
     show(&mut commands, &assets, &mut settings, &dialogs, &online, &profile, &name_box, &audio, &graphics);
+}
+
+/// Makes what is typed in the box that changes your name ([`rename_box`])
+/// your name, if it is one, everywhere the sign-up's did
+/// (`signup::wear`): in the town's room, over your head, and, online, with
+/// the server, which the device tells as the profile changes. Then the box
+/// is done with. False, and nothing done, while what is typed is no name:
+/// Save is grey then, and Enter does nothing. For the Accounts tab and for
+/// the profile (`profile`).
+pub(crate) fn rename(
+    name_box: &mut NameBox,
+    profile: &mut ResMut<Profile>,
+    lobby: &mut ResMut<Lobby>,
+    me: &mut Query<(&mut Name, &mut WorldAssetRoot), With<Player>>,
+    assets: &AssetServer,
+) -> bool {
+    // (The two held as they are, to be written, and so seen to change,
+    // only as the name does: the server is told of a profile that has.)
+    let Some(name) = name_box.name() else {
+        return false;
+    };
+    if name != profile.name {
+        profile.name = name;
+        profile.save();
+        info!("now {}", profile.name);
+        signup::wear(profile, lobby, me, assets);
+    }
+    name_box.close();
+    true
 }
 
 /// Greys Save while what is typed is no name.
@@ -1009,8 +1062,19 @@ fn light_save(
     if settings.over != Some(Over::Rename) {
         return;
     }
+    light_rename_save(&name_box, &mut saves, &mut labels);
+}
+
+/// Save in the box that changes your name ([`rename_box`]) green while
+/// what is typed is a name, and grey while it is not: for whichever window
+/// has the box up.
+pub(crate) fn light_rename_save(
+    name_box: &NameBox,
+    saves: &mut Query<(&mut Fill, &mut BackgroundColor, &Children), With<Save>>,
+    labels: &mut Query<&mut TextColor>,
+) {
     let (fill, ink) = save_look(name_box.name().is_some()).colours();
-    for (mut was, mut colour, children) in &mut saves {
+    for (mut was, mut colour, children) in saves {
         if was.idle == fill.idle {
             continue;
         }

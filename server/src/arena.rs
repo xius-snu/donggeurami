@@ -137,6 +137,29 @@
 //! ([`Flattened`]). The computer's players mind the buses, or do not, and
 //! some of them go for whoever is lying there (`Squad::mind_buses`,
 //! `Squad::spot_prey`).
+//!
+//! **Since 2026-12-06 there are traps** (Hajun, 2026-12-05: "trap item - 2
+//! amethyst (similar ux as dynamite where u throw the trap at a certain
+//! place, and when it lands, after 0.5s it activates and turns invisible
+//! (and semi invisible for the team who threw it so u can see where u put
+//! ur own trap) ... and when someone step on it, it gives alert to the
+//! person who threw that trap that "Someone stepped on your trap!" and the
+//! person trapped is stuck there for 10seconds, they can still attack and
+//! rotate but not move.  can be used on bridge"). Their rules are both
+//! sides' (`roundtown_net::bridge_wars::Snares`), stepped here
+//! ([`Game::snare`]). A trap thrown is an entity sent to the devices of
+//! its thrower's team and, while it flies and until it is armed, to those
+//! of anyone near enough its way to see it come down ([`SNARE_SEEN_FROM`];
+//! the whole room until 2026-12-06), and **from the moment it is armed
+//! only the devices of its thrower's team are sent it** ([`OnlyFor`],
+//! [`flush`]): to everyone else it is gone then, so that no device of
+//! another team knows where one lies but one that was near enough to see
+//! it come down. Who is held, until when and where is sent to the room
+//! ([`Snared`]); a person held is kept there by their own device, and put
+//! back by the server if it walks on all the same ([`Event::Held`]); the
+//! computer's stand there (`Squad::step`); a blow lands on whoever is held
+//! and knocks them nowhere ([`Game::harm`]); and whoever threw it is told
+//! that it shut ([`Tell::Snapped`]).
 
 use std::collections::HashMap;
 
@@ -150,8 +173,9 @@ use roundtown_net::horde::{Horde, Prey};
 use roundtown_net::nav::Nav;
 use roundtown_net::chat::{CREDIT_SECS, Feed, Weapon};
 use roundtown_net::nav::PLANK_TOP;
-use roundtown_net::{Blasted, BuilderOf, Dynamite, Flattened};
+use roundtown_net::{Blasted, BuilderOf, Dynamite, Flattened, Snare, Snared};
 use roundtown_net::rank::{self, Tier};
+use roundtown_net::queue::Restarts;
 use roundtown_net::search::{FOUND_SECS, Search};
 use roundtown_net::social::{Minigame, XP_PLAYED, XP_WON};
 use roundtown_net::{
@@ -248,6 +272,7 @@ fn stands(spot: &Spot, clock: f64, buses: &BusLog) -> Vec3 {
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Arenas>()
+        .add_visibility_filter::<OnlyFor>()
         .add_systems(
             PreUpdate,
             (
@@ -260,6 +285,64 @@ pub(crate) fn plugin(app: &mut App) {
         )
         .add_systems(Update, run.run_if(in_state(ServerState::Running)));
 }
+
+/// Sent to these devices alone, of those it would be sent to otherwise: a
+/// trap (since 2026-12-06; Hajun: "after 0.5s it activates and turns
+/// invisible (and semi invisible for the team who threw it so u can see
+/// where u put ur own trap)"), which is its thrower's team's to know of,
+/// and while it flies and arms, of whoever is near enough to see it come
+/// down, and nobody else's ([`snare_devices`]). Those devices as they are
+/// connected ([`Body::client`]), one to a seat, in the seats' order; put
+/// on the trap's entity as it is thrown, and again whenever who those are
+/// has changed ([`flush`]: someone comes near or goes, the trap is armed,
+/// a device that comes back is another). Anything hidden from a device
+/// that was sent it is gone from that device, as if it were no more.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+#[component(immutable)]
+pub(crate) struct OnlyFor(pub [Option<Entity>; ARENA_SEATS]);
+
+impl OnlyFor {
+    /// For `devices` alone, in the order given.
+    pub(crate) fn of(devices: impl IntoIterator<Item = Entity>) -> Self {
+        let mut only = [None; ARENA_SEATS];
+        for (slot, device) in only.iter_mut().zip(devices) {
+            *slot = Some(device);
+        }
+        OnlyFor(only)
+    }
+}
+
+impl VisibilityFilter for OnlyFor {
+    type ClientComponent = AuthorizedClient;
+    type Scope = Entity;
+
+    fn is_visible(&self, client: Entity, _: Option<&AuthorizedClient>) -> bool {
+        self.0.contains(&Some(client))
+    }
+}
+
+/// How long after a trap shuts on a person the server leaves it to their
+/// own device to bring them to where it holds them, in seconds, before it
+/// puts back one that is anywhere else ([`Game::snare`]): where they were
+/// when it shut is where they last said they stood, a moment behind where
+/// their device has them, and the device draws them to the trap's middle
+/// by itself as it hears of it (`snare::PULL`, 16 m/s since 2026-12-06).
+/// Time for a phone's word to come and go over a slow network, for the
+/// pull and for the word that they are there: 0.6 s until 2026-12-06,
+/// when someone who had run 2.5 m past a trap's middle, their device
+/// drawing them back at 6 m/s, was put back by the server all the same.
+/// Mine.
+const SNARE_SETTLE: f32 = 1.5;
+/// How far over or under where a trap holds them someone may be, in
+/// metres, before they are put back: nobody held jumps.
+const SNARE_OVER: f32 = 1.2;
+/// How far from a trap's way through the air, from the hand that threw it
+/// to where it comes down, someone of another team can be and see it come
+/// down, in metres ([`snare_devices`]): the camera over the fight shows
+/// about 23 m to either side of whoever it is over and 11 m up and down
+/// the screen, and this is that and some to spare (the coordinator's
+/// number, 2026-12-06).
+const SNARE_SEEN_FROM: f32 = 30.0;
 
 /// Every game under way, by id, and the one filling now; and whoever is
 /// going in, their fees being taken in the database, by the number they
@@ -322,8 +405,16 @@ struct Game {
     stage: ArenaStage,
     /// Seconds left of this stage.
     left: f32,
-    /// Seconds since the last to join did.
+    /// Seconds since the last to join did: since its wait last began again,
+    /// which an account's first join alone does (since 2026-12-06,
+    /// [`Game::restarts`]).
     since_join: f32,
+    /// The accounts that have started its wait again while it gathers
+    /// (`roundtown_net::queue`, since 2026-12-06; Hajun: "if someone
+    /// spamming join/leave it will not reset the timer, so that the troll
+    /// cannot stall the queue forever"): forgotten as it is found, and as
+    /// nobody is left in it.
+    restarts: Restarts,
     /// The people seated while they still stand in the town, by seat
     /// (since 2026-11-30, `roundtown_net::search`): searching, their
     /// bodies nowhere in the room until every seat is taken and they all
@@ -439,6 +530,16 @@ struct Game {
     /// held ([`Arenas::returns`]).
     away: Vec<bool>,
     died_away: Vec<bool>,
+    /// Whose body here is one stood in their place, by seat (since
+    /// 2026-12-06): a person who left the fight while still in it, by
+    /// "Leave the match?" (the device's `back`), is in the town, and in
+    /// their seat stands a body with nobody to move it, as the body of
+    /// someone whose device has gone stands ([`Game::away`]), to be hit,
+    /// until their team is out or has won ([`stand_in`]). No seat that
+    /// waits for anyone: they left, and are put back in nothing by coming
+    /// back online ([`Arenas::keeps`] and [`Arenas::returns`] go by a
+    /// person's own body, which is no longer in the game).
+    stand_ins: Vec<bool>,
     /// The metres of bridge each person has left to lay, as their device
     /// last said ([`Ask::Metres`]): the device's own to count, and kept
     /// here only to be given back to one that has forgotten
@@ -457,6 +558,20 @@ struct Game {
     flat_until: Vec<f64>,
     bus_clock: Option<f64>,
     squashes: [u32; 3],
+    /// Every trap thrown that is still there, and whoever one holds
+    /// ([`Snares`], since 2026-12-06), stepped each frame of the fight
+    /// ([`Game::snare`]); until when each of the players is held, by the
+    /// clock the buses go by, which is what the room is sent ([`Snared`],
+    /// [`Game::sent_held`]); the entity sent for each trap, by its number,
+    /// with which devices it was last given to alone ([`OnlyFor`]); and, for
+    /// reading a game back by, how many have been thrown, have shut on
+    /// someone, were lost thrown at nothing, fell with what they lay on,
+    /// were blown up, and made way for their thrower's fourth; how many
+    /// blows landed on someone held, and how many died held.
+    snares: Snares,
+    held_until: [f64; ARENA_SEATS],
+    shown_snares: HashMap<u32, (Entity, OnlyFor)>,
+    trapped: [u32; 8],
     /// How the buses are going (since 2026-11-17, [`Buses`]): thrown as
     /// the game is begun, and changed as one slows for someone on a
     /// crossing, stops, and goes on ([`Game::drive_buses`]); what the room
@@ -510,6 +625,7 @@ struct Game {
     sent_kits: Vec<Kit>,
     sent_upgrades: [Upgrades; ARENA_TEAMS],
     sent_flat: Flattened,
+    sent_held: Snared,
     sent_buses: Option<Buses>,
     /// Its bots and planks have gone ([`close`]); everyone goes back to the
     /// town next tick ([`end`]).
@@ -634,6 +750,21 @@ enum Event {
     /// the game is told, for the line from the anchor to be drawn
     /// ([`Tell::Zapped`]).
     Zap { team: u8, seat: usize },
+    /// A trap, numbered so, has been thrown: its thrower's team is sent it
+    /// ([`Snare`]), and until it is armed whoever is near enough to see it
+    /// come down ([`OnlyFor`], which [`flush`] sees to as it goes).
+    Laid(u32),
+    /// The trap numbered so is gone, shut on someone, blown up, fallen or
+    /// lost: nobody is sent it any longer.
+    Unlaid(u32),
+    /// A trap thrown by whoever is in `by` has shut on whoever is in
+    /// `seat`: its thrower is told, and nobody else ([`Tell::Snapped`]).
+    Snapped { by: usize, seat: usize },
+    /// The person in `seat` is held by a trap at `at` and has been
+    /// somewhere else: their body is put there, facing as it faces, and
+    /// their device told so ([`Tell::PutBack`]), what it sent from before
+    /// dropped as when anyone is put back.
+    Held { seat: usize, at: Vec3 },
 }
 
 /// The turn about the upright a body facing as `turn` has, in radians:
@@ -704,6 +835,7 @@ impl Game {
             stage: ArenaStage::Waiting,
             left: 0.0,
             since_join: 0.0,
+            restarts: Restarts::default(),
             outside: Vec::new(),
             found: None,
             told: None,
@@ -746,11 +878,16 @@ impl Game {
             present: Vec::new(),
             away: Vec::new(),
             died_away: Vec::new(),
+            stand_ins: Vec::new(),
             metres: Vec::new(),
             flat: Vec::new(),
             flat_until: Vec::new(),
             bus_clock: None,
             squashes: [0; 3],
+            snares: Snares::default(),
+            held_until: [0.0; ARENA_SEATS],
+            shown_snares: HashMap::new(),
+            trapped: [0; 8],
             buses: None,
             bus_log: BusLog::default(),
             aboard: Vec::new(),
@@ -770,6 +907,7 @@ impl Game {
             sent_kits: Vec::new(),
             sent_upgrades: Default::default(),
             sent_flat: Flattened::default(),
+            sent_held: Snared::default(),
             sent_buses: None,
             closing: false,
             went_out: false,
@@ -1196,9 +1334,13 @@ impl Game {
             return if since >= FOUND_SECS { Waited::In } else { Waited::Looking(None) };
         }
         let people = self.people();
+        if people == 0 {
+            self.restarts.forget();
+        }
         let due = self.since_join >= BOT_WAIT || self.hurried || self.free_seat().is_none();
         if people > 0 && due {
             self.found = Some(0.0);
+            self.restarts.forget();
             return Waited::Fill;
         }
         let people = people.min(ARENA_SEATS) as u8;
@@ -1318,7 +1460,13 @@ impl Game {
         self.health[seat] = HEALTH;
         self.out[seat] = false;
         self.last_hit[seat] = None;
-        self.since_join = 0.0;
+        // The wait begins again for a person's first join of this game
+        // alone, nobody's coming and going again holding it up
+        // (`roundtown_net::queue`, since 2026-12-06), and as ever for the
+        // computer's.
+        if bot || self.restarts.join(self.members[seat].id) {
+            self.since_join = 0.0;
+        }
         // In the waiting room, until the game says otherwise: where a
         // person is put as they are seated, and where the computer's
         // comes in. Somewhere about its middle, thrown, clear of whoever
@@ -1346,6 +1494,7 @@ impl Game {
         self.present[seat] = true;
         self.away[seat] = false;
         self.died_away[seat] = false;
+        self.stand_ins[seat] = false;
         self.metres[seat] = 0.0;
         self.flat[seat] = 0.0;
         self.mingle.leave(seat);
@@ -1392,6 +1541,7 @@ impl Game {
         self.tiers[seat] = None;
         self.away[seat] = false;
         self.died_away[seat] = false;
+        self.stand_ins[seat] = false;
         self.metres[seat] = 0.0;
         self.flat[seat] = 0.0;
         self.squad.unseat(seat);
@@ -1410,7 +1560,9 @@ impl Game {
     /// ([`Game::vacate`]), a person's who comes or the computer's, so
     /// that no team begins short (until 2026-11-12 it stayed theirs,
     /// empty, a hole in a team for the whole game); once it has begun, it
-    /// stays theirs and empty.
+    /// stays theirs and empty. (Whoever goes back to the town while still
+    /// in the fight is not gone so, since 2026-12-06: a body is stood in
+    /// their place, [`stand_in`].)
     fn leave(&mut self, seat: usize) {
         self.went_out = true;
         if seat < ARENA_SEATS && matches!(self.stage, ArenaStage::Waiting | ArenaStage::Countdown) {
@@ -1445,6 +1597,7 @@ impl Game {
         self.away.push(false);
         self.aboard.push(false);
         self.died_away.push(false);
+        self.stand_ins.push(false);
         self.metres.push(0.0);
         self.flat.push(0.0);
         self.flat_until.push(0.0);
@@ -1468,8 +1621,12 @@ impl Game {
         self.health[seat] = 0.0;
         self.last_hit[seat] = None;
         self.minds[seat] = Mind::default();
-        // Dead where a bus had flattened them, they lie there no longer.
+        // Dead where a bus had flattened them, they lie there no longer;
+        // nor does a trap hold them.
         self.flat[seat] = 0.0;
+        if self.snares.release(seat) {
+            self.trapped[7] += 1;
+        }
         // The metres of bridge one of the computer's players had go with
         // the rest, and the bridge it was laying is anyone's to finish.
         self.squad.died(seat, self.elapsed);
@@ -1574,6 +1731,13 @@ impl Game {
         if self.flat[victim] > 0.0 {
             return;
         }
+        // Nor is whoever a trap holds (since 2026-12-06; Hajun: "the
+        // person trapped is stuck there for 10seconds ... not move"): hurt
+        // where they stand, and off the world by nobody's blow.
+        if self.snares.hold(victim).is_some() {
+            self.trapped[6] += 1;
+            return;
+        }
         // A fireball's blast knocks harder than a punch (since 2026-11-30).
         let blown = with == Weapon::Fireball;
         let (back, lift) = if blown { (FIREBALL_KNOCK, FIREBALL_LIFT) } else { (1.0, 1.0) };
@@ -1636,6 +1800,8 @@ impl Game {
             self.minds[seat] = Mind::default();
             return;
         }
+        // Put there, they walked over nothing on the way.
+        self.snares.moved(seat);
         if self.bot[seat] {
             let spot = self.bot_spot(seat);
             self.at[seat] = spot.translation();
@@ -1767,6 +1933,30 @@ impl Game {
         true
     }
 
+    /// Whoever in `seat`, standing at `at`, throws a trap the way `heading`
+    /// says, to come down `far` from them, if there is one on their
+    /// buttons (since 2026-12-06): thrown as a stick of dynamite is
+    /// ([`Game::lob`]), at the ground where it is to come down or, with
+    /// none there, as high as the ground the thrower stands on; the room
+    /// is sent it ([`Event::Laid`]) and the game sees it down, armed and
+    /// shut ([`Game::snare`]). Whether it was thrown.
+    fn lay(&mut self, seat: usize, at: Vec3, heading: f32, far: f32) -> bool {
+        if !self.playing() || !self.alive(seat) || !heading.is_finite() || !far.is_finite() {
+            return false;
+        }
+        if !self.outfits.spend(seat, Utility::Snare) {
+            return false;
+        }
+        let aimed = Lob::thrown(at, heading, far, at.y);
+        let floor = self.nav.ground(aimed.to.xz()).or(self.nav.ground(at.xz())).unwrap_or(at.y);
+        let lob = Lob::thrown(at, heading, far, floor);
+        let snare = self.snares.throw(seat, lob);
+        self.trapped[0] += 1;
+        self.events.push(Event::Laid(snare));
+        debug!("Bridge Wars game {}: seat {seat} threw a trap {:.1} m, to {:.1}", self.id, lob.chord(), lob.to.xz());
+        true
+    }
+
     /// A punch by whoever is in `hitter`, standing at `from` across the
     /// ground, on the respawn anchor of `team`, if it is another team's,
     /// still stands and is within `reach` of them ([`anchor_in_reach`]):
@@ -1831,6 +2021,7 @@ impl Game {
         self.buses(before, now, &stood);
         self.fireballs(dt);
         self.dynamites(dt);
+        self.snare(dt);
         self.outfit(dt);
         let teams = self.teams_in_play();
         // Each team with nobody left in play, as it went: what places them
@@ -1971,6 +2162,7 @@ impl Game {
                 person: !self.bot[seat] && !self.vacant[seat],
                 health: self.health[seat] / HEALTH,
                 flat: self.flat[seat] > 0.0,
+                held: self.snares.hold(seat).map(|hold| hold.at),
             })
             .collect();
         for seat in 0..self.seats.len() {
@@ -2011,6 +2203,11 @@ impl Game {
                 continue;
             }
             if self.flat[seat] > 0.0 {
+                continue;
+            }
+            // (One of the computer's as they were, held by a trap, stands
+            // there and does nothing: [`Game::snare`] has it there.)
+            if self.snares.hold(seat).is_some() {
                 continue;
             }
             let was = Spot::of(self.at[seat], Quat::from_rotation_y(self.yaw[seat]));
@@ -2122,6 +2319,9 @@ impl Game {
             mint: &self.mint,
             anchors: self.anchors,
             sticks: &sticks,
+            // Every trap, whoever's: the brain goes by its own team's and
+            // by those it saw come down, and no other (`View::snares`).
+            snares: self.snares.laid(),
             traffic: self.buses.zip(self.bus_clock).map(|(buses, clock)| Traffic { buses, clock }),
         };
         let order = self.squad.step(seat, &view, dt);
@@ -2177,6 +2377,9 @@ impl Game {
         }
         if let Some((heading, far)) = order.blast {
             self.lob(seat, self.at[seat], heading, far);
+        }
+        if let Some((heading, far)) = order.snare {
+            self.lay(seat, self.at[seat], heading, far);
         }
         if let Some(potion) = order.drink
             && self.outfits.drink(seat, potion, self.elapsed) == Some(Utility::Healing)
@@ -2368,6 +2571,11 @@ impl Game {
             // dropped on them goes with them. The room is told which
             // ([`Event::Holed`]).
             let planks = self.nav.blast(burst.xz(), FIREBALL_PLANKS);
+            // And any trap lying in it, whoever's (since 2026-12-06).
+            for snare in self.snares.blast(burst - Vec3::Y * FIREBALL_HEIGHT, FIREBALL_PLANKS) {
+                self.trapped[4] += 1;
+                self.events.push(Event::Unlaid(snare));
+            }
             if !planks.is_empty() {
                 self.shed();
                 self.holes += 1;
@@ -2449,6 +2657,13 @@ impl Game {
                 self.outfits.reveal(stick.by);
             }
             let planks = self.nav.blast(at.xz(), DYNAMITE_RADIUS);
+            // And any trap lying in it, whoever's (since 2026-12-06): one
+            // on a plank the blast does not reach goes as its plank does
+            // ([`Game::snare`]).
+            for snare in self.snares.blast(at, DYNAMITE_RADIUS) {
+                self.trapped[4] += 1;
+                self.events.push(Event::Unlaid(snare));
+            }
             // And the rest of the bridge they were part of falls after
             // them, plank by plank from the hole outward.
             let later = self.nav.cascade(&planks);
@@ -2490,6 +2705,111 @@ impl Game {
             false
         });
         self.sticks = lying;
+    }
+
+    /// The time things that end by the clock are stamped with, in seconds
+    /// since 1970: the clock the buses go by this frame, this machine's,
+    /// or, in a game played out with none, as a test plays one, the
+    /// fight's own time ([`Game::step`]).
+    fn now(&self) -> f64 {
+        self.bus_clock.unwrap_or(if self.clock > 0.0 { self.clock } else { f64::from(self.elapsed) })
+    }
+
+    /// The traps, for one frame of the fight (since 2026-12-06,
+    /// [`Snares::step`]): each on through the air, down, armed half a
+    /// second after, and shut on whoever of another team than its
+    /// thrower's steps on it, of the players: standing in the fight, not
+    /// lying flat under a bus, not riding one, not falling. Where a
+    /// person is is where their device last said ([`sync`]); the line
+    /// between two such places is what they walked over.
+    ///
+    /// Whoever one shuts on is held where it lay: one of the computer's
+    /// stands there from that frame (`Squad::step`, by [`Seen::held`]); a
+    /// person is brought there by their own device, which knows they are
+    /// held as the room does ([`Snared`]), and after a moment for that
+    /// ([`SNARE_SETTLE`]) is put back there by the server whenever they
+    /// are anywhere else ([`Event::Held`]: a device that walks on is no
+    /// freer than one that does as it is told); and someone whose device
+    /// has gone is stood there at once, there being nobody to walk them.
+    /// The thrower is told ([`Event::Snapped`]). A trap that is gone,
+    /// however it went, is sent to nobody any longer ([`Event::Unlaid`]).
+    fn snare(&mut self, dt: f32) {
+        let seats = self.seats.len().min(ARENA_SEATS);
+        let feet: Vec<Option<Vec3>> = (0..seats)
+            .map(|seat| {
+                let stands = self.alive(seat)
+                    && self.present[seat]
+                    && self.flat[seat] <= 0.0
+                    && !self.aboard[seat]
+                    && self.minds[seat].falling.is_none();
+                stands.then(|| self.at[seat])
+            })
+            .collect();
+        let nav = &self.nav;
+        let snapped = self.snares.step(dt, &feet, &|at| nav.ground(at));
+        for &(snare, end) in &snapped.gone {
+            let count = match end {
+                SnareEnd::Sprung => 1,
+                SnareEnd::Lost => 2,
+                SnareEnd::Fell => 3,
+                SnareEnd::Blown => 4,
+                SnareEnd::Crowded => 5,
+            };
+            self.trapped[count] += 1;
+            self.events.push(Event::Unlaid(snare));
+        }
+        let now = self.now();
+        for sprung in &snapped.sprung {
+            let (seat, by) = (usize::from(sprung.seat), usize::from(sprung.by));
+            info!("Bridge Wars game {}: seat {seat} stepped on seat {by}'s trap at {:.1}, and is held", self.id, sprung.at.xz());
+            self.held_until[seat] = now + f64::from(SNARE_HOLDS);
+            self.events.push(Event::Snapped { by, seat });
+            if self.bot[seat] {
+                // One the game moves is there from now: the brain keeps
+                // its own body there ([`Seen::held`]), and one of the
+                // computer's as they were is stood there here.
+                let mind = &mut self.minds[seat];
+                mind.shove = Vec2::ZERO;
+                mind.lift = 0.0;
+                self.at[seat] = sprung.at;
+            } else if self.away[seat] {
+                self.at[seat] = sprung.at;
+                self.snares.moved(seat);
+                self.events.push(Event::Held { seat, at: sprung.at });
+            }
+        }
+        for &seat in &snapped.freed {
+            debug!("Bridge Wars game {}: seat {seat} is out of the trap", self.id);
+        }
+        // A person held who is anywhere else, their device having had its
+        // moment to bring them there: back.
+        for seat in 0..seats {
+            let Some(hold) = self.snares.hold(seat) else {
+                continue;
+            };
+            if self.bot[seat] || self.away[seat] || !self.present[seat] || hold.left > SNARE_HOLDS - SNARE_SETTLE {
+                continue;
+            }
+            let at = self.at[seat];
+            if at.xz().distance(hold.at.xz()) > SNARE_SLACK || (at.y - hold.at.y).abs() > SNARE_OVER {
+                debug!("Bridge Wars game {}: seat {seat} is held at {:.1} and stood at {:.1}: put back", self.id, hold.at.xz(), at.xz());
+                self.at[seat] = hold.at;
+                self.snares.moved(seat);
+                self.events.push(Event::Held { seat, at: hold.at });
+            }
+        }
+    }
+
+    /// Who a trap holds, as the room is sent it ([`Snared`]): by seat,
+    /// with until when and where.
+    fn snared(&self) -> Snared {
+        Snared(
+            self.snares
+                .holds()
+                .filter(|&(seat, _)| seat < self.seats.len() && self.alive(seat))
+                .map(|(seat, hold)| (seat as u8, self.held_until[seat], hold.at.to_array()))
+                .collect(),
+        )
     }
 
     /// The potions, the traps and the heal pools, for one frame of the
@@ -3084,7 +3404,18 @@ pub(crate) fn hear(
                 let Some((game, seat)) = arenas.of(room, body) else {
                     continue;
                 };
-                game.leave(seat);
+                // Still in the fight (since 2026-12-06, which a device
+                // could not ask until then): a body is stood in their
+                // place, where theirs stands, and their team's end pays
+                // and rates them ([`stand_in`]). Before the fight, out of
+                // it or with it over, the seat is left as ever.
+                if game.playing() && seat < ARENA_SEATS && !game.bot[seat] && game.in_play(seat) {
+                    let stood = Spot::of(game.at[seat], Quat::from_rotation_y(game.yaw[seat]));
+                    let spot = bodies.get(body).map_or(stood, |(_, spot, ..)| *spot);
+                    stand_in(&mut commands, game, seat, spot, now);
+                } else {
+                    game.leave(seat);
+                }
                 let Ok((mut body_of, spot, venue, _)) = bodies.get_mut(body) else {
                     continue;
                 };
@@ -3163,7 +3494,8 @@ pub(crate) fn hear(
                     continue;
                 };
                 let sane = [*x, *z, *heading].iter().all(|n| n.is_finite()) && x.abs() < FURTHEST && z.abs() < FURTHEST;
-                if !game.playing() || !sane || game.rungs[seat] >= MOST_RUNGS || game.flat[seat] > 0.0 {
+                // (Nor does whoever a trap holds build: 2026-12-06.)
+                if !game.playing() || !sane || game.rungs[seat] >= MOST_RUNGS || game.flat[seat] > 0.0 || game.snares.hold(seat).is_some() {
                     continue;
                 }
                 let plank = commands
@@ -3228,6 +3560,12 @@ pub(crate) fn hear(
                             continue;
                         };
                         game.lob(seat, stands(at, clock, &game.bus_log), *heading, *far);
+                    }
+                    Use::Snare { heading, far } => {
+                        let Ok((_, at, ..)) = bodies.get(game.seats[seat]) else {
+                            continue;
+                        };
+                        game.lay(seat, stands(at, clock, &game.bus_log), *heading, *far);
                     }
                     Use::Potion(potion) => {
                         let drunk = game.outfits.drink(seat, *potion, game.elapsed);
@@ -3391,7 +3729,9 @@ pub(crate) fn run(
                     .get(game.seats[seat])
                     .is_ok_and(|(body, ..)| body.client.is_some() && (body.room == room || game.outside[seat]))
         });
-        let everyone_gone = (0..game.seats.len()).all(|seat| game.gone[seat] || game.bot[seat]);
+        // (Whoever left it still in the fight, a body stood in their
+        // place, is gone for good too: [`Game::stand_ins`].)
+        let everyone_gone = (0..game.seats.len()).all(|seat| game.gone[seat] || game.bot[seat] || game.stand_ins[seat]);
         // (With every person gone for good there is nobody to wait the
         // minute for: a game that plays on for them,
         // `Game::plays_on_for_its_people`, plays on to its end.)
@@ -3425,7 +3765,8 @@ pub(crate) fn run(
         // teammate, the app put away is waited for no more than Exit
         // pressed, and comes to the same; until then a minute of that was
         // the game given up as it stood).
-        let waited_for = (0..game.seats.len().min(ARENA_SEATS)).any(|seat| !game.bot[seat] && game.in_play(seat));
+        let waited_for =
+            (0..game.seats.len().min(ARENA_SEATS)).any(|seat| !game.bot[seat] && !game.stand_ins[seat] && game.in_play(seat));
         let abandoned = game.unwatched > ABANDONED && (waited_for || !game.plays_on_for_its_people());
         if ((game.over() && game.left <= 0.0) || nobody_left || abandoned) && told {
             // Given up in the fight (since 2026-11-30): placed as it stood,
@@ -3669,6 +4010,11 @@ pub(crate) fn run(
             commands.entity(game.shown).insert(flat.clone());
             game.sent_flat = flat;
         }
+        let held = game.snared();
+        if game.sent_held != held {
+            commands.entity(game.shown).insert(held.clone());
+            game.sent_held = held;
+        }
         if game.buses != game.sent_buses
             && let Some(buses) = game.buses
         {
@@ -3831,6 +4177,68 @@ fn flush(
                     .id();
                 game.seats[seat] = body;
             }
+            // Thrown: its thrower's team is sent it, and whoever is near
+            // enough to see it come down, with when it was thrown, by the
+            // clock every device has, as far back as it has flown.
+            Event::Laid(snare) => {
+                let Some(laid) = game.snares.get(snare) else {
+                    continue;
+                };
+                let only = snare_devices(game, bodies, laid);
+                let lob = laid.lob;
+                let shown = Snare {
+                    seat: laid.by,
+                    x: lob.from.x,
+                    y: lob.from.y,
+                    z: lob.from.z,
+                    to_x: lob.to.x,
+                    to_y: lob.to.y,
+                    to_z: lob.to.z,
+                    at: game.now() - f64::from(lob.age),
+                };
+                let entity = commands.spawn((Replicated, InRoom(room), shown, only)).id();
+                game.shown_snares.insert(snare, (entity, only));
+            }
+            Event::Unlaid(snare) => {
+                if let Some((entity, _)) = game.shown_snares.remove(&snare) {
+                    commands.entity(entity).try_despawn();
+                }
+            }
+            Event::Snapped { by, seat } => {
+                if !game.bot[by]
+                    && !game.gone[by]
+                    && let Ok((body, ..)) = bodies.get(game.seats[by])
+                    && body.room == room
+                    && let Some(client) = body.client
+                {
+                    tell(tells, client, Tell::Snapped { seat: seat as u8 });
+                }
+            }
+            Event::Held { seat, at } => {
+                if let Ok((mut body, mut spot, ..)) = bodies.get_mut(game.seats[seat])
+                    && body.room == room
+                {
+                    let held = Spot::of(at, spot.rotation());
+                    *spot = held;
+                    let arrival = body.arrive(now);
+                    if let Some(client) = body.client {
+                        tell(tells, client, Tell::PutBack { arrival, spot: held });
+                    }
+                }
+            }
+        }
+    }
+    // Who each trap is sent to, as they are now: its thrower's team, and
+    // while it flies and arms whoever is near enough to see it come down.
+    // Put on it again whenever that has changed: someone has come near or
+    // gone, it is armed, a device has gone or come back.
+    let wanted: Vec<(u32, OnlyFor)> = game.snares.laid().iter().map(|laid| (laid.id, snare_devices(game, bodies, laid))).collect();
+    for (snare, only) in wanted {
+        if let Some((entity, shown_to)) = game.shown_snares.get_mut(&snare)
+            && *shown_to != only
+        {
+            commands.entity(*entity).insert(only);
+            *shown_to = only;
         }
     }
     for seat in 0..game.seats.len() {
@@ -3892,6 +4300,42 @@ fn flush(
             (None, None) => {}
         }
     }
+}
+
+/// Who the trap `laid` of `game` is sent to ([`OnlyFor`]), of the devices
+/// of the players, each if it is a person's, in the game's room and
+/// connected: those of its thrower's team; and while it flies and until it
+/// is armed, those of anyone else whose camera is within
+/// [`SNARE_SEEN_FROM`] of its way, from the hand that threw it to where it
+/// comes down, and so may see it come down: over their own body, or, dead
+/// or out, over their teammate's too, whom they may be watching (since
+/// 2026-12-06: until then the whole room was sent it until it was armed,
+/// and a device on another island drew where it would lie).
+fn snare_devices(game: &Game, bodies: &Bodies, laid: &Laid) -> OnlyFor {
+    let room = game.room();
+    let seats = game.seats.len().min(ARENA_SEATS);
+    let (from, to) = (laid.lob.from.xz(), laid.lob.to.xz());
+    let near = |seat: usize| {
+        let at = game.at[seat].xz();
+        let along = to - from;
+        let share = if along.length_squared() > 1e-6 { ((at - from).dot(along) / along.length_squared()).clamp(0.0, 1.0) } else { 0.0 };
+        at.distance(from + along * share) <= SNARE_SEEN_FROM
+    };
+    let sees = |seat: usize| {
+        let mate = (seat + ARENA_TEAMS) % ARENA_SEATS;
+        arena_team(seat) == laid.team() || (!laid.armed() && (near(seat) || (!game.alive(seat) && mate < seats && near(mate))))
+    };
+    let device = |seat: usize| {
+        if game.bot[seat] || game.vacant[seat] || game.gone[seat] {
+            return None;
+        }
+        let (body, ..) = bodies.get(game.seats[seat]).ok()?;
+        if body.room != room {
+            return None;
+        }
+        body.client
+    };
+    OnlyFor::of((0..seats).filter(|&seat| sees(seat)).filter_map(device))
 }
 
 /// What the bot in `seat` does this frame: it is moved ([`Game::at`]), and
@@ -4087,6 +4531,51 @@ fn seat_bot(commands: &mut Commands, game: &mut Game, now: f64, landed: bool) {
     ));
 }
 
+/// Stands a body in `seat` of `game` for the person who is leaving the
+/// fight while still in it, where theirs stands (`spot`), their own going
+/// back to the town with them (since 2026-12-06; Hajun, 2026-12-05, of the
+/// phone's back button: every game, at any time, "Leave the match?", and
+/// leaving while you still play counts as quitting; how it counts in
+/// Bridge Wars is mine, approved in the plan).
+///
+/// **The body stands in the game as the body of someone whose device has
+/// gone does** ([`Game::away`], which [`sync`] says of it, having no
+/// device): where it stood, with nobody to move it, hit as anyone is and
+/// knocked nowhere, run over by a bus, falling with nothing under it, and
+/// back on its island while its anchor stands; so that leaving saves
+/// nobody from a fight they are losing, and takes no player from their
+/// team's count before they are beaten. **Their team's end pays and rates
+/// them**, as it does whoever pressed Exit out of the fight
+/// ([`Game::plays_on_for_its_people`], [`played_as`], `rank::Tell::
+/// Placed`): the seat is theirs still, by its account. **They are not put
+/// back in the game by coming back online**: their own body is in no seat
+/// of it ([`Arenas::keeps`], [`Arenas::returns`]), where a device that
+/// only dropped still is. The body is the game's, taken down with the
+/// computer's as it closes ([`close`]); it is nobody's in `Everyone`, and
+/// has their name and look for the room to know it by ([`Seats`]).
+fn stand_in(commands: &mut Commands, game: &mut Game, seat: usize, spot: Spot, now: f64) {
+    let body = commands
+        .spawn((
+            Replicated,
+            game.members[seat].clone(),
+            spot,
+            Venue::Arena,
+            InRoom(game.room()),
+            Body::bot(game.room(), seat as u8, now),
+        ))
+        .id();
+    info!(
+        "Bridge Wars game {}: seat {seat} left still in the fight, and a body stands in their place until their team is out or has won",
+        game.id
+    );
+    game.seats[seat] = body;
+    game.stand_ins[seat] = true;
+    game.away[seat] = true;
+    // Their own body has gone out of the room, and the game does not close
+    // until the room has been told so ([`Game::sent_since_anyone_went`]).
+    game.went_out = true;
+}
+
 /// How `game` came out, its teams placed `places` (from 0, by team), for its
 /// ranks (`rank`, since 2026-11-30): each team a side, its two in it, a
 /// person by their account and the computer at its level.
@@ -4105,13 +4594,17 @@ fn played_as(game: &Game, places: &[u8]) -> Played {
                     }
                 })
                 .collect(),
+            bonus: 0,
         })
         .filter(|side| !side.seats.is_empty())
         .collect();
-    // Whoever had left the fight for good before this (`Game::leave`): the
-    // word of where their team came is of a game they are no longer in.
+    // Whoever had left the fight for good before this (`Game::leave`, or
+    // still in it, a body stood in their place, [`stand_in`]): the word of
+    // where their team came is of a game they are no longer in.
     let left = (0..game.seats.len().min(ARENA_SEATS))
-        .filter(|&seat| game.gone[seat] && !game.bot[seat] && !game.vacant[seat] && game.members[seat].id != 0)
+        .filter(|&seat| {
+            (game.gone[seat] || game.stand_ins[seat]) && !game.bot[seat] && !game.vacant[seat] && game.members[seat].id != 0
+        })
         .map(|seat| game.members[seat].id)
         .collect();
     Played {
@@ -4151,7 +4644,9 @@ fn builder_id(game: u32, seat: usize, builder: u8) -> u64 {
 /// bodies never taken down (seen 2026-11-09).
 fn close(commands: &mut Commands, game: &mut Game) {
     for (seat, &body) in game.seats.iter().enumerate() {
-        if game.bot[seat] && body != Entity::PLACEHOLDER {
+        // The computer's bodies, and those stood in for whoever left the
+        // fight still in it ([`stand_in`]), which are nobody's.
+        if (game.bot[seat] || game.stand_ins[seat]) && body != Entity::PLACEHOLDER {
             commands.entity(body).try_despawn();
         }
     }
@@ -4167,6 +4662,9 @@ fn close(commands: &mut Commands, game: &mut Game) {
     for (_, stick) in game.shown_sticks.drain() {
         commands.entity(stick).try_despawn();
     }
+    for (_, (snare, _)) in game.shown_snares.drain() {
+        commands.entity(snare).try_despawn();
+    }
     for (_, (builder, _)) in game.builders.drain() {
         commands.entity(builder).try_despawn();
     }
@@ -4178,6 +4676,7 @@ fn close(commands: &mut Commands, game: &mut Game) {
     // left to be shown it.
     game.balls.clear();
     game.sticks.clear();
+    game.snares = Snares::default();
     game.events.clear();
     commands.entity(game.shown).try_despawn();
     game.closing = true;
@@ -4196,7 +4695,7 @@ fn end(
 ) {
     let room = game.room();
     for (seat, &body) in game.seats.iter().enumerate() {
-        if game.bot[seat] {
+        if game.bot[seat] || game.stand_ins[seat] {
             continue;
         }
         let Ok((mut body_of, spot, venue, _)) = bodies.get_mut(body) else {
@@ -4919,6 +5418,118 @@ mod tests {
     }
 
     #[test]
+    fn whoever_leaves_still_in_the_fight_has_a_body_stood_in_their_place_and_is_paid_as_their_team_comes() {
+        // (Hajun, 2026-12-05, of the phone's back button: every game, at
+        // any time, "Leave the match?", and leaving while you still play
+        // counts as quitting.) The world [`run_by_the_system`] makes, but
+        // the one person in it leaves still standing on their island.
+        use std::time::Duration;
+
+        use bevy::ecs::message::Messages;
+
+        let mut world = World::new();
+        world.insert_resource(Time::<()>::default());
+        world.init_resource::<ServerTick>();
+        world.insert_resource(Config {
+            port: 0,
+            key: None,
+            public: Vec::new(),
+            db: None,
+            allow_skip: true,
+            arena_from: 0.0,
+            arena_purse: 0,
+            arena_old_bots: false,
+        });
+        world.insert_resource(Bank::Memory);
+        world.insert_resource(Social::new(crate::accounts::Snapshot::default()));
+        world.init_resource::<Everyone>();
+        world.init_resource::<Towns>();
+        world.init_resource::<Arenas>();
+        world.init_resource::<Ranks>();
+        world.init_resource::<Messages<ToClients<Tell>>>();
+        world.init_resource::<Messages<Played>>();
+        let run = world.register_system(run);
+        // Their own body, back in the town, with 1,000 coins.
+        let client = world.spawn_empty().id();
+        let body = world.spawn_empty().id();
+        let (channel, seat) = world.resource_mut::<Towns>().sit(body, 1, None);
+        let (at, turn) = arrival(Venue::Town, usize::from(seat));
+        world.entity_mut(body).insert((
+            person(1),
+            Spot::of(at, turn),
+            Venue::Town,
+            Body::person(client, Who(1), Room::Town(channel), seat, Some(channel), 1_000, 0.0),
+        ));
+        world.resource_mut::<Everyone>().0.insert(Who(1), body);
+        // Their game, under way, which their body was in, in seat 0.
+        let mut game = full_game();
+        game.id = 5;
+        game.shown = world.spawn_empty().id();
+        for seat in 0..game.seats.len() {
+            game.seats[seat] = world.spawn_empty().id();
+        }
+        game.seats[0] = body;
+        let room = game.room();
+        let home = arrival(Venue::Arena, 0).0.with_y(ISLAND_TOP);
+        stand_in(&mut world.commands(), &mut game, 0, Spot::of(home, Quat::IDENTITY), 0.0);
+        world.flush();
+        // In their seat a body of nobody's, with their name and look, in
+        // the game's room; the seat theirs still, in play, and not one
+        // that waits for anyone.
+        let standing = game.seats[0];
+        assert_ne!(standing, body);
+        assert!(game.stand_ins[0] && game.away[0] && !game.gone[0] && game.in_play(0));
+        let stood = world.get::<Body>(standing).expect("a body stands in their place");
+        assert!(stood.client.is_none() && stood.room == room);
+        assert_eq!(world.get::<Member>(standing).map(|member| member.id), Some(1));
+        assert_eq!(world.get::<Venue>(standing), Some(&Venue::Arena));
+        world.resource_mut::<Arenas>().games.insert(5, game);
+        // Coming back online puts them back in nothing: they left.
+        assert!(!world.resource::<Arenas>().keeps(room, body));
+        assert_eq!(world.resource_mut::<Arenas>().returns(room, body, false), Return::GiveUp);
+        // The game plays on with nobody connected to it, well past the
+        // minute that gives up a game with someone of it still in the
+        // fight and their device gone: the body standing in it is nobody
+        // to wait for. Then their team wins: first, 400 coins, and the
+        // word of where their team came is of a game they are no longer
+        // in.
+        let mut played = None;
+        for ran in 1..=760 {
+            world.resource_mut::<Time>().advance_by(Duration::from_secs_f32(0.1));
+            world.resource_mut::<ServerTick>().increment();
+            world.run_system(run).expect("the game's system");
+            if let [rated] = world.resource_mut::<Messages<Played>>().drain().collect::<Vec<_>>().as_slice() {
+                played = Some((rated.clone(), ran));
+                break;
+            }
+            let game = world.resource_mut::<Arenas>().into_inner().games.get_mut(&5).expect("still played");
+            assert!(game.playing() && game.seats[0] == standing, "{ran} runs in");
+            assert!(game.present[0] && game.away[0], "the body stands in the game, {ran} runs in");
+            match ran {
+                700 => [1, 5, 2, 6].into_iter().for_each(|seat| game.out[seat] = true),
+                720 => [3, 7].into_iter().for_each(|seat| game.out[seat] = true),
+                _ => {}
+            }
+        }
+        let (played, ran) = played.expect("rated and paid as the game ended");
+        assert!((721..=722).contains(&ran), "{ran} runs in");
+        assert_eq!(played.sides.iter().map(|side| side.place).collect::<Vec<_>>(), vec![0, 2, 2, 1]);
+        assert_eq!(played.left, vec![1]);
+        assert_eq!(world.get::<Body>(body).expect("their body").coins, 1_400);
+        // And the body stood in their place is taken down with the game.
+        for _ in 0..200 {
+            if world.resource::<Arenas>().games.is_empty() {
+                break;
+            }
+            world.resource_mut::<Time>().advance_by(Duration::from_secs_f32(0.1));
+            world.resource_mut::<ServerTick>().increment();
+            world.run_system(run).expect("the game's system");
+        }
+        assert!(world.resource::<Arenas>().games.is_empty(), "the game is closed");
+        assert!(world.get_entity(standing).is_err(), "the body stood in their place is gone");
+    }
+
+    #[test]
     fn whoever_has_left_the_fight_is_out_of_it_as_its_room_is_told() {
         let mut game = full_game();
         assert_eq!(game.round().out, 0);
@@ -4991,6 +5602,49 @@ mod tests {
         game.present[seat] = false;
         game.mingle.leave(seat);
         seat
+    }
+
+    #[test]
+    fn whoever_comes_and_goes_over_and_over_starts_the_wait_again_once_and_holds_nobody_up() {
+        // Hajun, 2026-12-05, of House Builder's queue: "if someone spamming
+        // join/leave it will not reset the timer, so that the troll cannot
+        // stall the queue forever - i guess this applies to other queue
+        // system as well for the other minigames."
+        let dt = 0.1;
+        let mut game = empty_room();
+        search(&mut game, 1);
+        wait_a_frame(&mut game, dt);
+        // An honest second starts the wait again, and so does the troll's
+        // first coming; its going and its nineteen comings and goings
+        // after, nothing.
+        search(&mut game, 2);
+        wait_a_frame(&mut game, dt);
+        for _ in 0..20 {
+            let seat = search(&mut game, 3);
+            wait_a_frame(&mut game, dt);
+            game.leave(seat);
+            wait_a_frame(&mut game, dt);
+        }
+        assert_eq!(game.refunds.iter().filter(|&&account| account == 3).count(), 20);
+        // 4 s counted since the troll first came: found 6 s on, where its
+        // coming last would have had it wait 10.
+        let mut took = 0.0;
+        while wait_a_frame(&mut game, dt).0 != Waited::Fill {
+            took += dt;
+            assert!(took < BOT_WAIT, "not found");
+        }
+        assert!((5.6..=6.2).contains(&took), "{took}");
+        // Nobody left in a game, the next to come starts its wait afresh,
+        // whoever they are.
+        let mut game = empty_room();
+        let seat = search(&mut game, 1);
+        for _ in 0..30 {
+            wait_a_frame(&mut game, dt);
+        }
+        game.leave(seat);
+        wait_a_frame(&mut game, dt);
+        search(&mut game, 1);
+        assert_eq!(game.since_join, 0.0);
     }
 
     #[test]
@@ -6746,6 +7400,11 @@ mod tests {
         /// took with them.
         blasts: u32,
         planks_blown: u32,
+        /// The traps (`Game::trapped`): how many were thrown, shut on
+        /// someone, were lost thrown at nothing, fell with what they lay
+        /// on, were blown up, made way for their thrower's fourth; how
+        /// many blows landed on someone held, and how many died held.
+        trapped: [u32; 8],
         /// How many deaths on land dropped anything, how many sapphires
         /// and amethysts between them, how many of those were picked up,
         /// and how many went with a plank (`Game::spilt`).
@@ -6911,6 +7570,7 @@ mod tests {
                 fullest: 0,
                 blasts: 0,
                 planks_blown: 0,
+                trapped: [0; 8],
                 spilt: [0; 4],
                 squashes: [0; 3],
                 squashed_zombies: 0,
@@ -7564,6 +8224,7 @@ mod tests {
         };
         told.blasts = game.blasts;
         told.planks_blown = game.planks_blown;
+        told.trapped = game.trapped;
         told.spilt = game.spilt;
         told.squashes = game.squashes;
         // What they built, by where from and where to; and how far they
@@ -7828,7 +8489,7 @@ mod tests {
             sum.map(|mean| format!("{mean:.1}")).join(", ")
         };
         println!(
-            "a game, of fireballs, speed, invisibility and healing potions, Bridge Builders, sticks of dynamite and leap potions: bought {}; used {}",
+            "a game, of fireballs, speed, invisibility and healing potions, Bridge Builders, sticks of dynamite, leap potions and traps: bought {}; used {}",
             each(&|game| game.carried),
             each(&|game| game.used)
         );
@@ -7838,6 +8499,21 @@ mod tests {
             mean(&|game| game.planks_blown as f32),
             games.iter().map(|game| game.blasts).max().unwrap_or(0),
             games.iter().map(|game| game.planks_blown).max().unwrap_or(0),
+        );
+        println!(
+            "a game: {:.2} traps thrown, {:.2} shut on someone, {:.2} lost thrown at nothing, {:.2} fell with what they lay on, {:.2} blown up, {:.2} made way for a fourth; {:.2} blows landed on someone held, and {:.2} died held; no trap thrown in {} games of {}, none shut in {}, the most thrown in one {}",
+            mean(&|game| game.trapped[0] as f32),
+            mean(&|game| game.trapped[1] as f32),
+            mean(&|game| game.trapped[2] as f32),
+            mean(&|game| game.trapped[3] as f32),
+            mean(&|game| game.trapped[4] as f32),
+            mean(&|game| game.trapped[5] as f32),
+            mean(&|game| game.trapped[6] as f32),
+            mean(&|game| game.trapped[7] as f32),
+            games.iter().filter(|game| game.trapped[0] == 0).count(),
+            games.len(),
+            games.iter().filter(|game| game.trapped[1] == 0).count(),
+            games.iter().map(|game| game.trapped[0]).max().unwrap_or(0),
         );
         println!(
             "a game: {:.1} deaths on land dropped {:.1} sapphires and amethysts between them, of which {:.1} were picked up and {:.1} went with a bridge",
@@ -8215,7 +8891,14 @@ mod tests {
             // there long: a few seconds at the most, and a small part of
             // its time in all (until 2026-11-13 it stood there whenever it
             // was saving for anything, most of the game).
-            assert!(visits >= 6, "seed {seed}: it came to the pad {visits} times in seven minutes");
+            // (Counted against the time it was alive, since 2026-12-06:
+            // with the computer's traps a game goes otherwise, and seed 9's
+            // bot came 5 times in the 253 s it was alive, 1.2 a minute, where
+            // six in seven minutes was asked; fifteen seeds came 1.2 to 2.8
+            // times a minute alive. And it is alive for most of the seven
+            // minutes: every seed seen was alive 253 s or more.)
+            assert!(alive_for >= 200.0, "seed {seed}: it was alive only {alive_for:.0} s");
+            assert!(visits as f32 >= 0.9 * alive_for / 60.0, "seed {seed}: it came to the pad {visits} times in {alive_for:.0} s alive");
             assert!(longest < 5.0, "seed {seed}: it stood by the pad for {longest} s");
             assert!(by_the_pad < 0.15 * alive_for, "seed {seed}: by the pad {by_the_pad} s of {alive_for}");
             // With no bridge built by the person, it has collected for
@@ -8415,5 +9098,450 @@ mod tests {
         for bus in 0..BUSES {
             assert_eq!(buses.going(bus, clock).1, BUS_SPEED, "bus {bus}");
         }
+    }
+
+    /// Steps the traps of `game` on, a sixtieth of a second at a time,
+    /// until the one numbered `snare` is armed.
+    fn until_armed(game: &mut Game, snare: u32) {
+        for _ in 0..240 {
+            if game.snares.get(snare).is_some_and(|laid| laid.armed()) {
+                return;
+            }
+            game.snare(1.0 / 60.0);
+        }
+        panic!("the trap was never armed");
+    }
+
+    #[test]
+    fn a_trap_thrown_is_armed_and_shuts_on_whoever_of_another_team_steps_on_it_and_on_nobody_else() {
+        let mut game = full_game();
+        // Seat 0, a person, on its island with two traps, clear of its
+        // anchor and its stands; everyone else well away from where it
+        // throws.
+        game.outfits.kits[0] = Kit::default().holding(Utility::Snare, 2);
+        let from = Vec3::new(-6.0, ISLAND_TOP, 132.0);
+        let away = from + Vec3::new(12.0, 0.0, 2.0);
+        game.at[0] = from;
+        for seat in 1..ARENA_SEATS {
+            game.at[seat] = away;
+            game.squad.stand(seat, away, 0.0, 0.0);
+        }
+        assert!(!game.lay(1, away, 0.0, 6.0), "with none at all");
+        assert!(!game.lay(0, from, f32::NAN, 6.0), "nor thrown nowhere");
+        game.clock = 1_794_000_000.5;
+        assert!(game.lay(0, from, 0.0, 6.0));
+        assert!(matches!(game.events.as_slice(), [Event::Laid(0)]), "{:?}", game.events);
+        assert_eq!((game.outfits.kit(0).held(Utility::Snare), game.trapped[0]), (1, 1));
+        let laid = *game.snares.get(0).expect("it is thrown");
+        let down = laid.at();
+        assert!(down.distance(from + Vec3::new(0.0, 0.0, -6.0)) < 0.05 && game.nav.ground(down.xz()) == Some(ISLAND_TOP), "{down:?}");
+        game.events.clear();
+        // Someone of another team stands where it comes down: it flies,
+        // lies, and is armed half a second after, and nothing shuts on
+        // anyone until then; that moment it shuts on them.
+        game.at[1] = down;
+        let mut seconds = 0.0;
+        while game.snares.hold(1).is_none() {
+            assert!(game.events.is_empty() && game.snared() == Snared::default(), "after {seconds} s: {:?}", game.events);
+            game.snare(1.0 / 60.0);
+            seconds += 1.0 / 60.0;
+            assert!(seconds < 4.0, "it never shut");
+        }
+        assert!((seconds - (laid.lob.secs() + SNARE_ARMS)).abs() < 0.04, "{seconds} s");
+        // The trap is gone, its thrower is to be told, and the room is
+        // sent who is held, where, and until when by the clock.
+        assert!(game.snares.laid().is_empty());
+        assert!(
+            matches!(game.events.as_slice(), [Event::Unlaid(0), Event::Snapped { by: 0, seat: 1 }]),
+            "{:?}",
+            game.events
+        );
+        assert_eq!(game.snared(), Snared(vec![(1, 1_794_000_000.5 + f64::from(SNARE_HOLDS), down.to_array())]));
+        assert_eq!(game.trapped[1], 1);
+        game.events.clear();
+        // A blow lands on them and knocks them nowhere: one of the
+        // computer's is carried by nothing, where one not held is.
+        let puncher = Spot::of(down + Vec3::new(0.0, 0.0, 1.5), Quat::IDENTITY);
+        game.wound(1, 0, puncher, true);
+        assert_eq!(game.health[1], HEALTH - DAMAGE);
+        assert_eq!(game.squad.bot(1).expect("the computer's").body.shove, Vec2::ZERO);
+        game.wound(2, 0, Spot::of(away + Vec3::new(0.0, 0.0, 1.5), Quat::IDENTITY), true);
+        assert_ne!(game.squad.bot(2).expect("the computer's").body.shove, Vec2::ZERO);
+        // The brain keeps its own body there, whatever it means to do.
+        game.fight(0.05);
+        assert!(game.at[1].distance(down) < 1e-3, "{:?}", game.at[1]);
+        // The second, thrown to the same place: its thrower and the other
+        // of their team walk over it armed, and it lies there.
+        assert!(game.lay(0, from, 0.0, 6.0));
+        until_armed(&mut game, 1);
+        game.events.clear();
+        for seat in [0, 4] {
+            for step in 0..=40 {
+                game.at[seat] = down + Vec3::new(-2.0 + 0.1 * step as f32, 0.0, 0.0);
+                game.snare(1.0 / 60.0);
+            }
+            game.at[seat] = away;
+        }
+        assert!(game.events.is_empty() && game.snares.get(1).is_some_and(|laid| laid.armed()), "{:?}", game.events);
+        // Ten seconds from when it shut, the one held is let go, and the
+        // room is sent nobody. A moment after, standing on the second
+        // still, they are held by that.
+        let mut held = 0.0;
+        while game.snared() != Snared::default() {
+            game.snare(1.0 / 60.0);
+            held += 1.0 / 60.0;
+            assert!(held < 20.0);
+        }
+        let all = held + (laid.lob.secs() + SNARE_ARMS) + 82.0 / 60.0;
+        assert!((all - SNARE_HOLDS).abs() < 0.2, "held {all} s");
+        while game.snares.hold(1).is_none() {
+            game.snare(1.0 / 60.0);
+        }
+        assert!(game.snares.laid().is_empty());
+        // Dead, they are held by nothing.
+        game.die(1);
+        assert!(game.snares.hold(1).is_none() && game.snared() == Snared::default());
+    }
+
+    #[test]
+    fn a_person_a_trap_holds_is_hit_and_not_knocked_and_a_stick_of_dynamite_takes_a_trap() {
+        let mut game = full_game();
+        // Seat 1, one of the computer's, of another team than seat 0's,
+        // throws a trap at where seat 0, a person, stands.
+        let at = Vec3::new(-6.0, ISLAND_TOP, 126.0);
+        let thrower = at + Vec3::new(0.0, 0.0, 6.0);
+        for seat in 1..ARENA_SEATS {
+            game.at[seat] = thrower;
+            game.squad.stand(seat, thrower, 0.0, 0.0);
+        }
+        game.at[0] = at;
+        game.outfits.kits[1] = Kit::default().holding(Utility::Snare, 3);
+        game.outfits.kits[0] = Kit::default().holding(Utility::Dynamite, 1);
+        // It shuts on them as it is armed, standing where it came down.
+        let shut_on = |game: &mut Game, seat: usize| {
+            for _ in 0..240 {
+                if game.snares.hold(seat).is_some() {
+                    return;
+                }
+                game.snare(1.0 / 60.0);
+            }
+            panic!("the trap never shut");
+        };
+        assert!(game.lay(1, thrower, 0.0, 6.0));
+        shut_on(&mut game, 0);
+        assert!(game.snares.hold(0).is_some_and(|hold| hold.at.distance(at) < 0.05 && hold.by == 1));
+        game.events.clear();
+        // Punched, on the run: the punch's damage, and their device is
+        // told of no knock, where it is when nothing holds them.
+        let from = Spot::of(thrower, Quat::IDENTITY);
+        game.wound(0, 1, from, true);
+        assert_eq!(game.health[0], HEALTH - DAMAGE);
+        assert!(!game.events.iter().any(|event| matches!(event, Event::Knocked { .. })), "{:?}", game.events);
+        game.snares.release(0);
+        game.hurt[0] = 0.0;
+        game.wound(0, 1, from, true);
+        assert!(game.events.iter().any(|event| matches!(event, Event::Knocked { seat: 0, .. })), "{:?}", game.events);
+        game.events.clear();
+        // Held, their device says they are where it holds them; said to
+        // be anywhere else, once it has had its moment to bring them
+        // there, they are put back.
+        assert!(game.lay(1, thrower, 0.0, 6.0));
+        shut_on(&mut game, 0);
+        game.events.clear();
+        let frames = (SNARE_SETTLE / 0.1).round() as usize;
+        for _ in 1..frames {
+            game.at[0] = at + Vec3::new(2.0, 0.0, 0.0);
+            game.snare(0.1);
+        }
+        assert!(game.events.is_empty(), "left to their device for {SNARE_SETTLE} s: {:?}", game.events);
+        for _ in 0..2 {
+            game.at[0] = at + Vec3::new(2.0, 0.0, 0.0);
+            game.snare(0.1);
+        }
+        let back: Vec<Vec3> = game
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                Event::Held { seat: 0, at } => Some(*at),
+                _ => None,
+            })
+            .collect();
+        assert!(!back.is_empty() && back.iter().all(|to| to.distance(at) < 0.05), "{:?}", game.events);
+        assert!(game.at[0].distance(at) < 0.05);
+        // Standing where it holds them, or a hand's width off, nothing.
+        game.events.clear();
+        game.at[0] = at + Vec3::new(0.2, 0.0, 0.0);
+        game.snare(0.1);
+        assert!(game.events.is_empty(), "{:?}", game.events);
+        // A third trap, lying armed a little way off: a stick of dynamite
+        // that blows within reach of it takes it, and the room is sent it
+        // no longer.
+        let third = Vec3::new(4.0, ISLAND_TOP, 127.0);
+        assert!(game.lay(1, third + Vec3::new(0.0, 0.0, 6.0), 0.0, 6.0));
+        until_armed(&mut game, 2);
+        assert!(game.snares.get(2).is_some_and(|laid| laid.at().distance(third) < 0.05));
+        game.events.clear();
+        assert!(game.lob(0, third + Vec3::new(2.0, 0.0, 6.0), 0.0, 6.0));
+        while !game.sticks.is_empty() {
+            game.dynamites(1.0 / 60.0);
+        }
+        assert!(game.snares.get(2).is_none());
+        assert!(game.events.iter().any(|event| matches!(event, Event::Unlaid(2))), "{:?}", game.events);
+        assert_eq!(game.trapped[4], 1);
+    }
+
+    #[test]
+    fn a_trap_on_a_bridge_goes_with_its_plank_and_whoever_it_held_there_is_let_go() {
+        use roundtown_net::nav::Region;
+        let mut game = full_game();
+        // Team 0's bridge to the middle, laid whole; a trap of seat 0's
+        // on it 8 m out, and one on the island at the bridge's foot.
+        let span = game.nav.grid().span(Region::Team(0), Region::Middle, 0.0).expect("a span");
+        for index in 0..=span.planks() {
+            game.nav.hear(4, 0, index as u16, span.rung(index));
+        }
+        let way = (span.to - span.from).normalize();
+        let heading = (-way.x).atan2(-way.y);
+        let foot = Vec3::new(span.from.x, ISLAND_TOP, span.from.y) - Vec3::new(way.x, 0.0, way.y) * 3.0;
+        for seat in 0..ARENA_SEATS {
+            game.at[seat] = foot + Vec3::new(9.0, 0.0, 9.0);
+            game.squad.stand(seat, game.at[seat], 0.0, 0.0);
+        }
+        game.outfits.kits[0] = Kit::default().holding(Utility::Snare, 3);
+        assert!(game.lay(0, foot, heading, 9.0));
+        until_armed(&mut game, 0);
+        let on_bridge = game.snares.get(0).expect("on the bridge").at();
+        assert!((on_bridge.y - PLANK_TOP).abs() < 1e-3 && game.nav.on_plank(on_bridge.xz()), "{on_bridge:?}");
+        assert!(game.lay(0, foot + Vec3::new(4.0, 0.0, 0.0), heading + std::f32::consts::PI, 3.0));
+        until_armed(&mut game, 1);
+        // Someone of another team walks out onto the bridge, and is held
+        // on it.
+        game.at[1] = on_bridge;
+        game.snare(1.0 / 60.0);
+        assert!(game.snares.hold(1).is_some());
+        // A second on the same planks.
+        assert!(game.lay(0, foot, heading, 9.0));
+        until_armed(&mut game, 2);
+        game.events.clear();
+        // The planks there go, as to a stick of dynamite that blew further
+        // along and brought the bridge down: the trap with them, and the
+        // one held there is held no longer, to fall. The one on the land
+        // lies.
+        let taken = game.nav.blast(on_bridge.xz(), 1.5);
+        assert!(!taken.is_empty() && game.nav.ground(on_bridge.xz()).is_none());
+        game.snare(1.0 / 60.0);
+        assert!(game.snares.get(2).is_none() && game.snares.hold(1).is_none());
+        assert!(game.events.iter().any(|event| matches!(event, Event::Unlaid(2))), "{:?}", game.events);
+        assert_eq!(game.snared(), Snared::default());
+        assert!(game.snares.get(1).is_some_and(|laid| laid.armed()));
+        assert_eq!(game.trapped[3], 1);
+        // One thrown out past the planks that are left, at nothing, is
+        // lost: never armed.
+        game.outfits.kits[0] = Kit::default().holding(Utility::Snare, 1);
+        assert!(game.lay(0, foot, heading, 9.0));
+        for _ in 0..120 {
+            game.snare(1.0 / 60.0);
+        }
+        assert!(game.snares.get(3).is_none());
+        assert_eq!(game.trapped[2], 1);
+    }
+
+    #[test]
+    fn a_trap_is_sent_to_its_thrower_s_team_and_whoever_sees_it_come_down_and_once_armed_to_its_team_alone_and_its_thrower_alone_is_told_it_shut() {
+        use std::time::Duration;
+
+        use bevy::ecs::message::Messages;
+
+        let mut world = World::new();
+        world.insert_resource(Time::<()>::default());
+        world.init_resource::<ServerTick>();
+        world.insert_resource(Config {
+            port: 0,
+            key: None,
+            public: Vec::new(),
+            db: None,
+            allow_skip: true,
+            arena_from: 0.0,
+            arena_purse: 0,
+            arena_old_bots: false,
+        });
+        world.insert_resource(Bank::Memory);
+        world.insert_resource(Social::new(crate::accounts::Snapshot::default()));
+        world.init_resource::<Everyone>();
+        world.init_resource::<Towns>();
+        world.init_resource::<Arenas>();
+        world.init_resource::<Ranks>();
+        world.init_resource::<Messages<ToClients<Tell>>>();
+        world.init_resource::<Messages<Played>>();
+        let run = world.register_system(run);
+        // Four people in a game under way, each with a device: seats 0
+        // and 4, a team, and seats 1 and 2, of two others; the computer in
+        // the rest. Three on team 0's island, well apart, and seat 2 on
+        // the island across the map.
+        let from = Vec3::new(-6.0, ISLAND_TOP, 132.0);
+        let stands = |seat: usize| match seat {
+            0 => from,
+            4 => Vec3::new(4.0, ISLAND_TOP, 134.0),
+            2 => Vec3::new(0.0, ISLAND_TOP, -130.0),
+            _ => Vec3::new(6.0, ISLAND_TOP, 128.0),
+        };
+        let people = [0usize, 4, 1, 2];
+        let mut game = with_people(11, &people, stands);
+        game.id = 5;
+        let room = game.room();
+        game.shown = world.spawn_empty().id();
+        for seat in 0..game.seats.len() {
+            game.seats[seat] = world.spawn_empty().id();
+        }
+        let mut devices = HashMap::new();
+        for &seat in &people {
+            let device = world.spawn_empty().id();
+            devices.insert(seat, device);
+            let who = seat as u64 + 1;
+            world.entity_mut(game.seats[seat]).insert((
+                person(who),
+                Spot::of(stands(seat), Quat::IDENTITY),
+                Venue::Arena,
+                Body::person(device, Who(who), room, seat as u8, None, 1_000, 0.0),
+            ));
+        }
+        let (thrower, mate, other, far) = (devices[&0], devices[&4], devices[&1], devices[&2]);
+        let (bodies, shown) = (game.seats.clone(), game.shown);
+        // Seat 0 throws its one trap, 6 m north.
+        game.outfits.kits[0] = Kit::default().holding(Utility::Snare, 1);
+        assert!(game.lay(0, from, 0.0, 6.0));
+        let down = game.snares.get(0).expect("thrown").at();
+        world.resource_mut::<Arenas>().games.insert(5, game);
+        let frame = |world: &mut World| {
+            world.resource_mut::<Time>().advance_by(Duration::from_secs_f32(1.0 / 30.0));
+            world.resource_mut::<ServerTick>().increment();
+            world.run_system(run).expect("the game's system");
+        };
+        // Everything of a trap that the world has to send: the one entity,
+        // and which devices it is for alone, if it says.
+        let sent = |world: &mut World| -> Vec<(Snare, InRoom, Option<OnlyFor>)> {
+            world.query::<(&Snare, &InRoom, Option<&OnlyFor>)>().iter(world).map(|(snare, room, only)| (*snare, *room, only.copied())).collect()
+        };
+        let told = |world: &mut World| -> Vec<(Entity, Tell)> {
+            world
+                .resource_mut::<Messages<ToClients<Tell>>>()
+                .drain()
+                .filter_map(|tell| match tell.targets {
+                    SendTargets::Single(ClientId::Client(device)) => Some((device, tell.message)),
+                    _ => None,
+                })
+                .collect()
+        };
+        // In the air and lying unarmed, it is sent to its thrower's team
+        // and to whoever is near enough to see it come down, seat 1, 10 m
+        // off; and never to seat 2, of another team, across the map, while
+        // they are there (until 2026-12-06 the whole room was sent it, and
+        // their device drew where it would lie).
+        let sent_far = |world: &mut World| sent(world).iter().any(|(_, _, only)| only.is_some_and(|only| only.is_visible(far, None)));
+        frame(&mut world);
+        let first = sent(&mut world);
+        let [(snare, in_room, Some(only))] = first.as_slice() else {
+            panic!("thrown, it is sent to its team and whoever is near: {first:?}");
+        };
+        assert_eq!((snare.seat, *in_room), (0, InRoom(room)));
+        assert!(Vec3::new(snare.to_x, snare.to_y, snare.to_z).distance(down) < 1e-3);
+        assert_eq!(*only, OnlyFor::of([thrower, other, mate]));
+        assert!(!only.is_visible(far, None));
+        let thrown = *snare;
+        told(&mut world);
+        for _ in 0..5 {
+            frame(&mut world);
+            assert!(!sent_far(&mut world), "a device of another team far off is never sent a trap in flight");
+        }
+        // Seat 2 comes within sight of it before it is armed, and is sent
+        // it from then; and goes again, and it is gone from their device.
+        let far_off = *world.get::<Spot>(bodies[2]).expect("their body");
+        *world.get_mut::<Spot>(bodies[2]).expect("their body") = Spot::of(down + Vec3::new(24.0, 0.0, 0.0), Quat::IDENTITY);
+        frame(&mut world);
+        assert!(sent_far(&mut world), "near enough to see it come down");
+        *world.get_mut::<Spot>(bodies[2]).expect("their body") = far_off;
+        frame(&mut world);
+        assert!(!sent_far(&mut world));
+        // Armed, it is for the devices of its thrower's team alone: the
+        // same entity, saying the same of itself, hidden from every other
+        // device by the server, as a player's own body is from their own
+        // device. To the other team's it is gone.
+        for _ in 0..45 {
+            frame(&mut world);
+            assert!(!sent_far(&mut world));
+        }
+        let armed = sent(&mut world);
+        let [(snare, _, Some(only))] = armed.as_slice() else {
+            panic!("armed, it is for its team alone: {armed:?}");
+        };
+        assert_eq!(*snare, thrown);
+        assert_eq!(*only, OnlyFor::of([thrower, mate]));
+        assert!(only.is_visible(thrower, None) && only.is_visible(mate, None));
+        assert!(!only.is_visible(other, None));
+        assert!(!only.is_visible(world.spawn_empty().id(), None));
+        assert!(!told(&mut world).iter().any(|(_, tell)| matches!(tell, Tell::Snapped { .. })));
+        // The teammate's device goes, and is back as another: the trap is
+        // for the thrower's alone meanwhile, and for the new one after.
+        world.get_mut::<Body>(bodies[4]).expect("their body").client = None;
+        frame(&mut world);
+        assert!(matches!(sent(&mut world).as_slice(), [(_, _, Some(only))] if *only == OnlyFor::of([thrower])));
+        let again = world.spawn_empty().id();
+        world.get_mut::<Body>(bodies[4]).expect("their body").client = Some(again);
+        frame(&mut world);
+        assert!(matches!(sent(&mut world).as_slice(), [(_, _, Some(only))] if *only == OnlyFor::of([thrower, again])));
+        told(&mut world);
+        // The one of the other team walks onto it: it is sent to nobody
+        // any longer, the room is sent that they are held there, and the
+        // thrower alone is told that it shut.
+        *world.get_mut::<Spot>(bodies[1]).expect("their body") = Spot::of(down + Vec3::new(0.4, 0.0, 0.0), Quat::IDENTITY);
+        frame(&mut world);
+        frame(&mut world);
+        assert!(sent(&mut world).is_empty());
+        let held = world.get::<Snared>(shown).expect("the room is sent who is held").clone();
+        let (until, at) = held.hold(1).expect("seat 1 is held");
+        assert!(at.distance(down) < 1e-3 && until > 1_700_000_000.0);
+        assert_eq!(held.0.len(), 1);
+        let snapped: Vec<Entity> = told(&mut world)
+            .into_iter()
+            .filter(|(_, tell)| matches!(tell, Tell::Snapped { seat: 1 }))
+            .map(|(device, _)| device)
+            .collect();
+        assert_eq!(snapped, vec![thrower]);
+        // An honest device draws them back to the middle by itself, from
+        // however far it had run on before it heard (2.5 m, seen on
+        // 2026-12-06, when they were put back after 0.6 s): the server
+        // leaves it to it for a moment, and says nothing to it.
+        *world.get_mut::<Spot>(bodies[1]).expect("their body") = Spot::of(down + Vec3::new(2.5, 0.0, 0.0), Quat::IDENTITY);
+        for _ in 0..((SNARE_SETTLE - 0.25) * 30.0) as usize {
+            frame(&mut world);
+        }
+        *world.get_mut::<Spot>(bodies[1]).expect("their body") = Spot::of(down, Quat::IDENTITY);
+        for _ in 0..30 {
+            frame(&mut world);
+        }
+        assert!(!told(&mut world).iter().any(|(_, tell)| matches!(tell, Tell::PutBack { .. })), "an honest device is never put back");
+        // Their device walks on all the same: once it has had its moment,
+        // the server has them where they are held, and tells it so.
+        let arrival = world.get::<Body>(bodies[1]).expect("their body").arrival;
+        *world.get_mut::<Spot>(bodies[1]).expect("their body") = Spot::of(down + Vec3::new(3.0, 0.0, 0.0), Quat::from_rotation_y(1.0));
+        frame(&mut world);
+        let spot = *world.get::<Spot>(bodies[1]).expect("their body");
+        assert!(spot.translation().distance(down) < 0.02, "{:?}", spot.translation());
+        assert!(spot.rotation().angle_between(Quat::from_rotation_y(1.0)) < 0.05, "facing as they faced");
+        let after = world.get::<Body>(bodies[1]).expect("their body").arrival;
+        assert_ne!(after, arrival);
+        let put_back: Vec<(Entity, Tell)> = told(&mut world).into_iter().filter(|(_, tell)| matches!(tell, Tell::PutBack { .. })).collect();
+        assert!(
+            matches!(put_back.as_slice(), [(device, Tell::PutBack { arrival, spot })] if *device == other && *arrival == after && spot.translation().distance(down) < 0.02),
+            "{put_back:?}"
+        );
+        // Where they are held, nothing more is said to them.
+        frame(&mut world);
+        assert!(!told(&mut world).iter().any(|(_, tell)| matches!(tell, Tell::PutBack { .. })));
+        // Ten seconds on, the room is sent that nobody is held.
+        for _ in 0..(30 * 10) {
+            frame(&mut world);
+        }
+        assert_eq!(world.get::<Snared>(shown), Some(&Snared::default()));
     }
 }

@@ -6,6 +6,124 @@
 > how things stand; the quick chat's half of the same day is in
 > `docs/chat-and-text.md`.
 
+## Popularity: the board in its order, a card for it on a house's page; no cards for how many things and how many ratings (2026-12-06)
+
+Hajun, in `todotasks.txt` on 2026-12-05: "also in ur profile page, for the
+house stats, i think the number of objects and number of rating stat box
+is unnecessary. instead, on the right side of the star avg box, put a
+Popularity box, which is a complex calculation that takes the avg rating
+and number of ratings ur house received to make some number. and make that
+number be the way u sort from greatest to lowest in the leaderboard. and
+in the social-> leaderboard panel, instead of the number like 5.0(2) like
+avg rating and njmber of rating text, put the complex calculated integer
+score number instead". **The board's order is the server's: it changes
+with the deploy.** Protocol 29, that day's, as it was.
+
+- **A house's Popularity** (`roundtown_net::house::popularity`, one
+  function the server orders the board by and the device shows): its
+  stars on average weighted toward three as the board had them (`score`:
+  as though it had three more ratings of three stars, so that one rating
+  of five is not the best house there is); as a share of the way from the
+  worst rating, half a star, to the best, five; **that share cubed**, so
+  that how good a house is counts for more than how many said so; **times
+  the root of how many ratings it has**, which grows with every one and
+  ever more slowly; a hundred times that, rounded. **0 with no ratings,
+  never under nothing, and a rating of five added never brings it down**
+  (a test goes through every house of up to 400 ratings). The shape and
+  its numbers are mine but the cube: **squared until later that day**,
+  which had a hundred ratings of two (115) over two of five (76); cubed
+  since, the coordinator's call (39 and 56).
+- **The board goes by it**, the greatest first (`house::ranked`: by the
+  number before it is rounded, then by more ratings, then by the older
+  account), and "your own place" with it.
+- **Twenty examples** (stars on average, how many ratings, Popularity):
+
+  | Stars | Ratings | Popularity | Squared, until then |
+  |---|---|---|---|
+  | 5.0 | 1 | 30 | 44 |
+  | 0.5 | 1 | 7 | 17 |
+  | 3.0 | 1 | 17 | 31 |
+  | 5.0 | 2 | 56 | 76 |
+  | 4.0 | 3 | 51 | 77 |
+  | 4.5 | 5 | 100 | 130 |
+  | 3.0 | 10 | 54 | 98 |
+  | 4.0 | 10 | 121 | 167 |
+  | 5.0 | 10 | 229 | 255 |
+  | 4.5 | 20 | 270 | 320 |
+  | 2.0 | 100 | 39 | 115 |
+  | 3.0 | 100 | 171 | 309 |
+  | 4.6 | 50 | 500 | 561 |
+  | 4.8 | 50 | 574 | 615 |
+  | 4.8 | 100 | 841 | 891 |
+  | 5.0 | 100 | 962 | 974 |
+  | 1.0 | 200 | 2 | 20 |
+  | 4.2 | 300 | 954 | 1,163 |
+  | 4.8 | 1,000 | 2,749 | 2,880 |
+  | 5.0 | 1,000 | 3,150 | 3,154 |
+
+  Two of five are under fifty of 4.6, a hundred of two under twenty of
+  4.5, fifty of 4.8 under a hundred, and those under a hundred of five,
+  ten of three under ten of four, and a hundred of two under two of five:
+  each a test, as are fifteen of the numbers. A hundred ratings of three
+  (171) are under ten of five (229) since the cube, where they were over
+  (309 and 255); three hundred of 4.2 (954) under a hundred of five (962).
+- **A house's page has five cards** (`friends::house::cards`, on your
+  profile and on a house pressed on the board): what stands on it is
+  worth, its visitors ever and in the past week, its stars on average,
+  and to the right of that its Popularity, no picture on it (mine; the
+  worth has the coin, the stars the star). **How many things and how many
+  ratings are off** (`friends::house::COUNT_CARDS`): the server sends both
+  still, and how many ratings is over the list of them ("Ratings (12)").
+- **A row of the board shows the Popularity** where it showed "5.0 (2)",
+  in white where that was grey, the number the board goes by; **its small
+  stars stay** beside it (mine: they say how good a house is, which the
+  number alone hides, a hundred of two and three of five being nearly the
+  same number).
+- **Nothing new is sent**: each device works the number out of how many
+  ratings and their sum, which the board and a house's stats carried
+  already, by the same function the server orders by.
+- **Checked, cubed** (later that day): `roundtown_net`'s tests (the four
+  orders, a hundred of two under two of five, fifteen of the numbers, 0 for
+  none, never under nothing, never down for a five, a million fives
+  100,000), `roundtown_server`'s board (24 and 23) and the game's card
+  ("500"); hidden, against a server on this PC: `e_board.txt` by day and by
+  night, 3,150, 2,749, 962 and 954 at the top, and the board of thirty
+  773, 760, 747, 520 and your 36 at the 140th, as the cube works them out
+  by hand from the driver's rows; `e_board_real.txt` out of the database
+  by day, Haru 962, Podo 574, Choco 500, Nabi 270, Dalgi 121, then Hodu
+  39, Gomi 30, Dubu 26, Kongi 17 and Mochiko 15, lit as yours, in the order
+  the cube gives the database's ratings by hand (Bunni 56 and Sseul 54
+  between); your profile's Popularity 15 for one rating of 2.5, and 83
+  for the driver's twelve averaging 3.4. Not on a phone.
+- **Checked, squared** (the numbers in what follows are the square's):
+  `roundtown_net`'s tests (the four orders above, eleven of the
+  examples to the number, 0 for none, never under nothing and never down for
+  a five over every house of up to 400 ratings, a million ratings; the
+  board's order), `roundtown_server`'s (the board as the server orders it),
+  the game's (the five cards, their order, pictures and numbers). Hidden
+  runs against a server on this PC (`scratch/ranks/`), the pictures
+  enlarged: `e_board.txt`, by day and by night, the twenty examples as the
+  server would order them, each row its Popularity (3,154, 2,880, 1,163, 974
+  at the top), thirty rows and your own place past them, the list dragged,
+  and your house with no ratings (a dash and 0), one of five (5.0 and 44)
+  and twelve (3.4 and 134); `e_profile_a.txt`, the same cards on the profile
+  with the database; `e_rate_a.txt` and `e_rate_b.txt` by day and by night
+  (the two ratings taken out of the database between), two copies with the
+  server's database, ten made-up rated houses written into it first: Dubu
+  rated Mochiko's house 2.5 and Mochiko Dubu's 4.5 (the driver asking as the
+  stars' window does; both in `house_ratings` after), both copies' boards in
+  the server's new order (Haru 974, Podo 615, Choco 561, Nabi 320, Dalgi 167
+  at the top: by the stars weighted toward three, a house of two fives would
+  have been fifth), each one's profile its own (2.5 and 28; 4.5 and 41); and
+  `e_board_real.txt`, by day and by night, that board out of the database
+  flicked to its end: Bunni 76, Gomi 44, Dubu 41, Kongi 31, Mochiko 28, lit
+  as yours. **Not checked**: a phone; a board of real houses in production.
+- **Mine**: the shape and its numbers but the cube (the coordinator's);
+  three ratings of three to weigh the stars with, as the board had them; the
+  stars kept on a row, the number white; no picture on the card; one switch
+  for both cards; the board's ties by the number before it is rounded, then
+  by more ratings.
+
 ## Your own house's page on your profile; the friends' third tab the board alone (2026-12-04)
 
 Hajun: "move the social->home->personal my house info page from there to

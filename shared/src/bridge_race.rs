@@ -1245,6 +1245,7 @@ impl Game {
                 person: self.people[seat],
                 health: 1.0,
                 flat: false,
+                held: None,
             })
             .collect()
     }

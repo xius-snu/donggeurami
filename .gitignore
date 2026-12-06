@@ -62,3 +62,13 @@ mobile/android/app/google-services.json
 # on, the repository being public. Nothing of it is in the game, which draws
 # clouds of its own in that manner.
 /skyclouddesign.jpg
+
+# Bridge Wars' trap (2026-12-06): the models Hajun put in assets/ for it on
+# 2026-12-05, scaled to the game, are in the APK but kept out of this public
+# repository until he says where they came from and under what licence (their
+# names, RootNode and DefaultMaterial, are what a converter leaves, not what
+# Blender makes); his own files as he left them are beside them as
+# `*.original.*`. An iPhone build, made from git, has none: settle this
+# before the next `ios-` tag.
+assets/trap_hold.*
+assets/trap_active.*

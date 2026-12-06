@@ -7,7 +7,12 @@
 //! stand over the car ([`tip`]), while you stand within [`REACH`] of a car
 //! someone of your channel of the town is driving, on your feet, and the
 //! car has a seat left (`roundtown_net::cars::PASSENGERS`, three beside
-//! the driver's). A tap on it, or E on desktop, asks the server for a seat
+//! the driver's). **It is [`BUBBLE_SIZE`] times as big as every other
+//! bubble, and offered from further off** (since 2026-12-06; Hajun,
+//! 2026-12-05: "make the car riding proximity button slightly bigger and
+//! also the range a bit too, right now it feels a bit small and hard to
+//! press"): a tap takes all of it (`bubble::tap`), and it grows up and
+//! away from its point, which stays over the names. A tap on it, or E on desktop, asks the server for a seat
 //! (`Ask::Ride`), and **the server says who rides with whom**
 //! (`Tell::Passengers`, [`Passengers`]): you are in once it has said so,
 //! a moment after the tap, and never if the last seat went to someone else
@@ -57,9 +62,13 @@ use crate::{CloseUp, Dead, Intent, OrbitCamera, Player, PlayerJump, Riding, Thir
 /// the nearest edge of it along the ground, and how near to keep it, so
 /// that it does not flicker at the edge of that: a few steps from its
 /// side, further than a seat's 1.5 m (`rest`), a car being driven up to
-/// you and not you to it.
-const REACH: f32 = 2.5;
-const KEEP_REACH: f32 = 3.2;
+/// you and not you to it. 2.5 and 3.2 until 2026-12-06, when Hajun found
+/// the range "a bit too" small; the numbers are mine.
+const REACH: f32 = 3.5;
+const KEEP_REACH: f32 = 4.2;
+/// How many times as big as every other bubble the one over a car is
+/// (`bubble::Bubble::size`; Hajun, 2026-12-05: "slightly bigger"). Mine.
+const BUBBLE_SIZE: f32 = 1.35;
 /// How far over or under the car's wheels your feet may be: not on a roof
 /// over it, nor on the floor above.
 const HIGHER: f32 = 1.6;
@@ -273,7 +282,7 @@ fn offer(
     };
     for (seat, at) in wanted {
         if !bubbles.iter().any(|(_, over, _)| *over == seat) {
-            commands.spawn((seat, looks.bubble(Says::Ride, at, Venue::Town)));
+            commands.spawn((seat, looks.bubble_sized(Says::Ride, at, Venue::Town, BUBBLE_SIZE)));
         }
     }
 }
@@ -613,8 +622,8 @@ mod tests {
         assert!(!offered(&shape, &car, beside(1.0), false, cars::PASSENGERS));
         // By its nose, which is 3.71 m ahead of its middle, and not as far
         // from its middle to the side.
-        assert!(offered(&shape, &car, Vec3::new(10.0, 0.27, 20.0 - 3.71 - 1.0), false, 0));
-        assert!(!offered(&shape, &car, Vec3::new(10.0 + 3.71 + 1.0, 0.27, 20.0), false, 0));
+        assert!(offered(&shape, &car, Vec3::new(10.0, 0.27, 20.0 - 6.0), false, 0));
+        assert!(!offered(&shape, &car, Vec3::new(10.0 + 6.0, 0.27, 20.0), false, 0));
         // On the floor above it, or a roof over it: not from there.
         assert!(!offered(&shape, &car, beside(1.0) + Vec3::Y * 3.0, false, 0));
 
@@ -622,8 +631,12 @@ mod tests {
         // way: the same place is by its nose now, within reach of it,
         // and a place as far from its middle the other way is not.
         let turned = car_at(10.0, 20.0, std::f32::consts::FRAC_PI_2);
-        assert!(offered(&shape, &turned, Vec3::new(10.0 - 3.71 - 1.0, 0.27, 20.0), false, 0));
-        assert!(!offered(&shape, &turned, Vec3::new(10.0, 0.27, 20.0 - 3.71 - 1.0), false, 0));
+        assert!(offered(&shape, &turned, Vec3::new(10.0 - 6.0, 0.27, 20.0), false, 0));
+        assert!(!offered(&shape, &turned, Vec3::new(10.0, 0.27, 20.0 - 6.0), false, 0));
+        // Further off than it was until 2026-12-06 (2.5 m, and kept to 3.2),
+        // and a bigger bubble than any other.
+        assert!(offered(&shape, &car, beside(3.0), false, 0) && offered(&shape, &car, beside(4.0), true, 0));
+        assert!(BUBBLE_SIZE > 1.0 && BUBBLE_SIZE < 1.5);
     }
 
     #[test]

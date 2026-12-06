@@ -195,6 +195,7 @@ use crate::lobby::{self, Balance, Lobby, Seat, Whereabouts};
 use crate::loot;
 use crate::net::Online;
 use crate::range::Sector;
+use crate::snare;
 use crate::ui::{UiChanged, fill, ui};
 use crate::{
     Carrying, Dead, Intent, Landed, OrbitCamera, PLAYER_HEIGHT, PLAYER_RADIUS, Player, PlayerJump, Punching, Shove,
@@ -260,7 +261,7 @@ const GENERATOR_GAP: f32 = 0.55;
 /// top, 3.75 m up since the map of 2026-11-11; 4.6 over a top at 3.96
 /// until then), and how high a damage number starts from and rises to
 /// over its while, in seconds.
-const TAG_OVER: f32 = 2.2;
+pub(crate) const TAG_OVER: f32 = 2.2;
 const ANCHOR_BAR_OVER: f32 = 4.4;
 const NUMBER_FROM: f32 = 1.8;
 const NUMBER_RISE: f32 = 1.6;
@@ -308,6 +309,10 @@ pub(crate) enum Ask {
     /// To look on at your teammate, out before them: from the same panel
     /// (since 2026-12-03, `out`).
     Spectate,
+    /// Out of the game, whatever is going on in it: "Leave the match?"
+    /// answered Leave (`back`, since 2026-12-06; [`play`] has what comes
+    /// of it).
+    Leave,
 }
 
 /// What a tap on the board or a panel's button asks for.
@@ -592,6 +597,8 @@ pub(crate) enum Used {
     /// A stick of dynamite thrown that way, to come down this far off, in
     /// metres (since 2026-11-13).
     Dynamite { heading: f32, far: f32 },
+    /// A trap thrown, as a stick of dynamite is (since 2026-12-06).
+    Snare { heading: f32, far: f32 },
 }
 
 /// Something has happened in the game that its chat says (`chat`; since
@@ -665,6 +672,10 @@ struct Game {
     /// Offline, how each anchor mends and when its laser may next shoot
     /// (`rules::Wards`, since 2026-11-30): online the server's.
     wards: rules::Wards,
+    /// Offline, every trap thrown and everyone one holds (`rules::Snares`,
+    /// since 2026-12-06; [`snares_offline`]): online the server's, which
+    /// sends this device the traps it may see and who is held (`snare`).
+    snares: rules::Snares,
     /// The seats out for good: dead with their anchor broken.
     out: [bool; ARENA_SEATS],
     /// The teams said to be out of the game, every one of them out
@@ -831,6 +842,8 @@ impl Game {
         // Their sword and what was on their second button go with them.
         self.outfits.die(seat);
         self.last_hit.remove(&seat);
+        // And a trap that held them holds them no longer.
+        self.snares.release(seat);
         if seat >= ARENA_SEATS {
             return Dead {
                 left: rules::ZOMBIE_RESPAWN_SECS,
@@ -1163,6 +1176,14 @@ pub(crate) struct OfflineArena(pub bool);
 #[derive(bevy::prelude::Resource, Default)]
 pub(crate) struct Begun(u32);
 
+/// A game of Bridge Wars left online while the connection was gone (since
+/// 2026-12-06): ended here at once, the server not hearing of it, which
+/// would put you back in the fight as the connection comes back
+/// (`Tell::Back`). Its leave is asked for then ([`leave_on_return`]), so
+/// that you are never put back in a game you left.
+#[derive(bevy::prelude::Resource, Default, Debug, PartialEq, Eq)]
+pub(crate) struct LeftAway(bool);
+
 impl Begun {
     /// The number of a game begun now: one more than the last.
     pub(crate) fn next(&mut self) -> u32 {
@@ -1395,6 +1416,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Fighting>()
         .init_resource::<OfflineArena>()
         .init_resource::<Begun>()
+        .init_resource::<LeftAway>()
         .add_observer(ask)
         .add_observer(read_map)
         // What the server sent of a fight before this device knew where it
@@ -1405,7 +1427,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(Update, taken_elsewhere.before(crate::table::TableSystems))
         .add_systems(
             Update,
-            (hear, follow_round, cut_off, play, out::place, timetable, warn_of_the_anchor, gather, sell, use_things, publish, dress, show_board)
+            (hear, leave_on_return, follow_round, cut_off, leave_by_the_box, play, out::place, timetable, warn_of_the_anchor, gather, sell, use_things, publish, dress, show_board)
                 .chain()
                 .in_set(ArenaSystems)
                 .before(crate::read_player_input)
@@ -1423,7 +1445,21 @@ pub(crate) fn plugin(app: &mut App) {
                     .after(ai::steer)
                     .after(crate::start_punch)
                     .before(crate::move_bodies),
-                (reap, deal_damage, fireballs_offline, dynamites_offline, hit_anchors, ward_offline, regen, outfit_offline, respawn, break_anchors, eliminate, say_notices)
+                (
+                    reap,
+                    deal_damage,
+                    fireballs_offline,
+                    dynamites_offline,
+                    snares_offline,
+                    hit_anchors,
+                    ward_offline,
+                    regen,
+                    outfit_offline,
+                    respawn,
+                    break_anchors,
+                    eliminate,
+                    say_notices,
+                )
                     .chain()
                     .after(crate::move_bodies)
                     .after(fire::fly)
@@ -1665,6 +1701,33 @@ fn ask(click: On<Pointer<Click>>, buttons: Query<&AsksFor>, mut asks: MessageWri
     }
     if let Ok(button) = buttons.get(click.entity) {
         asks.write(button.0);
+    }
+}
+
+/// The leave of a game left while the connection was gone ([`LeftAway`]),
+/// asked for as the server puts you back in it (`Tell::Back`): the game is
+/// begun here as ever (`hear`), and gone from a moment later, the server
+/// standing a body in your place as for any leave in the fight. Forgotten
+/// once the server says you are anywhere else, or seats you in another
+/// game: it had given that seat up itself.
+fn leave_on_return(mut tells: MessageReader<Tell>, mut left_away: ResMut<LeftAway>, mut requests: MessageWriter<NetAsk>) {
+    for tell in tells.read() {
+        if !left_away.0 {
+            continue;
+        }
+        match tell {
+            Tell::Back { seat, .. } => {
+                left_away.0 = false;
+                requests.write(NetAsk::Leave);
+                info!("Bridge Wars: put back in seat {seat} of a game left while the connection was gone, and left again");
+            }
+            Tell::Seated { .. }
+            | Tell::Arrive {
+                venue: Venue::Town | Venue::Home,
+                ..
+            } => left_away.0 = false,
+            _ => {}
+        }
     }
 }
 
@@ -2135,12 +2198,30 @@ fn tell_metres(
     *said = (Some(stock.bridge_metres), 0.0);
 }
 
+/// "Leave the match?" answered Leave (`back`, since 2026-12-06): asked of
+/// the game of Bridge Wars you are in, if you are in one ([`Ask::Leave`]).
+fn leave_by_the_box(mut leaving: MessageReader<crate::back::Leaving>, game: Option<Res<Game>>, mut asks: MessageWriter<Ask>) {
+    if leaving.read().count() > 0 && game.is_some() {
+        asks.write(Ask::Leave);
+    }
+}
+
 /// Takes you into a game and moves it on, offline: into the waiting room,
 /// the bots in once nobody else has come, the countdown, everyone to their
 /// islands, the time running, the fight's end, and at the end of it
 /// everyone back in the town. Online, asks the server for each instead.
 /// Asked in before the map has loaded, it waits for it, under the black
 /// screen (`games`).
+///
+/// **Leaving at any time** ([`Ask::Leave`], since 2026-12-06; Hajun, of the
+/// phone's back button: every game, at any time, and leaving while you
+/// still play counts as quitting). Online it is asked of the server, which
+/// gives the fee back before the fight and, in it, leaves your body
+/// standing where it stood to be hit, pays and rates you as your team ends,
+/// and does not put you back (`server/src/arena.rs`); until then the server
+/// was asked only by whoever was out or had the result before them. Offline
+/// the game is this device's own and ends with you: the fee back from the
+/// waiting room and through the countdown, nothing paid after.
 #[allow(clippy::too_many_arguments)]
 fn play(
     time: Res<Time>,
@@ -2155,7 +2236,7 @@ fn play(
     mut bodies: Whereabouts,
     (mut orbit, mut driving): (ResMut<OrbitCamera>, ResMut<Driving>),
     (mut begun, assets, mut requests): (ResMut<Begun>, Res<AssetServer>, MessageWriter<NetAsk>),
-    mut asked_in: Local<bool>,
+    (mut asked_in, mut left_away): (Local<bool>, ResMut<LeftAway>),
     mut commands: Commands,
 ) {
     let mut anchors = anchors;
@@ -2164,7 +2245,7 @@ fn play(
         return;
     };
     let mut skip = false;
-    let (mut again, mut exit, mut spectate) = (false, false, false);
+    let (mut again, mut exit, mut spectate, mut leave) = (false, false, false, false);
     for &ask in asks.read() {
         match ask {
             Ask::Enter => {
@@ -2179,6 +2260,7 @@ fn play(
             Ask::Again => again = true,
             Ask::Exit => exit = true,
             Ask::Spectate => spectate = true,
+            Ask::Leave => leave = true,
         }
     }
     let room = room.as_deref().copied();
@@ -2218,20 +2300,38 @@ fn play(
         info!("Bridge Wars: out, and looking on at seat {}", game.mate());
     }
     if game.online {
+        // Left with the connection gone: back to the town here and now, as
+        // the game gives itself up after a while without one ([`cut_off`]).
+        // The server has not heard, and would put you back in the fight as
+        // the connection comes back: the leave is asked for then
+        // ([`LeftAway`]). A game given up by [`cut_off`] alone was only
+        // dropped, and is gone back into.
+        if leave && !online.is() {
+            info!("Bridge Wars: left, with the connection gone: its leave to be asked for as it comes back");
+            left_away.0 = true;
+            finish(&mut commands, game, &in_arena, you, &mut bodies, &mut orbit, anchors.as_deref_mut(), &mut islands, &mut visibilities, true);
+            return;
+        }
         if skip {
             requests.write(NetAsk::Skip);
         }
         if again && free_to_leave {
             requests.write(NetAsk::Arena);
         }
-        if exit && free_to_leave {
+        if leave || (exit && free_to_leave) {
+            info!("Bridge Wars: asking the server to leave, {}", if free_to_leave { "out of it or with it over" } else { "still in it" });
             requests.write(NetAsk::Leave);
         }
         return;
     }
-    if (again || exit) && free_to_leave {
+    if leave || ((again || exit) && free_to_leave) {
+        // Left before the fight: the fee is yours again.
+        if leave && matches!(game.stage, Stage::Waiting { .. } | Stage::Countdown { .. }) {
+            balance.0 = balance.0.saturating_add(rules::FEE);
+            info!("Bridge Wars: left before the fight, the fee back");
+        }
         finish(&mut commands, game, &in_arena, you, &mut bodies, &mut orbit, anchors.as_deref_mut(), &mut islands, &mut visibilities, true);
-        *asked_in = again;
+        *asked_in = again && !leave;
         return;
     }
     let dt = time.delta_secs();
@@ -2478,6 +2578,7 @@ fn open(
         anchors: [if online { rules::ANCHOR_HEALTH } else { ui().arena.anchor_health }; ARENA_TEAMS],
         anchor_hurt: [0.0; ARENA_TEAMS],
         wards: rules::Wards::default(),
+        snares: rules::Snares::default(),
         out: [false; ARENA_SEATS],
         eliminated: None,
         elapsed: 0.0,
@@ -2853,6 +2954,7 @@ fn use_things(
                 Used::Builder { .. } => Use::Builder,
                 Used::Potion(potion) => Use::Potion(potion),
                 Used::Dynamite { heading, far } => Use::Dynamite { heading, far },
+                Used::Snare { heading, far } => Use::Snare { heading, far },
             }));
             // The server takes the builder off your button; the builder
             // itself is yours to send (`utility` asks only with one there).
@@ -2886,6 +2988,17 @@ fn use_things(
                 {
                     let lob = dynamite::lobbed(&islands, Venue::Arena, at.translation, heading, far);
                     dynamite::throw(&mut commands, lob, seat, None, Venue::Arena);
+                }
+            }
+            // A trap, offline: on its way, to be armed and to shut by the
+            // rules ([`snares_offline`]), and drawn as it goes (`snare`).
+            Used::Snare { heading, far } => {
+                if game.outfits.spend(seat, Utility::Snare)
+                    && let Ok((at, _)) = me.single()
+                {
+                    let lob = snare_lob(game.brains.as_deref().map(|brains| &brains.nav), at.translation, heading, far);
+                    let id = game.snares.throw(seat, lob);
+                    snare::throw(&mut commands, lob, seat, snare::Source::Own(id), Venue::Arena);
                 }
             }
             Used::Potion(potion) => {
@@ -2973,6 +3086,9 @@ fn fireballs_offline(
         if !holed.taken.is_empty() {
             info!("seat {}'s fireball burst at {:.1}, taking {} planks", flying.seat, burst.xz(), holed.taken.len());
         }
+        // And the traps lying within the same reach of it, whoever threw
+        // them (since 2026-12-06), as the server has it.
+        game.snares.blast(burst - Vec3::Y * rules::FIREBALL_HEIGHT, rules::FIREBALL_PLANKS);
         let mut hurt = false;
         for (body, at, venue, mut health, seat, mut shove, mut jump, zombie) in &mut bodies {
             if *venue != Venue::Arena || arena_team(seat.0) == team || !rules::in_blast(burst, at.translation) {
@@ -3049,6 +3165,9 @@ fn dynamites_offline(
         // works it out on its own.
         let nav = game.brains.as_deref_mut().map(|brains| &mut brains.nav);
         let blown = dynamite::blow(&mut bridges, nav, true, at.xz(), lying.seat as u8, time.elapsed_secs_f64());
+        // The traps lying in its blast go with it, whoever threw them
+        // (since 2026-12-06).
+        game.snares.blast(at, rules::DYNAMITE_RADIUS);
         // (The planks before the people, since the night of 2026-11-15:
         // whoever it kills on the bridge it takes has died with nothing
         // under them that is staying, and what they held is the
@@ -3084,6 +3203,110 @@ fn dynamites_offline(
         );
         fire::burst(&mut commands, at + Vec3::Y * 0.3, Venue::Arena);
         commands.entity(stick).despawn();
+    }
+}
+
+/// The way of a trap thrown by someone whose feet are at `feet`, the way
+/// `heading` says, to come down `far` from them, in a game this device
+/// runs, as the server throws one online (its `Game::lay`): to lie as high
+/// as the ground is where it comes down on the map the computer's players
+/// keep, `nav`, which has every bridge and is what the rules of the traps
+/// go by here ([`snares_offline`]); or, with none there, as high as the
+/// ground they stand on.
+fn snare_lob(nav: Option<&Nav>, feet: Vec3, heading: f32, far: f32) -> rules::Lob {
+    let aimed = rules::Lob::thrown(feet, heading, far, feet.y);
+    let ground = |at: Vec2| nav.and_then(|nav| nav.ground(at));
+    let floor = ground(aimed.to.xz()).or(ground(feet.xz())).unwrap_or(feet.y);
+    rules::Lob::thrown(feet, heading, far, floor)
+}
+
+/// The traps of a game this device runs, for one frame (since 2026-12-06;
+/// `rules::Snares::step`, which the server steps online, its
+/// `Game::snare`): each on through the air, down, armed half a second
+/// after, and shut on whoever of another team than its thrower's steps on
+/// it, of the players standing in the fight, not lying flat under a bus
+/// nor riding one. The ground is the map the computer's players keep,
+/// which has every bridge as it stands: a trap whose plank goes falls
+/// with it, and whoever was held on one is let go.
+///
+/// What is drawn follows it (`snare`): each trap thrown here is as far
+/// along as the rules have it, and let go of as the rules take it away,
+/// for whatever reason; and everyone a trap holds has [`crate::Snared`] on
+/// their body while it does, with where and how much longer, which is
+/// what stops them (`crate::read_player_input`, `snare::hold`, the brains'
+/// `Seen::held`). You are told across the screen that a trap of yours has
+/// shut on someone (Hajun, 2026-12-05: "it gives alert to the person who
+/// threw that trap that "Someone stepped on your trap!""); that one has
+/// shut on you is said where it is seen (`snare::hold`).
+#[allow(clippy::type_complexity)]
+fn snares_offline(
+    time: Res<Time>,
+    game: Option<ResMut<Game>>,
+    mut bodies: Query<
+        (Entity, &Transform, &Venue, &Seat, Option<&mut crate::Snared>, Has<Dead>, Has<crate::Squashed>, Option<&crate::Riding>),
+        With<WalkCycle>,
+    >,
+    mut traps: Query<&mut snare::Trap>,
+    mut notices: MessageWriter<Notice>,
+    mut commands: Commands,
+) {
+    if !offline_fight(&game) {
+        return;
+    }
+    let mut game = game.expect("checked");
+    let game = &mut *game;
+    let seats = game.seats.len().min(ARENA_SEATS);
+    let mut feet: Vec<Option<Vec3>> = vec![None; seats];
+    for (_, at, venue, seat, _, dead, flat, riding) in &bodies {
+        let aboard = riding.is_some_and(|riding| riding.0.is_some());
+        if *venue == Venue::Arena && seat.0 < seats && !dead && !flat && !aboard {
+            feet[seat.0] = Some(at.translation);
+        }
+    }
+    let nav = game.brains.as_deref().map(|brains| &brains.nav);
+    let snapped = game.snares.step(time.delta_secs(), &feet, &|at| nav.and_then(|nav| nav.ground(at)));
+    for sprung in &snapped.sprung {
+        info!("seat {}'s trap shut on seat {} at {:.1}", sprung.by, sprung.seat, sprung.at);
+        if game.mine(usize::from(sprung.by)) {
+            notices.write(Notice(ui().words.arena.snare_sprung.clone()));
+        }
+    }
+    for (id, end) in &snapped.gone {
+        if *end != rules::SnareEnd::Sprung {
+            debug!("trap {id} is gone: {end:?}");
+        }
+    }
+    // What is drawn of them: as far along as the rules have each, and let
+    // go of once they have it no longer.
+    for mut trap in &mut traps {
+        let Some(id) = trap.own() else {
+            continue;
+        };
+        match game.snares.get(id) {
+            Some(laid) => trap.follow(laid.lob.age),
+            None => trap.let_go(),
+        }
+    }
+    for (body, _, venue, seat, snared, ..) in &mut bodies {
+        let hold = Some(seat.0)
+            .filter(|seat| *seat < seats && *venue == Venue::Arena)
+            .and_then(|seat| game.snares.hold(seat))
+            .map(|hold| crate::Snared {
+                at: hold.at,
+                left: hold.left,
+            });
+        match (hold, snared) {
+            (Some(hold), Some(mut snared)) => {
+                snared.set_if_neq(hold);
+            }
+            (Some(hold), None) => {
+                commands.entity(body).insert(hold);
+            }
+            (None, Some(_)) => {
+                commands.entity(body).remove::<crate::Snared>();
+            }
+            (None, None) => {}
+        }
     }
 }
 
@@ -4121,6 +4344,7 @@ fn drive_bots(
             person: seat.0 == me && !watched,
             health: health.map_or(1.0, Health::share),
             flat: flat.contains(body),
+            held: game.snares.hold(seat.0).map(|hold| hold.at),
         };
     }
     let computers = move |seat: &usize| *seat != me || watched;
@@ -4154,9 +4378,12 @@ fn drive_bots(
                 continue;
             }
             // A knock that has landed on the body is the brain's to carry
-            // it by; and it reels from it no longer than anyone.
+            // it by; and it reels from it no longer than anyone. Held by a
+            // trap, it is knocked nowhere (`rules::Snares`).
             if shove.across != Vec2::ZERO || jump.velocity_y != 0.0 {
-                squad.shoved(seat, shove.across, jump.velocity_y.max(0.0));
+                if seen[seat].held.is_none() {
+                    squad.shoved(seat, shove.across, jump.velocity_y.max(0.0));
+                }
                 shove.across = Vec2::ZERO;
                 jump.velocity_y = 0.0;
             }
@@ -4174,6 +4401,7 @@ fn drive_bots(
                     anchors: game.anchors,
                     sticks: &sticks,
                     traffic,
+                    snares: game.snares.laid(),
                 };
                 squad.step(seat, &view, dt)
             };
@@ -4277,6 +4505,14 @@ fn drive_bots(
                 let lob = dynamite::lobbed(&islands, Venue::Arena, at, heading, far);
                 dynamite::throw(&mut commands, lob, seat, None, Venue::Arena);
                 debug!("seat {seat} threw a stick of dynamite");
+            }
+            if let Some((heading, far)) = order.snare
+                && game.outfits.spend(seat, Utility::Snare)
+            {
+                let lob = snare_lob(Some(&*nav), at, heading, far);
+                let id = game.snares.throw(seat, lob);
+                snare::throw(&mut commands, lob, seat, snare::Source::Own(id), Venue::Arena);
+                debug!("seat {seat} threw a trap");
             }
             if let Some(potion) = order.drink
                 && game.outfits.drink(seat, potion, elapsed) == Some(Utility::Healing)
@@ -4796,6 +5032,7 @@ fn respawn(
     if !offline_fight(&game) {
         return;
     }
+    let mut game = game.expect("checked");
     let dt = time.delta_secs();
     let mut back = Vec::new();
     for (body, mut dead, seat, mut health) in &mut dead {
@@ -4819,6 +5056,8 @@ fn respawn(
             }
             None => {
                 lobby::send(&mut bodies, &mut orbit, body, Venue::Arena, seat);
+                // Put there, they walked over no trap on the way.
+                game.snares.moved(seat);
                 info!("{body} stands again on island {}", roundtown_net::arena_island(seat));
             }
         }
@@ -4830,8 +5069,11 @@ fn respawn(
 /// [`ANCHOR_SECS`], one at a time: since later on 2026-11-30, when a team
 /// could go out the moment its anchor broke, both said at once, and two
 /// headlines would stand over each other ([`say_notices`]).
+///
+/// And, since 2026-12-06, what a trap has done that is yours to know
+/// (`snare`): "Someone stepped on your trap!", "You're trapped!".
 #[derive(Message, Clone, Debug)]
-struct Notice(String);
+pub(crate) struct Notice(pub(crate) String);
 
 /// The headlines waiting their turn, and when the one up now is done, in
 /// seconds of the game's clock.
@@ -5886,6 +6128,7 @@ mod tests {
         anchors: [120.0; ARENA_TEAMS],
         anchor_hurt: [0.0; ARENA_TEAMS],
         wards: rules::Wards::default(),
+        snares: rules::Snares::default(),
         out: [false; ARENA_SEATS],
         eliminated: None,
         elapsed: 0.0,
@@ -6567,6 +6810,53 @@ mod tests {
     }
 
     #[test]
+    fn a_game_left_while_the_connection_was_gone_is_left_again_as_the_server_puts_you_back_in_it() {
+        let mut world = World::new();
+        world.init_resource::<Messages<Tell>>();
+        world.init_resource::<Messages<NetAsk>>();
+        let leave = world.register_system(leave_on_return);
+        let back = Tell::Back {
+            seat: 2,
+            metres: 0.0,
+            compass: false,
+        };
+        let town = Tell::Arrive {
+            venue: Venue::Town,
+            seat: 1,
+            spot: None,
+            arrival: 3,
+        };
+        // What the server says, and how many leaves this device asks for
+        // as it hears it.
+        let hears = |world: &mut World, tells: &[Tell]| {
+            for tell in tells {
+                world.resource_mut::<Messages<Tell>>().write(tell.clone());
+            }
+            world.run_system(leave).expect("it runs");
+            world.resource_mut::<Messages<Tell>>().update();
+            world.resource_mut::<Messages<Tell>>().update();
+            world.resource_mut::<Messages<NetAsk>>().drain().filter(|ask| matches!(ask, NetAsk::Leave)).count()
+        };
+        // Nothing left: put back, and nothing asked.
+        world.insert_resource(LeftAway::default());
+        assert_eq!(hears(&mut world, &[back.clone()]), 0);
+        // Left with the connection gone: put back in it as the connection
+        // comes back, and its leave asked for at once, and only once.
+        world.insert_resource(LeftAway(true));
+        assert_eq!(hears(&mut world, &[back.clone()]), 1);
+        assert_eq!(*world.resource::<LeftAway>(), LeftAway(false));
+        assert_eq!(hears(&mut world, &[back.clone()]), 0);
+        // The server had given the seat up itself (in the town by its
+        // word), or seats you in another game: forgotten, and a game you
+        // are put back in later is one you never left.
+        for first in [town, Tell::Seated { seat: 0 }] {
+            world.insert_resource(LeftAway(true));
+            assert_eq!(hears(&mut world, &[first]), 0);
+            assert_eq!(hears(&mut world, &[back.clone()]), 0);
+        }
+    }
+
+    #[test]
     fn what_the_server_sends_before_the_fight_s_venue_is_said_is_never_put_in_the_town_and_is_moved_once_it_is() {
         // Put back into a game under way (`Tell::Back`), a device may be
         // sent what is in it before the word of it, in the town still:
@@ -6727,6 +7017,7 @@ mod tests {
                 person: false,
                 health: 1.0,
                 flat: false,
+                held: None,
             })
             .collect();
         let mut outfits = Outfits::default();
@@ -6759,6 +7050,7 @@ mod tests {
                         anchors: [120.0; ARENA_TEAMS],
                         sticks: &[],
                         traffic: None,
+                        snares: &[],
                     };
                     brains.squad.step(seat, &view, 1.0 / 60.0);
                 }

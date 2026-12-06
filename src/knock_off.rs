@@ -37,7 +37,9 @@
 //! * **The camera** looks down over the island from your own seat's side,
 //!   from the moment you sit down to the end (mine: Hajun left it to me),
 //!   still while anyone aims or slides, and coming in to the ice that is
-//!   left as it breaks, and to whoever won at the end.
+//!   left as it breaks, wherever on the island that is (since 2026-12-06
+//!   every break takes its own share from its own side, `rules::Floe`), and
+//!   to whoever won at the end.
 //! * **The island** is the table's own, thrown afresh for every table
 //!   (since 2026-11-27, Hajun: "each game, a truly random shape of island
 //!   forms"): online the server's, sent as the table opens
@@ -108,8 +110,9 @@ const CLEAR_TOP_WAITING: f32 = 0.26;
 const CLEAR_BOTTOM: f32 = 0.10;
 const CLEAR_SIDES: f32 = 0.03;
 /// The least the camera is fitted to as the ice breaks away, in metres from
-/// the middle, before the sea round it: in the last turns, floes of 2.25 m
-/// and less, room still to see whoever goes off them into the sea.
+/// the middle of the ice that is left, before the sea round it: in the last
+/// turns, floes of 2.25 m and less, room still to see whoever goes off them
+/// into the sea.
 const FEWEST: f32 = 3.5;
 /// How long the camera takes to come in to the ice that is left as it
 /// breaks, or to whoever won, in seconds (mine: within the break's own 1.2,
@@ -200,7 +203,7 @@ pub(crate) struct Hopping;
 /// whose the table is, the round as it is drawn, and everything kept
 /// between frames to draw it.
 #[derive(Resource, Default)]
-struct Knock {
+pub(crate) struct Knock {
     /// Your seat, and whether the server runs the game; none away from it.
     seat: Option<u8>,
     online: bool,
@@ -215,9 +218,14 @@ struct Knock {
     /// and whether its end has been told the table.
     game: Option<Game>,
     finished: bool,
-    /// The computer's players standing about the ice while the table waits,
-    /// offline (the server's own online).
+    /// Offline: the seed the game is thrown from, thrown as you sit down,
+    /// which the computer's players' kinds are dealt by before the game as
+    /// in it; the computer's players on the ice while the table waits (the
+    /// server's own online); and how long the countdown has left, as near as
+    /// the table's board says it in whole seconds.
+    seed: Option<u64>,
     loiter: Option<Loiter>,
+    countdown: Option<f32>,
     /// The round as it is drawn, and the one before it.
     round: Option<KnockRound>,
     /// The slide being played, if one is, or the last, until the next aim.
@@ -265,14 +273,19 @@ impl Knock {
             online,
             floe: island.map(|seed| Arc::new(Floe::thrown(seed))),
             island,
+            seed: (!online).then(|| fastrand::u64(..)),
             ..default()
         }
     }
 
-    /// How big the ice is now, as a share of the island: all of it before
-    /// the game.
-    fn size(&self) -> f32 {
-        self.playing().map_or(1.0, |round| round.size)
+    /// The turn whose ice everyone stands on now (`KnockRound::ice`): the
+    /// first's, the whole island, before the game.
+    fn ice(&self) -> u16 {
+        match (self.playing(), &self.floe) {
+            (Some(round), Some(floe)) => round.ice(floe),
+            (Some(round), None) => round.turn.max(rules::FIRST_TURN),
+            (None, _) => rules::FIRST_TURN,
+        }
     }
 
     /// The round, once the game is played (turn 1 on).
@@ -309,7 +322,8 @@ impl Knock {
 
 /// A slide as this device plays it: in which turn, when it began by the
 /// town's clock, what it began from as the round said it (where everyone
-/// stood, how each set off, how far the ice reached), the slide itself,
+/// stood, how each set off, how big the ice was), the slide itself, played
+/// on the ice of its turn as the island has it (`rules::Floe::rim_in`),
 /// how it will come out (played out at once as it begins: for the chat to
 /// say two who knock each other in in one line), and how many of its hits
 /// have been shown.
@@ -336,8 +350,8 @@ impl Played {
             start: round.start.clone(),
             launches: round.launches.clone(),
             size: round.size,
-            slide: Slide::new(&start, &launches, floe, round.size),
-            ending: Slide::play_out(&start, &launches, floe, round.size),
+            slide: Slide::new(&start, &launches, floe, round.ice(floe)),
+            ending: Slide::play_out(&start, &launches, floe, round.ice(floe)),
             hits_shown: 0,
         }
     }
@@ -458,39 +472,42 @@ fn facing(way: Vec2) -> Option<f32> {
 /// tests ([`camera_target`] says it in play).
 #[cfg(test)]
 fn over_the_ice(seat: u8, aspect: f32, floe: &Floe) -> Transform {
-    view_of(seat, aspect, &fit_points(Some(floe), Fit::Ice(1.0)), CLEAR_TOP)
+    view_of(seat, aspect, &fit_points(Some(floe), Fit::Ice(rules::FIRST_TURN)), CLEAR_TOP)
 }
 
-/// What the camera is fitted to ([`camera_target`]): the ice at a share of
-/// the island ([`rules::size_in`]) and the sea round it; or everything
-/// within so far of a spot (whoever won, at the end).
+/// What the camera is fitted to ([`camera_target`]): the ice of a turn
+/// (`rules::Floe::rim_in`) and the sea round it; or everything within so
+/// far of a spot (whoever won, at the end).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Fit {
-    Ice(f32),
+    Ice(u16),
     Round(Vec2, f32),
 }
 
 /// The points on the ground the camera keeps on the screen for `fit`, on
-/// `floe` (none yet: the round island it was): round the ice, every other
-/// point of its outline taken [`SEA_MARGIN`] further out from its middle,
-/// and never round less than [`FEWEST`] of it about the ice's middle; or
-/// round the spot.
+/// `floe` (none yet: the round island it was): round the ice of the turn,
+/// every other point of its outline taken [`SEA_MARGIN`] further out from
+/// the middle the island was thrown round, and never round less than
+/// [`FEWEST`] of it about the ice's own middle (all there is to fit once the
+/// ice is gone); or round the spot.
 fn fit_points(floe: Option<&Floe>, fit: Fit) -> Vec<Vec2> {
     let circle = |centre: Vec2, reach: f32| (0..FIT_POINTS).map(move |k| centre + Vec2::from_angle(k as f32 * TAU / FIT_POINTS as f32) * reach);
     match (fit, floe) {
         (Fit::Round(centre, reach), _) => circle(centre, reach).collect(),
-        (Fit::Ice(size), Some(floe)) => {
-            let size = size.max(0.0);
+        (Fit::Ice(turn), Some(floe)) => {
             let mut points: Vec<Vec2> = floe
-                .rim()
+                .rim_in(turn)
                 .iter()
                 .step_by(2)
-                .map(|&at| at * size + at.normalize_or_zero() * SEA_MARGIN)
+                .map(|&at| at + at.normalize_or_zero() * SEA_MARGIN)
                 .collect();
-            points.extend(circle(floe.middle(size), FEWEST + SEA_MARGIN));
+            points.extend(circle(floe.middle(turn), FEWEST + SEA_MARGIN));
             points
         }
-        (Fit::Ice(size), None) => circle(Vec2::ZERO, (rules::RADIUS * size).max(FEWEST) + SEA_MARGIN).collect(),
+        (Fit::Ice(turn), None) => {
+            let size = if turn > rules::LAST_TURN { 0.0 } else { rules::size_in(turn) };
+            circle(Vec2::ZERO, (rules::RADIUS * size).max(FEWEST) + SEA_MARGIN).collect()
+        }
     }
 }
 
@@ -608,18 +625,19 @@ pub(super) fn winner_on_the_ice(round: &KnockRound) -> Option<(usize, Vec2)> {
 /// What the camera is fitted to now ([`view_of`], [`fit_points`]): the ice
 /// and the sea round it. The whole island while the table waits; while
 /// everyone aims, looks and slides, the ice there is this turn; as it
-/// breaks, what will be left (so that the camera comes in as the edge
-/// goes); and once it is over, whoever won, if they are on the ice.
+/// breaks, what will be left, the next turn's (so that the camera comes in
+/// as the edge goes, and over to the side that stays); and once it is over,
+/// whoever won, if they are on the ice.
 fn camera_target(knock: &Knock) -> Fit {
     let Some(round) = knock.playing() else {
-        return Fit::Ice(1.0);
+        return Fit::Ice(rules::FIRST_TURN);
     };
     match round.stage {
-        KnockStage::Aim | KnockStage::Reveal | KnockStage::Slide => Fit::Ice(round.size),
-        KnockStage::Break => Fit::Ice(round.next_size),
+        KnockStage::Aim | KnockStage::Reveal | KnockStage::Slide => Fit::Ice(round.turn),
+        KnockStage::Break => Fit::Ice(round.turn + 1),
         KnockStage::Over => match winner_on_the_ice(round) {
             Some((_, at)) => Fit::Round(at, WINNER_VIEW),
-            None => Fit::Ice(round.size),
+            None => Fit::Ice(knock.ice()),
         },
     }
 }
@@ -828,9 +846,11 @@ fn play_offline(
             }
         }
         let people: Vec<bool> = view.members.iter().map(|member| member.id != 0 && !member.ai).collect();
-        let mut game = Game::new(seats, &people, fastrand::u64(..), floe);
+        let seed = knock.seed.unwrap_or_else(|| fastrand::u64(..));
+        let mut game = Game::new(seats, &people, seed, floe);
         game.begin(clock.now(), &standing);
         knock.loiter = None;
+        knock.countdown = None;
         knock.game = Some(game);
     }
     let Knock {
@@ -882,10 +902,10 @@ fn follow(view: Res<TableView>, rounds: Query<&KnockRound, With<Remote>>, mut kn
     }
 }
 
-/// Offline, the computer's players standing about the ice while the table
-/// waits for its countdown to be over: each, as it comes out onto the ice,
-/// strolling now and then somewhere else on it, as the server's do online
-/// (`knock_off::Loiter`, one piece for both).
+/// Offline, the computer's players on the ice while the table waits for its
+/// countdown to be over: each, as it comes out onto the ice, walking to
+/// where its kind would stand, and thinking again of it in the last seconds,
+/// as the server's do online (`knock_off::Loiter`, one piece for both).
 #[allow(clippy::type_complexity)]
 fn loiter_offline(
     time: Res<Time>,
@@ -900,7 +920,21 @@ fn loiter_offline(
     let Some(floe) = knock.floe.clone() else {
         return;
     };
-    let loiter = knock.loiter.get_or_insert_with(|| Loiter::new(fastrand::u64(..)));
+    // How long the countdown has left: the board's whole seconds, counted
+    // down between them here.
+    let left = if matches!(view.stage(), Some(roundtown_net::table::Stage::Countdown)) {
+        let shown = f32::from(view.left());
+        let guess = knock.countdown.map_or(shown, |was| was - time.delta_secs()).clamp((shown - 1.0).max(0.0), shown);
+        knock.countdown = Some(guess);
+        Some(guess)
+    } else {
+        knock.countdown = None;
+        None
+    };
+    let seed = *knock.seed.get_or_insert_with(|| fastrand::u64(..));
+    let loiter = knock.loiter.get_or_insert_with(|| Loiter::new(seed));
+    // Offline, you are the one person, in the first seat.
+    let people = [true, false, false, false];
     let mut everyone: Vec<Option<Vec2>> = vec![None; 4];
     if let Ok(me) = me.single() {
         everyone[0] = Some(me.translation.xz());
@@ -920,12 +954,12 @@ fn loiter_offline(
             // everyone already there.
             let (spot, turn) = rules::waiting_spot(seat, &floe);
             let others: Vec<Vec2> = everyone.iter().enumerate().filter(|&(other, _)| other != seat).filter_map(|(_, at)| *at).collect();
-            let spot = floe.free_spot(spot.xz(), &others, 1.0, STOOD_BACK, ROOM);
+            let spot = floe.free_spot(spot.xz(), &others, rules::FIRST_TURN, STOOD_BACK, ROOM);
             at.set_if_neq(Transform::from_xyz(spot.x, 0.0, spot.y).with_rotation(turn));
             everyone[seat] = Some(spot);
             loiter.enter(seat, spot, turn.to_euler(EulerRot::YXZ).0);
         }
-        if let Some((spot, yaw)) = loiter.step(seat, &everyone, &floe, time.delta_secs()) {
+        if let Some((spot, yaw)) = loiter.step(seat, &everyone, &people, &floe, left, time.delta_secs()) {
             // How high it is, its own: a hop under way ([`hop_offline_bots`]).
             let to = Transform::from_xyz(spot.x, at.translation.y, spot.y).with_rotation(Quat::from_rotation_y(yaw));
             at.set_if_neq(to);
@@ -969,7 +1003,7 @@ fn fell_in(
         return;
     }
     let (here, turn) = (at.translation.xz(), at.rotation);
-    let off = at.translation.y < -FELL_IN || floe.depth(here, 1.0) < -FELL_IN;
+    let off = at.translation.y < -FELL_IN || floe.depth(here, rules::FIRST_TURN) < -FELL_IN;
     if !off || *since < 1.0 {
         return;
     }
@@ -983,7 +1017,7 @@ fn fell_in(
             .filter(|&body| body != you)
             .filter_map(|body| bodies.get(body).ok().map(|(_, at, ..)| at.translation.xz()))
             .collect();
-        let back = floe.free_spot(here, &others, 1.0, STOOD_BACK, ROOM);
+        let back = floe.free_spot(here, &others, rules::FIRST_TURN, STOOD_BACK, ROOM);
         lobby::put(&mut bodies, &mut orbit, you, Venue::KnockOff, Transform::from_xyz(back.x, 0.0, back.y).with_rotation(turn));
     }
 }
@@ -1173,7 +1207,7 @@ fn take_aim(
             .playing()
             .and_then(|round| round.start.get(seat).copied().flatten())
             .map_or(rules::side(seat) * 5.0, |(x, z)| Vec2::new(x, z));
-        let middle = knock.floe.as_ref().map_or(Vec2::ZERO, |floe| floe.middle(knock.size()));
+        let middle = knock.floe.as_ref().map_or(Vec2::ZERO, |floe| floe.middle(knock.ice()));
         aim.way = (middle - from).normalize_or(forward);
     }
     if ready {
@@ -1487,7 +1521,7 @@ fn place(
     let Some(floe) = knock.floe.clone() else {
         return;
     };
-    let middle = floe.middle(round.size);
+    let middle = floe.middle(round.ice(&floe));
     let now = clock.now();
     let seats = round.start.len();
     if let Some(since) = slide_begins(&round, now)
@@ -1791,7 +1825,7 @@ mod tests {
                 assert!(near.y / -near.z / half > -1.0 + 2.0 * CLEAR_BOTTOM - 1e-3, "{aspect} {seat}");
                 // While the table waits, the far edge, and the far player
                 // on it, under the board and its Leave as well.
-                let waiting = view_of(seat, aspect, &fit_points(Some(&floe), Fit::Ice(1.0)), CLEAR_TOP_WAITING);
+                let waiting = view_of(seat, aspect, &fit_points(Some(&floe), Fit::Ice(1)), CLEAR_TOP_WAITING);
                 let into = waiting.to_matrix().inverse();
                 let far = into.transform_point3((-side * rules::RADIUS).extend(0.0).xzy());
                 assert!(far.y / -far.z / half < 1.0 - 2.0 * CLEAR_TOP_WAITING + 1e-3, "{aspect} {seat}");
@@ -1808,15 +1842,19 @@ mod tests {
         for seed in 0..30 {
             let floe = Floe::thrown(seed);
             for (aspect, seat) in [(16.0 / 9.0, 0u8), (19.5 / 9.0, 1), (4.0 / 3.0, 2), (19.5 / 9.0, 3)] {
-                for (size, top) in [(1.0, CLEAR_TOP_WAITING), (1.0, CLEAR_TOP), (rules::size_in(5), CLEAR_TOP)] {
-                    let view = view_of(seat, aspect, &fit_points(Some(&floe), Fit::Ice(size)), top);
+                // The whole island, and the third turn's ice: half the
+                // island across at the least, whatever its breaks took
+                // (`rules::Floe`), as the fifth turn's was while every
+                // break was even.
+                for (turn, top) in [(1, CLEAR_TOP_WAITING), (1, CLEAR_TOP), (3, CLEAR_TOP)] {
+                    let view = view_of(seat, aspect, &fit_points(Some(&floe), Fit::Ice(turn)), top);
                     let into = view.to_matrix().inverse();
                     // From your own side, as steep as ever.
                     assert!(view.forward().xz().normalize().dot(-rules::side(usize::from(seat))) > 0.9999, "seed {seed}");
                     // Every point of the ice's edge on the screen, clear of
                     // the top, the bottom and the sides.
                     let (mut low, mut high, mut wide) = (f32::MAX, f32::MIN, 0.0f32);
-                    for at in floe.rim_at(size) {
+                    for &at in floe.rim_in(turn) {
                         let seen = into.transform_point3(Vec3::new(at.x, 0.0, at.y));
                         let up = seen.y / -seen.z / half;
                         low = low.min(up);
@@ -1845,7 +1883,7 @@ mod tests {
         for (floe, nearer) in [(Floe::round(rules::RADIUS), 2.0), (Floe::thrown(8), 1.6), (Floe::thrown(9), 1.6)] {
             let mut last = f32::MAX;
             for turn in 1..=rules::LAST_TURN {
-                let view = view_of(2, aspect, &fit_points(Some(&floe), Fit::Ice(rules::size_in(turn))), CLEAR_TOP);
+                let view = view_of(2, aspect, &fit_points(Some(&floe), Fit::Ice(turn)), CLEAR_TOP);
                 assert!(off(view) <= last + 0.3, "turn {turn}");
                 last = last.min(off(view));
             }
@@ -1854,15 +1892,16 @@ mod tests {
         // As the ice breaks, fitted to what will be left; at the end, to
         // whoever won, alone on the ice.
         let mut knock = Knock::sit(2, false);
+        let floe = knock.floe.clone().expect("an island thrown as you sit down");
         let mut round = round(KnockStage::Aim);
         round.turn = 4;
-        round.size = rules::size_in(4);
-        round.next_size = rules::size_after(4);
+        round.size = floe.across(4);
+        round.next_size = floe.across(5);
         knock.round = Some(round.clone());
-        assert_eq!(camera_target(&knock), Fit::Ice(round.size));
+        assert_eq!(camera_target(&knock), Fit::Ice(4));
         round.stage = KnockStage::Break;
         knock.round = Some(round.clone());
-        assert_eq!(camera_target(&knock), Fit::Ice(round.next_size));
+        assert_eq!(camera_target(&knock), Fit::Ice(5));
         round.stage = KnockStage::Over;
         round.out = vec![Some(2), None, Some(3), Some(3)];
         round.places = vec![Some(3), Some(0), Some(1), Some(1)];
@@ -1873,12 +1912,17 @@ mod tests {
             panic!("on the ice");
         };
         assert!(cheer);
-        // With nobody left on the ice, nobody to come in to.
+        // With nobody left on the ice, nobody to come in to: the ice there
+        // is, the turn's if the game was over in its slide, and what its
+        // break left if it was over as the ice broke.
         round.out[1] = Some(3);
         round.start[1] = None;
         round.places = vec![Some(3), Some(0), Some(0), Some(0)];
         knock.round = Some(round.clone());
-        assert_eq!(camera_target(&knock), Fit::Ice(round.size));
+        assert_eq!(camera_target(&knock), Fit::Ice(4));
+        round.size = floe.across(5);
+        knock.round = Some(round.clone());
+        assert_eq!(camera_target(&knock), Fit::Ice(5));
     }
 
     /// A seed of the computer's hops with someone keen to hop.
@@ -1950,10 +1994,13 @@ mod tests {
     }
 
     #[test]
-    fn the_jump_button_is_the_town_s_in_knock_off_and_takes_a_press() {
+    fn the_jump_button_is_beside_the_check_in_knock_off_and_takes_a_press() {
+        // The town's, in the town's place, until 2026-12-06; since then
+        // smaller, the check's size, and to the left of where the town's is,
+        // the check standing there (`screen`'s test has where to the number).
         let window = Window::default();
         let (town, knock) = (crate::hud_layout_for(&window, crate::hud::Layout::Town), crate::hud_layout_for(&window, crate::hud::Layout::KnockOff));
-        assert_eq!((knock.0, knock.1), (town.0, town.1));
+        assert!(knock.1 < town.1 && knock.0.x < town.0.x - town.1, "{knock:?} {town:?}");
         assert!(knock.1 > 10.0);
     }
 

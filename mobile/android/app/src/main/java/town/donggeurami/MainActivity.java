@@ -15,6 +15,7 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.Display;
 import android.view.DisplayCutout;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -236,6 +237,50 @@ public class MainActivity extends GameActivity {
             // Enter does nothing, as it did before.
         }
         super.onEditorAction(action);
+    }
+
+    /**
+     * The phone's back button has gone down, or its back gesture been made:
+     * the game is told ({@code back::read}), which shuts the window that is
+     * up, or in a game asks "Leave the match?", and in the town does
+     * nothing. Once a press, not again while the button is held.
+     *
+     * <p>The key is taken here, before {@code GameActivity} hands it on
+     * with the other keys, and neither it nor Android does anything more
+     * with it: the app is never closed by back. With the soft keyboard up
+     * a back press is the keyboard's own, which goes down, and none comes
+     * here.
+     *
+     * <p>The gesture comes as this same key because the app does not opt
+     * into Android's newer way of handing back on ({@code
+     * android:enableOnBackInvokedCallback} is not in the manifest, and
+     * {@code targetSdk} is 34): leave the manifest so, or back is no
+     * longer a key and nothing here is called. Nothing that goes wrong
+     * here may stop the game.
+     */
+    private static native void backPressed();
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.getRepeatCount() == 0) {
+                try {
+                    backPressed();
+                } catch (Throwable ignored) {
+                    // Back does nothing.
+                }
+            }
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            return true;
+        }
+        return super.onKeyUp(keyCode, event);
     }
 
     /**

@@ -57,28 +57,46 @@ use crate::{Dead, Player, ThirdPersonCamera, Venue};
 
 /// The buttons on the right, in shares of the short side of the screen
 /// from the right and the bottom of the box round the jump button
-/// (`hud::beside_the_jump`), each with its size: since 2026-11-27 the jump
-/// button in its own place, as big as the town's (Hajun: "move the check
+/// (`hud::beside_the_jump`), each with its size. Since 2026-12-06 (Hajun,
+/// 2026-12-05: "i want the check button to be the default size for all
+/// these other buttons: jump, up, down. and move the jump button directly
+/// left side of the check button, put chat button above the jump button,
+/// and slightly scale the  charge meter and also move all of it down a bit
+/// so that the check button sits where the current jump button is
+/// sitting"): Ready where the town's jump button is, its middle on that
+/// one's; the jump button directly to its left, level with it
+/// (`crate::KNOCK_OFF_JUMP`, which the presses on it go by too), and the
+/// chat's speech bubble, or its keyboard, over the jump button; over Ready
+/// the down arrow, the bar of steps, its number and the up arrow, the jump
+/// button and the two arrows as big as Ready, the bar and its number a
+/// fifth bigger than they were (mine: the fifth, and how far apart each is).
+/// From 2026-11-27 until then the jump button stood in its own place, as
+/// big as the town's, Ready over it and the column over that, each a
+/// little smaller, the chat's to Ready's left (Hajun then: "move the check
 /// and the strength thingy upwards, and put jump button below the check
-/// button, jump button should be same size as jump button in the lobby"),
-/// Ready over it, the down arrow over that, the bar of steps over that,
-/// its number over the bar, and the up arrow at the top, a little smaller
-/// each than they were, to stand no higher than nine tenths of the screen
-/// (mine); and the chat's keyboard, or its speech bubble, to Ready's left.
-/// Ready and the column were where the jump button is until then.
-const JUMP: (f32, f32) = (0.0, 0.0);
-const READY: (f32, f32, f32) = (4.5, 23.7, 13.0);
-const DOWN: (f32, f32, f32) = (6.0, 38.5, 10.0);
-const BAR: (f32, f32) = (7.75, 49.5);
-const BAR_SIZE: (f32, f32) = (6.5, 15.0);
-const NUMBER: (f32, f32) = (5.0, 64.8);
-const NUMBER_TEXT: f32 = 4.0;
-const UP: (f32, f32, f32) = (6.0, 70.5, 10.0);
-const CHAT: (f32, f32, f32) = (20.5, 25.5, 9.0);
+/// button, jump button should be same size as jump button in the lobby");
+/// Ready and the column were where the jump button is before that.
+const JUMP: (f32, f32, f32) = crate::KNOCK_OFF_JUMP;
+const READY: (f32, f32, f32) = (4.5, 4.5, 13.0);
+const DOWN: (f32, f32, f32) = (4.5, 19.5, 13.0);
+const BAR: (f32, f32) = (7.1, 34.0);
+const BAR_SIZE: (f32, f32) = (7.8, 18.0);
+/// How much wider than the bar the box is that its number is written in
+/// the middle of.
+const NUMBER_ROOM: f32 = 5.0;
+const NUMBER: (f32, f32) = (4.6, 52.3);
+const NUMBER_TEXT: f32 = 4.8;
+const UP: (f32, f32, f32) = (4.5, 59.1, 13.0);
+const CHAT: (f32, f32, f32) = (22.0, 19.5, 9.0);
 /// How much of a round button its picture fills, as the town's do.
 const PICTURE: f32 = 58.0;
-/// The gap between two steps of the bar.
-const STEP_GAP: f32 = 0.3;
+/// The gap between two steps of the bar, the room round them inside it,
+/// and how round the bar's corners and a step's are: each a fifth more
+/// than it was, as the bar is.
+const STEP_GAP: f32 = 0.36;
+const BAR_PAD: f32 = 0.6;
+const BAR_ROUND: f32 = 1.44;
+const STEP_ROUND: f32 = 0.6;
 /// The plate top centre, as the table's board is: its title and the line
 /// under it.
 const PLATE_TEXT: f32 = 4.8;
@@ -195,13 +213,19 @@ enum PanelTap {
     Leave,
 }
 
+/// The Leave that stays on the screen for whoever is out and watching
+/// ([`watch_leave`]).
+#[derive(Component)]
+struct WatchLeave;
+
 pub(super) fn plugin(app: &mut App) {
     app.add_observer(press).add_observer(tap).add_systems(
         Update,
         (
             (let_go, show_power).chain().after(KnockSystems),
-            (put_up, know_the_place, plate, out_tag, headlines, chat_lines, out_panel).chain().after(super::place),
+            (put_up, know_the_place, plate, out_tag, headlines, chat_lines, out_panel, watch_leave).chain().after(super::place),
             over_heads.after(crate::follow_camera),
+            leave_by_the_box,
         ),
     );
 }
@@ -228,14 +252,15 @@ pub(super) fn spawn_bar(commands: &mut Commands, assets: &AssetServer, images: &
     let arrow = images.add(hud::jump_arrow());
     let tick = images.add(tick());
     commands.spawn(hud::round_the_jump()).with_children(|round| {
-        // The jump button, as the town's is, where the town's is; a finger
-        // on it takes no stick, which is taken anywhere else.
-        let (right, bottom) = JUMP;
+        // The jump button, drawn as the town's is, the check's size and to
+        // the check's left; a finger on it takes no stick, which is taken
+        // anywhere else.
+        let (right, bottom, size) = JUMP;
         round.spawn((
             JumpButton,
             PowerColumn,
             hud::KeepsTheStickOff,
-            hud::jump_button(arrow.clone(), crate::JUMP_SIZE_VMIN, hud::beside_the_jump(right, bottom)),
+            hud::jump_button(arrow.clone(), size, hud::beside_the_jump(right, bottom)),
         ));
         let (right, bottom, size) = UP;
         round.spawn((PowerArrow { up: true }, PowerColumn, glyph_button(arrow.clone(), size, false, hud::beside_the_jump(right, bottom))));
@@ -257,8 +282,8 @@ pub(super) fn spawn_bar(commands: &mut Commands, assets: &AssetServer, images: &
                     height: Val::VMin(BAR_SIZE.1),
                     flex_direction: FlexDirection::ColumnReverse,
                     row_gap: Val::VMin(STEP_GAP),
-                    padding: UiRect::all(Val::VMin(0.5)),
-                    border_radius: BorderRadius::all(Val::VMin(1.2)),
+                    padding: UiRect::all(Val::VMin(BAR_PAD)),
+                    border_radius: BorderRadius::all(Val::VMin(BAR_ROUND)),
                     ..hud::beside_the_jump(right, bottom)
                 },
                 BackgroundColor(colours.panel),
@@ -270,7 +295,7 @@ pub(super) fn spawn_bar(commands: &mut Commands, assets: &AssetServer, images: &
                         PowerStep(step),
                         Node {
                             flex_grow: 1.0,
-                            border_radius: BorderRadius::all(Val::VMin(0.5)),
+                            border_radius: BorderRadius::all(Val::VMin(STEP_ROUND)),
                             ..default()
                         },
                         BackgroundColor(colours.knock_off.power_off),
@@ -285,7 +310,7 @@ pub(super) fn spawn_bar(commands: &mut Commands, assets: &AssetServer, images: &
                 PowerColumn,
                 hud::KeepsTheStickOff,
                 Node {
-                    width: Val::VMin(BAR_SIZE.0 + 5.0),
+                    width: Val::VMin(BAR_SIZE.0 + NUMBER_ROOM),
                     justify_content: JustifyContent::Center,
                     ..hud::beside_the_jump(right, bottom)
                 },
@@ -836,9 +861,10 @@ fn winners(names: &[String]) -> String {
 
 /// A line in the chat for each who goes into the sea, as they do, and how:
 /// slid in on their own, knocked in by whoever last hit them (this device's
-/// own play of the slide says who), or with the ice that broke under them;
-/// or that they left; and at the end, who won. Names in their seats'
-/// colours.
+/// own play of the slide says who), with the ice that broke under them, or
+/// knocked onto it by whoever last hit them in the slide, as the results
+/// count it; or that they left; and at the end, who won. Names in their
+/// seats' colours.
 #[allow(clippy::too_many_arguments)]
 fn chat_lines(knock: Res<Knock>, view: Res<TableView>, mut log: ResMut<Log>, mut said: Local<(Vec<bool>, bool)>) {
     let Some(round) = knock.playing() else {
@@ -871,6 +897,15 @@ fn chat_lines(knock: Res<Knock>, view: Res<TableView>, mut log: ResMut<Log>, mut
             Said::KnockedIn(by) => chat::spans(&words.knocked_in, ink, &[("by", &name(by), seat_colour(by)), ("name", &name(seat), seat_colour(seat))]),
             Said::SlidIn => chat::spans(&words.slid_in, ink, &[("name", &name(seat), seat_colour(seat))]),
             Said::BrokeUnder => chat::spans(&words.broke_under, ink, &[("name", &name(seat), seat_colour(seat))]),
+            Said::KnockedOnto(by) => chat::spans(&words.knocked_onto_breaking, ink, &[("by", &name(by), seat_colour(by)), ("name", &name(seat), seat_colour(seat))]),
+            Said::EachOtherOnto(other) => {
+                said.0[other] = true;
+                chat::spans(
+                    &words.knocked_each_other_onto_breaking,
+                    ink,
+                    &[("a", &name(other), seat_colour(other)), ("b", &name(seat), seat_colour(seat))],
+                )
+            }
             Said::Left => chat::spans(&words.left, ink, &[("name", &name(seat), seat_colour(seat))]),
         };
         said.0[seat] = true;
@@ -910,6 +945,12 @@ enum Said {
     KnockedIn(usize),
     EachOther(usize),
     BrokeUnder,
+    /// Gone with the ice that broke, knocked onto it in the slide by the
+    /// one in this seat; and two who knocked each other onto it, one line
+    /// (since 2026-12-06: "The ice broke under" them until then, the knock
+    /// off counted all the same).
+    KnockedOnto(usize),
+    EachOtherOnto(usize),
     Left,
 }
 
@@ -918,8 +959,10 @@ enum Said {
 /// whoever last hit them or on their own; two who knock each other in, as
 /// the slide will have it (played out as it began), one line, said as the
 /// second goes (mine, from a check of the game: two lines, each blaming
-/// the other, had read as a quarrel); as the ice breaks, under them; and
-/// otherwise, gone over in a slide this device never saw end, or left.
+/// the other, had read as a quarrel); as the ice breaks, under them, or
+/// knocked there by whoever last hit them in the slide, as the results
+/// count it (two who knocked each other there, one line); and otherwise,
+/// gone over in a slide this device never saw end, or left.
 fn what_is_said(round: &KnockRound, played: Option<&super::Played>, seat: usize) -> Said {
     let slide = played.map(|played| &played.slide);
     let in_slide = slide.and_then(|slide| slide.over_edge(seat));
@@ -936,7 +979,15 @@ fn what_is_said(round: &KnockRound, played: Option<&super::Played>, seat: usize)
                 (None, None) => Said::SlidIn,
             }
         }
-        KnockStage::Break if round.start.get(seat).copied().flatten().is_some() => Said::BrokeUnder,
+        KnockStage::Break if round.start.get(seat).copied().flatten().is_some() => {
+            let by = |seat: usize| played.and_then(|played| played.ending.by.get(seat).copied().flatten());
+            let broke_under = |other: usize| round.out.get(other).copied().flatten().is_some() && round.start.get(other).copied().flatten().is_some();
+            match by(seat) {
+                Some(other) if broke_under(other) && by(other) == Some(seat) => Said::EachOtherOnto(other),
+                Some(other) => Said::KnockedOnto(other),
+                None => Said::BrokeUnder,
+            }
+        }
         _ if in_slide.is_some() => Said::SlidIn,
         _ => Said::Left,
     }
@@ -1036,7 +1087,8 @@ fn spawn_panel(commands: &mut Commands, place: u8) {
 /// A press on the panel's buttons: Watch puts it away, the camera as it
 /// is; Leave goes to the town, your place kept and paid: online the server
 /// pays it at the end; offline the rest of the game is played out first
-/// (`play_offline`), and you go as its results come.
+/// (`play_offline`), and you go as its results come. The Leave kept on the
+/// screen while you watch is the panel's own ([`watch_leave`]).
 fn tap(click: On<Pointer<Click>>, taps: Query<&PanelTap>, mut knock: ResMut<Knock>, mut asks: MessageWriter<table::Ask>) {
     if click.button != PointerButton::Primary || click.original_event_target() != click.entity {
         return;
@@ -1048,6 +1100,68 @@ fn tap(click: On<Pointer<Click>>, taps: Query<&PanelTap>, mut knock: ResMut<Knoc
             asks.write(table::Ask::Leave);
         }
         Err(_) => {}
+    }
+}
+
+/// **Watching, there is still a way out on the screen** (since 2026-12-06,
+/// mine: Hajun met a game he could not leave once he had pressed Watch,
+/// "even if u pressed watch after u got eliminated early, pressing your
+/// phones back button should open a exit panel", and an iPhone has no back
+/// button): the panel's own Leave, alone, low in the middle of the screen
+/// where the panel was, from Watch until the game is over or one is left
+/// on the ice, as the panel is up ([`out_panel`]). A press on it is the
+/// panel's Leave ([`tap`]).
+fn watch_leave(knock: Res<Knock>, view: Res<TableView>, buttons: Query<Entity, With<WatchLeave>>, mut commands: Commands) {
+    let wanted = knock.watching
+        && !knock.leaving
+        && !knock.in_play()
+        && !view.over()
+        && knock
+            .playing()
+            .is_some_and(|round| round.stage != KnockStage::Over && round.out.iter().filter(|out| out.is_none()).count() > 1);
+    match (wanted, buttons.single().ok()) {
+        (true, None) => {
+            commands.spawn((
+                InTable,
+                WatchLeave,
+                crate::tags::HidesNames,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Percent(50.0),
+                    bottom: Val::VMin(hud::EDGE),
+                    ..default()
+                },
+                UiTransform::from_translation(Val2::new(Val::Percent(-50.0), Val::ZERO)),
+                GlobalZIndex(DIALOG_LAYER - 1),
+                Pickable::IGNORE,
+                children![(PanelTap::Leave, window::choice_wide(ui().words.knock_off.leave.clone(), Look::No, PANEL_BUTTON))],
+            ));
+        }
+        (false, Some(button)) => commands.entity(button).despawn(),
+        _ => {}
+    }
+}
+
+/// "Leave the match?" answered Leave (`back`, since 2026-12-06): out of
+/// the game with it still going, offline, the panel's Leave, the rest of
+/// the game played out for your place to be paid ([`tap`]); anywhere else
+/// the table's own Leave (`table::Ask::Leave`), the fee back before the
+/// play, and in the middle of it the game given up: online the server's
+/// to place and pay as it does whoever leaves, offline over with nothing
+/// paid.
+fn leave_by_the_box(
+    mut leaving: MessageReader<crate::back::Leaving>,
+    mut knock: ResMut<Knock>,
+    view: Res<TableView>,
+    mut asks: MessageWriter<table::Ask>,
+) {
+    if leaving.read().count() == 0 || knock.seat.is_none() {
+        return;
+    }
+    if !knock.online && knock.playing().is_some() && !knock.in_play() && !view.over() {
+        knock.leaving = true;
+    } else {
+        asks.write(table::Ask::Leave);
     }
 }
 
@@ -1313,18 +1427,79 @@ mod tests {
     #[test]
     fn the_buttons_on_the_right_are_clear_of_each_other() {
         let round = |(right, bottom, size): (f32, f32, f32)| ((right, bottom), size);
-        let jump = ((JUMP.0, JUMP.1), crate::JUMP_SIZE_VMIN);
-        hud::clear_of_each_other(&[jump, round(READY), round(DOWN), round(UP), round(CHAT)]).expect("clear of each other");
-        // The bar between the arrows, touching neither.
-        assert!(BAR.1 > DOWN.1 + DOWN.2 + 0.5 && BAR.1 + BAR_SIZE.1 < NUMBER.1 && NUMBER.1 + NUMBER_TEXT < UP.1 + 0.5);
-        // The jump button the town's, under Ready, Ready under the column;
-        // and the whole of it under nine tenths of the screen's short side,
-        // from the jump button's place.
-        assert!(READY.1 > JUMP.1 + crate::JUMP_SIZE_VMIN && DOWN.1 > READY.1 + READY.2);
-        assert!(crate::JUMP_BOTTOM_VH + UP.1 + UP.2 <= 90.0, "{}", crate::JUMP_BOTTOM_VH + UP.1 + UP.2);
-        // Each over the middle of the jump button, give or take.
-        for (right, _, size) in [READY, DOWN, UP] {
-            assert!((right + size * 0.5 - crate::JUMP_SIZE_VMIN * 0.5).abs() < 0.6, "{right} {size}");
+        hud::clear_of_each_other(&[round(JUMP), round(READY), round(DOWN), round(UP), round(CHAT)]).expect("clear of each other");
+        // Hajun's, 2026-12-05. The jump button and the two arrows are the
+        // check's size.
+        for (_, _, size) in [JUMP, DOWN, UP] {
+            assert_eq!(size, READY.2);
+        }
+        // The check is where the town's jump button is, its middle on that
+        // one's: the box these are placed in is the town's button's own.
+        let middle = |(right, bottom, size): (f32, f32, f32)| Vec2::new(right + size * 0.5, bottom + size * 0.5);
+        assert!(middle(READY).distance(Vec2::splat(crate::JUMP_SIZE_VMIN * 0.5)) < 0.01, "{}", middle(READY));
+        // The jump button directly to its left, level with it; the chat's
+        // over the jump button, over its middle.
+        assert_eq!(JUMP.1, READY.1);
+        assert!(JUMP.0 > READY.0 + READY.2 && JUMP.0 < READY.0 + READY.2 + 4.0, "{}", JUMP.0);
+        assert!(CHAT.1 > JUMP.1 + JUMP.2 && (middle(CHAT).x - middle(JUMP).x).abs() < 0.01);
+        // Over the check, in this order and none touching the next: the
+        // down arrow, the bar, its number (a line of words is a fifth
+        // taller than its letters) and the up arrow; each over the check's
+        // middle.
+        assert!(DOWN.1 > READY.1 + READY.2 + 1.5);
+        assert!(BAR.1 > DOWN.1 + DOWN.2 + 0.5 && BAR.1 + BAR_SIZE.1 < NUMBER.1 && NUMBER.1 + NUMBER_TEXT * 1.2 < UP.1);
+        for (right, wide) in [(DOWN.0, DOWN.2), (UP.0, UP.2), (BAR.0, BAR_SIZE.0), (NUMBER.0, BAR_SIZE.0 + NUMBER_ROOM)] {
+            assert!((right + wide * 0.5 - middle(READY).x).abs() < 0.01, "{right} {wide}");
+        }
+        // The bar and its number a little bigger than they were (6.5 by 15,
+        // and 4): about a fifth, each way.
+        for (now, was) in [(BAR_SIZE.0, 6.5), (BAR_SIZE.1, 15.0), (NUMBER_TEXT, 4.0)] {
+            assert!((1.1..=1.3).contains(&(now / was)), "{now} for {was}");
+        }
+        // What there is to say fans up from the bubble's foot, to its left
+        // and so to the left of everything here, its top plate on the screen.
+        let fan = crate::quick::FanFrom::beside(CHAT);
+        let (right, bottom) = crate::quick::place(crate::quick::ROWS - 1, &fan, &[]);
+        assert!(right >= CHAT.0 + CHAT.2 + 1.0 && right > JUMP.0 + JUMP.2 - 1.0, "{right}");
+        assert!(crate::JUMP_BOTTOM_VH + bottom + crate::quick::HEIGHT < 100.0 - hud::EDGE);
+        // On a phone's screen (874 by 402), on a wider one and on one of 4
+        // by 3: all of it on the screen and no higher than nine tenths of
+        // the way up it, none of it within a finger's miss of the stick's
+        // disc, and the place a finger is looked for on the jump button
+        // (`crate::hud_layout`) the very disc that is drawn.
+        for (width, height) in [(874, 402), (1280, 540), (1024, 768)] {
+            let window = Window {
+                resolution: bevy::window::WindowResolution::new(width, height),
+                ..default()
+            };
+            let (width, height) = (window.width(), window.height());
+            let vmin = width.min(height) / 100.0;
+            // The right and the bottom of the box round the jump button, and
+            // a thing in it from its offsets and how wide and tall it is.
+            let corner = Vec2::new(width * (1.0 - crate::JUMP_RIGHT_VW / 100.0), height * (1.0 - crate::JUMP_BOTTOM_VH / 100.0));
+            let placed = |right: f32, bottom: f32, wide: f32, tall: f32| {
+                Rect::new(corner.x - (right + wide) * vmin, corner.y - (bottom + tall) * vmin, corner.x - right * vmin, corner.y - bottom * vmin)
+            };
+            let disc = |(right, bottom, size): (f32, f32, f32)| placed(right, bottom, size, size);
+            let stick = Vec2::new(width * crate::STICK_LEFT_VW / 100.0, height * (1.0 - crate::STICK_BOTTOM_VH / 100.0))
+                + Vec2::new(1.0, -1.0) * crate::STICK_SIZE_VMIN * 0.5 * vmin;
+            let off_the_stick = (crate::STICK_SIZE_VMIN * 0.5 + crate::STICK_CLEAR_VMIN) * vmin;
+            for thing in [
+                disc(JUMP),
+                disc(READY),
+                disc(DOWN),
+                disc(UP),
+                disc(CHAT),
+                placed(BAR.0, BAR.1, BAR_SIZE.0, BAR_SIZE.1),
+                placed(NUMBER.0, NUMBER.1, BAR_SIZE.0 + NUMBER_ROOM, NUMBER_TEXT * 1.2),
+            ] {
+                assert!(thing.min.x > 0.0 && thing.max.x < width && thing.max.y < height, "{thing:?} on {width} by {height}");
+                assert!(thing.min.y >= height * 0.1, "{thing:?} on {width} by {height}");
+                assert!(thing.min.x > stick.x + off_the_stick, "{thing:?} on {width} by {height}");
+            }
+            let (pressed_at, reach) = crate::hud_layout_for(&window, hud::Layout::KnockOff);
+            let drawn = disc(JUMP);
+            assert!(pressed_at.distance(drawn.center()) < 0.01 && (reach - drawn.width() * 0.5).abs() < 0.01, "{pressed_at} {reach} for {drawn:?}");
         }
     }
 
@@ -1399,6 +1574,8 @@ mod tests {
             (&words.knocked_in, &["{by}", "{name}"]),
             (&words.knocked_each_other, &["{a}", "{b}"]),
             (&words.broke_under, &["{name}"]),
+            (&words.knocked_onto_breaking, &["{by}", "{name}"]),
+            (&words.knocked_each_other_onto_breaking, &["{a}", "{b}"]),
             (&words.left, &["{name}"]),
             (&words.won, &["{name}"]),
             (&words.won_together, &["{names}"]),
@@ -1484,6 +1661,52 @@ mod tests {
         // And whoever is out with no slide of theirs here, left.
         round.out[3] = Some(9);
         assert_eq!(what_is_said(&round, None, 3), Said::Left);
+    }
+
+    #[test]
+    fn whoever_is_knocked_onto_ice_that_breaks_is_said_to_be_by_whom() {
+        let floe = std::sync::Arc::new(roundtown_net::knock_off::Floe::round(roundtown_net::knock_off::RADIUS));
+        let slid = |start: Vec<Option<(f32, f32)>>, launches: Vec<(f32, f32)>| {
+            let round = KnockRound {
+                turn: 9,
+                stage: KnockStage::Slide,
+                since: 100.0,
+                until: 106.0,
+                size: 3.0 / 12.0,
+                next_size: 2.25 / 12.0,
+                ready: vec![false; start.len()],
+                out: vec![None; start.len()],
+                places: vec![None; start.len()],
+                start,
+                launches,
+            };
+            let played = super::super::Played::of(&round, round.since, &floe);
+            assert!(played.ending.fell.iter().all(Option::is_none), "nobody in the sea in the slide: {:?}", played.ending);
+            // As the ice breaks, where each came to rest, everyone but the
+            // fourth gone with it.
+            let mut round = round;
+            round.stage = KnockStage::Break;
+            round.start = played.ending.at.iter().map(|at| at.map(|at| (at.x, at.y))).collect();
+            round.out = vec![Some(9), Some(9), Some(9), None];
+            (round, played)
+        };
+        // 0 slides into 1, standing, and 2 stands apart: 1 is 0's, 0 and 2
+        // nobody's.
+        let (round, played) = slid(vec![Some((-1.0, 0.0)), Some((0.4, 0.0)), Some((0.0, 2.4)), Some((-2.0, -1.5))], vec![(4.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)]);
+        assert_eq!(played.ending.by, vec![None, Some(0), None, None]);
+        assert_eq!(what_is_said(&round, Some(&played), 1), Said::KnockedOnto(0));
+        assert_eq!(what_is_said(&round, Some(&played), 0), Said::BrokeUnder);
+        assert_eq!(what_is_said(&round, Some(&played), 2), Said::BrokeUnder);
+        // With no slide played here, nobody to blame.
+        assert_eq!(what_is_said(&round, None, 1), Said::BrokeUnder);
+        // Two meeting head on and both gone with the ice: one line, said of
+        // either; one of them still on what is left, theirs alone.
+        let (mut round, played) = slid(vec![Some((-0.8, 0.0)), Some((0.8, 0.0)), Some((0.0, 2.4)), Some((-2.0, -1.5))], vec![(3.0, 0.0), (-3.0, 0.0), (0.0, 0.0), (0.0, 0.0)]);
+        assert_eq!((played.ending.by[0], played.ending.by[1]), (Some(1), Some(0)), "{:?}", played.ending);
+        assert_eq!(what_is_said(&round, Some(&played), 0), Said::EachOtherOnto(1));
+        assert_eq!(what_is_said(&round, Some(&played), 1), Said::EachOtherOnto(0));
+        round.out[0] = None;
+        assert_eq!(what_is_said(&round, Some(&played), 1), Said::KnockedOnto(0));
     }
 
     #[test]

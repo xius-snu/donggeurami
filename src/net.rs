@@ -229,6 +229,14 @@ pub(crate) struct Link {
     linked_to: Option<SocketAddr>,
     /// To be connected again from the start, as someone new.
     again: bool,
+    /// The plot of the town the server last stood you by since the app was
+    /// opened ([`Tell::Arrive`] on the town), whatever has become of the
+    /// connection since; none until it has stood you anywhere. Said with
+    /// every hello ([`Ask::Hello`]): with none, where you stand is only
+    /// where this device guessed your plot to be (`land::thrown`), and the
+    /// server stands you by the plot you have; with one, it leaves you
+    /// where you are while that plot is yours still.
+    plot: Option<u8>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -284,6 +292,7 @@ impl Link {
             answer: None,
             linked_to: None,
             again: false,
+            plot: None,
         }
     }
 
@@ -326,6 +335,8 @@ impl Link {
         }
         self.device = device();
         self.again = true;
+        // Someone new has been stood nowhere yet.
+        self.plot = None;
     }
 }
 
@@ -529,6 +540,7 @@ fn link(
                 asks.write(Ask::Hello {
                     venue,
                     spot: spot_of(at, riding, &cars),
+                    plot: link.plot,
                 });
                 // And to be told of the channel of the town it is let into,
                 // whose plot is whose and who is in their car (`lobby::
@@ -700,11 +712,16 @@ struct GamesTold<'w> {
 /// where the server stands you where its game is played: from the waiting
 /// room to where play begins, from one table to the next. Anywhere else it
 /// is where you stood as you came online, and you stay where you have got
-/// to since.
+/// to since: which the server says only of someone it left by the plot
+/// that was theirs already ([`Link::plot`]); anyone else it stands in
+/// front of the plot they have, facing it, the camera behind them
+/// (`lobby::send`), and in their car as much further out as the car
+/// reaches toward the plot, which it would otherwise stand over.
 #[allow(clippy::too_many_arguments)]
 fn hear(
     mut tells: MessageReader<Tell>,
     mut online: ResMut<Online>,
+    mut link: ResMut<Link>,
     profile: Res<Profile>,
     mut asks: MessageWriter<Ask>,
     mut me: Query<(Entity, &mut Seat, &mut Balance), With<Player>>,
@@ -712,6 +729,7 @@ fn hear(
     mut orbit: ResMut<OrbitCamera>,
     cars: car::Cars,
     mut games: GamesTold,
+    (driving, my_car): (Res<crate::drive::Driving>, Query<&crate::drive::Shape, With<crate::drive::MyCar>>),
 ) {
     for tell in tells.read() {
         let Ok((you, mut seat, mut balance)) = me.single_mut() else {
@@ -735,6 +753,11 @@ fn hear(
             } => {
                 online.arrival = *arrival;
                 online.venue = Some(*venue);
+                // By this plot of the town, from here on, however the
+                // connection goes ([`Link::plot`]).
+                if *venue == Venue::Town && link.plot != Some(*arrives) {
+                    link.plot = Some(*arrives);
+                }
                 // In a game of Bridge Wars too (`arena`, since 2026-11-08):
                 // the server seats you in its waiting room, sends you to
                 // your island, and stands you up again where your seat
@@ -751,7 +774,17 @@ fn hear(
                             lobby::put(&mut bodies, &mut orbit, you, *venue, at);
                         }
                     }
-                    None => lobby::send(&mut bodies, &mut orbit, you, *venue, seat.0),
+                    None => match my_car.single() {
+                        Ok(shape) if driving.on() && *venue == Venue::Town => {
+                            let mut at = crate::island::arrival_of_a_person(*venue, seat.0);
+                            let out = at.back().xz().normalize_or_zero();
+                            let reach = driving.reach(shape, -out);
+                            info!("stood by your plot in your car, {reach:.2} m further out than on foot: as far as the car reaches toward it");
+                            at.translation += out.extend(0.0).xzy() * reach;
+                            lobby::put(&mut bodies, &mut orbit, you, *venue, at);
+                        }
+                        _ => lobby::send(&mut bodies, &mut orbit, you, *venue, seat.0),
+                    },
                 }
             }
             // Someone's punch landed on you: knocked back from where they
@@ -828,8 +861,13 @@ fn hear(
             | Tell::Rank(_)
             // An anchor's laser has shot someone (`arena::laser`).
             | Tell::Zapped { .. }
+            // A trap of yours has shut on someone (`snare`).
+            | Tell::Snapped { .. }
             // Who rides in whose car (`passenger`).
-            | Tell::Passengers(_) => {}
+            | Tell::Passengers(_)
+            // What came of asking for your sign to say something
+            // (`land::sign`).
+            | Tell::Land(_) => {}
         }
     }
 }

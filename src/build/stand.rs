@@ -107,6 +107,15 @@ const SAME: f32 = 1e-3;
 /// How long "It has to stand on your land." is up, in seconds.
 const SAID_SECS: f32 = 2.5;
 
+/// Whether a house is thrown away by its bin, taking what stands in it into
+/// the bag (Hajun, 2026-11-25: "when u delete a house all the furnitures in
+/// that house should disappear"). Off since 2026-12-06, the house being the
+/// plot's own and never the bag's (Hajun, 2026-12-05: "instead i will make it
+/// so its not an item, but rather like a plot setting. so every plot will
+/// always have 1 house shape"): its menu has a gear where the bin is
+/// (`editor::Gear`), and a bin asked for all the same does nothing to it.
+pub(crate) const BIN_A_HOUSE: bool = false;
+
 /// Your own plot of the town, while you are in the town and its plots have
 /// been read: the square of it, whether you are standing on it, or within
 /// a few steps of it (`customize::NEAR`), and whether a house of yours
@@ -207,7 +216,7 @@ pub(super) struct Rides {
 /// `host` does and fills `bounds`: over it, and on it, its foot higher than
 /// a little over the floor under the piece and no higher than its top. A
 /// thing on the floor between a table's legs is not on the table.
-fn stands_on(host: &Transform, bounds: &super::Bounds, at: Vec3) -> bool {
+pub(super) fn stands_on(host: &Transform, bounds: &super::Bounds, at: Vec3) -> bool {
     let own = host.compute_affine().inverse().transform_point3(at);
     own.x >= bounds.low.x
         && own.x <= bounds.high.x
@@ -497,6 +506,11 @@ fn note_edits(
                 let Ok((piece, stood)) = mine.get(target) else {
                     continue;
                 };
+                // The house of the plot is never thrown away (since
+                // 2026-12-06): its menu has the gear instead.
+                if piece.def.mount == Mount::House && !BIN_A_HOUSE {
+                    continue;
+                }
                 let house = piece.def.mount == Mount::House;
                 // What stood on its floors, upstairs or down, or on it: what
                 // rides in or on it, it having been picked up to be binned,
@@ -896,7 +910,7 @@ fn keep_mine(
     bag: Res<Bag>,
     home: Res<Home>,
     stock: Res<Stock>,
-    mut mine: Query<(Entity, &Piece, &mut Stood, &mut Transform, Has<Ghost>, Has<Displaced>), With<Mine>>,
+    mut mine: Query<(Entity, &Piece, &mut Stood, &mut Transform, Has<Ghost>, Has<Displaced>, Option<&ChildOf>), With<Mine>>,
     walls: Query<(Entity, &Wall, &ChildOf)>,
     (mut waiting, mut on): (Local<bool>, Local<Option<Yard>>),
     mut reshape: ResMut<Reshape>,
@@ -906,7 +920,7 @@ fn keep_mine(
         return;
     };
     let moved = *on != Some(yard);
-    let displaced = mine.iter().any(|(.., displaced)| displaced);
+    let displaced = mine.iter().any(|(_, _, _, _, _, displaced, _)| displaced);
     if !(bag.is_changed() || moved || displaced || *waiting) {
         return;
     }
@@ -918,14 +932,29 @@ fn keep_mine(
         .iter()
         .find(|(_, piece, stood, ..)| piece.def.mount == Mount::House && wanted(stood.id, piece.def.kind).is_some())
         .map(|(house, ..)| house);
+    // A house that goes takes what is in its walls with it: a house changed
+    // for another under its number (`house`, since 2026-12-06) among them,
+    // whose doors and windows stand again in the new one's walls once
+    // those are made, whatever order they come in here.
+    let going: HashSet<Entity> = mine
+        .iter()
+        .filter(|(_, piece, stood, ..)| piece.def.mount == Mount::House && wanted(stood.id, piece.def.kind).is_none())
+        .map(|(house, ..)| house)
+        .collect();
     // What stands and should not goes; what stands in the wrong place is
     // stood in the right one.
     let mut standing: Vec<u32> = Vec::new();
-    for (entity, piece, mut stood, mut place, ghost, displaced) in &mut mine {
+    for (entity, piece, mut stood, mut place, ghost, displaced, parent) in &mut mine {
         let Some(wanted) = wanted(stood.id, piece.def.kind) else {
-            commands.entity(entity).despawn();
+            // A door or a window going back as its house is changed may be
+            // gone already, with the house it was in.
+            commands.entity(entity).try_despawn();
             continue;
         };
+        if parent.is_some_and(|parent| going.contains(&parent.parent())) {
+            *waiting = true;
+            continue;
+        }
         standing.push(stood.id);
         if ghost {
             continue;
@@ -951,11 +980,17 @@ fn keep_mine(
         };
         let tag = (Mine, Stood { id: stood.id, at: stood.at }, tappable(def));
         match raise(&mut commands, &stock, def, &stood.at, (&yard, home.venue), house, &walls, tag) {
-            // A game's, to go with it.
-            Some(piece) if home.in_game => {
-                commands.entity(piece).insert(InGame);
+            Some(piece) => {
+                // A game's, to go with it.
+                if home.in_game {
+                    commands.entity(piece).insert(InGame);
+                }
+                // The house of your plot: a gear where the bin is, for its
+                // settings (`house`).
+                if def.mount == Mount::House {
+                    commands.entity(piece).insert(editor::Gear);
+                }
             }
-            Some(_) => {}
             None if def.on_wall() => *waiting = true,
             None => {}
         }
@@ -974,7 +1009,7 @@ fn keep_theirs(
     deeds: Res<Deeds>,
     plots: Res<Plots>,
     stock: Res<Stock>,
-    mut pieces: Query<(Entity, &Piece, &mut TheirPiece, &mut Transform)>,
+    mut pieces: Query<(Entity, &Piece, &mut TheirPiece, &mut Transform, Option<&ChildOf>)>,
     walls: Query<(Entity, &Wall, &ChildOf)>,
     mut waiting: Local<bool>,
     mut reshape: ResMut<Reshape>,
@@ -993,20 +1028,33 @@ fn keep_theirs(
         let stood = theirs.0.get(&who)?.iter().find(|stood| stood.id == id && stood.kind == kind)?;
         Some((stood, plot))
     };
-    let houses: Vec<(u64, Entity)> = pieces
-        .iter()
-        .filter(|(_, piece, ..)| piece.def.mount == Mount::House)
-        .map(|(house, _, theirs, _)| (theirs.who, house))
-        .collect();
+    // The houses that stay, and those that go (a house changed for another
+    // under its number among them, since 2026-12-06): what is in the walls
+    // of one that goes goes with it, and stands again in the new one's.
+    let (mut houses, mut going): (Vec<(u64, Entity)>, HashSet<Entity>) = (Vec::new(), HashSet::new());
+    for (house, piece, theirs, ..) in &pieces {
+        if piece.def.mount != Mount::House {
+            continue;
+        }
+        if wanted(theirs.who, theirs.id, piece.def.kind).is_some() {
+            houses.push((theirs.who, house));
+        } else {
+            going.insert(house);
+        }
+    }
     let house_of = |who: u64| houses.iter().find(|(whose, _)| *whose == who).map(|&(_, house)| house);
     let mut standing: Vec<(u64, u32)> = Vec::new();
-    for (entity, piece, mut stood, mut place) in &mut pieces {
+    for (entity, piece, mut stood, mut place, parent) in &mut pieces {
         let Some((wanted, plot)) = wanted(stood.who, stood.id, piece.def.kind) else {
             // A house takes what is in its walls with it: those are gone
             // already by the time their own turn comes.
             commands.entity(entity).try_despawn();
             continue;
         };
+        if parent.is_some_and(|parent| going.contains(&parent.parent())) {
+            *waiting = true;
+            continue;
+        }
         standing.push((stood.who, stood.id));
         if stood.at == wanted.at && stood.plot == plot {
             continue;
@@ -1408,19 +1456,18 @@ mod tests {
     }
 
     #[test]
-    fn a_house_binned_takes_what_stood_on_its_floors_into_the_bag_with_it() {
+    fn a_house_is_never_binned_and_what_stands_in_it_stays() {
         use bevy::ecs::system::RunSystemOnce;
 
         use super::super::Rooms;
-        // Hajun, 2026-11-25: "when u delete a house all the furnitures in
-        // that house should disappear": a bed left upstairs stood in the
-        // air, unseen, and in the next house put down.
+        // Until 2026-12-06 a house binned took what stood on its floors into
+        // the bag with it (Hajun, 2026-11-25: "when u delete a house all the
+        // furnitures in that house should disappear"). Since, the house is
+        // the plot's own, chosen and changed and never thrown away (its menu
+        // has the gear where the bin is, `editor::Gear`): asked to all the
+        // same, nothing happens to it or to anything in it.
         let ground = |x: f32, y: f32, z: f32| At::Ground { x, y, z, yaw: 0.0 };
         let door_at = At::Wall { wall: 0, along: 1.0, up: 0.0, face: 1 };
-        // A house of two floors, 8 by 6, with a door in its wall, a bed on
-        // each floor and a chandelier under the upper one; and a lamp out on
-        // the plot. Twice over: the house picked up and then binned, as the
-        // menu does it, and binned with nothing picked up.
         for picked_up in [true, false] {
             let mut world = World::new();
             world.init_resource::<Messages<Edit>>();
@@ -1428,65 +1475,47 @@ mod tests {
             world.init_resource::<Bag>();
             world.init_resource::<Reshape>();
             world.insert_resource(Online::default());
-            {
+            let house = {
                 let mut bag = world.resource_mut::<Bag>();
-                for kind in ["square_house_two_floor", "classic_door", "singlebed", "singlebed", "chandelier"] {
+                bag.has.floors.square = 2;
+                let (mut workings, banked) = (roundtown_net::bag::Workings::default(), roundtown_net::bag::Banked::default());
+                roundtown_net::bag::choose(&mut bag.has, &mut workings, &banked, roundtown_net::bag::Shape::Square, 2, &[], &[]).unwrap();
+                let house = bag.has.house().map(|house| house.id).unwrap();
+                for kind in ["classic_door", "singlebed"] {
                     bag.has.buy(kind, 1_000_000).unwrap();
                 }
-                // Where the bag has each, in the plot's own space: the plot's
-                // middle is (10, 0, 10) in the world here.
-                for (id, kind, at) in [
-                    (1, "square_house_two_floor", ground(0.0, 0.0, 0.0)),
-                    (2, "classic_door", door_at),
-                    (3, "singlebed", ground(2.0, 0.1, 1.0)),
-                    (4, "singlebed", ground(-1.0, 5.1, -1.0)),
-                    (5, "chandelier", ground(0.0, 3.0, 0.0)),
-                    (6, "streetlamp", ground(10.0, 0.0, 0.0)),
-                ] {
-                    bag.has.put(id, kind, at).unwrap();
-                }
-            }
-            let bounds = Bounds {
-                low: Vec3::new(-4.0, 0.0, -3.0),
-                high: Vec3::new(4.0, 10.0, 3.0),
+                bag.has.put(house + 1, "classic_door", door_at).unwrap();
+                bag.has.put(house + 2, "singlebed", ground(-1.0, 5.1, -1.0)).unwrap();
+                house
             };
-            let floors = Rooms(vec![
-                (Vec3::new(-4.0, 0.0, -3.0), Vec3::new(4.0, 0.1, 3.0)),
-                (Vec3::new(-4.0, 5.0, -3.0), Vec3::new(4.0, 5.1, 3.0)),
-            ]);
             let spawn = |world: &mut World, id: u32, kind: &str, at: At, place: Vec3| {
                 world.spawn((Mine, Piece { def: def(kind) }, Stood { id, at }, Transform::from_translation(place))).id()
             };
-            let house = spawn(&mut world, 1, "square_house_two_floor", ground(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 10.0));
-            world.entity_mut(house).insert((floors, bounds));
-            let door = spawn(&mut world, 2, "classic_door", door_at, Vec3::new(10.0, 0.1, 7.0));
-            world.entity_mut(door).insert(ChildOf(house));
-            let below = spawn(&mut world, 3, "singlebed", ground(2.0, 0.1, 1.0), Vec3::new(12.0, 0.1, 11.0));
-            let upstairs = spawn(&mut world, 4, "singlebed", ground(-1.0, 5.1, -1.0), Vec3::new(9.0, 5.1, 9.0));
-            let hung = spawn(&mut world, 5, "chandelier", ground(0.0, 3.0, 0.0), Vec3::new(10.0, 3.0, 10.0));
-            let lamp = spawn(&mut world, 6, "streetlamp", ground(10.0, 0.0, 0.0), Vec3::new(20.0, 0.0, 10.0));
+            let home = spawn(&mut world, house, "square_house_two_floor", ground(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 10.0));
+            world.entity_mut(home).insert((
+                Rooms(vec![
+                    (Vec3::new(-4.0, 0.0, -3.0), Vec3::new(4.0, 0.1, 3.0)),
+                    (Vec3::new(-4.0, 5.0, -3.0), Vec3::new(4.0, 5.1, 3.0)),
+                ]),
+                Bounds {
+                    low: Vec3::new(-4.0, 0.0, -3.0),
+                    high: Vec3::new(4.0, 10.0, 3.0),
+                },
+            ));
+            let door = spawn(&mut world, house + 1, "classic_door", door_at, Vec3::new(10.0, 0.1, 7.0));
+            world.entity_mut(door).insert(ChildOf(home));
+            let upstairs = spawn(&mut world, house + 2, "singlebed", ground(-1.0, 5.1, -1.0), Vec3::new(9.0, 5.1, 9.0));
             if picked_up {
-                world.write_message(Edit::Opened(house));
+                world.write_message(Edit::Opened(home));
                 world.run_system_once(note_edits).unwrap();
                 world.resource_mut::<Messages<Edit>>().clear();
-                world.entity_mut(house).insert(Ghost);
-                assert!([below, upstairs, hung].iter().all(|&thing| world.get::<Rides>(thing).is_some()));
+                world.entity_mut(home).insert(Ghost);
             }
-            world.write_message(Edit::Trash(house));
+            let before = world.resource::<Bag>().has.clone();
+            world.write_message(Edit::Trash(home));
             world.run_system_once(note_edits).unwrap();
-            // Everything of the house's in the bag, the lamp outside it as it
-            // was; what was on its floors gone from the world at once (the
-            // house and its door go as the menu's asks are done).
-            let standing: Vec<u32> = world.resource::<Bag>().has.stands.iter().map(|stood| stood.id).collect();
-            assert_eq!(standing, [6], "picked up first: {picked_up}");
-            for thing in [below, upstairs, hung] {
-                assert!(world.get_entity(thing).is_err(), "{thing}, picked up first: {picked_up}");
-            }
-            assert!(world.get_entity(lamp).is_ok() && world.get::<Displaced>(lamp).is_none());
-            // In the bag still, every one of them, to be brought out again.
-            let bag = world.resource::<Bag>();
-            assert_eq!(bag.has.count("singlebed"), 2);
-            assert_eq!(bag.has.count("chandelier"), 1);
+            assert_eq!(world.resource::<Bag>().has, before, "picked up first: {picked_up}");
+            assert!(world.get_entity(upstairs).is_ok() && world.get_entity(door).is_ok(), "picked up first: {picked_up}");
         }
     }
 

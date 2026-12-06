@@ -6,19 +6,19 @@ Start   Everyone starts where they stand as the countdown ends (in the sea: on t
 
 Turn 1   The whole island. 12 s to aim
 
-Turn 2-12   The island shrinks toward its middle after every turn, keeping 85% of its size each time: a lot at first, less and less after (85%, 72%, 61%, 52%, 44%, 38%, 32%, 27%, 23%, 20%, 17% of its first size). 10 s to aim
+Turn 2-12   After every turn the edge of the ice breaks off, and how much and where are thrown afresh for each break of each game: it keeps between about 51% and 97% of its size (thrown from 55% to 95%, mostly the gentler end, then drawn a quarter of the way back toward what it used to be in that turn, and never more than 97%), about 85% one break with another, and never far from what it used to be in that turn (72% to 130% of 85%, 72%, 61%, 52%, 44%, 38%, 32%, 27%, 23%, 20%, 17% of its first size); and it goes all round evenly, or as a bite out of one side, two bites, or a straight cut, or some of each. The first break is mild (it keeps at least 80%, its bite no more than halfway in). What will break is shown thin and cracked from the start of the turn, and the first turn's while the table counts down. 10 s to aim
 
-Turn 13   14% of the island. Last turn: after it the ice is gone
+Turn 13   The last turn: after it the ice is gone
 
 End   The last player on the ice wins. (Most games end around turn 4)
 
-Bots   Play boldly: they go for knocking others off more than for staying safe deep in the ice, and seldom stand still
+Bots   Six kinds (hunter, sniper, dodger, counter, feinter, wildcard), no two alike at a table. Before the game they walk as fast as people to where their kind would stand (the middle, away from everyone, beside a person, or the side away from the first break), and some change their mind in the last seconds. Each turn they weigh their moves against guesses at what everyone else will do, and take a good one by chance: how bold they are is thrown every turn. They never slide into the sea or onto breaking ice unless it is a real chance to knock someone off, and on a small island they never just push. Higher levels see more moves and guesses, remember what each player has done this game, and aim truer
 
 
 
 ###### One turn, in order:
 
-1. Aim (12 s on turn 1, then 10 s): everyone picks a direction and a power in secret. Ends early when every real player presses Ready
+1. Aim (12 s on turn 1, then 10 s): everyone picks a direction and a power in secret. Ends early when every real player presses Ready, but never before the bots have thought it through (at Grandmaster about two seconds, at Bronze a third of one)
 
 2. Reveal (0.8 s): everyone's arrow is shown
 
@@ -38,7 +38,7 @@ Check button: Ready
 
 No direction picked = you stay where you are
 
-Jump button (under the check button, the lobby's size): jump any time, just for fun; not from when the aim's time is up until the slide is over. Everyone sees it, and some bots hop now and then
+Jump button (directly left of the check button, the check's size; the check stands where the lobby's jump button is, the chat's bubble over the jump button): jump any time, just for fun; not from when the aim's time is up until the slide is over. Everyone sees it, and some bots hop now and then
 
 
 
@@ -54,6 +54,8 @@ Watch or Leave. Your place is kept and paid either way
 
 Places: whoever stayed on longer is higher. Out at the same moment = shared place
 
+Knock offs (the results' score): everyone you were the last to hit in a slide, going into them, who went into the sea in it, or onto ice that broke at the end of that turn. Nobody's if they slid off alone, or ran into someone standing and bounced off. Two going at each other: each the other's. A hits B into C, C goes in: B's. The chat says each: "Mochi knocked Dubu into the sea", "Mochi knocked Dubu onto breaking ice"
+
 
 
 ###### Coins:
@@ -63,6 +65,12 @@ Entry: 100
 1st: 400 (+300) | 2nd: 200 (+100) | 3rd: 150 (+50) | 4th: 0 (-100)
 
 Out at the same moment = the places they take up, shared (all four at once: 187 each)
+
+
+
+###### SR:
+
+Your place moves your SR as in every game, and each knock off adds +3 on top, won or lost: +9 at most a game
 
 
 

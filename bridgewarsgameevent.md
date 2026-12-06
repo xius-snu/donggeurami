@@ -110,6 +110,10 @@ Leap Potion: 1 amethyst (after drinking time 1.6s, you get 5x jump height jump b
 
 
 
+Trap: 2 amethyst (since 2026-12-06: "similar ux as dynamite where u throw the trap at a certain place, and when it lands, after 0.5s it activates and turns invisible (and semi invisible for the team who threw it so u can see where u put ur own trap) ... when someone step on it, it gives alert to the person who threw that trap that "Someone stepped on your trap!" and the person trapped is stuck there for 10seconds, they can still attack and rotate but not move. can be used on bridge" - thrown as dynamite is, hold\&drag\&letgo, 2.5m to 10m, a tap throws it 4.5m ahead; armed 0.5s after it lands, and from then drawn faint for your team and not at all for anyone else; whoever of another team steps on it (a foot within 0.65m of its middle, 0.85m of yours; a jump over it clears it) is held where it lies for 10s: turning, attacking and using their buttons, but not walking, jumping or building, hit but not knocked back, with the trap shut at their feet and the seconds over them for everyone to see; "Someone stepped on your trap!" to whoever threw it, "You're trapped!" to whoever it holds; gone once it has caught someone; never set off by your own team or by a zombie; a dynamite's or a fireball's blast takes it, and it falls with the bridge it lies on; once let go, they are caught by no trap for 2.5s; can stack up to 3 times, and 3 of each person's lie at once at most, a 4th taking the oldest's place; the 5th card of the item shop's second row)
+
+
+
 &#x20;
 
 

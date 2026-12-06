@@ -222,19 +222,29 @@ impl Sort {
     }
 }
 
+/// Whether the houses are among what the window shows, in the shop and in
+/// what you own. Off since 2026-12-06 (Hajun, 2026-12-05: "i think for the
+/// house shape, remove it from the inventory and shop. instead i will make
+/// it so its not an item, but rather like a plot setting"): the house of
+/// your plot is chosen and changed by its own windows (`build::house`), and
+/// none is ever in a bag (`roundtown_net::bag::Shape`).
+pub(crate) const HOUSES: bool = false;
+
 /// What kind of thing something is, in the order the window shows the
 /// kinds in (Hajun, 2026-11-25: "grouped by category first like furnitures
 /// together, foundation (house models) together, cars together ... for
 /// "All" furniture should come first", and what you own "same category
 /// order (furniture, then house models, then cars)"): furniture, the
-/// painting and the street lamp among it; the houses, House Builder's
-/// Foundation; the doors and windows that go in them, after them as in
-/// House Builder's shop (mine: his list does not say); and the cars.
+/// painting, the street lamp and since 2026-12-06 the doors and windows
+/// among it (Hajun, 2026-12-05: "in the shop, i think the doors and windows
+/// should be same category as the furnitures, so should be at the top
+/// rather than below the house shapes"; after the houses, as in House
+/// Builder's shop, until then); the houses, House Builder's Foundation,
+/// while there are any ([`HOUSES`]); and the cars.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Kind {
     Furniture,
     Houses,
-    Openings,
     Cars,
     Other,
 }
@@ -245,7 +255,6 @@ impl Kind {
             Group::Vehicles => Kind::Cars,
             Group::Buildings => match PIECES.iter().find(|def| def.kind == thing.kind).map(|def| def.tab) {
                 Some(BuildTab::Foundation) => Kind::Houses,
-                Some(BuildTab::Openings) => Kind::Openings,
                 _ => Kind::Furniture,
             },
             Group::Utilities | Group::Cosmetics => Kind::Other,
@@ -271,6 +280,7 @@ fn shown_in(tab: Tab, sort: Sort, has: &roundtown_net::bag::Bag, in_game: bool) 
     let mut shown: Vec<(&'static Thing, u16)> = THINGS
         .iter()
         .filter(|thing| !in_game || thing.stands())
+        .filter(|thing| HOUSES || !roundtown_net::bag::is_house(thing.kind))
         .map(|thing| (thing, has.free(thing.kind)))
         .filter(|&(thing, free)| match sort {
             Sort::Owned => free > 0,
@@ -1444,10 +1454,13 @@ mod tests {
         assert_eq!(kinds(shown(Tab::Inventory, Sort::Of(Group::Buildings), &bag)), [(LAMP, 1)]);
         assert_eq!(kinds(shown(Tab::Inventory, Sort::Of(Group::Vehicles), &bag)), [(CAR, 1)]);
         assert!(shown(Tab::Inventory, Sort::Of(Group::Cosmetics), &bag).is_empty());
-        // The shop: everything there is, 118 things since 2026-11-25, and
-        // what is owned.
-        assert_eq!(shown(Tab::Shop, Sort::All, &bag).len(), THINGS.len());
-        assert_eq!(shown(Tab::Shop, Sort::Of(Group::Buildings), &bag).len(), 95);
+        // The shop: everything there is, 118 things since 2026-11-25, but
+        // the 21 houses since 2026-12-06 ([`HOUSES`], off), and what is
+        // owned.
+        let houses = THINGS.iter().filter(|thing| roundtown_net::bag::is_house(thing.kind)).count();
+        assert_eq!(houses, 21);
+        assert_eq!(shown(Tab::Shop, Sort::All, &bag).len(), THINGS.len() - houses);
+        assert_eq!(shown(Tab::Shop, Sort::Of(Group::Buildings), &bag).len(), 95 - houses);
         assert_eq!(shown(Tab::Shop, Sort::Of(Group::Vehicles), &bag).len(), 23);
         assert_eq!(kinds(shown(Tab::Shop, Sort::Owned, &bag)), [(LAMP, 1), (CAR, 1)]);
         assert!(shown(Tab::Shop, Sort::Of(Group::Utilities), &bag).is_empty());
@@ -1504,19 +1517,21 @@ mod tests {
             }
         }
         // Everything, in the shop: furniture first, a common thing the
-        // first of all; the houses after the last of the furniture, from
-        // the Square House to those of ten floors; the doors and windows;
-        // and the cars, ending with the Yang.
+        // first of all, and the doors and windows among it (since
+        // 2026-12-06: after the houses until then); no house, none being
+        // sold ([`HOUSES`], off); and the cars, ending with the Yang.
         let shop: Vec<&Thing> = shown(Tab::Shop, Sort::All, &everything).into_iter().map(|(thing, _)| thing).collect();
         let kinds: Vec<Kind> = shop.iter().map(|thing| Kind::of(thing)).collect();
         let first = |kind: Kind| kinds.iter().position(|&each| each == kind).unwrap();
         assert_eq!((shop[0].kind, shop[0].rarity), ("cafechair", Rarity::Common));
         assert_eq!(kinds[0], Kind::Furniture);
-        assert!(first(Kind::Furniture) < first(Kind::Houses) && first(Kind::Houses) < first(Kind::Openings) && first(Kind::Openings) < first(Kind::Cars));
-        assert_eq!(shop[first(Kind::Houses)].kind, "square_house");
-        assert_eq!(shop[first(Kind::Houses) - 1].rarity, Rarity::Legendary, "the chandelier or the street lamp, the rarest furniture");
-        assert_eq!(shop[first(Kind::Openings) - 1].rarity, Rarity::Transcendent, "a house of ten floors");
-        assert_eq!(shop[first(Kind::Openings)].kind, "classic_door");
+        assert!(shop.iter().all(|thing| !roundtown_net::bag::is_house(thing.kind)));
+        assert!(kinds[..first(Kind::Cars)].iter().all(|&kind| kind == Kind::Furniture));
+        for opening in ["classic_door", "classic_door_with_window", "glass_double_door", "square_window", "wide_window"] {
+            let at = shop.iter().position(|thing| thing.kind == opening).unwrap();
+            assert!(at < first(Kind::Cars) && shop[at].rarity == Rarity::Common, "{opening}");
+        }
+        assert_eq!(shop[first(Kind::Cars) - 1].rarity, Rarity::Legendary, "the chandelier or the street lamp, the rarest furniture");
         assert_eq!(shop.last().map(|thing| thing.kind), Some("yang"));
         assert_eq!(shop[first(Kind::Cars)].rarity, Rarity::Rare);
         assert!(shop.iter().any(|thing| thing.kind == "painting" && Kind::of(thing) == Kind::Furniture));
@@ -1530,9 +1545,7 @@ mod tests {
             sorted
         });
         assert_eq!(bag[0].rarity, Rarity::Legendary, "the rarest furniture");
-        let houses = bag.iter().position(|thing| Kind::of(thing) == Kind::Houses).unwrap();
-        assert_eq!(bag[houses].rarity, Rarity::Transcendent);
-        assert_eq!(bag[houses].kind, "square_house_ten_floor");
+        assert!(bag.iter().all(|thing| !roundtown_net::bag::is_house(thing.kind)));
         let cars = bag.iter().position(|thing| Kind::of(thing) == Kind::Cars).unwrap();
         assert_eq!(bag[cars].kind, "yang");
         assert_eq!(bag.last().map(|thing| thing.rarity), Some(Rarity::Rare));

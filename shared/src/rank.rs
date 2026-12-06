@@ -35,11 +35,17 @@
 //! the bottom half never gains. **Tiers** are Hajun's bands ([`Tier`]);
 //! three games of protection after going up one ([`GUARD`]); from Diamond,
 //! a week away loses 12 a day, never under 1500 ([`decay`]). **Seasons**
-//! run two months ([`Season`]); at the end of one, gems by the best tier
-//! reached and a title for each game played in ([`gems_for`], [`Title`]),
-//! MMR pulled a fifth of the way to the game's middle ([`RESET`]), and SR
-//! back at 600, to climb again. **Top 100**: the hundred highest SR among
-//! those Master or above with twenty games of the season ([`TOP`]).
+//! run three days (since 2026-12-06, Hajun's "for now"; two months until
+//! then; [`Season`], [`Calendar`]); at the end of one, gems by the best
+//! tier reached and **a title for each game played in, the only titles
+//! there are** ([`gems_for`], [`Title`]: "S1 Grandmaster Bridge Wars", or
+//! "S1 Top 2 Bridge Wars" for the Top 100), and **a soft reset**
+//! ([`Rating::roll_into`]): SR pulled 35% of the way back to 600
+//! ([`soft_reset`]) and MMR a tenth of the way to the game's middle
+//! ([`RESET`]), where SR went back to 600 for everyone, to climb again.
+//! **The climb is a newcomer's, once in a rating's life**, never again at
+//! a new season. **Top 100**: the hundred highest SR among those Master or
+//! above with five games of the season ([`TOP`]).
 //!
 //! **The computer's levels** ([`pick_tier`]): each of the computer's
 //! players at a table is one of the seven tiers, thrown about the average
@@ -112,14 +118,18 @@ pub const CLIMB_LAST: f32 = 30.0;
 /// How far past where the rating has someone (their MMR) their SR climbs,
 /// before it moves as games go and settles back to it ([`PULL`]): so that
 /// thirds and seconds by turns, which is about where an ordinary player
-/// comes, are Gold by the fifth game as well. A climb is once a season:
-/// once over, SR is never climbed again until the next ([`Rating::placing`]).
+/// comes, are Gold by the fifth game as well. **A climb is once in a
+/// rating's life** (since 2026-12-06; once a season until then, when a new
+/// season put everyone back at 600): once over, SR is never climbed again
+/// ([`Rating::placing`]), and a new season neither begins one again nor
+/// ends one that is not over yet.
 pub const CLIMB_PAST: f32 = 40.0;
-/// How unsure the rating is of someone new, and of someone back for a new
-/// season at the least ([`RESET`]), in SR: as wide as a band and a fifth
-/// either way, the first (350 until the same day: five firsts placed a
-/// newcomer at MMR 2,186, five lasts at SR 1; Hajun's word for it since is
-/// "semi-fast"); half a band, the second.
+/// How unsure the rating is of someone new, in SR: as wide as a band and a
+/// fifth either way (350 until the same day: five firsts placed a newcomer
+/// at MMR 2,186, five lasts at SR 1; Hajun's word for it since is
+/// "semi-fast"); and the most a new season adds to how unsure it is of
+/// someone ([`Rating::roll_into`]), half a band (what everyone was at the
+/// least after a new season, until 2026-12-06).
 pub const START_SIGMA: f32 = 300.0;
 pub const SEASON_SIGMA: f32 = 125.0;
 /// How unsure a rating grows again each game, so that it never stops
@@ -146,15 +156,45 @@ pub const DECAY_FROM: u16 = 1500;
 pub const DECAY_AFTER: u64 = 7 * DAY;
 pub const DECAY_A_DAY: u16 = 12;
 /// The Top 100: how many, from what SR, and with how many games of the
-/// season.
+/// season (five since 2026-12-06, twenty until then, which is a lot to
+/// play in a season of three days; mine, with Hajun's seasons).
 pub const TOP: usize = 100;
 pub const TOP_FROM: u16 = 1750;
-pub const TOP_GAMES: u32 = 20;
+pub const TOP_GAMES: u32 = 5;
 /// At a new season: how much of how far MMR was from the game's middle it
-/// keeps.
-pub const RESET: f32 = 0.8;
+/// keeps (Hajun, 2026-12-05: "including even softer mmr reset as well": a
+/// tenth of the way back, where SR goes 35% of its way; a fifth until
+/// then).
+pub const RESET: f32 = 0.9;
+/// At a new season: how much of how far SR was from where everyone begins
+/// ([`START_SR`]) it keeps, in hundredths ([`soft_reset`]).
+pub const SR_KEEPS: i32 = 65;
 /// A day, in seconds.
 pub const DAY: u64 = 86_400;
+/// **When season 1 ends, in seconds since 1970**: 2026-12-09 00:00 in
+/// Korea (2026-12-08 15:00 UTC), the third midnight there after the day
+/// this was written. Season 1 is the one that was running when seasons
+/// became three days long, so it ends when this says and not three days
+/// after anything: **set it, on the day the server with this is deployed,
+/// to the third midnight in Korea after that day**, and build the app with
+/// the same number. A midnight in Korea is a number that is 54,000 more
+/// than a whole count of days (a test keeps it one).
+pub const SEASON_1_ENDS: u64 = 1_796_742_000;
+/// How long every season after the first is: three days (Hajun,
+/// 2026-12-05: "i think each season should be 3 days for now"), so each
+/// ends at a midnight in Korea too.
+pub const SEASON_LENGTH: u64 = 3 * DAY;
+/// **Whether your rank in a game as it is now is a title to wear**
+/// ([`Worn::Rank`], "Gold Bridge Wars", since 2026-12-03): off since
+/// 2026-12-06 (Hajun, 2026-12-05: "remove the current title thing where
+/// the title is based on the current rank - it should instead only be
+/// given out at the end of season, as the rank that u finished that season
+/// with for each minigame that u atleast played 1 game"). Off, nobody has
+/// one ([`rank_title`]), nobody may wear one, and whoever chose one is
+/// seen in Newcomer until they choose again ([`Worn::allowed`]). People
+/// are still called by their rank in a rated game ([`game_at`]): that is
+/// no title.
+pub const RANK_TITLES: bool = false;
 
 /// How much luck each game has, in SR: the room a single game's play has
 /// about someone's skill. Bigger spreads the same people wider over the
@@ -245,6 +285,47 @@ pub fn more_to(sr: u16) -> Option<(u16, Tier)> {
     Some((next.floor().saturating_sub(sr), next))
 }
 
+/// The most SR short of the tier over theirs that a card still says so of
+/// ([`Under::MoreTo`]): half a band. Hajun's, 2026-12-05.
+pub const MORE_WITHIN: u16 = 125;
+
+/// The line under the SR on a game's card ([`under_sr`], [`Standing::under`]):
+/// how far there is to go, or how far someone has come, whichever is the
+/// nearer and the kinder to read.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Under {
+    /// "120 more to Silver": so much more SR for that tier.
+    MoreTo(u16, Tier),
+    /// "110 above Platinum": so much over the line of the tier they are in.
+    Above(u16, Tier),
+    /// "10 more to Top 1": in the Top 100, so much more SR to be level with
+    /// whoever stands at that place, the one over theirs.
+    MoreToTop(u16, u16),
+    /// "10 above Top 2": first of the Top 100, so much over whoever stands
+    /// at that place, the second.
+    AboveTop(u16, u16),
+}
+
+/// What a game's card says under the SR of someone at `sr` who is not in
+/// the Top 100 (Hajun, 2026-12-05: "right now it shows up to 250 more to
+/// next rank, but when that number is big its a bit demotivating cuz long
+/// way. so instead make is so it shows up to 125 more to next rank, and if
+/// its more than that, it will instead show how much you are above previous
+/// rank, like "110 above Platinum""): within [`MORE_WITHIN`] of the tier
+/// over theirs, how much more that wants, as before; further off, how far
+/// they are over the line of the tier they are in. Where his rule leaves a
+/// gap (mine): **in Bronze it is always how much more Silver
+/// wants**, there being no line under Bronze to be above, so that
+/// someone new at 600 reads "150 more to Silver"; and at the highest tier,
+/// which has none over it, how far over its line: "140 above Grandmaster".
+pub fn under_sr(sr: u16) -> Under {
+    let tier = Tier::of(sr);
+    match more_to(sr) {
+        Some((more, next)) if more <= MORE_WITHIN || tier == Tier::Bronze => Under::MoreTo(more, next),
+        _ => Under::Above(sr.saturating_sub(tier.floor()), tier),
+    }
+}
+
 /// The level of each of the computer's players at a table whose people's
 /// average MMR is `average`, by `roll` (0 to 1): one of the two levels
 /// either side of it, the nearer the likelier (Hajun: "if the avg SR is
@@ -326,9 +407,10 @@ pub struct Rating {
     pub sigma: f32,
     /// Shown: from the first game since later on 2026-11-30, [`START_SR`]
     /// at first (none until five placements had been played, until then);
-    /// whether it is still climbing to where the rating has them this
-    /// season, 1, or has got there, 0 ([`climb`]; the placements played,
-    /// until then, which the database's column for it still says); games
+    /// whether it is still climbing to where the rating has them, 1, or
+    /// has once got there, 0 ([`climb`]: once in its life since
+    /// 2026-12-06, once a season until then; the placements played,
+    /// before that, which the database's column for it still says); games
     /// played this season; the highest SR of the season.
     pub sr: Option<u16>,
     pub placing: u8,
@@ -379,24 +461,76 @@ impl Rating {
         self.shown(now).map_or(self.mmr, |sr| f32::from(sr).max(self.mmr))
     }
 
-    /// Into `season` from an older one ([`RESET`]): MMR pulled toward
-    /// `middle`, the rating less sure of it, and SR back near the top of
-    /// Bronze, to climb again ([`START_SR`]; five placements again until
-    /// later on 2026-11-30).
+    /// Into `season` from an older one, **softly reset** (since 2026-12-06;
+    /// Hajun, 2026-12-05: "at new season, sr should be soft reset so lets
+    /// say ur grandmaster than maybe ur sr would become diamond, and lets
+    /// say ur bronze then u stay bronzeish so its like an overall make the
+    /// high sr lower so ppl are closer to the starting amount, including
+    /// even softer mmr reset as well"; SR back to 600 for everyone until
+    /// then, to climb again):
+    ///
+    /// - **SR 35% of the way back to 600** ([`soft_reset`]);
+    /// - **MMR a tenth of the way to `middle`**, the game's ([`RESET`]),
+    ///   and the rating less sure of it by as far as that moved it and no
+    ///   further: what it believed was changed by that much on no game's
+    ///   word. Never wider for it than a new season made everyone until
+    ///   then ([`SEASON_SIGMA`], half a band, or as wide as it was
+    ///   already): that much for everyone, every three days, would have
+    ///   had the MMR of whoever sits near the middle leaping about for
+    ///   ever, where now theirs hardly moves and they are hardly less
+    ///   sure;
+    /// - the season's own things begin again: its games, its best, and the
+    ///   games a tier is kept for ([`GUARD`]).
+    ///
+    /// **Only a rating played in the season it leaves is pulled** (mine):
+    /// one that sat a season out, or
+    /// ten, was pulled as the last season it was played in ended, and is
+    /// where that left it, however many have passed. So rolled over
+    /// several seasons at once it comes to what rolling it through each in
+    /// turn does, whoever was not there as they turned. (The other way,
+    /// pulled again for every season missed, has a Diamond who was away a
+    /// fortnight back in Bronze.) Decay is the rule for whoever is away
+    /// ([`decay`]), and goes on by the last game played as it did.
+    ///
+    /// **Nothing here begins the climb again** ([`climb`]; it did, when SR
+    /// went back to 600): [`Rating::placing`] is left as it is, so someone
+    /// who has played before has calm first games of a season, their SR
+    /// under their MMR and drawn up to it by half as much again a win
+    /// ([`PULL`]); and a newcomer whose climb the season's end came in the
+    /// middle of goes on with it.
     pub fn roll_into(&mut self, season: u16, middle: f32) {
         if season <= self.season {
             return;
         }
+        if self.games > 0 {
+            self.sr = self.sr.map(soft_reset);
+            let before = self.mmr;
+            self.mmr = middle + (self.mmr - middle) * RESET;
+            let moved = self.mmr - before;
+            self.sigma = (self.sigma * self.sigma + moved * moved).sqrt().min(self.sigma.max(SEASON_SIGMA));
+        }
         self.placed_ever = true;
         self.season = season;
-        self.mmr = middle + (self.mmr - middle) * RESET;
-        self.sigma = self.sigma.max(SEASON_SIGMA);
-        self.sr = Some(START_SR);
-        self.placing = 1;
         self.games = 0;
-        self.best = Some(START_SR);
+        self.best = self.sr;
         self.guard = 0;
     }
+}
+
+/// SR `sr` as a new season begins ([`Rating::roll_into`]): **35% of the way
+/// back to where everyone begins**, `600 + (sr - 600) * 0.65`, to the
+/// nearest whole one, a half going away from 600 ([`SR_KEEPS`]; the share
+/// is mine, to Hajun's "ur grandmaster than maybe ur sr would become
+/// diamond ... ur bronze then u stay bronzeish"). Grandmaster's
+/// line, 2000, becomes 1510, Diamond; 1750 becomes 1348, 1500 1185, 1250
+/// 1023, 1000 860, 750 698, and 600 stays 600; under 600 it is pulled up
+/// the same way, the least there is, 1, to 211.
+pub fn soft_reset(sr: u16) -> u16 {
+    let from = i32::from(START_SR);
+    let kept = (i32::from(sr) - from) * SR_KEEPS;
+    // (Whole numbers: 97.5 is a half exactly, and goes to 98.)
+    let kept = (kept.abs() + 50) / 100 * kept.signum();
+    (from + kept).clamp(i32::from(SR_LEAST), i32::from(SR_MOST)) as u16
 }
 
 /// SR `sr`, last played at `played`, as it is at `now`: from Diamond, a
@@ -551,10 +685,17 @@ pub struct Change {
 /// `sides` (sides tied sharing a place), their side having done `score`
 /// against what was expected of it, MMR now `after` ([`rate`]), at `now`:
 /// the SR climbs while it is under where the rating has them, and a little
-/// past it, the first time this season ([`climb`], [`CLIMB_PAST`]), and is
-/// moved as the game went from then on ([`step`]). Returns what it did.
-/// (One from before, still placing, begins from [`START_SR`].)
-pub fn apply(game: Minigame, rating: &mut Rating, after: Player, place: u8, sides: usize, score: f32, now: u64) -> Change {
+/// past it, the first time in the rating's life ([`climb`], [`CLIMB_PAST`];
+/// the first time each season, until 2026-12-06), and is moved as the game
+/// went from then on ([`step`]). Returns what it did.
+/// (One from before, still placing, begins from [`START_SR`].) `bonus`
+/// is SR on top of that, whatever the place and whichever way the game
+/// went: what a game gives for something done in it besides (since
+/// 2026-12-05, Knock Off's knock-offs: Hajun, "that should be considered
+/// in ur sr gain/sr loss slightly too"), and nothing in most. It moves
+/// the SR alone, never the MMR.
+#[allow(clippy::too_many_arguments)]
+pub fn apply(game: Minigame, rating: &mut Rating, after: Player, place: u8, sides: usize, score: f32, bonus: i16, now: u64) -> Change {
     // Whatever decay there was is so from now on.
     let sr = rating.shown(now).unwrap_or(START_SR);
     rating.mmr = after.mu;
@@ -562,10 +703,13 @@ pub fn apply(game: Minigame, rating: &mut Rating, after: Player, place: u8, side
     rating.games = rating.games.saturating_add(1);
     rating.played = now;
     // Climbing, until it has once come to where the rating has them: and
-    // then never again this season, SR going as games go about MMR.
+    // then never again, in this season or a later one, SR going as games
+    // go about MMR.
     let climbing = rating.placing > 0 && f32::from(sr) < rating.mmr + CLIMB_PAST;
     rating.placing = u8::from(climbing);
     let next = if climbing { climb(sr, place, sides) } else { step(sr, rating.mmr, place, sides, score) };
+    // What the game gave besides its place, won or lost.
+    let next = (i32::from(next) + i32::from(bonus)).clamp(i32::from(SR_LEAST), i32::from(SR_MOST)) as u16;
     // Up a tier: a few games it cannot take you out of again. Down one
     // while they last: held at its line.
     let was = Tier::of(sr);
@@ -623,9 +767,11 @@ pub fn step(sr: u16, mmr: f32, place: u8, sides: usize, score: f32) -> u16 {
 // ----------------------------------------------------------------- seasons
 
 /// A season of ranks: its number, and when it begins and ends, in seconds
-/// since 1970. Every two months, each ending as the 1st of February, April,
-/// June, August, October or December begins in Korea; the first from the
-/// day ranks came to the end of January 2027.
+/// since 1970. **Three days each** (since 2026-12-06, Hajun's "for now";
+/// two months until then, each ending as the 1st of February, April and so
+/// on began in Korea): the first from the day ranks came until
+/// [`SEASON_1_ENDS`], every one after it [`SEASON_LENGTH`] long, each
+/// ending at a midnight in Korea.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Season {
     pub number: u16,
@@ -633,43 +779,68 @@ pub struct Season {
     pub ends: u64,
 }
 
-/// Seconds since 1970 of midnight in Korea (nine hours ahead) as the first
-/// of `month` (1 to 12) of `year` begins.
-fn korean_month_begins(year: i64, month: u32) -> u64 {
-    // Days from 1970-01-01 to the date (Howard Hinnant's civil arithmetic).
-    let (y, m) = if month <= 2 { (year - 1, i64::from(month) + 9) } else { (year, i64::from(month) - 3) };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * m + 2) / 5;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    (days * 86_400 - 9 * 3_600).max(0) as u64
+/// When seasons end: the season `first` at `first_ends`, and each after it
+/// `length` later. The game's own is [`Calendar::REAL`], which is what
+/// [`season_at`] and [`season_ends`] go by on both sides; the server keeps
+/// the one it closes seasons by, which is that one but in a run made to
+/// try a season's end out (its `RT_SEASON_SECS`), and says the season it
+/// is in to every device ([`Standings::season`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Calendar {
+    pub first: u16,
+    pub first_ends: u64,
+    pub length: u64,
 }
 
-/// When season `number` ends: season 1 as February 2027 begins in Korea,
-/// and each after two months later.
+impl Calendar {
+    /// The game's own: season 1 until [`SEASON_1_ENDS`], and three days to
+    /// each after it.
+    pub const REAL: Calendar = Calendar {
+        first: 1,
+        first_ends: SEASON_1_ENDS,
+        length: SEASON_LENGTH,
+    };
+
+    /// When season `number` ends (the first's end, for one before it).
+    pub fn ends(&self, number: u16) -> u64 {
+        self.first_ends.saturating_add(u64::from(number.saturating_sub(self.first)).saturating_mul(self.length))
+    }
+
+    /// The season `now` (seconds since 1970) is in: the first until its
+    /// end, which is where the second begins, to the second.
+    pub fn at(&self, now: u64) -> Season {
+        let passed = if now < self.first_ends { 0 } else { 1 + (now - self.first_ends) / self.length.max(1) };
+        let number = u16::try_from(u64::from(self.first).saturating_add(passed)).unwrap_or(u16::MAX);
+        let begins = if number > self.first {
+            self.ends(number - 1)
+        } else if self.first <= 1 {
+            0
+        } else {
+            self.first_ends.saturating_sub(self.length)
+        };
+        Season {
+            number,
+            begins,
+            ends: self.ends(number),
+        }
+    }
+}
+
+/// When season `number` ends: season 1 at [`SEASON_1_ENDS`], and each
+/// after it three days later.
 pub fn season_ends(number: u16) -> u64 {
-    // Months counted from January of year 0: February 2027, then on by two.
-    let months = 2027 * 12 + 1 + 2 * i64::from(number.max(1) - 1);
-    korean_month_begins(months / 12, (months % 12) as u32 + 1)
+    Calendar::REAL.ends(number)
 }
 
 /// The season `now` (seconds since 1970) is in.
 pub fn season_at(now: u64) -> Season {
-    let mut number = 1u16;
-    while now >= season_ends(number) && number < u16::MAX {
-        number += 1;
-    }
-    let begins = if number == 1 { 0 } else { season_ends(number - 1) };
-    Season {
-        number,
-        begins,
-        ends: season_ends(number),
-    }
+    Calendar::REAL.at(now)
 }
 
-/// What a season's end gives for a game placed in: gems by the best tier
-/// reached in it (and more for the Top 100 at the end).
+/// What a season's end gives for a game played in: gems by the best tier
+/// reached in it (and more for the Top 100 at the end). As it was with a
+/// season two months long; one is three days since 2026-12-06, and what
+/// this gives is Hajun's to weigh again.
 pub fn gems_for(best: Tier, top: Option<u16>) -> u32 {
     if top.is_some() {
         return 150;
@@ -685,16 +856,23 @@ pub fn gems_for(best: Tier, top: Option<u16>) -> u32 {
     }
 }
 
-/// A title a season's end gives, for a game placed in, to wear under your
-/// name: "S1 Knock Off Diamond", or in the Top 100 at the end "S1 Bridge
-/// Wars Top 25" (Hajun's own, on his profile's picture), its words the
-/// device's own.
+/// A title a season's end gives, for a game played in that season, to wear
+/// under your name: **the only titles there are but Newcomer** (since
+/// 2026-12-06; Hajun, 2026-12-05: "at end of season, the top 100
+/// leaderboard ppl get "S1 Top 2 Bridge Wars" and other ppl get sth like
+/// "S1 Grandmaster Bridge Wars" sth like that ... only be given out at the
+/// end of season, as the rank that u finished that season with for each
+/// minigame that u atleast played 1 game"). Its words are the device's
+/// own. Kept for good.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Title {
     pub season: u16,
     pub game: Minigame,
+    /// The tier of the SR the season was ended on (of the best SR reached
+    /// in it, until 2026-12-06, no season having ended by then).
     pub tier: Tier,
-    /// In the Top 100 at the end: the bracket, 1, 10, 25, 50 or 100.
+    /// In the Top 100 at the end: the place in it, 1 to 100 (its bracket,
+    /// 1, 10, 25, 50 or 100, until then: [`top_bracket`]).
     pub top: Option<u16>,
 }
 
@@ -704,10 +882,11 @@ pub struct Title {
 /// title that is visible to other players. and also make it so u
 /// automatically have player titles of the minigame's ranks after you
 /// atleast play 1 game of that like "Bronze Bridge Wars" or "Grandmaster
-/// Bridge Wars""): Newcomer, everyone's; a season's ([`Title`]); or **their
-/// rank in a game as it is now**, theirs once they have played a game of it
-/// this season ([`rank_title`]), which moves as their rank does. Its words
-/// and its colour are each device's own.
+/// Bridge Wars""): Newcomer, everyone's; a season's ([`Title`]); or, **turned
+/// off since 2026-12-06** ([`RANK_TITLES`]), their rank in a game as it is
+/// now, theirs once they have played a game of it this season
+/// ([`rank_title`]), which moves as their rank does. Its words and its
+/// colour are each device's own.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum Worn {
     #[default]
@@ -718,11 +897,32 @@ pub enum Worn {
     Rank { game: Minigame, tier: Tier },
 }
 
+impl Worn {
+    /// This, as it may be worn and seen now: itself, but a rank in a game
+    /// while those are no titles ([`RANK_TITLES`]), which is Newcomer.
+    /// Whatever was chosen, kept or sent before they were turned off goes
+    /// through this on both sides, so that it breaks nothing and shows as
+    /// Newcomer until its wearer chooses again.
+    pub fn allowed(self) -> Worn {
+        match self {
+            Worn::Rank { .. } if !RANK_TITLES => Worn::Newcomer,
+            other => other,
+        }
+    }
+}
+
 /// The title of their rank in `game` that someone shown at `sr` there has,
 /// with `games` of it played this season: none before the first (Hajun:
-/// "after you atleast play 1 game of that"), nor in a game with no rank.
+/// "after you atleast play 1 game of that"), nor in a game with no rank;
+/// **and none at all while those are no titles** ([`RANK_TITLES`]).
 pub fn rank_title(game: Minigame, sr: Option<u16>, games: u32) -> Option<Worn> {
-    (games >= 1 && GAMES.contains(&game)).then(|| Worn::Rank {
+    rank_title_if(RANK_TITLES, game, sr, games)
+}
+
+/// [`rank_title`], were the switch as `on` says: what the rule is when it
+/// is on, kept working behind it and tested.
+pub fn rank_title_if(on: bool, game: Minigame, sr: Option<u16>, games: u32) -> Option<Worn> {
+    (on && games >= 1 && GAMES.contains(&game)).then(|| Worn::Rank {
         game,
         tier: Tier::of(sr.unwrap_or(START_SR)),
     })
@@ -736,15 +936,21 @@ pub struct Wearing {
     pub title: Worn,
 }
 
-/// The bracket of the Top 100 place `place` (1 to 100).
+/// The bracket of the Top 100 place `place` (1 to 100): what a season's
+/// title said of a place until 2026-12-06, when it came to say the place
+/// itself ([`Title::top`]). Nothing reads it now.
 pub fn top_bracket(place: u16) -> u16 {
     [1, 10, 25, 50, 100].into_iter().find(|&bracket| place <= bracket).unwrap_or(100)
 }
 
 // ------------------------------------------------------------- the boards
 
-/// Whether someone with `sr` and `games` this season stands in the Top 100
-/// by those (their place among them is the board's to say).
+/// Whether someone with `sr` and `games` this season may stand in the Top
+/// 100: their place in it is **their place on the board** ([`Board`],
+/// everyone who has played a game of the season counted), if it is one of
+/// its first hundred (since 2026-12-06: counted among the worthy alone
+/// until then, a place higher than the board's under anyone over Master
+/// with too few games).
 pub fn top_worthy(sr: u16, games: u32) -> bool {
     sr >= TOP_FROM && games >= TOP_GAMES
 }
@@ -759,7 +965,8 @@ pub struct Row {
     pub tag: u16,
     pub sr: u16,
     pub games: u32,
-    /// In the Top 100 ([`top_worthy`]).
+    /// In the Top 100: worthy of it ([`top_worthy`]) and one of the
+    /// board's first hundred.
     pub top: bool,
 }
 
@@ -787,14 +994,45 @@ pub struct Standing {
     pub placing: u8,
     /// Games this season.
     pub games: u32,
-    /// Their place in the Top 100, if they are in it.
+    /// Their place in the Top 100, if they are in it: their place on the
+    /// board ([`top_worthy`]).
     pub top: Option<u16>,
     /// Their group's average, if they are in one ("Group: 1020 SR").
     pub group: Option<u16>,
+    /// In the Top 100 (since 2026-12-06, for the line under the SR on the
+    /// game's card, [`Standing::under`]): the SR of whoever stands one
+    /// place over them on the board, none for the first; and of whoever
+    /// stands one place under them, none for the last of it; in the Top
+    /// 100 or not. Neither for anyone not in it.
+    pub above: Option<u16>,
+    pub below: Option<u16>,
+}
+
+impl Standing {
+    /// What the game's card says under this SR ([`Under`]). **In the Top
+    /// 100** (Hajun, 2026-12-05: "when u are in top 100, instead of saying
+    /// Top 100, put ur actual rank like "Top 2", and also the text below ur
+    /// sr should say "10 more to Top 1" or if ur top 1, then it should say
+    /// "10 above Top 2""): how much more SR puts them level with whoever is
+    /// one place over them, and for the first, how far ahead of the second
+    /// they are. Level, not one past (mine): it is the two SRs' difference
+    /// as the board shows them, so that the first reads "10 above Top 2"
+    /// where the second reads "10 more to Top 1"; but where the two are
+    /// level already, the one over being ahead only by how the board breaks
+    /// a tie, 1, which is what passes them. Alone in the Top 100, and for
+    /// everyone not in it, the tier's line ([`under_sr`]).
+    pub fn under(&self) -> Under {
+        let sr = self.sr.unwrap_or(START_SR);
+        match (self.top, self.above, self.below) {
+            (Some(1), _, Some(second)) => Under::AboveTop(sr.saturating_sub(second), 2),
+            (Some(place), Some(over), _) if place > 1 => Under::MoreToTop(over.saturating_sub(sr).max(1), place - 1),
+            _ => under_sr(sr),
+        }
+    }
 }
 
 /// Where someone stands in every game, this season, and the titles they
-/// have.
+/// have; and the season it is, as the server has it ([`Calendar`]).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct Standings {
     pub season: Season,
@@ -818,9 +1056,10 @@ pub enum Ask {
     Places,
     /// The title I wear ([`Worn`]), said on coming online and whenever I
     /// choose another: for everyone in my channel of the town to see under
-    /// my name, if it is one I have (a season's of mine; my rank in a
-    /// game, with a game of it played this season, at the tier the server
-    /// has me at, whatever is sent). **And tell me what everyone in my
+    /// my name, if it is one I have (a season's of mine; and, while those
+    /// are titles, [`RANK_TITLES`], my rank in a game, with a game of it
+    /// played this season, at the tier the server has me at, whatever is
+    /// sent). **And tell me what everyone in my
     /// channel wears** ([`Tell::Wears`]), now and as it changes. At the
     /// end (later on 2026-12-03), as [`Places`](Self::Places) is: an app
     /// from before never says it, wears Newcomer for all anyone is told,
@@ -919,6 +1158,83 @@ mod tests {
     }
 
     #[test]
+    fn under_the_sr_a_card_says_how_much_more_within_half_a_band_and_how_far_above_beyond() {
+        use Under::{Above, MoreTo};
+        // Hajun's own: "110 above Platinum".
+        assert_eq!(under_sr(1360), Above(110, Tier::Platinum));
+        // Either side of the line, in every band over Bronze: 126 to go is
+        // how far above, 125 and 124 are how much more.
+        for pair in Tier::ALL[1..].windows(2) {
+            let (tier, next) = (pair[0], pair[1]);
+            let line = next.floor();
+            assert_eq!(under_sr(line - 126), Above(124, tier), "{tier:?}");
+            assert_eq!(under_sr(line - 125), MoreTo(125, next), "{tier:?}");
+            assert_eq!(under_sr(line - 124), MoreTo(124, next), "{tier:?}");
+            assert_eq!(under_sr(line - 1), MoreTo(1, next), "{tier:?}");
+            // Just into a tier: nothing above its line yet.
+            assert_eq!(under_sr(tier.floor()), Above(0, tier), "{tier:?}");
+            assert_eq!(under_sr(tier.floor() + 1), Above(1, tier), "{tier:?}");
+        }
+        // Bronze has no line under it to be above: always what Silver
+        // wants, from where everyone begins and from the very bottom.
+        assert_eq!(under_sr(START_SR), MoreTo(150, Tier::Silver));
+        assert_eq!(under_sr(624), MoreTo(126, Tier::Silver));
+        assert_eq!(under_sr(625), MoreTo(125, Tier::Silver));
+        assert_eq!(under_sr(749), MoreTo(1, Tier::Silver));
+        assert_eq!(under_sr(SR_LEAST), MoreTo(749, Tier::Silver));
+        // The highest has none over it: how far over its own line.
+        assert_eq!(under_sr(2000), Above(0, Tier::Grandmaster));
+        assert_eq!(under_sr(2140), Above(140, Tier::Grandmaster));
+        assert_eq!(under_sr(SR_MOST), Above(3000, Tier::Grandmaster));
+        // Never a number that reads as a long way: at the most 125 to go,
+        // 124 above, but in Bronze and at the highest.
+        for sr in 750..2000 {
+            match under_sr(sr) {
+                MoreTo(more, _) => assert!((1..=MORE_WITHIN).contains(&more), "{sr}"),
+                Above(over, _) => assert!(over < MORE_WITHIN, "{sr}"),
+                other => panic!("{sr}: {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn in_the_top_100_a_card_says_how_much_more_to_the_place_over_yours_and_the_first_how_far_ahead() {
+        let standing = |sr: u16, top: Option<u16>, above: Option<u16>, below: Option<u16>| Standing {
+            game: Minigame::BridgeWars,
+            sr: Some(sr),
+            placing: 0,
+            games: 30,
+            top,
+            group: None,
+            above,
+            below,
+        };
+        // Hajun's own: "10 more to Top 1", and for the first "10 above Top
+        // 2": the same ten, read from either side.
+        assert_eq!(standing(2100, Some(2), Some(2110), Some(2050)).under(), Under::MoreToTop(10, 1));
+        assert_eq!(standing(2110, Some(1), None, Some(2100)).under(), Under::AboveTop(10, 2));
+        // Further down: the place over yours.
+        assert_eq!(standing(1800, Some(57), Some(1823), Some(1790)).under(), Under::MoreToTop(23, 56));
+        assert_eq!(standing(1760, Some(100), Some(1761), None).under(), Under::MoreToTop(1, 99));
+        // Level with the one over you, who is ahead by how the board breaks
+        // a tie: one more passes them. Level with the second, as the first:
+        // nothing above them.
+        assert_eq!(standing(1900, Some(3), Some(1900), Some(1900)).under(), Under::MoreToTop(1, 2));
+        assert_eq!(standing(1900, Some(1), None, Some(1900)).under(), Under::AboveTop(0, 2));
+        // Alone in the Top 100, nobody second: the tier's line.
+        assert_eq!(standing(1800, Some(1), None, None).under(), Under::Above(50, Tier::Master));
+        assert_eq!(standing(2140, Some(1), None, None).under(), Under::Above(140, Tier::Grandmaster));
+        // Not in it: the tier's line, whatever else is said.
+        assert_eq!(standing(1360, None, None, None).under(), Under::Above(110, Tier::Platinum));
+        assert_eq!(standing(1900, None, Some(1950), Some(1850)).under(), Under::MoreTo(100, Tier::Grandmaster));
+        // A server from before says nothing of the neighbours: the tier's.
+        assert_eq!(standing(1900, Some(4), None, None).under(), Under::MoreTo(100, Tier::Grandmaster));
+        // Before any game, nothing shown yet: where everyone begins.
+        let new = Standing { sr: None, ..standing(0, None, None, None) };
+        assert_eq!(new.under(), Under::MoreTo(150, Tier::Silver));
+    }
+
+    #[test]
     fn people_are_called_by_their_rank_only_where_a_rated_game_is_played() {
         // Hajun: "ofc not as the main nametag in the lobby cuz its minigame
         // specific".
@@ -940,31 +1256,51 @@ mod tests {
     }
 
     #[test]
-    fn the_title_of_your_rank_in_a_game_is_yours_from_its_first_game() {
-        // Hajun: "after you atleast play 1 game of that like "Bronze Bridge
-        // Wars" or "Grandmaster Bridge Wars"".
-        assert_eq!(rank_title(Minigame::BridgeWars, Some(630), 0), None);
+    fn your_rank_as_it_is_now_is_no_title_since_titles_are_a_season_s_end_s_alone() {
+        // Hajun, 2026-12-05: "remove the current title thing where the title
+        // is based on the current rank - it should instead only be given out
+        // at the end of season".
+        assert!(!RANK_TITLES);
+        assert_eq!(rank_title(Minigame::BridgeWars, Some(2140), 37), None);
+        assert_eq!(rank_title(Minigame::KnockOff, Some(630), 1), None);
+        // Whatever was chosen, kept or sent while they were titles is
+        // Newcomer now, and breaks nothing; a season's title and Newcomer
+        // are as they were.
+        let gold = Worn::Rank {
+            game: Minigame::BridgeWars,
+            tier: Tier::Gold,
+        };
+        assert_eq!(gold.allowed(), Worn::Newcomer);
+        let season = Worn::Season(Title {
+            season: 1,
+            game: Minigame::BridgeWars,
+            tier: Tier::Gold,
+            top: Some(2),
+        });
+        assert_eq!((season.allowed(), Worn::Newcomer.allowed()), (season, Worn::Newcomer));
+        // Everyone wears Newcomer until they choose another.
+        assert_eq!(Worn::default(), Worn::Newcomer);
+        // The rule behind the switch, as it was (Hajun, 2026-12-03: "after
+        // you atleast play 1 game of that like "Bronze Bridge Wars" or
+        // "Grandmaster Bridge Wars""): kept working, for the day it is
+        // turned on again.
+        assert_eq!(rank_title_if(true, Minigame::BridgeWars, Some(630), 0), None);
         let bronze = Worn::Rank {
             game: Minigame::BridgeWars,
             tier: Tier::Bronze,
         };
-        assert_eq!(rank_title(Minigame::BridgeWars, Some(630), 1), Some(bronze));
+        assert_eq!(rank_title_if(true, Minigame::BridgeWars, Some(630), 1), Some(bronze));
         let grandmaster = Worn::Rank {
             game: Minigame::BridgeWars,
             tier: Tier::Grandmaster,
         };
-        assert_eq!(rank_title(Minigame::BridgeWars, Some(2140), 37), Some(grandmaster));
-        // Shown nothing yet, as nobody is since Bronze is where everyone
-        // begins: Bronze.
+        assert_eq!(rank_title_if(true, Minigame::BridgeWars, Some(2140), 37), Some(grandmaster));
         let fresh = Worn::Rank {
             game: Minigame::KnockOff,
             tier: Tier::Bronze,
         };
-        assert_eq!(rank_title(Minigame::KnockOff, None, 1), Some(fresh));
-        // No rank, no title of one.
-        assert_eq!(rank_title(Minigame::LastStand, Some(900), 5), None);
-        // Everyone wears Newcomer until they choose another.
-        assert_eq!(Worn::default(), Worn::Newcomer);
+        assert_eq!(rank_title_if(true, Minigame::KnockOff, None, 1), Some(fresh));
+        assert_eq!(rank_title_if(true, Minigame::LastStand, Some(900), 5), None);
     }
 
     #[test]
@@ -1051,7 +1387,7 @@ mod tests {
                 })
                 .collect();
             let rated = rate(&sides, beta(Minigame::KnockOff));
-            let change = apply(Minigame::KnockOff, &mut rating, rated.players[0][0], place, 4, rated.score[0], 1_000 + game as u64);
+            let change = apply(Minigame::KnockOff, &mut rating, rated.players[0][0], place, 4, rated.score[0], 0, 1_000 + game as u64);
             assert_eq!((change.before.is_some(), change.after), (true, rating.sr));
             if std::env::var_os("RT_SAY_MMR").is_some() {
                 println!("  game {game}: {tier:?} computer, came {place}: SR {:?} MMR {:.0}", rating.sr, rating.mmr);
@@ -1096,16 +1432,132 @@ mod tests {
         // first no more than any other, even after a fall under MMR.
         let mut rating = Rating { sr: Some(1150), mmr: 1100.0, ..Rating::new(1) };
         let even = Player { mu: 1100.0, sigma: 80.0, fixed: false };
-        let change = apply(Minigame::BridgeWars, &mut rating, even, 3, 4, -0.5, 5);
+        let change = apply(Minigame::BridgeWars, &mut rating, even, 3, 4, -0.5, 0, 5);
         assert!(change.delta < 0 && rating.placing == 0, "{change:?}");
         rating.sr = Some(1050);
-        let change = apply(Minigame::BridgeWars, &mut rating, even, 0, 4, 0.5, 6);
+        let change = apply(Minigame::BridgeWars, &mut rating, even, 0, 4, 0.5, 0, 6);
         assert!(change.delta > 0 && f32::from(change.delta) < 1.5 * K && rating.placing == 0, "{change:?}");
-        // A new season: back near the top of Bronze, to climb again.
-        let mut rating = Rating { sr: Some(1640), best: Some(1700), mmr: 1650.0, games: 40, placing: 0, ..Rating::new(1) };
+    }
+
+    #[test]
+    fn a_new_season_pulls_sr_35_percent_of_the_way_back_to_600() {
+        // Hajun, 2026-12-05: "lets say ur grandmaster than maybe ur sr would
+        // become diamond, and lets say ur bronze then u stay bronzeish so
+        // its like an overall make the high sr lower so ppl are closer to
+        // the starting amount". Every tier's line, before and after.
+        let table: Vec<(u16, u16, Tier)> = Tier::ALL.iter().map(|tier| (tier.floor(), soft_reset(tier.floor()), Tier::of(soft_reset(tier.floor())))).collect();
+        assert_eq!(table, [
+            (1, 211, Tier::Bronze),
+            (750, 698, Tier::Bronze),
+            (1000, 860, Tier::Silver),
+            (1250, 1023, Tier::Gold),
+            (1500, 1185, Tier::Gold),
+            (1750, 1348, Tier::Platinum),
+            (2000, 1510, Tier::Diamond),
+        ]);
+        // Where everyone begins stays; the most there is; one either side
+        // of the beginning; a half goes away from 600 on both sides.
+        assert_eq!(soft_reset(START_SR), START_SR);
+        assert_eq!(soft_reset(SR_MOST), 3460);
+        assert_eq!((soft_reset(601), soft_reset(599)), (601, 599));
+        assert_eq!((soft_reset(610), soft_reset(590)), (607, 593));
+        // Always toward 600 and never past it, never further from it, and
+        // whoever was higher is not lower after.
+        let mut last = 0;
+        for sr in SR_LEAST..=SR_MOST {
+            let after = soft_reset(sr);
+            assert!(after >= last, "{sr}");
+            last = after;
+            match sr.cmp(&START_SR) {
+                std::cmp::Ordering::Greater => assert!(after <= sr && after >= START_SR, "{sr} -> {after}"),
+                std::cmp::Ordering::Less => assert!(after >= sr && after <= START_SR, "{sr} -> {after}"),
+                std::cmp::Ordering::Equal => assert_eq!(after, sr),
+            }
+        }
+    }
+
+    #[test]
+    fn a_new_season_resets_softly_whoever_played_the_last_and_begins_no_climb_again() {
+        // Someone long past their climb, a Diamond with forty games of the
+        // season played: SR to where the table has it, MMR a tenth of the
+        // way to the game's middle, a little less sure, and the season's
+        // own things begun again. The climb is not.
+        let played = Rating { sr: Some(1640), best: Some(1700), mmr: 1650.0, sigma: 60.0, games: 40, placing: 0, guard: 2, played: 77, ..Rating::new(1) };
+        let mut rating = played;
         rating.roll_into(2, 1100.0);
-        assert_eq!((rating.season, rating.sr, rating.best, rating.games, rating.placing), (2, Some(START_SR), Some(START_SR), 0, 1));
-        assert!(rating.mmr > 1100.0 && rating.mmr < 1650.0);
+        assert_eq!((rating.season, rating.sr, rating.best, rating.games, rating.guard), (2, Some(1276), Some(1276), 0, 0));
+        assert_eq!((rating.placing, rating.played, rating.placed_ever), (0, 77, true));
+        assert!((rating.mmr - 1595.0).abs() < 0.01, "{}", rating.mmr);
+        // (Moved 55: sure by 60 before, by the root of 60 and 55 squared after.)
+        assert!((rating.sigma - (60.0f32 * 60.0 + 55.0 * 55.0).sqrt()).abs() < 0.01 && rating.sigma < SEASON_SIGMA, "{}", rating.sigma);
+        // At the game's middle nothing of the MMR moves, and the rating is
+        // as sure as it was: no wider than it must be.
+        let mut even = Rating { mmr: 1100.0, ..played };
+        even.roll_into(2, 1100.0);
+        assert_eq!((even.mmr, even.sigma), (1100.0, 60.0));
+        // Far from the middle it is no less sure than a new season made
+        // everyone before, half a band; and whoever was less sure than
+        // that already is left as they were. Nobody is made surer.
+        let mut high = Rating { sigma: 70.0, mmr: 2350.0, ..played };
+        high.roll_into(2, 1100.0);
+        assert_eq!((high.mmr, high.sigma), (2225.0, SEASON_SIGMA));
+        let mut unsure = Rating { sigma: 295.0, mmr: 2600.0, ..played };
+        unsure.roll_into(2, 1100.0);
+        assert_eq!(unsure.sigma, 295.0);
+        // The first games of the new season are calm: under their MMR, a
+        // first of four equals is half again what it is level and no
+        // climb's 160; a last costs half.
+        let even_table = Player { mu: rating.mmr, sigma: rating.sigma, fixed: false };
+        let mut first = rating;
+        let change = apply(Minigame::BridgeWars, &mut first, even_table, 0, 4, 0.5, 0, 100);
+        assert_eq!((change.delta, first.placing), ((1.5 * K) as i16, 0), "{change:?}");
+        let mut last = rating;
+        let change = apply(Minigame::BridgeWars, &mut last, even_table, 3, 4, -0.5, 0, 100);
+        assert_eq!(change.delta, -(0.5 * K) as i16, "{change:?}");
+
+        // A season sat out pulls nothing: the rating was pulled as the last
+        // season it was played in ended, and is where that left it.
+        let mut sat = rating;
+        sat.roll_into(3, 1100.0);
+        assert_eq!(sat, Rating { season: 3, ..rating });
+        // Three seasons missed in a row: one pull, the same as each in turn.
+        let mut at_once = played;
+        at_once.roll_into(5, 1100.0);
+        let mut in_turn = played;
+        for season in 2..=5 {
+            in_turn.roll_into(season, 1100.0);
+        }
+        assert_eq!(at_once, in_turn);
+        assert_eq!(at_once, Rating { season: 5, ..rating });
+        // Played again in the season they came back in, it is pulled again
+        // as that one ends.
+        let mut back = at_once;
+        apply(Minigame::BridgeWars, &mut back, even_table, 1, 4, 0.2, 0, 200);
+        let sr = back.sr.unwrap();
+        back.roll_into(6, 1100.0);
+        assert_eq!(back.sr, Some(soft_reset(sr)));
+        // Never back into a season, nor twice into one.
+        let mut again = rating;
+        again.roll_into(2, 1100.0);
+        again.roll_into(1, 1100.0);
+        assert_eq!(again, rating);
+
+        // A newcomer the season's end comes in the middle of the climb of:
+        // two games in, still under where the rating has them. Pulled a
+        // little, and the climb goes on in the new season.
+        let (shown, _) = climbed(&[0, 1]);
+        let mut newcomer = Rating { sr: Some(shown[1]), best: Some(shown[1]), mmr: 1150.0, games: 2, placing: 1, ..Rating::new(1) };
+        newcomer.roll_into(2, START);
+        assert_eq!((newcomer.sr, newcomer.placing, newcomer.games), (Some(soft_reset(shown[1])), 1, 0));
+        let before = newcomer.sr.unwrap();
+        let level = Player { mu: newcomer.mmr, sigma: newcomer.sigma, fixed: false };
+        let change = apply(Minigame::KnockOff, &mut newcomer, level, 0, 4, 0.5, 0, 300);
+        assert_eq!(change.after, Some(climb(before, 0, 4)));
+        // Someone who never played a game of it has nothing to pull: as new
+        // in whatever season.
+        let mut new = Rating::new(1);
+        new.roll_into(4, 1300.0);
+        assert_eq!(new, Rating { season: 4, placed_ever: true, ..Rating::new(1) });
     }
 
     /// How a newcomer climbs, by what they come, for looking at:
@@ -1118,16 +1570,81 @@ mod tests {
         }
     }
 
+    /// What seasons of three days with a soft reset at each do to people of
+    /// known skill, by how many games of a season they play, for looking
+    /// at: each plays a first season of sixty games and then eight more,
+    /// against the computer at levels about their own, and where each
+    /// ended every season is printed, with its tier.
+    /// `cargo test -p roundtown_net seasons_as_they_go -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn seasons_as_they_go() {
+        for a_season in [3usize, 10, 20, 40] {
+            println!("{a_season} games a season:");
+            for skill in [800.0f32, 1100.0, 1400.0, 1700.0, 2000.0, 2300.0] {
+                let mut dice = crate::bots::Dice::new(31);
+                let mut rating = Rating::new(1);
+                let mut now = 1;
+                let mut ended = Vec::new();
+                for season in 1..=9u16 {
+                    let games = if season == 1 { 60 } else { a_season };
+                    for _ in 0..games {
+                        let tier = pick_tier(rating.standing(0), dice.roll());
+                        let mut sides = vec![Side { players: vec![Player::person(&rating)], place: 0 }];
+                        let mut perf = vec![skill + 177.0 * dice.bell()];
+                        for _ in 0..3 {
+                            sides.push(Side { players: vec![Player::computer(tier)], place: 0 });
+                            perf.push(tier.computer_sr() + 177.0 * dice.bell());
+                        }
+                        let mut order: Vec<usize> = (0..4).collect();
+                        order.sort_by(|a, b| perf[*b].total_cmp(&perf[*a]));
+                        for (place, &side) in order.iter().enumerate() {
+                            sides[side].place = place as u8;
+                        }
+                        let rated = rate(&sides, 125.0);
+                        let place = sides[0].place;
+                        now += 1;
+                        apply(Minigame::KnockOff, &mut rating, rated.players[0][0], place, 4, rated.score[0], 0, now);
+                    }
+                    let sr = rating.sr.unwrap_or(START_SR);
+                    ended.push(format!("{sr} {}", tier_word(Tier::of(sr))));
+                    rating.roll_into(season + 1, START);
+                }
+                println!("  skill {skill}: {} (MMR {:.0}, sigma {:.0} at the end)", ended.join(", "), rating.mmr, rating.sigma);
+            }
+        }
+    }
+
+    /// What a game gives besides its place is SR on top of what the place
+    /// did, won or lost, and nothing else of the rating is moved by it.
+    #[test]
+    fn a_bonus_is_sr_on_top_of_the_place() {
+        let even = Player { mu: 1100.0, sigma: 80.0, fixed: false };
+        let fresh = || Rating { sr: Some(1100), mmr: 1100.0, placing: 0, ..Rating::new(1) };
+        for (place, score) in [(0, 0.5), (3, -0.5)] {
+            let (mut plain, mut more) = (fresh(), fresh());
+            let without = apply(Minigame::KnockOff, &mut plain, even, place, 4, score, 0, 5);
+            let with = apply(Minigame::KnockOff, &mut more, even, place, 4, score, 9, 5);
+            assert_eq!(with.delta, without.delta + 9, "{with:?} for {without:?}");
+            assert_eq!(more.sr, plain.sr.map(|sr| sr + 9));
+            assert_eq!((more.mmr, more.sigma, more.games), (plain.mmr, plain.sigma, plain.games));
+        }
+        // Never past either end of the scale.
+        let mut top = Rating { sr: Some(SR_MOST), mmr: f32::from(SR_MOST), placing: 0, ..Rating::new(1) };
+        apply(Minigame::KnockOff, &mut top, even, 0, 4, 0.5, 9, 5);
+        assert_eq!(top.sr, Some(SR_MOST));
+    }
+
     #[test]
     fn up_a_tier_three_games_cannot_take_you_out_of_it() {
         let mut rating = Rating { sr: Some(1245), placing: 0, ..Rating::new(1) };
-        let change = apply(Minigame::BridgeWars, &mut rating, Player { mu: 1245.0, sigma: 50.0, fixed: false }, 0, 4, 0.5, 10);
+        let change = apply(Minigame::BridgeWars, &mut rating, Player { mu: 1245.0, sigma: 50.0, fixed: false }, 0, 4, 0.5, 0, 10);
         assert!(change.promoted && rating.sr.unwrap() >= 1250 && rating.guard == GUARD);
         for _ in 0..GUARD {
-            apply(Minigame::BridgeWars, &mut rating, Player { mu: 1245.0, sigma: 50.0, fixed: false }, 3, 4, -0.5, 20);
+            apply(Minigame::BridgeWars, &mut rating, Player { mu: 1245.0, sigma: 50.0, fixed: false }, 3, 4, -0.5, 0, 20);
             assert!(rating.sr.unwrap() >= 1250, "{rating:?}");
         }
-        apply(Minigame::BridgeWars, &mut rating, Player { mu: 1245.0, sigma: 50.0, fixed: false }, 3, 4, -0.5, 30);
+        apply(Minigame::BridgeWars, &mut rating, Player { mu: 1245.0, sigma: 50.0, fixed: false }, 3, 4, -0.5, 0, 30);
         assert!(rating.sr.unwrap() < 1250);
     }
 
@@ -1141,20 +1658,53 @@ mod tests {
     }
 
     #[test]
-    fn seasons_are_two_months_each_ending_as_a_month_begins_in_korea() {
-        // Season 1 ends 2027-02-01 00:00 KST, 2027-01-31 15:00 UTC.
-        assert_eq!(season_ends(1), 1_801_407_600);
-        // 2026-11-30 12:00 UTC: season 1.
-        let now = 1_796_040_000;
-        assert_eq!(season_at(now).number, 1);
-        assert_eq!(season_at(season_ends(1)).number, 2);
-        assert_eq!(season_at(season_ends(1) - 1).number, 1);
-        // Season 2 ends as April begins: 2027-03-31 15:00 UTC.
-        assert_eq!(season_ends(2), 1_806_505_200);
-        assert_eq!(season_at(season_ends(2)).begins, season_ends(2));
-        assert_eq!(top_bracket(1), 1);
-        assert_eq!(top_bracket(25), 25);
-        assert_eq!(top_bracket(26), 50);
+    fn seasons_are_three_days_each_ending_at_a_midnight_in_korea() {
+        // Season 1 ends 2026-12-09 00:00 KST, 2026-12-08 15:00 UTC: the
+        // third midnight in Korea after the day it was written, 2026-12-06.
+        assert_eq!(SEASON_1_ENDS, 1_796_742_000);
+        // (Days from 1970 to 2026-12-09, by the calendar: 56 years with 14
+        // leap days among them, and 342 days of 2026.)
+        let midnight_utc = (56 * 365 + 14 + 342) * DAY;
+        assert_eq!(SEASON_1_ENDS, midnight_utc - 9 * 3600);
+        // A midnight in Korea, nine hours ahead: whatever it is set to on
+        // the day of a deploy has to be one too.
+        assert_eq!((SEASON_1_ENDS + 9 * 3600) % DAY, 0, "not a midnight in Korea");
+        assert_eq!(season_ends(1), SEASON_1_ENDS);
+        // Season 1 until that second, season 2 from it.
+        assert_eq!(season_at(SEASON_1_ENDS - 1).number, 1);
+        assert_eq!(season_at(SEASON_1_ENDS).number, 2);
+        // The day ranks came, 2026-11-30 12:00 UTC, and long before: 1.
+        assert_eq!((season_at(1_796_040_000).number, season_at(0).number), (1, 1));
+        assert_eq!(season_at(1_796_040_000), Season { number: 1, begins: 0, ends: SEASON_1_ENDS });
+        // Every season after it is three days, ending at a midnight in
+        // Korea, each beginning the second the one before ends.
+        assert_eq!(SEASON_LENGTH, 3 * DAY);
+        for number in 2..200u16 {
+            let (begins, ends) = (season_ends(number - 1), season_ends(number));
+            assert_eq!(ends - begins, 3 * DAY, "season {number}");
+            assert_eq!((ends + 9 * 3600) % DAY, 0, "season {number}");
+            assert_eq!(season_at(begins), Season { number, begins, ends });
+            assert_eq!(season_at(ends - 1).number, number);
+            assert_eq!(season_at(begins + DAY + 5).number, number);
+        }
+        // Season 2 ends 2026-12-12 00:00 KST.
+        assert_eq!(season_ends(2), 1_797_001_200);
+        // A calendar of a run's own (the server's `RT_SEASON_SECS`): the
+        // season the tables are in until a minute and a half from its
+        // start, and one every minute and a half after.
+        let run = Calendar { first: 7, first_ends: 1_000_090, length: 90 };
+        assert_eq!(run.at(1_000_000), Season { number: 7, begins: 1_000_000, ends: 1_000_090 });
+        assert_eq!(run.at(1_000_089).number, 7);
+        assert_eq!(run.at(1_000_090), Season { number: 8, begins: 1_000_090, ends: 1_000_180 });
+        assert_eq!(run.at(1_000_270).number, 10);
+        assert_eq!((run.ends(7), run.ends(9), run.ends(3)), (1_000_090, 1_000_270, 1_000_090));
+        // The end of time is no season past the last there is a number for.
+        assert_eq!(season_at(u64::MAX).number, u16::MAX);
+        // The brackets a Top 100 title was to have said its place by,
+        // before it came to say the place itself.
+        assert_eq!((top_bracket(1), top_bracket(25), top_bracket(26)), (1, 25, 50));
+        // Five games of a season for the Top 100, where it was twenty.
+        assert!(top_worthy(TOP_FROM, 5) && !top_worthy(TOP_FROM, 4) && !top_worthy(TOP_FROM - 1, 50));
     }
 
     /// People of known skill playing tables of four with the computer at
@@ -1181,7 +1731,7 @@ mod tests {
             }
             let rated = rate(&sides, 125.0);
             let place = sides[0].place;
-            apply(Minigame::KnockOff, &mut ratings[me], rated.players[0][0], place, 4, rated.score[0], 1 + game as u64);
+            apply(Minigame::KnockOff, &mut ratings[me], rated.players[0][0], place, 4, rated.score[0], 0, 1 + game as u64);
         }
         let shown: Vec<f32> = ratings.iter().map(|rating| f32::from(rating.sr.expect("placed"))).collect();
         let mut out_of_order = 0;

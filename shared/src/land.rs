@@ -9,9 +9,12 @@
 //! quarter of a turn on from the one before. A plot's number here is that
 //! number less one, and **a seat of the town is a plot**: the seat the
 //! server gives you ([`Tell::Arrive`](crate::Tell::Arrive)) is the number
-//! of your plot, and you arrive in the middle of it, facing the fountain
-//! (Hajun, 2026-11-20: "u need to spawn on your plot in the center, facing
-//! toward the fountain").
+//! of your plot, and you arrive in front of it, a little way out from the
+//! middle of its front edge, facing it ([`arrival`], [`FRONTS`]; Hajun,
+//! 2026-12-05: "right now u spawn in the middle of your plot. i want it to
+//! spawn outside ur plot, small margin from the front edge of ur plot in
+//! the center, with ur camera facing toward ur land"; in the middle of it,
+//! facing the fountain, from 2026-11-20 until then).
 //!
 //! **A number says which plot, and nothing of who gets it** (Hajun,
 //! 2026-11-24: "for the plot numbers, just keep them as a reference number
@@ -90,11 +93,31 @@
 //! other ([`Estate::forget`], and [`Estate::leave`] without `kept`),
 //! which their group's being elsewhere can make of them. A made-up lot
 //! may be in every channel.
+//!
+//! **A plot's sign says whose land it is, or what its owner wrote on it**
+//! (since 2026-12-06; Hajun: "ur plot's sign, the one with the "username's
+//! land" thing should have a proximity thing as well with a pencil/edit
+//! icon. and when u press it, it gives a small popup where it has the
+//! current name "username's land" in a textbox and u can edit the whole
+//! thing and cancel/save buttons. so if u edit it to like "Hajun Shop" it
+//! will just say Hajun Shop in the sign without the 's land. the textbox
+//! should allow pressing enter to give newline (max 2 lines) and also
+//! should go to the next line automatically when u reach the character
+//! length limit for that line depending on the sign size."). What may be
+//! written is one rule for the device's box and the server ([`sign`]): at
+//! most [`SIGN_LINES`] lines of [`SIGN_LINE`] widths, of what the game
+//! writes ([`crate::text`]), with no common swear word. The owner asks
+//! ([`Ask::Sign`]), the server keeps it with the account and answers
+//! ([`Tell::Signed`]), and it goes to everyone as the rest of a plot does
+//! ([`Deed::sign`]): nothing of its own, for nearly every sign, which then
+//! says whose land it is in each device's own words, under whatever name
+//! its owner goes by now.
 
 use bevy::math::{Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::bag::{Paint, Standing, thing};
+use crate::text;
 
 /// How many plots the town has, which is how many people a channel of it
 /// holds ([`TOWN_SEATS`](crate::TOWN_SEATS)): a plot each. Every one that
@@ -165,9 +188,49 @@ pub const HOMES: [[f32; 2]; PLOTS] = [
     [-110.5, -110.5],
 ];
 
-/// How near the middle of a plot someone stands who has only just
-/// arrived on one, and not walked off it yet, in metres.
-pub const JUST_ARRIVED: f32 = 2.0;
+/// Which way the front of each plot looks, out over the side its sign
+/// stands on, at the street along that side or at the pond, plot by plot
+/// as [`HOMES`] has them: in degrees round from the game's +X toward its
+/// +Z, so that a front at 0 looks along +X and one at 90 along +Z
+/// ([`front`]). The game finds each off the map (its `land`: the side with
+/// a street along it that is most toward the pond, or with no street the
+/// side most toward the pond), and the server has no map: a test of the
+/// game's holds these to the map, as it does the middles, and after an
+/// export of the town's map that turns a plot or moves a street they have
+/// to be written again, and the server deployed. Each is the plot's own
+/// turn ([`crate::house::TURNS`]) and so many quarter turns, and his
+/// numbers going round in fours, each four is one front turned a quarter
+/// back each time.
+pub const FRONTS: [f32; PLOTS] = [
+    // 1 to 12: round the pond, all at its ring road.
+    0.0, 270.0, 180.0, 90.0, //
+    270.0, 180.0, 90.0, 0.0, //
+    315.0, 225.0, 135.0, 45.0, //
+    // 13 to 28: the ring behind them. The first eight at the streets that
+    // run out from the pond, across them from each other; the eight
+    // between, with no street, at the pond.
+    270.0, 180.0, 90.0, 0.0, //
+    0.0, 270.0, 180.0, 90.0, //
+    325.0, 235.0, 145.0, 55.0, //
+    305.0, 215.0, 125.0, 35.0, //
+    // 29 to 48: the outer ring. Eight at those streets, eight at the road
+    // round the town's edge, their backs to the pond, and the four at the
+    // corners, with no street, at the pond.
+    270.0, 180.0, 90.0, 0.0, //
+    0.0, 270.0, 180.0, 90.0, //
+    150.0, 60.0, 330.0, 240.0, //
+    120.0, 30.0, 300.0, 210.0, //
+    315.0, 225.0, 135.0, 45.0,
+];
+
+/// How far out from the front edge of their plot its holder arrives, in
+/// metres (Hajun, 2026-12-05: "small margin from the front edge of ur plot
+/// in the center"). Mine: two steps clear of the plot's edge, on the
+/// pavement in front of every one of the 48, short of every street (a test
+/// of the game's stands someone there on each: ground under them, nothing
+/// in their way, no bus's lane), and near enough to begin changing the
+/// plot from (the game's `customize::NEAR`, 3 m).
+pub const ARRIVES_OUT: f32 = 2.0;
 
 /// How far from the middle of a plot someone may stand and be on it, as
 /// far as taking it from under them goes, in metres: its corner, the plot
@@ -182,21 +245,97 @@ pub const ON_A_PLOT: f32 = 17.0;
 /// that, a channel nobody is left in stays as it was too. Mine.
 pub const GRACE: f64 = 300.0;
 
-/// Where whoever has the plot numbered `plot` stands on arriving in the
-/// town, and which way they face: in the middle of it, facing the
-/// fountain, which is the middle of the town. `None` past the town's plots.
-pub fn arrival(plot: usize) -> Option<(Vec3, Quat)> {
-    let [x, z] = *HOMES.get(plot)?;
-    // A turn of this much about the upright points -Z at the middle
-    // from where it puts +Z, as [`crate::arrival`] has it.
-    Some((Vec3::new(x, 0.0, z), Quat::from_rotation_y(x.atan2(z))))
+/// Which way the front of the plot numbered `plot` looks, across the
+/// ground (x and z), one long ([`FRONTS`]). `None` past the town's plots.
+pub fn front(plot: usize) -> Option<Vec2> {
+    let (sin, cos) = FRONTS.get(plot)?.to_radians().sin_cos();
+    Some(Vec2::new(cos, sin))
 }
 
-/// Whether someone standing `at`, across the ground, stands where a plot's
-/// holder arrives, any plot's: a device that has only just opened, which
-/// guessed at its plot before the server gave it one.
-pub fn just_arrived(at: Vec2) -> bool {
-    HOMES.iter().any(|&home| Vec2::from(home).distance(at) <= JUST_ARRIVED)
+/// Where whoever has the plot numbered `plot` stands on arriving in the
+/// town, and which way they face: in front of it, [`ARRIVES_OUT`] out from
+/// the middle of its front edge, facing it, so that a camera behind them
+/// looks at their land (the words are Hajun's, at [`ARRIVES_OUT`]). The
+/// one place for the server and for every device: the server stands
+/// whoever it seats there, and a device arrives there offline, back from a
+/// game, and wherever the server says no other place. `None` past the
+/// town's plots.
+pub fn arrival(plot: usize) -> Option<(Vec3, Quat)> {
+    let home = Vec2::from(*HOMES.get(plot)?);
+    let front = front(plot)?;
+    let at = home + front * (crate::house::PLOT_HALF + ARRIVES_OUT);
+    // A turn of this much about the upright points -Z back along the
+    // front, at the plot.
+    Some((Vec3::new(at.x, 0.0, at.y), Quat::from_rotation_y(front.x.atan2(front.y))))
+}
+
+/// How many lines a sign's board has room for (Hajun: "max 2 lines"), and
+/// how wide each may be, in widths ([`text::length`]: a Hangul syllable is
+/// two). Mine, by the board: the words that every sign begins with are a
+/// name and "'s" on its first line, 18 widths for the longest name there
+/// is ([`crate::profile::LONGEST`]), which is what the board has always
+/// had to take; a line of eighteen of the widest letter there is fills it
+/// from side to side with letters five centimetres tall, on a board 1.3 m
+/// wide (a test of the game's draws it), and anything longer would only be
+/// drawn smaller still.
+pub const SIGN_LINES: usize = 2;
+pub const SIGN_LINE: usize = 18;
+
+/// Why a sign cannot say what was asked ([`sign`]).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Unwritten {
+    /// There is more of it than the board has room for: more lines than
+    /// [`SIGN_LINES`], or a line wider than [`SIGN_LINE`].
+    Long,
+    /// It has a common swear word in it ([`text::swears`]), as a name may
+    /// not.
+    Rude,
+}
+
+/// `words` as a sign may say them, for the box they are typed into and for
+/// the server, which takes nothing a device says of them on trust: each
+/// line of them (a new line between two) cleaned as anything written is
+/// ([`text::clean`]: its letters put together, what the game does not
+/// write left out, the spaces round it trimmed) and a line with nothing
+/// left in it left out; `Ok(None)` with nothing left at all, which is the
+/// sign as every sign begins, saying whose land it is; refused with more
+/// lines than [`SIGN_LINES`], a line wider than [`SIGN_LINE`], or a common
+/// swear word on a line or across the two as they are read, one after the
+/// other. What it gives back it gives back again, cleaned twice or once.
+pub fn sign(words: &str) -> Result<Option<String>, Unwritten> {
+    let lines: Vec<String> = words.split('\n').map(text::clean).filter(|line| !line.is_empty()).collect();
+    if lines.is_empty() {
+        return Ok(None);
+    }
+    if lines.len() > SIGN_LINES || lines.iter().any(|line| text::length(line) > SIGN_LINE) {
+        return Err(Unwritten::Long);
+    }
+    if text::swears(&lines.join(" ")) {
+        return Err(Unwritten::Rude);
+    }
+    Ok(Some(lines.join("\n")))
+}
+
+/// What a device asks about land (since 2026-12-06).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub enum Ask {
+    /// Write this on the sign of my plot: its lines, a new line between
+    /// two, or nothing, for it to say whose land it is again, as every
+    /// sign begins. It is my own sign and nobody else's, there being no
+    /// way to name another. The server goes by the rule ([`sign`]) whatever
+    /// the device's box let through, keeps it with my account, tells
+    /// everyone in my channel ([`Deed::sign`]), and answers
+    /// ([`Tell::Signed`]).
+    Sign(String),
+}
+
+/// What the server tells a device about land (since 2026-12-06).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub enum Tell {
+    /// What came of [`Ask::Sign`]: what your sign says now, as it is kept
+    /// (`None`: whose land it is), or why it cannot say what was asked,
+    /// and says what it said. For the box to go, or to say why not.
+    Signed(Result<Option<String>, Unwritten>),
 }
 
 /// The plot someone standing `at`, across the ground, is on, if any
@@ -208,7 +347,12 @@ pub fn plot_at(at: Vec2) -> Option<usize> {
 /// What a plot is worth: what stands on it, each thing at what the shop
 /// sells one for (Hajun, 2026-11-23: "land valuation (total sum or placed
 /// asset's buy price)"), in coins: one sold for gems at what its rarity
-/// costs in coins (`Thing::worth`). Nothing, for nothing standing.
+/// costs in coins (`Thing::worth`). Nothing, for nothing standing. **Its
+/// house is worth what its floors cost to unlock** since 2026-12-06
+/// (`bag::floors_worth`: one floor nothing, three 4,000, ten 294,000),
+/// whatever one was once bought for, a house being a setting of the plot
+/// now and its floors the only thing of it that is paid for (the
+/// integrator's call, built in `Thing::worth`).
 pub fn worth(stands: &[Standing]) -> u32 {
     stands
         .iter()
@@ -281,8 +425,9 @@ pub enum Holder {
 /// ([`Tell::Plots`](crate::Tell::Plots)): its number ([`HOMES`]); whose, by
 /// their [`Member::id`](crate::Member::id), or by a made-up owner's
 /// ([`PREMADE`]); the name on its sign, and the look of whoever walks it;
-/// and who is on it. What stands on it comes as what stands on anyone's
-/// plot does ([`bag::Tell::Theirs`](crate::bag::Tell::Theirs), by `who`).
+/// who is on it; and what its owner has written on its sign, if anything.
+/// What stands on it comes as what stands on anyone's plot does
+/// ([`bag::Tell::Theirs`](crate::bag::Tell::Theirs), by `who`).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Deed {
     pub plot: u8,
@@ -290,6 +435,12 @@ pub struct Deed {
     pub name: String,
     pub look: String,
     pub holder: Holder,
+    /// What its sign says, if its owner wrote it themselves ([`sign`],
+    /// since 2026-12-06): a line or two, a new line between them. `None`,
+    /// as nearly every sign: whose land it is, in the words of whoever's
+    /// device reads it and by the name its owner has now (`name`). Whoever
+    /// keeps the channels puts it on ([`Estate::deeds`] knows nobody's).
+    pub sign: Option<String>,
 }
 
 /// The order the plots of a channel are taken in, thrown afresh as the
@@ -359,6 +510,7 @@ fn made_up_deeds(mine: usize, order: &Order) -> Vec<Deed> {
                 name: lot.name,
                 look: lot.look,
                 holder: Holder::Minded,
+                sign: None,
             }
         })
         .collect();
@@ -547,13 +699,21 @@ impl Estate {
     /// with someone of the computer's on it, or, with nothing standing on
     /// it, with something else. Whether any was.
     pub fn tick(&mut self, now: f64) -> bool {
+        self.tick_within(now, GRACE)
+    }
+
+    /// As [`Estate::tick`], a plot being kept `grace` seconds: the server
+    /// run to try out what becomes of someone who is back after theirs was
+    /// let go of keeps them a few seconds (its `RT_LAND_GRACE`), so that
+    /// nobody waits five minutes to see it.
+    pub fn tick_within(&mut self, now: f64, grace: f64) -> bool {
         let mut bare = Vec::new();
         let mut changed = false;
         for (place, slot) in self.slots.iter_mut().enumerate() {
             let Slot::Left { lot, since } = slot else {
                 continue;
             };
-            if now - *since <= GRACE {
+            if now - *since <= grace {
                 continue;
             }
             changed = true;
@@ -705,7 +865,10 @@ impl Estate {
     /// numbers, given the name and the look of someone of the channel
     /// (`known`: whoever is not is left out until they are). A bare plot,
     /// one whose made-up lot is not shown ([`Lot::shown`]), is nobody's,
-    /// and left out: no sign stands on it and nobody walks it.
+    /// and left out: no sign stands on it and nobody walks it. What anyone
+    /// has written on their sign is not an estate's to know ([`Deed::sign`],
+    /// `None` on every one here): it is their account's, wherever their
+    /// land is, and whoever keeps the channels puts it on.
     pub fn deeds(&self, known: impl Fn(u64) -> Option<(String, String)>) -> Vec<Deed> {
         self.deeds_of(known, Lot::shown)
     }
@@ -730,6 +893,7 @@ impl Estate {
                     name,
                     look,
                     holder,
+                    sign: None,
                 })
             })
             .collect();
@@ -811,17 +975,53 @@ mod tests {
         assert!((0..12).all(|plot| out(plot) < 95.0));
         assert!((12..28).all(|plot| (120.0..130.0).contains(&out(plot))));
         assert!((28..48).all(|plot| out(plot) > 150.0));
-        // His plot 1, and where its holder arrives: in its middle, facing
-        // the fountain.
         assert_eq!(HOMES[0], [-90.0, 25.0]);
-        let (at, turn) = arrival(0).unwrap();
-        assert_eq!(at, Vec3::new(-90.0, 0.0, 25.0));
-        assert!((turn * Vec3::NEG_Z).xz().distance(-Vec2::new(-90.0, 25.0).normalize()) < 1e-4);
-        assert!(arrival(PLOTS).is_none());
-        assert!(just_arrived(Vec2::new(-89.0, 25.5)) && !just_arrived(Vec2::new(-80.0, 25.0)));
         assert_eq!(plot_at(Vec2::new(-80.0, 30.0)), Some(0));
         assert_eq!(plot_at(Vec2::new(25.0, 100.0)), Some(1));
         assert_eq!(plot_at(Vec2::ZERO), None);
+    }
+
+    #[test]
+    fn whoever_has_a_plot_arrives_in_front_of_the_middle_of_its_front_edge_facing_it() {
+        use crate::house::{PLOT_HALF, TURNS, on_plot, plot_under};
+        for plot in 0..PLOTS {
+            let home = Vec2::from(HOMES[plot]);
+            let front = front(plot).unwrap();
+            // A front looks out over one of the plot's four sides: the
+            // plot's own turn and whole quarter turns.
+            let quarters = (FRONTS[plot] - TURNS[plot]) / 90.0;
+            assert!((quarters - quarters.round()).abs() < 1e-4, "plot {}: {} against {}", plot + 1, FRONTS[plot], TURNS[plot]);
+            assert!((0.0..360.0).contains(&FRONTS[plot]) && (front.length() - 1.0).abs() < 1e-5);
+            let (at, turn) = arrival(plot).unwrap();
+            // Out from the middle of the front edge, square to it: the
+            // edge's middle is on the plot, and a step out from it is not.
+            let edge = home + front * PLOT_HALF;
+            assert!(on_plot(plot, edge - front * 0.01) && !on_plot(plot, edge + front * 0.01), "plot {}", plot + 1);
+            assert!(at.xz().distance(edge + front * ARRIVES_OUT) < 1e-3 && at.y == 0.0, "plot {}", plot + 1);
+            assert!((at.xz().distance(home) - (PLOT_HALF + ARRIVES_OUT)).abs() < 1e-3);
+            // Off the plot, and off every other; by it, as far as a plot
+            // being taken from under someone goes.
+            assert_eq!(plot_under(at.xz()), None, "plot {}", plot + 1);
+            assert_eq!(plot_at(at.xz()), Some(plot));
+            // Facing the plot: straight at its middle.
+            let ahead = (turn * Vec3::NEG_Z).xz();
+            assert!(ahead.distance((home - at.xz()).normalize()) < 1e-4, "plot {}: facing {ahead}", plot + 1);
+        }
+        // His numbers go round in fours, and so do the fronts: each a
+        // quarter turn back from the one before, as the plots are.
+        for four in 0..PLOTS / 4 {
+            for nth in 0..3 {
+                let (a, b) = (front(four * 4 + nth).unwrap(), front(four * 4 + nth + 1).unwrap());
+                assert!(b.distance(Vec2::new(a.y, -a.x)) < 1e-4, "plots {} and {}", four * 4 + nth + 1, four * 4 + nth + 2);
+            }
+        }
+        // His plot 1, right of the pond in his picture: its front looks at
+        // the pond's ring road, along the game's +X, and its holder
+        // arrives two metres out from that edge, looking back at it.
+        let (at, turn) = arrival(0).unwrap();
+        assert_eq!(at, Vec3::new(-76.0, 0.0, 25.0));
+        assert!((turn * Vec3::NEG_Z).distance(Vec3::NEG_X) < 1e-5);
+        assert!(arrival(PLOTS).is_none() && front(PLOTS).is_none());
     }
 
     #[test]
@@ -1115,6 +1315,120 @@ mod tests {
         // its kind.
         assert_eq!(postcard::to_allocvec(&Outcome::Gathered).unwrap(), [17]);
         assert_eq!(postcard::to_allocvec(&[Holder::Here, Holder::Away, Holder::Minded, Holder::Nobody]).unwrap(), [0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn a_sign_says_two_lines_of_eighteen_widths_of_what_the_game_writes() {
+        // Nothing, or nothing but spaces and new lines, is the sign as
+        // every sign begins.
+        for nothing in ["", "   ", "\n", " \n \n ", "\r\n", "\u{1F3E0}"] {
+            assert_eq!(sign(nothing), Ok(None), "{nothing:?}");
+        }
+        // The whole of it is the owner's: a line, or two.
+        assert_eq!(sign("Hajun Shop"), Ok(Some("Hajun Shop".into())));
+        assert_eq!(sign("  Hajun's \n  land  "), Ok(Some("Hajun's\nland".into())));
+        // A line with nothing on it is no line; a new line as Windows
+        // writes one is a new line; a tab is a space.
+        assert_eq!(sign("\nHajun Shop\n"), Ok(Some("Hajun Shop".into())));
+        assert_eq!(sign("Hajun\n\n \nShop"), Ok(Some("Hajun\nShop".into())));
+        assert_eq!(sign("Hajun\r\nShop"), Ok(Some("Hajun\nShop".into())));
+        assert_eq!(sign("Hajun\tShop"), Ok(Some("Hajun Shop".into())));
+        // What the game does not write is left out, and a letter typed in
+        // pieces is put together: a Vietnamese vowel and its marks, a
+        // Hangul syllable's parts.
+        assert_eq!(sign("\u{1F3E0} Home \u{1F3E0}"), Ok(Some("Home".into())));
+        assert_eq!(sign("Tie\u{302}\u{301}ng Vie\u{323}\u{302}t"), Ok(Some("Ti\u{1EBF}ng Vi\u{1EC7}t".into())));
+        assert_eq!(sign("\u{1112}\u{1161}\u{11AB}"), Ok(Some("\u{D55C}".into())));
+        // As wide as a line may be, in widths: eighteen Latin letters, or
+        // nine Hangul syllables, on each of two lines; and no wider.
+        let wide = "W".repeat(SIGN_LINE);
+        let hangul = "\u{D558}".repeat(SIGN_LINE / 2);
+        assert_eq!(sign(&format!("{wide}\n{wide}")), Ok(Some(format!("{wide}\n{wide}"))));
+        assert_eq!(sign(&format!("{hangul}\n{hangul}")), Ok(Some(format!("{hangul}\n{hangul}"))));
+        assert_eq!(sign(&format!("{wide}W")), Err(Unwritten::Long));
+        assert_eq!(sign(&format!("{wide}\n{wide}W")), Err(Unwritten::Long));
+        assert_eq!(sign(&format!("{hangul}\u{D558}")), Err(Unwritten::Long));
+        assert_eq!(sign(&format!("{hangul}W")), Err(Unwritten::Long));
+        // Marks are no width: eighteen vowels with two marks each are
+        // eighteen.
+        assert!(sign(&"e\u{302}\u{301}".repeat(SIGN_LINE)).is_ok());
+        // Spaces round a line are not counted against it.
+        assert!(sign(&format!("   {wide}   \n   {wide}   ")).is_ok());
+        // No more lines than the board has room for.
+        assert_eq!(sign("a\nb\nc"), Err(Unwritten::Long));
+        // The words every sign begins with fit, under the longest name
+        // there is.
+        let longest = "W".repeat(crate::profile::LONGEST);
+        assert!(sign(&format!("{longest}'s\nland")).is_ok());
+        // What it gives back it gives back again.
+        for words in ["Hajun Shop", "  a \n b ", "Tie\u{302}\u{301}ng\nVie\u{323}\u{302}t", "\u{D558}\u{C900}\n\u{AC00}\u{AC8C}"] {
+            let once = sign(words).unwrap().unwrap();
+            assert_eq!(sign(&once), Ok(Some(once.clone())), "{words:?}");
+        }
+    }
+
+    #[test]
+    fn a_sign_with_a_swear_word_on_it_is_refused_as_a_name_is() {
+        assert_eq!(sign("fuck"), Err(Unwritten::Rude));
+        assert_eq!(sign("Hajun's\nshitty shop"), Err(Unwritten::Rude));
+        assert_eq!(sign("\u{C528}\u{BC1C}"), Err(Unwritten::Rude));
+        // Across the two lines, as they are read one after the other: a
+        // word that is one only by itself is one on a line of its own.
+        assert_eq!(sign("big\ndick"), Err(Unwritten::Rude));
+        // Everyday words that have one in them are let be, as in a name
+        // and in the chat; and two lines are two words, not one run
+        // together.
+        assert_eq!(sign("Classic\nCocktails"), Ok(Some("Classic\nCocktails".into())));
+        assert_eq!(sign("Smash\nIt"), Ok(Some("Smash\nIt".into())));
+        // Too long is said before rude: there is no reading it either way.
+        assert_eq!(sign(&format!("fuck{}", "W".repeat(SIGN_LINE))), Err(Unwritten::Long));
+    }
+
+    #[test]
+    fn what_a_sign_says_goes_over_the_wire_with_its_deed_and_is_asked_and_answered() {
+        use crate::{Ask as Asked, Tell as Told};
+        // Asked and answered: each comes back as it went.
+        let asked = postcard::to_allocvec(&Asked::Land(Ask::Sign("Hajun\nShop".into()))).unwrap();
+        assert!(matches!(postcard::from_bytes(&asked).unwrap(), Asked::Land(Ask::Sign(words)) if words == "Hajun\nShop"));
+        for answer in [Ok(Some("Hajun\nShop".to_string())), Ok(None), Err(Unwritten::Long), Err(Unwritten::Rude)] {
+            let told = postcard::to_allocvec(&Told::Land(Tell::Signed(answer.clone()))).unwrap();
+            assert!(matches!(postcard::from_bytes(&told).unwrap(), Told::Land(Tell::Signed(back)) if back == answer));
+        }
+        // A deed with its sign, and one without: a byte more than it was
+        // for nearly every sign there is.
+        let plain = Deed {
+            plot: 3,
+            who: 7,
+            name: "Hajooon".into(),
+            look: "boy_whitejeans".into(),
+            holder: Holder::Here,
+            sign: None,
+        };
+        let written = Deed {
+            sign: Some("Hajun\nShop".into()),
+            ..plain.clone()
+        };
+        let (short, long) = (postcard::to_allocvec(&plain).unwrap(), postcard::to_allocvec(&written).unwrap());
+        assert_eq!(long.len(), short.len() + 1 + "Hajun\nShop".len());
+        assert_eq!(postcard::from_bytes::<Deed>(&long).unwrap(), written);
+        assert_eq!(postcard::from_bytes::<Deed>(&short).unwrap(), plain);
+        // A whole channel, every one of 48 with the longest name and the
+        // most a sign can say, in Hangul, three bytes a syllable: under
+        // six kilobytes.
+        let most = format!("{0}\n{0}", "\u{D558}".repeat(SIGN_LINE / 2));
+        assert_eq!(sign(&most), Ok(Some(most.clone())));
+        let all: Vec<Deed> = (0..PLOTS)
+            .map(|plot| Deed {
+                plot: plot as u8,
+                who: u64::MAX - plot as u64,
+                name: "\u{D558}".repeat(crate::profile::LONGEST / 2),
+                look: "boy_whitejeans".into(),
+                holder: Holder::Here,
+                sign: Some(most.clone()),
+            })
+            .collect();
+        let bytes = postcard::to_allocvec(&Told::Plots(all)).unwrap();
+        assert!(bytes.len() < 6_000, "{} bytes", bytes.len());
     }
 
     #[test]

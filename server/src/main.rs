@@ -35,6 +35,11 @@
 //! * `RT_ARENA_PURSE`: how many of each thing the generators make everyone
 //!   in a game of Bridge Wars begins its fight holding, for trying the shops
 //!   out. Never on a server real players use.
+//! * `RT_LAND_GRACE`: how many seconds a plot of the town is kept for
+//!   someone whose connection has gone, where that is five minutes
+//!   (`land::GRACE`), for trying out what becomes of whoever is back after
+//!   theirs was let go of (`rooms`, since 2026-12-06). Never on a server
+//!   real players use.
 //! * `RT_APNS_KEY`, `RT_APNS_KEY_ID`, `RT_APNS_TEAM` (and `RT_APNS_TOPIC`,
 //!   `RT_APNS_SANDBOX`), `RT_FCM`: Apple's and Google's keys for pushing to
 //!   phones (since 2026-11-27, [`push`]). Without them nothing is pushed.
@@ -74,7 +79,7 @@ use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
 use bevy_replicon::prelude::*;
 use bevy_replicon_renet::netcode::{NetcodeServerTransport, ServerAuthentication, ServerConfig};
-use bevy_replicon_renet::renet::ConnectionConfig;
+use bevy_replicon_renet::renet::{ChannelConfig, ConnectionConfig};
 use bevy_replicon_renet::{RenetChannelsExt, RenetServer, RepliconRenetPlugins};
 use roundtown_net::{GAME_PORT, PROTOCOL_ID, TICK_HZ};
 
@@ -175,7 +180,7 @@ fn main() {
     let mut friends = accounts::plugin(&mut app, config.db.clone());
     fees::plugin(&mut app);
     // And everyone's land, for the town's plots to be filled with.
-    rooms::plugin(&mut app, std::mem::take(&mut friends.lands));
+    rooms::plugin(&mut app, std::mem::take(&mut friends.lands), std::mem::take(&mut friends.signs));
     players::plugin(&mut app);
     bag::plugin(&mut app);
     tables::plugin(&mut app);
@@ -210,6 +215,16 @@ fn main() {
     app.run();
 }
 
+/// What each of the server's channels to a device may hold, sent and not
+/// yet acknowledged: 32 MiB, for the 5 MiB bevy_replicon_renet gives every
+/// channel (since 2026-12-06). A channel past it is an error that puts the
+/// device out, and a channel of the town with 46 plots at the worst the
+/// rules allow told whoever came into it 5.9 MB at once, which put them out
+/// every 2.5 s (`docs/land.md`); the most it can tell at once fits twice
+/// over (`rooms`' test of it). The server's alone: what a device sends is
+/// small, and what it is sent it reads every frame.
+const CHANNEL_BYTES: usize = 32 * 1024 * 1024;
+
 /// Opens the port, once everything the two sides say to each other has been
 /// registered: renet's channels are counted from that.
 fn listen(
@@ -218,7 +233,9 @@ fn listen(
     config: Res<Config>,
 ) -> Result<()> {
     let server = RenetServer::new(ConnectionConfig {
-        server_channels_config: channels.server_configs(),
+        server_channels_config: (channels.server_configs().into_iter())
+            .map(|channel| ChannelConfig { max_memory_usage_bytes: CHANNEL_BYTES, ..channel })
+            .collect(),
         client_channels_config: channels.client_configs(),
         ..default()
     });

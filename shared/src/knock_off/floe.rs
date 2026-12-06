@@ -29,18 +29,33 @@
 //! deepest, where to stand someone) is the asking machine's own, and goes by
 //! nothing it has to agree on with another.
 //!
-//! **One outline, every size.** The ice breaks from its edge at the end of
-//! every turn ([`super::size_in`]); what is left is the same outline made
-//! smaller toward the middle it was thrown round (mine). Every point of the
-//! outline can be seen from that middle (it is star-shaped round it, which
-//! is checked as it is made), so that what is left lies within what was, and
+//! **An outline for every turn.** The ice breaks from its edge at the end of
+//! every turn, and since 2026-12-06 differently every game and every turn
+//! (Hajun, 2026-12-05: "right now, the knock off map becomes smaller at the
+//! same rate each game, but i think it should be random, so sometimes it
+//! shrinks a bunch, sometimes it shrinks normal, and also the center of the
+//! region it shrinks can also be random each time so sometimes just the top
+//! region shrinks, somtime right, sometime center/all equally, etc, rly
+//! randomly"): how much goes and where are thrown for each break
+//! ([`Floe::thrown`], [`broken`]), from the island's own seed, so that
+//! nothing more is sent and every machine has the same ice in every turn, to
+//! the bit. Each turn's outline is the one before it with every point
+//! brought in along its own way from the middle by its own share: all round
+//! evenly, a bite out of one side, two, a straight cut, or some of each.
+//! Every point of the outline can be seen from that middle (it is
+//! star-shaped round it, which is checked as it is made), so every outline
+//! lies within the one before, never crosses itself and is one piece, and
 //! whichever way someone looks out from the middle, the edge is one place.
+//! Until then what was left was the whole outline made smaller toward that
+//! middle, [`KEEPS`] of its size a turn; a round island still breaks so
+//! ([`Floe::round`]).
 
 use std::f32::consts::{PI, TAU};
+use std::sync::OnceLock;
 
 use bevy::math::Vec2;
 
-use super::{BODY, ON_THE_LINE};
+use super::{BODY, FIRST_TURN, KEEPS, LAST_TURN, ON_THE_LINE, size_in};
 use crate::bots::Dice;
 
 /// How many points blobmaker pulls its outline round: its "complexity" at
@@ -102,6 +117,86 @@ const WAYS: [(f32, f32); POINTS] = [
 /// What the pulls of a span's four points add up to ([`pulls`]).
 const WHOLE: f32 = 6.0 * (STEPS * STEPS * STEPS) as f32;
 
+/// What the dice an island's breaks are thrown by begin from, beside its
+/// seed: a throwing of their own, so that the island a seed throws is the
+/// one it threw before the breaks were thrown at all (2026-12-06).
+const BREAKS: u64 = 0xB4EA_C0FF_1CE5_1205;
+
+/// How much of its size (how far across it is, not how much ice there is)
+/// the ice keeps through one break, when the break is as gentle as they
+/// come and when it is as harsh (Hajun, 2026-12-05: "sometimes it shrinks a
+/// bunch, sometimes it shrinks normal"; the numbers mine): thrown for every
+/// break between the two, most often nearer the gentle end, about
+/// [`KEEPS`] taking one break with another, which is what every break kept
+/// until then, so that a game is about as long as it was.
+const GENTLEST: f32 = 0.95;
+const HARSHEST: f32 = 0.55;
+
+/// The least the first break of a game keeps (mine): everyone begins where
+/// they stood before the game, and nobody should find most of the island
+/// going under them in the turn they have had no move in yet.
+const FIRST_KEEPS: f32 = 0.8;
+
+/// How far from what it was until 2026-12-06 ([`size_in`]) the ice's size
+/// may stray in any turn, as so many times that, at the least and at the
+/// most (mine): a run of harsh breaks is held here, and a run of gentle
+/// ones, so that no game is over in three turns for want of ice, and none
+/// has an island in its tenth turn that nobody can be knocked off.
+const BAND: (f32, f32) = (0.72, 1.3);
+
+/// How hard each break is drawn back toward that size: so much of how far
+/// off it the ice is (a tenth bigger, say) comes off what the break keeps
+/// (mine). After harsh breaks the next are a little gentler more often
+/// than not, and after gentle ones harsher, so that the ice seldom comes
+/// to the ends of [`BAND`] at all, where every break would be alike until
+/// it left them.
+const PULL: f32 = 0.25;
+
+/// The most a break keeps, whatever is thrown and however small the ice
+/// has got (mine): every break takes ice that can be seen going.
+const MOST_KEPT: f32 = 0.97;
+
+/// How much of what a break takes goes evenly all round, thrown for every
+/// break between these and held between nothing and all of it (Hajun:
+/// "sometimes just the top region shrinks, somtime right, sometime
+/// center/all equally, etc, rly randomly"): so about a break in six is even
+/// all round, as every break was, about one in five takes nothing but a
+/// bite, and the rest are some of each.
+const EVENLY: (f32, f32) = (-0.35, 1.25);
+
+/// Of the breaks that take a side, how many take it as one straight cut,
+/// and how many as two bites; the rest as one bite (mine: "now and then").
+const CUTS: f32 = 0.18;
+const TWO_BITES: f32 = 0.2;
+
+/// How wide a bite is, in quarter turns either side of its middle
+/// ([`turn_of`]), thrown between these: a bay a fifth of the way round the
+/// island, or the whole of one side of it.
+const BITE_WIDE: (f32, f32) = (0.4, 1.3);
+
+/// How deep a bite may go at its middle, as a share of how far out the
+/// edge is there: the narrowest bite and the widest (a narrow one that deep
+/// would be a slot nobody could stand beside). The first break's, no
+/// deeper than [`FIRST_DEEP`].
+const BITE_DEEP: (f32, f32) = (0.4, 0.8);
+const FIRST_DEEP: f32 = 0.5;
+
+/// How near the middle a straight cut may pass, as a share of how far out
+/// the island reaches that way; and the first break's.
+const CUT_LEAVES: f32 = 0.3;
+const FIRST_CUT_LEAVES: f32 = 0.5;
+
+/// How near the middle the island was thrown round a bite or a cut may
+/// come, as a share of how far out the disc as big as the ice that will be
+/// left reaches: no nearer, so that a break never leaves two fields of ice
+/// joined by a neck through that middle. (A point of the edge already
+/// nearer than this is left where it is.)
+const CORE: f32 = 0.35;
+
+/// How many times the search for how deep a bite goes halves what is left
+/// to look in: to a four-millionth of the deepest it may.
+const HALVINGS: usize = 22;
+
 /// How much each of four of blobmaker's points in a row pulls the outline,
 /// `step` of [`STEPS`] along the span between the middle two: a uniform
 /// cubic B-spline's weights, in [`WHOLE`]ths, whole numbers that an `f32`
@@ -132,41 +227,484 @@ fn turn_of(x: f32, z: f32) -> f32 {
     }
 }
 
-/// The island of ice a game of Knock Off is played on: its outline at its
-/// whole size, round the middle of the world, which it is made smaller
-/// toward as it breaks ([`super::size_in`]).
+/// The way (of length one) whose [`turn_of`] is `turn`, from 0 to 4: by
+/// `+ - * /` and the square root alone, as the breaks are thrown.
+fn way_of(turn: f32) -> Vec2 {
+    let quarter = (turn as u32).min(3);
+    let across = turn - quarter as f32;
+    let along = 1.0 - across;
+    let long = (along * along + across * across).sqrt();
+    let (along, across) = (along / long, across / long);
+    match quarter {
+        0 => Vec2::new(along, across),
+        1 => Vec2::new(-across, along),
+        2 => Vec2::new(-along, -across),
+        _ => Vec2::new(across, -along),
+    }
+}
+
+/// Twice the area inside `rim`, an outline anticlockwise as x turns toward
+/// z: added up side by side from the first, the same on every machine.
+fn twice(rim: &[Vec2]) -> f32 {
+    let mut twice = 0.0f32;
+    for i in 0..rim.len() {
+        let (a, b) = (rim[i], rim[(i + 1) % rim.len()]);
+        twice += a.x * b.y - b.x * a.y;
+    }
+    twice
+}
+
+/// The ways out from the middle that the points of every turn's outline lie
+/// along, the same in every turn (a break brings each point in along its
+/// own): each one's [`turn_of`], rising all round from the first, and where
+/// to begin looking one up.
 #[derive(Clone, PartialEq, Debug)]
-pub struct Floe {
-    /// The outline, [`RIM`] points round it, anticlockwise as x turns
-    /// toward z, the first the one whose way from the middle has the least
-    /// [`turn_of`]; and each one's way from the middle, rising all round.
-    rim: Vec<Vec2>,
+struct Fan {
     turns: Vec<f32>,
     /// For each bucket of ways ([`BUCKETS`]), the last point of the outline
     /// whose way is not past the bucket's first (or the first point).
     first: Vec<u16>,
-    /// How long each side of the outline is, from each point to the next.
+}
+
+impl Fan {
+    /// Which side of an outline a way out from the middle passes through:
+    /// the one from that point to the next, by `turn`, a way's
+    /// [`turn_of`].
+    fn side_at(&self, turn: f32) -> usize {
+        let last = RIM - 1;
+        if turn.is_nan() || turn < self.turns[0] || turn >= self.turns[last] {
+            return last;
+        }
+        let bucket = ((turn * QUARTER_BUCKETS) as usize).min(BUCKETS - 1);
+        let mut at = usize::from(self.first[bucket]);
+        while at < last && self.turns[at + 1] <= turn {
+            at += 1;
+        }
+        at
+    }
+}
+
+/// The ice of one turn: its outline, and what is asked of it.
+#[derive(Clone, Debug)]
+struct Outline {
+    /// [`RIM`] points round it, anticlockwise as x turns toward z, each on
+    /// its own way of the island's [`Fan`].
+    rim: Vec<Vec2>,
+    /// How long each side of it is, from each point to the next.
     lengths: Vec<f32>,
-    /// The deepest spot of the ice, the furthest in from every edge, and how
-    /// far in it is, at its whole size; and how far from the middle the
-    /// outline reaches at the furthest.
-    heart: Vec2,
-    deepest: f32,
+    /// How far from the middle it reaches at the furthest.
     furthest: f32,
+    /// How big it is, as a share of the whole island: how far across, the
+    /// root of its share of the island's ice.
+    across: f32,
+    /// Its deepest spot, the furthest in from every edge, and how far in
+    /// that is: found the first time it is asked for ([`Outline::heart`]).
+    heart: OnceLock<(Vec2, f32)>,
+}
+
+impl PartialEq for Outline {
+    /// The same ice: the same outline (whether or not its deepest spot has
+    /// been looked for yet).
+    fn eq(&self, other: &Self) -> bool {
+        self.rim == other.rim && self.across == other.across
+    }
+}
+
+impl Outline {
+    fn new(rim: Vec<Vec2>, across: f32) -> Self {
+        let lengths = (0..RIM)
+            .map(|i| {
+                let (a, b) = (rim[i], rim[(i + 1) % RIM]);
+                let (ex, ez) = (b.x - a.x, b.y - a.y);
+                (ex * ex + ez * ez).sqrt()
+            })
+            .collect();
+        let furthest = rim.iter().map(|at| at.length()).fold(0.0, f32::max);
+        Self {
+            rim,
+            lengths,
+            furthest,
+            across,
+            heart: OnceLock::new(),
+        }
+    }
+
+    /// Whether `(x, z)` is on it, its middle no further past the edge than
+    /// `slack`: by `+ - * /` alone, so that every machine says the same of
+    /// the same numbers ([`super::Slide`] asks it, at every step). The very
+    /// middle is on it; anything not a number, or past every number, is not.
+    fn holds(&self, fan: &Fan, x: f32, z: f32, slack: f32) -> bool {
+        let reach = x.abs() + z.abs();
+        if reach == 0.0 {
+            return true;
+        }
+        if !reach.is_finite() || reach <= 0.0 {
+            return false;
+        }
+        let side = fan.side_at(turn_of(x, z));
+        let (a, b) = (self.rim[side], self.rim[(side + 1) % RIM]);
+        let (ex, ez) = (b.x - a.x, b.y - a.y);
+        // Inside an anticlockwise outline is on the left of each side.
+        ex * (z - a.y) - ez * (x - a.x) >= -slack * self.lengths[side]
+    }
+
+    /// The nearest point of it to `at`, and the side it is on.
+    fn nearest_on_rim(&self, at: Vec2) -> (Vec2, usize) {
+        let mut best = (f32::INFINITY, Vec2::ZERO, 0);
+        for side in 0..RIM {
+            let (a, b) = (self.rim[side], self.rim[(side + 1) % RIM]);
+            let along = b - a;
+            let share = ((at - a).dot(along) / along.length_squared().max(1e-12)).clamp(0.0, 1.0);
+            let on = a + along * share;
+            let far = on.distance_squared(at);
+            if far < best.0 {
+                best = (far, on, side);
+            }
+        }
+        (best.1, best.2)
+    }
+
+    /// How far in from its edge `at` is, in metres: less than nothing past
+    /// it.
+    fn depth(&self, fan: &Fan, at: Vec2) -> f32 {
+        let (on, _) = self.nearest_on_rim(at);
+        let far = on.distance(at);
+        if self.holds(fan, at.x, at.y, 0.0) { far } else { -far }
+    }
+
+    /// Its deepest spot, and how deep it is.
+    fn heart(&self, fan: &Fan) -> (Vec2, f32) {
+        *self.heart.get_or_init(|| self.find_the_heart(fan))
+    }
+
+    /// Its deepest spot, and how deep it is: the best of spots out along
+    /// every few of its points, then walked uphill to where it is deepest,
+    /// ever finer. This machine's own sum, which nothing has to agree on
+    /// with another's.
+    fn find_the_heart(&self, fan: &Fan) -> (Vec2, f32) {
+        let mut best = (Vec2::ZERO, self.depth(fan, Vec2::ZERO));
+        for side in (0..RIM).step_by(4) {
+            for k in 1..16 {
+                let at = self.rim[side] * (k as f32 / 16.0);
+                let deep = self.depth(fan, at);
+                if deep > best.1 {
+                    best = (at, deep);
+                }
+            }
+        }
+        let mut step = 0.05 * self.furthest;
+        while step > 0.002 {
+            let mut moved = false;
+            for k in 0..8 {
+                let at = best.0 + Vec2::from_angle(k as f32 * TAU / 8.0) * step;
+                let deep = self.depth(fan, at);
+                if deep > best.1 {
+                    best = (at, deep);
+                    moved = true;
+                }
+            }
+            if !moved {
+                step *= 0.5;
+            }
+        }
+        best
+    }
+
+    /// The nearest spot to `at` on it at least `margin` in from its edge (no
+    /// further in than it is deep, though): `at` itself if it is; or in from
+    /// the nearest point of the edge, square to it; or, where the edge turns
+    /// or narrows too much for that, as near as there is on the way from
+    /// there to its deepest spot.
+    fn nearest_inside(&self, fan: &Fan, at: Vec2, margin: f32) -> Vec2 {
+        let margin = margin.clamp(0.0, 0.9 * self.heart(fan).1);
+        if self.depth(fan, at) >= margin {
+            return at;
+        }
+        let (on, side) = self.nearest_on_rim(at);
+        let along = (self.rim[(side + 1) % RIM] - self.rim[side]).normalize_or(Vec2::X);
+        // In, square to the edge: the left of an anticlockwise outline.
+        let tried = on + Vec2::new(-along.y, along.x) * margin;
+        if self.depth(fan, tried) >= margin * 0.98 {
+            return tried;
+        }
+        // Where the edge turns or narrows too much for that (the tip of a
+        // thin arm): the nearest to `at` of the spots deep enough on the
+        // first ring round that point of the edge that has any, ring after
+        // ring a fifth of a metre further out.
+        let reach = 2.0 * self.furthest;
+        let mut ring = 1;
+        while ring as f32 * 0.2 <= reach && ring <= 500 {
+            let out = ring as f32 * 0.2;
+            let count = (24 + 6 * ring).min(240);
+            let found = (0..count)
+                .map(|k| on + Vec2::from_angle(k as f32 * TAU / count as f32) * out)
+                .filter(|&spot| self.depth(fan, spot) >= margin)
+                .min_by(|a, b| a.distance_squared(at).total_cmp(&b.distance_squared(at)));
+            if let Some(found) = found {
+                return found;
+            }
+            ring += 1;
+        }
+        self.heart(fan).0
+    }
+
+    /// The nearest spot to `near` on it at least `margin` in from its edge
+    /// and at least `clear` from every one of `others`: the nearest on the
+    /// ice ([`Outline::nearest_inside`]), if that is clear; otherwise the
+    /// first clear one looking round it, ring after ring further out; or,
+    /// nowhere being clear, that nearest on the ice.
+    fn free_spot(&self, fan: &Fan, near: Vec2, others: &[Vec2], margin: f32, clear: f32) -> Vec2 {
+        let start = self.nearest_inside(fan, near, margin);
+        let margin = margin.clamp(0.0, 0.9 * self.heart(fan).1);
+        let fits = |at: Vec2| others.iter().all(|other| other.distance_squared(at) >= clear * clear) && self.depth(fan, at) >= margin;
+        if fits(start) {
+            return start;
+        }
+        let reach = 2.0 * self.furthest + clear;
+        let mut ring = 1;
+        while (ring as f32) * 0.25 <= reach && ring <= 400 {
+            let out = ring as f32 * 0.25;
+            let count = (6 * ring).clamp(8, 96);
+            for k in 0..count {
+                let at = start + Vec2::from_angle(k as f32 * TAU / count as f32) * out;
+                if fits(at) {
+                    return at;
+                }
+            }
+            ring += 1;
+        }
+        start
+    }
+
+    /// How far from the middle it is along `way` (of any length), in metres.
+    fn reach_toward(&self, fan: &Fan, way: Vec2) -> f32 {
+        let Some(way) = way.try_normalize() else {
+            return 0.0;
+        };
+        let side = fan.side_at(turn_of(way.x, way.y));
+        let (a, b) = (self.rim[side], self.rim[(side + 1) % RIM]);
+        let edge = b - a;
+        // Where `way * t` meets the side from `a` to `b`.
+        let across = way.perp_dot(edge);
+        if across.abs() < 1e-9 {
+            return a.length().min(b.length());
+        }
+        (a.perp_dot(edge) / across).max(0.0)
+    }
+
+    /// Where a slide from `at` along `way` (of length one) first takes its
+    /// middle off it, in metres along it, if it goes no further than
+    /// `reach`: none if it stays on all the way.
+    fn leaves(&self, fan: &Fan, at: Vec2, way: Vec2, reach: f32) -> Option<f32> {
+        if !self.holds(fan, at.x, at.y, ON_THE_LINE) {
+            return Some(0.0);
+        }
+        let mut first: Option<f32> = None;
+        for side in 0..RIM {
+            let (a, b) = (self.rim[side], self.rim[(side + 1) % RIM]);
+            let edge = b - a;
+            let across = way.perp_dot(edge);
+            if across.abs() < 1e-9 {
+                continue;
+            }
+            let to_a = a - at;
+            let along = to_a.perp_dot(edge) / across;
+            let on_edge = to_a.perp_dot(way) / across;
+            if along > 0.0 && along <= reach && (0.0..=1.0).contains(&on_edge) && first.is_none_or(|first| along < first) {
+                first = Some(along);
+            }
+        }
+        first
+    }
+}
+
+/// The least of its way out from the middle each point of `rim` may be
+/// left at by a bite or a cut, as a share of it: as near the middle as
+/// `core`, in metres; a point already that near is left where it is.
+fn least_kept(rim: &[Vec2], core: f32) -> Vec<f32> {
+    rim.iter()
+        .map(|at| {
+            let out = (at.x * at.x + at.y * at.y).sqrt();
+            if out > core { core / out } else { 1.0 }
+        })
+        .collect()
+}
+
+/// How much each side of `rim` turns about the middle: twice the area of
+/// the triangle it makes with it ([`twice`] adds them up).
+fn turning(rim: &[Vec2]) -> Vec<f32> {
+    (0..rim.len())
+        .map(|i| {
+            let (a, b) = (rim[i], rim[(i + 1) % rim.len()]);
+            a.x * b.y - b.x * a.y
+        })
+        .collect()
+}
+
+/// Twice the area that goes from an outline whose sides turn `turning`
+/// about the middle when each of its points is brought in to `kept` of its
+/// way out.
+fn taken(turning: &[f32], kept: impl Fn(usize) -> f32) -> f32 {
+    let count = turning.len();
+    let (mut was, mut left) = (0.0f32, 0.0f32);
+    for i in 0..count {
+        was += turning[i];
+        left += kept(i) * kept((i + 1) % count) * turning[i];
+    }
+    was - left
+}
+
+/// `rim` with a bite out of it toward `toward` (a way's [`turn_of`]), `wide`
+/// quarter turns either side of that: each point within it brought in along
+/// its own way from the middle, the most at the bite's middle and fading to
+/// nothing at its ends, as deep as takes `take` (twice the area), but no
+/// deeper at its middle than `deepest` of the way out, and nowhere nearer
+/// the middle than `core`. Never more than `take`.
+fn bite(fan: &Fan, rim: &[Vec2], toward: f32, wide: f32, deepest: f32, core: f32, take: f32) -> Vec<Vec2> {
+    // How much of the bite each point is in: all of it at its middle, none
+    // from its ends on.
+    let bump: Vec<f32> = fan
+        .turns
+        .iter()
+        .map(|&turn| {
+            let mut off = (turn - toward).abs();
+            if off > 2.0 {
+                off = 4.0 - off;
+            }
+            let across = off / wide;
+            if across >= 1.0 {
+                0.0
+            } else {
+                let rest = 1.0 - across * across;
+                rest * rest
+            }
+        })
+        .collect();
+    let least = least_kept(rim, core);
+    let turning = turning(rim);
+    let kept = |depth: f32, i: usize| (1.0 - depth * bump[i]).max(least[i]);
+    let depth = if taken(&turning, |i| kept(deepest, i)) <= take {
+        deepest
+    } else {
+        let (mut low, mut high) = (0.0f32, deepest);
+        for _ in 0..HALVINGS {
+            let middle = 0.5 * (low + high);
+            if taken(&turning, |i| kept(middle, i)) <= take {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        low
+    };
+    (0..rim.len()).map(|i| rim[i] * kept(depth, i)).collect()
+}
+
+/// `rim` with one straight cut across it, square to `toward` (of length
+/// one): every point past the cut's line brought in along its own way from
+/// the middle onto it, the line as near the middle as takes `take` (twice
+/// the area), but no nearer than `leaves` of how far out the outline
+/// reaches that way, and no point brought nearer the middle than `core`.
+/// Never more than `take`.
+fn cut(rim: &[Vec2], toward: Vec2, leaves: f32, core: f32, take: f32) -> Vec<Vec2> {
+    let along: Vec<f32> = rim.iter().map(|at| at.x * toward.x + at.y * toward.y).collect();
+    let most = along.iter().copied().fold(0.0, f32::max);
+    if most <= 0.0 {
+        return rim.to_vec();
+    }
+    let least = least_kept(rim, core);
+    let turning = turning(rim);
+    let kept = |line: f32, i: usize| if along[i] > line { (line / along[i]).max(least[i]) } else { 1.0 };
+    let nearest = leaves * most;
+    let line = if taken(&turning, |i| kept(nearest, i)) <= take {
+        nearest
+    } else {
+        let (mut low, mut high) = (nearest, most);
+        for _ in 0..HALVINGS {
+            let middle = 0.5 * (low + high);
+            if taken(&turning, |i| kept(middle, i)) > take {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        high
+    };
+    (0..rim.len()).map(|i| rim[i] * kept(line, i)).collect()
+}
+
+/// The outline `rim` once a break has taken its edge, keeping `keep` of its
+/// size (so `keep` times `keep` of its ice), thrown by `dice` (Hajun,
+/// 2026-12-05: "sometimes just the top region shrinks, somtime right,
+/// sometime center/all equally, etc, rly randomly"): so much of what goes,
+/// thrown, goes evenly all round ([`EVENLY`]), every point brought in
+/// toward the middle by the same share, as every break did until then; the
+/// rest goes out of a side thrown for it: one bite, or two, or a straight
+/// cut ([`bite`], [`cut`]). Each point is brought in along its own way from
+/// the middle and never out, so what is left lies within what was, is seen
+/// whole from the middle as it was, and is one piece. By `+ - * /` and the
+/// square root alone, from whole-number dice: the same on every machine, to
+/// the bit. The first break of a game is `mild`: one bite at the most, no
+/// deeper than [`FIRST_DEEP`], or a cut no nearer the middle than
+/// [`FIRST_CUT_LEAVES`].
+fn broken(fan: &Fan, rim: &[Vec2], dice: &mut Dice, keep: f32, mild: bool) -> Vec<Vec2> {
+    let now = twice(rim);
+    let left = now * keep * keep;
+    let evenly = dice.between(EVENLY.0, EVENLY.1).clamp(0.0, 1.0);
+    let uneven = (1.0 - evenly) * (now - left);
+    let core = CORE * (left / TAU).sqrt();
+    let kind = dice.roll();
+    let mut bitten = rim.to_vec();
+    if uneven > 0.0 {
+        if kind < CUTS {
+            let toward = way_of(4.0 * dice.roll());
+            bitten = cut(&bitten, toward, if mild { FIRST_CUT_LEAVES } else { CUT_LEAVES }, core, uneven);
+        } else {
+            let (shares, bites) = if kind < CUTS + TWO_BITES && !mild {
+                let first = dice.between(0.3, 0.7);
+                ([first, 1.0 - first], 2)
+            } else {
+                ([1.0, 0.0], 1)
+            };
+            for share in &shares[..bites] {
+                let toward = 4.0 * dice.roll();
+                let wide = dice.between(BITE_WIDE.0, BITE_WIDE.1);
+                let deepest = BITE_DEEP.0 + (BITE_DEEP.1 - BITE_DEEP.0) * (wide - BITE_WIDE.0) / (BITE_WIDE.1 - BITE_WIDE.0);
+                let deepest = if mild { deepest.min(FIRST_DEEP) } else { deepest };
+                bitten = bite(fan, &bitten, toward, wide, deepest, core, share * uneven);
+            }
+        }
+    }
+    // And the rest of what goes, evenly: to just the ice the break leaves.
+    let evenly = (left / twice(&bitten)).sqrt().min(1.0);
+    bitten.iter().map(|&at| at * evenly).collect()
+}
+
+/// The island of ice a game of Knock Off is played on: its outline in every
+/// turn, round the middle of the world, the first turn's the whole of it.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Floe {
+    fan: Fan,
+    /// The ice of every turn there is ([`LAST_TURN`] of them), the first
+    /// turn's first.
+    ices: Vec<Outline>,
 }
 
 impl Floe {
-    /// An island of blobmaker's, thrown from `seed`: the same seed, the same
-    /// island, to the bit, on every machine. Should twelve throws ever make
-    /// an outline that cannot be seen whole from its middle (none did in
-    /// thousands tried), the next twelve are thrown, and so on; and should
-    /// the dice somehow never make one, a round island.
+    /// An island of blobmaker's, thrown from `seed`, and how its edge breaks
+    /// at the end of every turn, thrown from it too ([`broken`]): the same
+    /// seed, the same island and the same ice in every turn, to the bit, on
+    /// every machine. Should twelve throws ever make an outline that cannot
+    /// be seen whole from its middle (none did in thousands tried), the next
+    /// twelve are thrown, and so on; and should the dice somehow never make
+    /// one, a round island.
     pub fn thrown(seed: u64) -> Self {
         let mut dice = Dice::new(seed);
         for _ in 0..64 {
             let out: [f32; POINTS] = std::array::from_fn(|_| LEAST_OUT + (1.0 - LEAST_OUT) * dice.roll());
-            if let Some(floe) = Self::of(&out, AREA_RADIUS) {
-                return floe;
+            if let Some((fan, whole)) = Self::whole(&out, AREA_RADIUS) {
+                let ices = Self::broken_as_thrown(&fan, whole, &mut Dice::new(seed ^ BREAKS));
+                return Self { fan, ices };
             }
         }
         Self::round(AREA_RADIUS)
@@ -174,15 +712,34 @@ impl Floe {
 
     /// A round island as big as the disc `radius` out (its outline within
     /// a tenth of a per cent of that disc's), for trying things on: made as
-    /// every island is, of blobmaker's twelve points, all as far out.
+    /// every island is, of blobmaker's twelve points, all as far out, and
+    /// breaking evenly all round, [`KEEPS`] of its size left each turn, as
+    /// every island broke until 2026-12-06.
     pub fn round(radius: f32) -> Self {
         Self::of(&[1.0; POINTS], radius).expect("a round island can be seen whole from its middle")
     }
 
     /// The island whose twelve points are each `out[i]` out (as shares of
-    /// the most) along [`WAYS`], as big as the disc `area_radius` out; none
-    /// if it cannot be seen whole from its middle.
+    /// the most) along [`WAYS`], as big as the disc `area_radius` out,
+    /// breaking evenly all round ([`size_in`]); none if it cannot be seen
+    /// whole from its middle.
     pub fn of(out: &[f32; POINTS], area_radius: f32) -> Option<Self> {
+        let (fan, whole) = Self::whole(out, area_radius)?;
+        let later: Vec<Outline> = (FIRST_TURN + 1..=LAST_TURN)
+            .map(|turn| {
+                let size = size_in(turn);
+                Outline::new(whole.rim.iter().map(|&at| at * size).collect(), size)
+            })
+            .collect();
+        let mut ices = vec![whole];
+        ices.extend(later);
+        Some(Self { fan, ices })
+    }
+
+    /// The whole island whose twelve points are each `out[i]` out, as big as
+    /// the disc `area_radius` out, and the ways its outline's points lie
+    /// along; none if it cannot be seen whole from its middle.
+    fn whole(out: &[f32; POINTS], area_radius: f32) -> Option<(Fan, Outline)> {
         let points: [(f32, f32); POINTS] = std::array::from_fn(|i| (out[i] * WAYS[i].0, out[i] * WAYS[i].1));
         let mut rim: Vec<(f32, f32)> = Vec::with_capacity(RIM);
         for i in 0..POINTS {
@@ -227,285 +784,158 @@ impl Floe {
                 turns.iter().rposition(|&turn| turn <= from).unwrap_or(0) as u16
             })
             .collect();
-        let lengths = (0..RIM)
-            .map(|i| {
-                let (a, b) = (rim[i], rim[(i + 1) % RIM]);
-                let (ex, ez) = (b.x - a.x, b.y - a.y);
-                (ex * ex + ez * ez).sqrt()
-            })
-            .collect();
-        let furthest = rim.iter().map(|at| at.length()).fold(0.0, f32::max);
-        let mut floe = Self {
-            rim,
-            turns,
-            first,
-            lengths,
-            heart: Vec2::ZERO,
-            deepest: 0.0,
-            furthest,
-        };
-        (floe.heart, floe.deepest) = floe.find_the_heart();
-        Some(floe)
+        Some((Fan { turns, first }, Outline::new(rim, 1.0)))
     }
 
-    /// Its outline at its whole size, [`RIM`] points, anticlockwise as x
-    /// turns toward z.
+    /// The ice of every turn of an island whose first turn's is `whole`,
+    /// each break thrown by `dice`: how much of its size the ice keeps
+    /// (Hajun, 2026-12-05: "sometimes it shrinks a bunch, sometimes it
+    /// shrinks normal"), between [`GENTLEST`] and [`HARSHEST`], the harsh
+    /// ones the fewer (two throws multiplied: half the breaks keep seven
+    /// eighths or more, one in seven less than three quarters), the first
+    /// break at least [`FIRST_KEEPS`], each after it drawn a little toward
+    /// what the ice was until then ([`PULL`]) and the whole never further
+    /// from that than [`BAND`]; and where it goes ([`broken`]).
+    fn broken_as_thrown(fan: &Fan, whole: Outline, dice: &mut Dice) -> Vec<Outline> {
+        let all = twice(&whole.rim);
+        let mut ices = vec![whole];
+        // What the ice's size was in each turn until 2026-12-06, multiplied
+        // out a turn at a time as `size_in` does.
+        let mut even = 1.0f32;
+        for turn in FIRST_TURN..LAST_TURN {
+            let before = &ices[ices.len() - 1];
+            // How much bigger the ice is than it was in this turn until
+            // then, as a share of that (smaller: less than nothing).
+            let off = before.across / even - 1.0;
+            even *= KEEPS;
+            let harsh = dice.roll() * dice.roll();
+            let thrown = GENTLEST - (GENTLEST - HARSHEST) * harsh;
+            let first = turn == FIRST_TURN;
+            let keep = if first { thrown.max(FIRST_KEEPS) } else { thrown * (1.0 - PULL * off) };
+            let across = (before.across * keep).clamp(BAND.0 * even, BAND.1 * even).min(before.across * MOST_KEPT);
+            let rim = broken(fan, &before.rim, dice, across / before.across, first);
+            let across = (twice(&rim) / all).sqrt();
+            ices.push(Outline::new(rim, across));
+        }
+        ices
+    }
+
+    /// The ice of `turn`, counted from 1 (before the first, the first's:
+    /// the whole island); none once it is gone, after [`LAST_TURN`].
+    fn ice(&self, turn: u16) -> Option<&Outline> {
+        self.ices.get(usize::from(turn.max(FIRST_TURN) - FIRST_TURN))
+    }
+
+    /// Its outline whole, as it is in the first turn and before the game:
+    /// [`RIM`] points, anticlockwise as x turns toward z.
     pub fn rim(&self) -> &[Vec2] {
-        &self.rim
+        &self.ices[0].rim
     }
 
-    /// Its outline at `size`.
-    pub fn rim_at(&self, size: f32) -> impl Iterator<Item = Vec2> + '_ {
-        self.rim.iter().map(move |&at| at * size)
+    /// Its outline in `turn`: as many points, each on the way from the
+    /// middle its point of the whole outline is on, no further out than in
+    /// the turn before. None once the ice is gone.
+    pub fn rim_in(&self, turn: u16) -> &[Vec2] {
+        self.ice(turn).map_or(&[], |ice| &ice.rim)
     }
 
-    /// How far from the middle its outline reaches at the furthest, at its
-    /// whole size, in metres.
+    /// How far from the middle its outline reaches at the furthest, whole,
+    /// in metres; and in `turn`.
     pub fn furthest(&self) -> f32 {
-        self.furthest
+        self.ices[0].furthest
     }
 
-    /// The middle of the ice at `size`, as anyone on it would take it: its
+    pub fn furthest_in(&self, turn: u16) -> f32 {
+        self.ice(turn).map_or(0.0, |ice| ice.furthest)
+    }
+
+    /// How big the ice is in `turn`, as a share of the whole island: how
+    /// far across (the root of its share of the island's ice), 1 in the
+    /// first turn, and nothing once it is gone. What [`size_in`] was while
+    /// every island broke evenly.
+    pub fn across(&self, turn: u16) -> f32 {
+        self.ice(turn).map_or(0.0, |ice| ice.across)
+    }
+
+    /// The middle of the ice in `turn`, as anyone on it would take it: its
     /// deepest spot, the furthest in from every edge (where the ice it was
     /// thrown round is, the island may reach no more than a few metres
-    /// out from on one side).
-    pub fn middle(&self, size: f32) -> Vec2 {
-        self.heart * size.max(0.0)
+    /// out from on one side). Once the ice is gone, where the last of it
+    /// was.
+    pub fn middle(&self, turn: u16) -> Vec2 {
+        self.ice(turn.min(LAST_TURN)).map_or(Vec2::ZERO, |ice| ice.heart(&self.fan).0)
     }
 
-    /// How far in from every edge the deepest spot of the ice is, at `size`,
+    /// How far in from every edge the deepest spot of the ice is in `turn`,
     /// in metres.
-    pub fn deepest(&self, size: f32) -> f32 {
-        self.deepest * size.max(0.0)
+    pub fn deepest(&self, turn: u16) -> f32 {
+        self.ice(turn).map_or(0.0, |ice| ice.heart(&self.fan).1)
     }
 
-    /// Which side of the outline a way out from the middle passes through:
-    /// the one from that point to the next, by `turn`, a way's
-    /// [`turn_of`].
-    fn side_at(&self, turn: f32) -> usize {
-        let last = RIM - 1;
-        if turn.is_nan() || turn < self.turns[0] || turn >= self.turns[last] {
-            return last;
-        }
-        let bucket = ((turn * QUARTER_BUCKETS) as usize).min(BUCKETS - 1);
-        let mut at = usize::from(self.first[bucket]);
-        while at < last && self.turns[at + 1] <= turn {
-            at += 1;
-        }
-        at
+    /// Whether `at` (across the ground: x, z) stands on the ice of `turn`:
+    /// its middle no further past the edge than [`ON_THE_LINE`]. Nothing
+    /// stands on ice that is gone. By `+ - * /` alone, and the very asking
+    /// the slide makes at every step ([`super::Slide`]), so that every
+    /// machine says the same of the same numbers.
+    pub fn holds(&self, at: Vec2, turn: u16) -> bool {
+        self.ice(turn).is_some_and(|ice| ice.holds(&self.fan, at.x, at.y, ON_THE_LINE))
     }
 
-    /// Whether `(x, z)`, on the island at its whole size, is on it, its
-    /// middle no further past the edge than `slack`: by `+ - * /` alone, so
-    /// that every machine says the same of the same numbers ([`super::Slide`]
-    /// asks it, at every step). The very middle is on it; anything not a
-    /// number, or past every number, is not.
-    pub(super) fn holds_whole(&self, x: f32, z: f32, slack: f32) -> bool {
-        let reach = x.abs() + z.abs();
-        if reach == 0.0 {
-            return true;
-        }
-        if !reach.is_finite() || reach <= 0.0 {
-            return false;
-        }
-        let side = self.side_at(turn_of(x, z));
-        let (a, b) = (self.rim[side], self.rim[(side + 1) % RIM]);
-        let (ex, ez) = (b.x - a.x, b.y - a.y);
-        // Inside an anticlockwise outline is on the left of each side.
-        ex * (z - a.y) - ez * (x - a.x) >= -slack * self.lengths[side]
-    }
-
-    /// Whether `at` (across the ground: x, z) stands on the ice at `size`
-    /// (a share of its whole, [`super::size_in`]): its middle no further
-    /// past the edge than [`ON_THE_LINE`]. Nothing stands on ice that is
-    /// gone. The same to the bit as the slide asks it ([`super::Slide`]).
-    pub fn holds(&self, at: Vec2, size: f32) -> bool {
-        if size.is_nan() || size <= 0.0 {
-            return false;
-        }
-        let inv = 1.0 / size;
-        self.holds_whole(at.x * inv, at.y * inv, ON_THE_LINE * inv)
-    }
-
-    /// The nearest point of the outline at its whole size to `at` (at its
-    /// whole size too), and the side it is on.
-    fn nearest_on_rim(&self, at: Vec2) -> (Vec2, usize) {
-        let mut best = (f32::INFINITY, Vec2::ZERO, 0);
-        for side in 0..RIM {
-            let (a, b) = (self.rim[side], self.rim[(side + 1) % RIM]);
-            let along = b - a;
-            let share = ((at - a).dot(along) / along.length_squared().max(1e-12)).clamp(0.0, 1.0);
-            let on = a + along * share;
-            let far = on.distance_squared(at);
-            if far < best.0 {
-                best = (far, on, side);
-            }
-        }
-        (best.1, best.2)
-    }
-
-    /// How far in from the edge of the ice at `size` `at` is, in metres:
+    /// How far in from the edge of the ice of `turn` `at` is, in metres:
     /// less than nothing past it; on ice that is gone, as far as it is from
     /// the middle, less than nothing.
-    pub fn depth(&self, at: Vec2, size: f32) -> f32 {
-        if size.is_nan() || size <= 0.0 {
-            return -at.length();
+    pub fn depth(&self, at: Vec2, turn: u16) -> f32 {
+        match self.ice(turn) {
+            Some(ice) => ice.depth(&self.fan, at),
+            None => -at.length(),
         }
-        let whole = at / size;
-        let (on, _) = self.nearest_on_rim(whole);
-        let far = on.distance(whole) * size;
-        if self.holds_whole(whole.x, whole.y, 0.0) { far } else { -far }
     }
 
-    /// The nearest spot to `at` on the ice at `size` at least `margin` in
+    /// The nearest spot to `at` on the ice of `turn` at least `margin` in
     /// from its edge (no further in than the ice is deep, though): `at`
     /// itself if it is; or in from the nearest point of the edge, square to
     /// it; or, where the edge turns or narrows too much for that, as near
     /// as there is on the way from there to the deepest spot of the ice.
     /// Nowhere, on ice that is gone: the middle.
-    pub fn nearest_inside(&self, at: Vec2, size: f32, margin: f32) -> Vec2 {
-        if size.is_nan() || size <= 0.0 || !at.is_finite() {
-            return Vec2::ZERO;
+    pub fn nearest_inside(&self, at: Vec2, turn: u16, margin: f32) -> Vec2 {
+        match self.ice(turn) {
+            Some(ice) if at.is_finite() => ice.nearest_inside(&self.fan, at, margin),
+            _ => Vec2::ZERO,
         }
-        let margin = margin.clamp(0.0, 0.9 * self.deepest(size));
-        if self.depth(at, size) >= margin {
-            return at;
-        }
-        let (on, side) = self.nearest_on_rim(at / size);
-        let along = (self.rim[(side + 1) % RIM] - self.rim[side]).normalize_or(Vec2::X);
-        // In, square to the edge: the left of an anticlockwise outline.
-        let on = on * size;
-        let tried = on + Vec2::new(-along.y, along.x) * margin;
-        if self.depth(tried, size) >= margin * 0.98 {
-            return tried;
-        }
-        // Where the edge turns or narrows too much for that (the tip of a
-        // thin arm): the nearest to `at` of the spots deep enough on the
-        // first ring round that point of the edge that has any, ring after
-        // ring a fifth of a metre further out.
-        let reach = 2.0 * self.furthest * size;
-        let mut ring = 1;
-        while ring as f32 * 0.2 <= reach && ring <= 500 {
-            let out = ring as f32 * 0.2;
-            let count = (24 + 6 * ring).min(240);
-            let found = (0..count)
-                .map(|k| on + Vec2::from_angle(k as f32 * TAU / count as f32) * out)
-                .filter(|&spot| self.depth(spot, size) >= margin)
-                .min_by(|a, b| a.distance_squared(at).total_cmp(&b.distance_squared(at)));
-            if let Some(found) = found {
-                return found;
-            }
-            ring += 1;
-        }
-        self.middle(size)
     }
 
-    /// The nearest spot to `near` on the ice at `size` at least `margin` in
+    /// The nearest spot to `near` on the ice of `turn` at least `margin` in
     /// from its edge and at least `clear` from every one of `others`: the
     /// nearest on the ice ([`Floe::nearest_inside`]), if that is clear;
     /// otherwise the first clear one looking round it, ring after ring
     /// further out; or, nowhere being clear, that nearest on the ice.
-    pub fn free_spot(&self, near: Vec2, others: &[Vec2], size: f32, margin: f32, clear: f32) -> Vec2 {
-        let start = self.nearest_inside(near, size, margin);
-        let margin = margin.clamp(0.0, 0.9 * self.deepest(size));
-        let fits = |at: Vec2| others.iter().all(|other| other.distance_squared(at) >= clear * clear) && self.depth(at, size) >= margin;
-        if fits(start) {
-            return start;
+    pub fn free_spot(&self, near: Vec2, others: &[Vec2], turn: u16, margin: f32, clear: f32) -> Vec2 {
+        match self.ice(turn) {
+            Some(ice) if near.is_finite() => ice.free_spot(&self.fan, near, others, margin, clear),
+            _ => Vec2::ZERO,
         }
-        let reach = 2.0 * self.furthest * size.max(0.0) + clear;
-        let mut ring = 1;
-        while (ring as f32) * 0.25 <= reach && ring <= 400 {
-            let out = ring as f32 * 0.25;
-            let count = (6 * ring).clamp(8, 96);
-            for k in 0..count {
-                let at = start + Vec2::from_angle(k as f32 * TAU / count as f32) * out;
-                if fits(at) {
-                    return at;
-                }
-            }
-            ring += 1;
-        }
-        start
     }
 
     /// How far from the middle the outline is along `way` (of any length),
-    /// at its whole size, in metres.
+    /// whole, in metres; and in `turn`.
     pub fn reach_toward(&self, way: Vec2) -> f32 {
-        let Some(way) = way.try_normalize() else {
-            return 0.0;
-        };
-        let side = self.side_at(turn_of(way.x, way.y));
-        let (a, b) = (self.rim[side], self.rim[(side + 1) % RIM]);
-        let edge = b - a;
-        // Where `way * t` meets the side from `a` to `b`.
-        let across = way.perp_dot(edge);
-        if across.abs() < 1e-9 {
-            return a.length().min(b.length());
-        }
-        (a.perp_dot(edge) / across).max(0.0)
+        self.ices[0].reach_toward(&self.fan, way)
+    }
+
+    pub fn reach_in(&self, turn: u16, way: Vec2) -> f32 {
+        self.ice(turn).map_or(0.0, |ice| ice.reach_toward(&self.fan, way))
     }
 
     /// Where a slide from `at` along `way` (of length one) first takes its
-    /// middle off the ice at `size`, in metres along it, if it goes no
+    /// middle off the ice of `turn`, in metres along it, if it goes no
     /// further than `reach`: none if it stays on all the way. (A slide that
     /// would cross a bay of the sea and come back onto the ice goes in where
     /// it first leaves it.)
-    pub fn leaves(&self, at: Vec2, way: Vec2, reach: f32, size: f32) -> Option<f32> {
-        if size.is_nan() || size <= 0.0 {
-            return Some(0.0);
+    pub fn leaves(&self, at: Vec2, way: Vec2, reach: f32, turn: u16) -> Option<f32> {
+        match self.ice(turn) {
+            Some(ice) => ice.leaves(&self.fan, at, way, reach),
+            None => Some(0.0),
         }
-        if !self.holds(at, size) {
-            return Some(0.0);
-        }
-        let mut first: Option<f32> = None;
-        for side in 0..RIM {
-            let (a, b) = (self.rim[side] * size, self.rim[(side + 1) % RIM] * size);
-            let edge = b - a;
-            let across = way.perp_dot(edge);
-            if across.abs() < 1e-9 {
-                continue;
-            }
-            let to_a = a - at;
-            let along = to_a.perp_dot(edge) / across;
-            let on_edge = to_a.perp_dot(way) / across;
-            if along > 0.0 && along <= reach && (0.0..=1.0).contains(&on_edge) && first.is_none_or(|first| along < first) {
-                first = Some(along);
-            }
-        }
-        first
-    }
-
-    /// The deepest spot of the island at its whole size, and how deep it is:
-    /// the best of spots out along every few of the outline's points, then
-    /// walked uphill to where it is deepest, ever finer. This machine's own
-    /// sum, which nothing has to agree on with another's.
-    fn find_the_heart(&self) -> (Vec2, f32) {
-        let mut best = (Vec2::ZERO, self.depth(Vec2::ZERO, 1.0));
-        for side in (0..RIM).step_by(4) {
-            for k in 1..16 {
-                let at = self.rim[side] * (k as f32 / 16.0);
-                let deep = self.depth(at, 1.0);
-                if deep > best.1 {
-                    best = (at, deep);
-                }
-            }
-        }
-        let mut step = 0.05 * self.furthest;
-        while step > 0.002 {
-            let mut moved = false;
-            for k in 0..8 {
-                let at = best.0 + Vec2::from_angle(k as f32 * TAU / 8.0) * step;
-                let deep = self.depth(at, 1.0);
-                if deep > best.1 {
-                    best = (at, deep);
-                    moved = true;
-                }
-            }
-            if !moved {
-                step *= 0.5;
-            }
-        }
-        best
     }
 }
 
@@ -515,10 +945,22 @@ mod tests {
 
     /// Every bit of an outline, as one number: two outlines that give the
     /// same are the same to the bit.
-    fn bits(floe: &Floe) -> u64 {
-        floe.rim.iter().flat_map(|at| [at.x.to_bits(), at.y.to_bits()]).fold(0xcbf2_9ce4_8422_2325, |hash, bits| {
+    fn bits_of(rim: &[Vec2]) -> u64 {
+        rim.iter().flat_map(|at| [at.x.to_bits(), at.y.to_bits()]).fold(0xcbf2_9ce4_8422_2325, |hash, bits| {
             (hash ^ u64::from(bits)).wrapping_mul(0x0000_0100_0000_01b3)
         })
+    }
+
+    /// Every bit of an island whole, as it is in the first turn.
+    fn bits(floe: &Floe) -> u64 {
+        bits_of(floe.rim())
+    }
+
+    /// Every bit of an island's ice in every turn after the first, one after
+    /// another, as one number.
+    fn bits_of_the_breaks(floe: &Floe) -> u64 {
+        let all: Vec<Vec2> = (FIRST_TURN + 1..=LAST_TURN).flat_map(|turn| floe.rim_in(turn).to_vec()).collect();
+        bits_of(&all)
     }
 
     /// Whether `at` is inside `rim` (a closed outline), by counting how often
@@ -539,40 +981,64 @@ mod tests {
         0.5 * (0..rim.len()).map(|i| rim[i].perp_dot(rim[(i + 1) % rim.len()])).sum::<f32>()
     }
 
+    /// Where the ice of an outline balances: the middle of its weight, to
+    /// say which side of an island a break took by.
+    fn balance(rim: &[Vec2]) -> Vec2 {
+        let mut sum = Vec2::ZERO;
+        let mut weight = 0.0;
+        for i in 0..rim.len() {
+            let (a, b) = (rim[i], rim[(i + 1) % rim.len()]);
+            let turning = a.perp_dot(b);
+            sum += (a + b) * turning;
+            weight += turning;
+        }
+        sum / (3.0 * weight)
+    }
+
     #[test]
     fn every_island_is_as_big_as_the_disc_and_seen_whole_from_its_middle() {
         for seed in 0..400 {
             let floe = Floe::thrown(seed);
-            assert_eq!(floe.rim.len(), RIM);
+            assert_eq!(floe.rim().len(), RIM);
             let wanted = PI * AREA_RADIUS * AREA_RADIUS;
-            assert!((area(&floe.rim) - wanted).abs() < 1e-3 * wanted, "seed {seed}: {} m²", area(&floe.rim));
+            assert!((area(floe.rim()) - wanted).abs() < 1e-3 * wanted, "seed {seed}: {} m²", area(floe.rim()));
             for i in 0..RIM {
-                let (a, b) = (floe.rim[i], floe.rim[(i + 1) % RIM]);
+                let (a, b) = (floe.rim()[i], floe.rim()[(i + 1) % RIM]);
                 assert!(a.perp_dot(b) > 0.0, "seed {seed}: the outline turns back at {i}");
             }
             // As far out as blobmaker's reach from their middles, for their
             // size: never a disc, never further than twice its radius.
-            assert!(floe.furthest > 1.05 * AREA_RADIUS && floe.furthest < 2.6 * AREA_RADIUS, "seed {seed}: {}", floe.furthest);
+            assert!(floe.furthest() > 1.05 * AREA_RADIUS && floe.furthest() < 2.6 * AREA_RADIUS, "seed {seed}: {}", floe.furthest());
             // The deepest spot is on the ice, and as deep as it says.
-            assert!(floe.holds(floe.heart, 1.0) && (floe.depth(floe.heart, 1.0) - floe.deepest).abs() < 1e-4);
-            assert!(floe.deepest > 1.5, "seed {seed}: the deepest is only {} in", floe.deepest);
+            let heart = floe.middle(1);
+            assert!(floe.holds(heart, 1) && (floe.depth(heart, 1) - floe.deepest(1)).abs() < 1e-4);
+            assert!(floe.deepest(1) > 1.5, "seed {seed}: the deepest is only {} in", floe.deepest(1));
+            // Before the game, the whole island; and the first turn is played
+            // on the whole of it.
+            assert_eq!(floe.rim_in(0), floe.rim());
+            assert_eq!(floe.rim_in(1), floe.rim());
+            assert_eq!(floe.across(1), 1.0);
         }
     }
 
     #[test]
     fn no_two_tables_play_on_the_same_island_and_one_seed_is_one_island() {
         let mut seen = std::collections::HashSet::new();
+        let mut broken = std::collections::HashSet::new();
         for seed in 0..300 {
-            assert!(seen.insert(bits(&Floe::thrown(seed))), "seed {seed} threw an island thrown before");
+            let floe = Floe::thrown(seed);
+            assert!(seen.insert(bits(&floe)), "seed {seed} threw an island thrown before");
+            assert!(broken.insert(bits_of_the_breaks(&floe)), "seed {seed} breaks as an island before it did");
         }
         assert_eq!(Floe::thrown(77), Floe::thrown(77));
+        assert_eq!(bits_of_the_breaks(&Floe::thrown(77)), bits_of_the_breaks(&Floe::thrown(77)));
         // Shapes of every kind: some all but round, some with arms reaching
         // twice as far as their bays go in.
         let spreads: Vec<f32> = (0..300)
             .map(|seed| {
                 let floe = Floe::thrown(seed);
                 let near = (0..360).map(|k| floe.reach_toward(Vec2::from_angle(k as f32 * TAU / 360.0))).fold(f32::MAX, f32::min);
-                floe.furthest / near
+                floe.furthest() / near
             })
             .collect();
         assert!(spreads.iter().any(|&spread| spread < 2.0), "{spreads:?}");
@@ -590,6 +1056,13 @@ mod tests {
         let made: Vec<u64> = [1, 2, 0xDEAD_BEEF].map(|seed| bits(&Floe::thrown(seed))).to_vec();
         assert_eq!(made, GOLDEN_ISLANDS.to_vec(), "{made:#x?}");
         assert_eq!(bits(&Floe::round(12.0)), GOLDEN_ROUND, "{:#x}", bits(&Floe::round(12.0)));
+        // And how each of them breaks, turn after turn, all twelve outlines
+        // after the first as one number (since 2026-12-06, the breaks being
+        // thrown): the same on every machine too, or two of them would play
+        // a slide on different ice.
+        let broke: Vec<u64> = [1, 2, 0xDEAD_BEEF].map(|seed| bits_of_the_breaks(&Floe::thrown(seed))).to_vec();
+        assert_eq!(broke, GOLDEN_BREAKS.to_vec(), "{broke:#x?}");
+        assert_eq!(bits_of_the_breaks(&Floe::round(12.0)), GOLDEN_ROUND_BREAKS, "{:#x}", bits_of_the_breaks(&Floe::round(12.0)));
     }
 
     /// The islands of [`an_island_is_made_alike_to_the_bit_on_every_machine`],
@@ -597,69 +1070,300 @@ mod tests {
     const GOLDEN_ISLANDS: [u64; 3] = [0x217c_f3ec_62f2_5722, 0xb3f7_c649_d43f_8d60, 0x8b2d_0151_fd09_b680];
     const GOLDEN_ROUND: u64 = 0xfab4_a63d_2e97_a3cd;
 
+    /// How those islands break, as it came out on 2026-12-06.
+    const GOLDEN_BREAKS: [u64; 3] = [0x4ee0_838b_c1b0_6240, 0xcc4a_65be_aa9c_33cb, 0x70fe_783f_0d33_e086];
+    const GOLDEN_ROUND_BREAKS: u64 = 0x653d_cdd5_1bb6_4cb1;
+
     #[test]
-    fn whether_a_spot_is_on_the_ice_is_what_the_outline_says_at_every_size() {
+    fn whether_a_spot_is_on_the_ice_is_what_the_outline_says_in_every_turn() {
         let mut dice = Dice::new(5);
         for seed in 0..60 {
             let floe = Floe::thrown(seed * 31 + 7);
-            for size in [1.0, 11.0 / 12.0, 0.5, 0.1875, 0.0625] {
-                let rim: Vec<Vec2> = floe.rim_at(size).collect();
-                let far = floe.furthest * size * 1.2;
-                for _ in 0..400 {
+            for turn in FIRST_TURN..=LAST_TURN {
+                let rim = floe.rim_in(turn);
+                let far = floe.furthest_in(turn) * 1.2;
+                for _ in 0..160 {
                     let at = Vec2::new(dice.between(-far, far), dice.between(-far, far));
-                    let deep = floe.depth(at, size);
+                    let deep = floe.depth(at, turn);
                     // Within a hair of the line either answer will do.
                     if deep.abs() < 2.0 * ON_THE_LINE {
                         continue;
                     }
-                    assert_eq!(floe.holds(at, size), inside(&rim, at), "seed {seed} size {size} at {at}, {deep} in");
-                    assert_eq!(floe.holds(at, size), deep > 0.0);
+                    assert_eq!(floe.holds(at, turn), inside(rim, at), "seed {seed} turn {turn} at {at}, {deep} in");
+                    assert_eq!(floe.holds(at, turn), deep > 0.0);
                 }
             }
             // No ice at all holds nobody; the middle is held to the last.
-            assert!(!floe.holds(Vec2::ZERO, 0.0));
-            assert!(floe.holds(Vec2::ZERO, 0.0625));
-            assert!(!floe.holds(Vec2::new(f32::NAN, 0.0), 1.0) && !floe.holds(Vec2::new(f32::INFINITY, 1.0), 1.0));
+            assert!(!floe.holds(Vec2::ZERO, LAST_TURN + 1) && floe.rim_in(LAST_TURN + 1).is_empty());
+            assert!(floe.holds(Vec2::ZERO, LAST_TURN));
+            assert!(!floe.holds(Vec2::new(f32::NAN, 0.0), 1) && !floe.holds(Vec2::new(f32::INFINITY, 1.0), 1));
         }
     }
 
     #[test]
-    fn the_ice_that_is_left_lies_within_what_was() {
-        for seed in 0..80 {
+    fn the_ice_that_is_left_lies_within_what_was_in_one_piece_round_its_own_middle() {
+        // Every island of a few thousand, in every turn (Hajun, 2026-12-05,
+        // wanted the breaks thrown; what must hold of them whatever is
+        // thrown).
+        let mut hearts = 0;
+        for seed in 0..3000u64 {
+            let floe = Floe::thrown(seed.wrapping_mul(0x2545_F491_4F6C_DD1D) ^ seed);
+            let whole = area(floe.rim());
+            for turn in FIRST_TURN + 1..=LAST_TURN {
+                let (was, is) = (floe.rim_in(turn - 1), floe.rim_in(turn));
+                assert_eq!(is.len(), RIM);
+                for i in 0..RIM {
+                    // Each point on its own way from the middle it was thrown
+                    // round, no further out than it was, and never at it.
+                    let (old, new) = (was[i], is[i]);
+                    assert!(new.length() <= old.length() * (1.0 + 1e-6) && new.length() > 1e-4, "seed {seed} turn {turn}: {old} to {new}");
+                    assert!(old.perp_dot(new).abs() <= 1e-4 * old.length() * new.length().max(1e-3) && old.dot(new) > 0.0, "seed {seed} turn {turn}: off its way at {i}");
+                    // One piece, seen whole from that middle: each point
+                    // further round than the one before, all the way round.
+                    assert!(new.perp_dot(is[(i + 1) % RIM]) > 0.0, "seed {seed} turn {turn}: the outline turns back at {i}");
+                    // And a hair in from each point of it, on the ice that
+                    // was.
+                    assert!(floe.holds(new * 0.999, turn - 1), "seed {seed} turn {turn}: {new} not on the ice before");
+                }
+                // Less ice than there was, and as much as it says.
+                let (before, left) = (area(was), area(is));
+                assert!(left < before && left > 0.0, "seed {seed} turn {turn}: {before} to {left}");
+                assert!((floe.across(turn) - (left / whole).sqrt()).abs() < 1e-3, "seed {seed} turn {turn}");
+                // Never far from what it was while every break was alike.
+                let even = size_in(turn);
+                let across = floe.across(turn);
+                assert!(across >= BAND.0 * even * 0.999 && across <= BAND.1 * even * 1.001, "seed {seed} turn {turn}: {across} for {even}");
+            }
+            // Its own middle is on it, in from every edge, in every turn (a
+            // few hundred islands' worth: finding each is a sum of its own).
+            if seed % 10 == 0 {
+                for turn in FIRST_TURN..=LAST_TURN {
+                    let heart = floe.middle(turn);
+                    assert!(floe.holds(heart, turn) && floe.deepest(turn) > 0.0, "seed {seed} turn {turn}: {heart}");
+                    assert!((floe.depth(heart, turn) - floe.deepest(turn)).abs() < 1e-4);
+                    // Room for a body to stand to the last.
+                    assert!(floe.deepest(turn) > 0.2 * AREA_RADIUS * floe.across(turn), "seed {seed} turn {turn}: only {} in", floe.deepest(turn));
+                    hearts += 1;
+                }
+            }
+            // And after the last turn there is none.
+            assert_eq!(floe.across(LAST_TURN + 1), 0.0);
+            assert!(!floe.holds(floe.middle(LAST_TURN), LAST_TURN + 1));
+        }
+        assert_eq!(hearts, 300 * usize::from(LAST_TURN));
+    }
+
+    #[test]
+    fn every_game_s_ice_breaks_its_own_way_and_every_turn_s() {
+        // How much goes at each break, and from which side, over many
+        // islands (Hajun, 2026-12-05: "sometimes it shrinks a bunch,
+        // sometimes it shrinks normal ... sometimes just the top region
+        // shrinks, somtime right, sometime center/all equally, etc, rly
+        // randomly").
+        let mut keeps: Vec<f32> = Vec::new();
+        // How far the break moved where the ice balances, as a share of how
+        // far across the ice was, and toward which quarter.
+        let mut shifts: Vec<f32> = Vec::new();
+        let mut quarters = [0u32; 4];
+        let mut sizes_at_six: Vec<f32> = Vec::new();
+        for seed in 0..600u64 {
+            let floe = Floe::thrown(seed + 9000);
+            for turn in FIRST_TURN + 1..=LAST_TURN {
+                let (was, is) = (floe.rim_in(turn - 1), floe.rim_in(turn));
+                let keep = floe.across(turn) / floe.across(turn - 1);
+                keeps.push(keep);
+                // What an even break would have left, and where that
+                // balances: the break's own lean is how far from there the
+                // ice that is left balances.
+                let even: Vec<Vec2> = was.iter().map(|&at| at * keep).collect();
+                let lean = balance(is) - balance(&even);
+                let across = AREA_RADIUS * floe.across(turn - 1);
+                shifts.push(lean.length() / across);
+                if lean.length() > 0.03 * across {
+                    quarters[usize::from(lean.x >= 0.0) + 2 * usize::from(lean.y >= 0.0)] += 1;
+                }
+            }
+            sizes_at_six.push(floe.across(6));
+        }
+        let count = keeps.len() as f32;
+        let share = |test: &dyn Fn(f32) -> bool, of: &[f32]| of.iter().filter(|&&one| test(one)).count() as f32 / of.len() as f32;
+        // A bunch, and normal, and little: each often enough to be met in a
+        // few games, none the rule.
+        let (little, bunch) = (share(&|keep| keep > 0.9, &keeps), share(&|keep| keep < 0.75, &keeps));
+        assert!(little > 0.25 && little < 0.6, "{little} of the breaks take little");
+        assert!(bunch > 0.07 && bunch < 0.3, "{bunch} of the breaks take a bunch");
+        assert!(keeps.iter().all(|&keep| keep > 0.45 && keep < 0.999), "{:?}", keeps.iter().copied().fold(f32::MAX, f32::min));
+        // About what every break kept until now, one with another: the game
+        // is about as long.
+        let mean = keeps.iter().map(|keep| keep.ln()).sum::<f32>() / count;
+        assert!((mean.exp() - KEEPS).abs() < 0.02, "{} a break, one with another", mean.exp());
+        // All round evenly, and from one side: both common.
+        let (evenly, one_side) = (share(&|shift| shift < 0.01, &shifts), share(&|shift| shift > 0.04, &shifts));
+        assert!(evenly > 0.1 && evenly < 0.5, "{evenly} of the breaks are even all round");
+        assert!(one_side > 0.2, "{one_side} of the breaks take a side");
+        // From every side as often as any other, give or take.
+        let leaning: u32 = quarters.iter().sum();
+        for &quarter in &quarters {
+            assert!(quarter as f32 > 0.17 * leaning as f32 && (quarter as f32) < 0.33 * leaning as f32, "{quarters:?}");
+        }
+        // And one game's sixth turn is nothing like another's.
+        let (least, most) = sizes_at_six.iter().fold((f32::MAX, 0.0f32), |(least, most), &size| (least.min(size), most.max(size)));
+        assert!(most > 1.5 * least, "{least} to {most}");
+    }
+
+    #[test]
+    fn the_first_break_is_mild() {
+        // Everyone begins where they stood, with no move made yet: the first
+        // break leaves most of the island, and never takes a bite to its
+        // middle.
+        let mut deep = Vec::new();
+        for seed in 0..1500u64 {
+            let floe = Floe::thrown(seed + 40_000);
+            assert!(floe.across(2) >= FIRST_KEEPS * 0.999, "seed {seed}: {}", floe.across(2));
+            let (was, is) = (floe.rim_in(1), floe.rim_in(2));
+            // No point of the edge brought in further than the deepest a first
+            // bite goes and the least a first break keeps, together.
+            let least = (1.0 - FIRST_DEEP).min(FIRST_CUT_LEAVES) * FIRST_KEEPS;
+            for i in 0..RIM {
+                let kept = is[i].length() / was[i].length();
+                assert!(kept >= least * 0.98, "seed {seed}: point {i} kept {kept} of its way out");
+            }
+            if seed % 5 == 0 {
+                deep.push(floe.deepest(2) / floe.deepest(1));
+            }
+        }
+        // The deepest spot of what is left is most of as deep as the whole
+        // island's was: nobody finds the heart of the island gone.
+        deep.sort_by(f32::total_cmp);
+        assert!(deep[0] > 0.5 && deep[deep.len() / 2] > 0.8, "least {} and middling {}", deep[0], deep[deep.len() / 2]);
+    }
+
+    /// Run by hand to look at islands and their breaks: every turn's
+    /// outline of so many islands (`RT_GAMES`, from the seed `RT_FROM`),
+    /// written out a line each for a script to draw
+    /// (`cargo test -p roundtown_net the_breaks_written_out -- --ignored --nocapture`).
+    #[test]
+    #[ignore]
+    fn the_breaks_written_out() {
+        let count: u64 = std::env::var("RT_GAMES").ok().and_then(|count| count.parse().ok()).unwrap_or(12);
+        let from: u64 = std::env::var("RT_FROM").ok().and_then(|from| from.parse().ok()).unwrap_or(0);
+        for seed in from..from + count {
             let floe = Floe::thrown(seed);
-            let sizes: Vec<f32> = (1..=super::super::LAST_TURN + 1).map(super::super::size_in).collect();
-            for pair in sizes.windows(2) {
-                for at in floe.rim_at(pair[1]) {
-                    // A hair in from each point of the smaller outline, on the
-                    // bigger.
-                    assert!(pair[1] <= 0.0 || floe.holds(at * 0.999, pair[0]), "seed {seed}: {at} at {} not on {}", pair[1], pair[0]);
+            for turn in FIRST_TURN..=LAST_TURN {
+                let points: Vec<String> = floe.rim_in(turn).iter().map(|at| format!("{:.3},{:.3}", at.x, at.y)).collect();
+                let heart = floe.middle(turn);
+                println!("RIM {seed} {turn} {:.4} {:.3},{:.3} {}", floe.across(turn), heart.x, heart.y, points.join(" "));
+            }
+        }
+    }
+
+    /// Run by hand to see how the breaks come out over many islands:
+    /// `cargo test -p roundtown_net how_the_ice_breaks -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn how_the_ice_breaks() {
+        let games = 2000u64;
+        let mut across = vec![Vec::new(); usize::from(LAST_TURN) + 1];
+        let mut deepest = vec![Vec::new(); usize::from(LAST_TURN) + 1];
+        let mut keeps = Vec::new();
+        let mut first_deep = Vec::new();
+        // Of the four spots everyone arrives on, how many are on ice that
+        // goes at the end of the first turn: as the breaks are thrown, and
+        // as they were while every break was even.
+        let (mut going, mut going_even, mut spots) = (0u32, 0u32, 0u32);
+        for seed in 0..games {
+            let floe = Floe::thrown(seed + 70_000);
+            for turn in FIRST_TURN..=LAST_TURN {
+                across[usize::from(turn)].push(floe.across(turn) / size_in(turn));
+                if seed % 8 == 0 {
+                    deepest[usize::from(turn)].push(floe.deepest(turn) / (AREA_RADIUS * floe.across(turn)));
+                }
+                if turn > FIRST_TURN {
+                    keeps.push(floe.across(turn) / floe.across(turn - 1));
+                }
+            }
+            if seed % 8 == 0 {
+                first_deep.push(floe.deepest(2) / floe.deepest(1));
+                for seat in 0..4 {
+                    let at = super::super::waiting_spot(seat, &floe).0;
+                    let at = Vec2::new(at.x, at.z);
+                    spots += 1;
+                    going += u32::from(!floe.holds(at, 2));
+                    let inv = 1.0 / KEEPS;
+                    going_even += u32::from(!floe.holds(at * inv, 1));
                 }
             }
         }
+        let at = |sorted: &[f32], share: f32| sorted[((sorted.len() - 1) as f32 * share) as usize];
+        keeps.sort_by(f32::total_cmp);
+        println!(
+            "keeps a break: least {:.3}, 3% {:.3}, 10% {:.3}, half {:.3}, 90% {:.3}, most {:.3}; one with another {:.4}",
+            keeps[0],
+            at(&keeps, 0.03),
+            at(&keeps, 0.1),
+            at(&keeps, 0.5),
+            at(&keeps, 0.9),
+            keeps[keeps.len() - 1],
+            (keeps.iter().map(|keep| keep.ln()).sum::<f32>() / keeps.len() as f32).exp()
+        );
+        println!("turn  even  across/even: least 10% half 90% most | deepest as a share of the disc's as big: least half");
+        for turn in FIRST_TURN..=LAST_TURN {
+            let sizes = &mut across[usize::from(turn)];
+            sizes.sort_by(f32::total_cmp);
+            let deeps = &mut deepest[usize::from(turn)];
+            deeps.sort_by(f32::total_cmp);
+            println!(
+                "{turn:>4} {:>5.3}  {:.2} {:.2} {:.2} {:.2} {:.2} | {:.2} {:.2}",
+                size_in(turn),
+                sizes[0],
+                at(sizes, 0.1),
+                at(sizes, 0.5),
+                at(sizes, 0.9),
+                sizes[sizes.len() - 1],
+                deeps[0],
+                at(deeps, 0.5)
+            );
+        }
+        first_deep.sort_by(f32::total_cmp);
+        println!(
+            "the deepest spot after the first break, of what it was: least {:.2}, 10% {:.2}, half {:.2}",
+            first_deep[0],
+            at(&first_deep, 0.1),
+            at(&first_deep, 0.5)
+        );
+        println!(
+            "arrival spots on ice that goes in the first turn: {:.1}% (while every break was even: {:.1}%), of {spots}",
+            100.0 * going as f32 / spots as f32,
+            100.0 * going_even as f32 / spots as f32
+        );
     }
 
     #[test]
     fn someone_off_the_ice_is_stood_back_on_it_nearest_where_they_went_in() {
         for seed in 0..60 {
             let floe = Floe::thrown(seed);
-            for k in 0..24 {
-                let way = Vec2::from_angle(k as f32 * TAU / 24.0);
-                // Just past the edge, and well out in the sea.
-                for past in [0.3, 4.0] {
-                    let off = way * (floe.reach_toward(way) + past);
-                    let back = floe.nearest_inside(off, 1.0, STOOD_BACK);
-                    let deep = floe.depth(back, 1.0);
-                    assert!(deep >= STOOD_BACK * 0.97, "seed {seed}: {back} is {deep} in");
-                    // Near where they went in: no further than half the
-                    // island, and as near as the edge is, give or take a
-                    // turn of it.
-                    let edge = -floe.depth(off, 1.0);
-                    assert!(back.distance(off) <= edge + 3.0 * STOOD_BACK + 0.5 * floe.furthest, "seed {seed}: {off} to {back}");
+            for turn in [1, 2, 5] {
+                for k in 0..24 {
+                    let way = Vec2::from_angle(k as f32 * TAU / 24.0);
+                    // Just past the edge, and well out in the sea.
+                    for past in [0.3, 4.0] {
+                        let off = way * (floe.reach_in(turn, way) + past);
+                        let back = floe.nearest_inside(off, turn, STOOD_BACK);
+                        let deep = floe.depth(back, turn);
+                        let wanted = STOOD_BACK.min(0.9 * floe.deepest(turn));
+                        assert!(deep >= wanted * 0.97, "seed {seed} turn {turn}: {back} is {deep} in");
+                        // Near where they went in: no further than half the
+                        // island, and as near as the edge is, give or take a
+                        // turn of it.
+                        let edge = -floe.depth(off, turn);
+                        assert!(back.distance(off) <= edge + 3.0 * STOOD_BACK + 0.5 * floe.furthest_in(turn), "seed {seed} turn {turn}: {off} to {back}");
+                    }
                 }
+                // Someone on the ice stays where they are.
+                let on = floe.middle(turn);
+                assert_eq!(floe.nearest_inside(on, turn, 0.0), on);
             }
-            // Someone on the ice stays where they are.
-            let on = floe.middle(1.0) * 0.5;
-            assert_eq!(floe.nearest_inside(on, 1.0, 0.0), on);
+            assert_eq!(floe.reach_in(1, Vec2::X), floe.reach_toward(Vec2::X));
         }
     }
 
@@ -667,10 +1371,10 @@ mod tests {
     fn a_free_spot_is_on_the_ice_and_clear_of_everyone() {
         for seed in 0..40 {
             let floe = Floe::thrown(seed);
-            let heart = floe.middle(1.0);
+            let heart = floe.middle(1);
             let others = [heart, heart + Vec2::X * 0.7, heart - Vec2::Y * 0.9];
-            let spot = floe.free_spot(heart, &others, 1.0, STOOD_BACK, 2.0 * BODY);
-            assert!(floe.depth(spot, 1.0) >= STOOD_BACK * 0.97, "seed {seed}");
+            let spot = floe.free_spot(heart, &others, 1, STOOD_BACK, 2.0 * BODY);
+            assert!(floe.depth(spot, 1) >= STOOD_BACK * 0.97, "seed {seed}");
             assert!(others.iter().all(|other| other.distance(spot) >= 2.0 * BODY - 1e-4), "seed {seed}: {spot}");
             assert!(spot.distance(heart) < 3.0, "seed {seed}: {spot} is far from {heart}");
         }
@@ -680,35 +1384,53 @@ mod tests {
     fn a_slide_leaves_the_ice_where_its_middle_first_crosses_the_edge() {
         let round = Floe::round(12.0);
         let at = Vec2::new(7.0, 0.0);
-        assert_eq!(round.leaves(at, Vec2::X, 4.0, 1.0), None);
-        assert!((round.leaves(at, Vec2::X, 8.0, 1.0).unwrap() - 5.0).abs() < 0.05);
-        assert!((round.leaves(at, -Vec2::X, 22.0, 1.0).unwrap() - 19.0).abs() < 0.05);
-        // Half the ice, half as far.
-        assert!((round.leaves(Vec2::ZERO, Vec2::Y, 22.0, 0.5).unwrap() - 6.0).abs() < 0.05);
-        // On any island, where it leaves is where the slide's own steps
-        // would find its middle off.
+        assert_eq!(round.leaves(at, Vec2::X, 4.0, 1), None);
+        assert!((round.leaves(at, Vec2::X, 8.0, 1).unwrap() - 5.0).abs() < 0.05);
+        assert!((round.leaves(at, -Vec2::X, 22.0, 1).unwrap() - 19.0).abs() < 0.05);
+        // Less ice, less far: in the fifth turn of a round island, about half
+        // of it.
+        let out = 12.0 * size_in(5);
+        assert!((round.leaves(Vec2::ZERO, Vec2::Y, 22.0, 5).unwrap() - out).abs() < 0.05);
+        // And none: off it at once.
+        assert_eq!(round.leaves(Vec2::ZERO, Vec2::Y, 22.0, LAST_TURN + 1), Some(0.0));
+        // On any island, in any turn, where it leaves is where the slide's
+        // own steps would find its middle off.
         for seed in 0..30 {
             let floe = Floe::thrown(seed);
-            let from = floe.middle(1.0);
-            for k in 0..16 {
-                let way = Vec2::from_angle(k as f32 * TAU / 16.0 + 0.1);
-                if let Some(left) = floe.leaves(from, way, 40.0, 1.0) {
-                    assert!(floe.holds(from + way * (left - 0.02), 1.0), "seed {seed}");
-                    assert!(!floe.holds(from + way * (left + 0.02), 1.0), "seed {seed}");
+            for turn in [1, 3, 8] {
+                let from = floe.middle(turn);
+                for k in 0..16 {
+                    let way = Vec2::from_angle(k as f32 * TAU / 16.0 + 0.1);
+                    if let Some(left) = floe.leaves(from, way, 40.0, turn) {
+                        assert!(floe.holds(from + way * (left - 0.02), turn), "seed {seed} turn {turn}");
+                        assert!(!floe.holds(from + way * (left + 0.02), turn), "seed {seed} turn {turn}");
+                    }
                 }
             }
         }
     }
 
     #[test]
-    fn a_round_island_is_the_disc() {
+    fn a_round_island_is_the_disc_and_breaks_evenly() {
         let round = Floe::round(12.0);
         for k in 0..360 {
             let way = Vec2::from_angle(k as f32 * TAU / 360.0);
             let reach = round.reach_toward(way);
             assert!((reach - 12.0).abs() < 0.02, "{way}: {reach}");
-            assert!(round.holds(way * 11.97, 1.0) && !round.holds(way * 12.03, 1.0), "{way}");
+            assert!(round.holds(way * 11.97, 1) && !round.holds(way * 12.03, 1), "{way}");
         }
-        assert!(round.middle(1.0).length() < 0.05 && (round.deepest(1.0) - 12.0).abs() < 0.05);
+        assert!(round.middle(1).length() < 0.05 && (round.deepest(1) - 12.0).abs() < 0.05);
+        // As every island broke until 2026-12-06: the whole outline made
+        // smaller toward the middle, `KEEPS` of its size a turn.
+        for turn in FIRST_TURN..=LAST_TURN {
+            let size = size_in(turn);
+            assert_eq!(round.across(turn), size);
+            let scaled: Vec<Vec2> = round.rim().iter().map(|&at| at * size).collect();
+            assert_eq!(round.rim_in(turn), &scaled[..]);
+            assert!(round.middle(turn).length() < 0.05 && (round.deepest(turn) - 12.0 * size).abs() < 0.05);
+            let way = Vec2::from_angle(0.3 + f32::from(turn));
+            assert!(round.holds(way * (12.0 * size - 0.03), turn) && !round.holds(way * (12.0 * size + 0.03), turn));
+        }
+        assert_eq!(round.across(LAST_TURN + 1), 0.0);
     }
 }

@@ -126,6 +126,11 @@ pub(crate) struct Bag {
     sent: u32,
     answered: u32,
     dealing: Option<u32>,
+    /// Whether the server has said what the bag is on this connection
+    /// (since 2026-12-06): until it has, what this device kept from the
+    /// last run is all there is to go by, and whether a house stands on
+    /// your plot is not known ([`Bag::known`]).
+    told: bool,
 }
 
 impl Default for Bag {
@@ -145,6 +150,7 @@ impl Bag {
             sent: 0,
             answered: 0,
             dealing: None,
+            told: false,
         }
     }
 
@@ -173,6 +179,72 @@ impl Bag {
     /// answered yet: nothing more is bought or sold until it has.
     pub(crate) fn waits(&self) -> bool {
         self.dealing.is_some_and(|asked| self.answered < asked)
+    }
+
+    /// Whether what the bag is, is known: offline, this device's own, and
+    /// online once the server has said (`online`, whether it is). A game's
+    /// bag is this device's alone, and always known.
+    pub(crate) fn known(&self, online: bool) -> bool {
+        !online || !self.speaks() || self.told
+    }
+
+    /// Makes the house of your plot one of `shape` with `floors` floors
+    /// (`rules::choose`, since 2026-12-06): done here at once, by the
+    /// rules, with what goes `back` into the bag and what is kept
+    /// differently, `moved`, as the device has worked it out
+    /// (`build::house`), and, `online`, asked of the server, which does the
+    /// same. What came of it: `None` if nothing changed, and otherwise the
+    /// coins its owner is paid back for the house that went (a Wide Roof
+    /// House's price), which offline whoever calls this pays.
+    pub(crate) fn choose_house(
+        &mut self,
+        online: bool,
+        asks: &mut MessageWriter<Ask>,
+        shape: rules::Shape,
+        floors: u8,
+        back: &[u32],
+        moved: &[(u32, At)],
+    ) -> Result<Option<u32>, rules::No> {
+        let online = online && self.speaks();
+        let done = rules::choose(&mut self.has, &mut self.workings, &self.banked, shape, floors, back, moved)?;
+        if done.is_some() {
+            self.paints.fit(&self.has.stands);
+            if online {
+                self.ask(asks, rules::Ask::House {
+                    shape,
+                    floors,
+                    back: back.to_vec(),
+                    moved: moved.to_vec(),
+                });
+            }
+        }
+        Ok(done)
+    }
+
+    /// Unlocks the next floor of `shape` (`rules::Bag::unlock`, since
+    /// 2026-12-06), for its price: online asked of the server, which takes
+    /// the coins and keeps the floor in one deal, one at a time as a
+    /// purchase is, and checked here first so that nothing refused is
+    /// asked; offline out of `balance`, here and now; in a game of House
+    /// Builder out of the game's purse.
+    pub(crate) fn unlock(&mut self, online: bool, asks: &mut MessageWriter<Ask>, balance: &mut Balance, shape: rules::Shape) -> Result<(), rules::No> {
+        let floor = self.has.floors.of(shape).saturating_add(1);
+        let coins = self.coins(balance.0);
+        if online && self.speaks() {
+            if self.waits() {
+                return Err(rules::No::Coins);
+            }
+            self.has.clone().unlock(shape, floor, coins)?;
+            self.ask(asks, rules::Ask::Unlock { shape, floor });
+            self.dealing = Some(self.sent);
+            return Ok(());
+        }
+        let left = self.has.unlock(shape, floor, coins)?;
+        match &mut self.purse {
+            Some(purse) => *purse = left,
+            None => balance.0 = left,
+        }
+        Ok(())
     }
 
     /// Asks the server `ask` of the bag: one more thing sent.
@@ -431,6 +503,7 @@ impl Bag {
         if asked < self.sent {
             return false;
         }
+        self.told = true;
         if self.has != *bag {
             self.has = bag.clone().sane();
             // Until the server says what is painted, or if it never does:
@@ -456,7 +529,7 @@ impl Bag {
     /// A connection has been made, or has gone: nothing has been asked on
     /// it.
     fn begin(&mut self) {
-        (self.sent, self.answered, self.dealing) = (0, 0, None);
+        (self.sent, self.answered, self.dealing, self.told) = (0, 0, None, false);
     }
 
     /// The account is gone (`settings`): the bag is what a new one begins
@@ -577,7 +650,7 @@ pub(crate) enum Deal {
 #[derive(Serialize, Deserialize)]
 struct Saved {
     version: u32,
-    bag: rules::Bag,
+    bag: KeptBag,
     #[serde(default)]
     paints: Paints,
     #[serde(default)]
@@ -586,14 +659,52 @@ struct Saved {
     banked: Banked,
 }
 
+/// The bag as the file keeps it, which is as the server keeps an
+/// account's (since 2026-12-06): **the house of your plot among what is
+/// owned, once** (`rules::Bag::owned_as_kept`), for an app of before to
+/// read as it knew houses, and how many floors of each shape are unlocked,
+/// which a file written before that day does not say. Read back by
+/// `rules::from_kept`, which takes the house out of what is owned again and
+/// pays back whatever house lies in the bag.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+struct KeptBag {
+    gems: u32,
+    owned: Vec<(String, u16)>,
+    stands: Vec<Standing>,
+    #[serde(default)]
+    floors: Option<rules::Floors>,
+}
+
+impl KeptBag {
+    fn of(bag: &rules::Bag) -> Self {
+        Self {
+            gems: bag.gems,
+            owned: bag.owned_as_kept(),
+            stands: bag.stands.clone(),
+            floors: Some(bag.floors),
+        }
+    }
+}
+
+/// The coins the houses that lay in the bag kept from the last run came to
+/// as it was read ([`kept_right`]): paid into your balance offline, once,
+/// as there is a you to pay ([`pay_back`]). (Online the server pays its own
+/// copy of the bag, and says what your balance is.) Offline coins last the
+/// run, as every offline balance does; the gems paid back are the bag's,
+/// and kept with it.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct PaidBack(pub u32);
+
 /// Hearing what the server says of bags and doing what the panel asked:
 /// whatever draws what is in the bag comes after it.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct BagSystems;
 
 pub(crate) fn plugin(app: &mut App) {
-    let (has, paints, workings, banked) = load();
+    let ((has, paints, workings, banked), paid) = load();
     app.insert_resource(Bag::holding(has, paints, workings, banked))
+        .insert_resource(PaidBack(paid))
+        .add_systems(Update, pay_back)
         .init_resource::<Stashed>()
         .init_resource::<Theirs>()
         .init_resource::<TheirPaints>()
@@ -614,9 +725,9 @@ type Held = (rules::Bag, Paints, Workings, Banked);
 /// The bag kept from the last run, what was painted of what stood, what
 /// worked there and the coins in its piggy banks, put right if they were
 /// kept wrongly; with none, or one that will not read, what everyone begins
-/// with.
-fn load() -> Held {
-    let fresh = || (rules::Bag::new(), Paints::default(), Workings::default(), Banked::default());
+/// with. And the coins the houses that lay in it came to ([`PaidBack`]).
+fn load() -> (Held, u32) {
+    let fresh = || ((rules::Bag::new(), Paints::default(), Workings::default(), Banked::default()), 0);
     let Some(path) = crate::map::data_file(FILE) else {
         return fresh();
     };
@@ -624,7 +735,13 @@ fn load() -> Held {
         return fresh();
     };
     match serde_json::from_str::<Saved>(&text) {
-        Ok(saved) if saved.version == VERSION => kept_right(saved),
+        Ok(saved) if saved.version == VERSION => {
+            let (held, settled) = kept_right(saved);
+            if !settled.is_nothing() {
+                info!("{}: {}", path.display(), settled.says());
+            }
+            (held, settled.coins)
+        }
         Ok(_) => fresh(),
         Err(error) => {
             warn!("{} is not a bag ({error}): begun afresh", path.display());
@@ -633,13 +750,33 @@ fn load() -> Held {
     }
 }
 
-/// What a file held, as it may be.
-fn kept_right(saved: Saved) -> Held {
-    let bag = saved.bag.sane();
+/// What a file held, as it may be, and what the houses that lay in its bag
+/// came to (Hajun, 2026-12-05: "every house item lying in a bag is paid back
+/// in full", `rules::from_kept`): the gems are put in the bag here, and the
+/// coins are for whoever pays them ([`PaidBack`]). The bag is written again
+/// as it now is the next time anything of it changes ([`save`]), and so a
+/// house is paid back once: there is none left in what is owned to pay for.
+fn kept_right(saved: Saved) -> (Held, rules::Settled) {
+    let mut workings = saved.workings;
+    let KeptBag { gems, owned, stands, floors } = saved.bag;
+    let (mut bag, settled) = rules::from_kept(gems, owned, stands, floors, &mut workings);
+    bag.gems = bag.gems.saturating_add(settled.gems);
     let paints = saved.paints.sane(&bag.stands);
-    let workings = saved.workings.sane(&bag.stands);
+    let workings = workings.sane(&bag.stands);
     let banked = saved.banked.sane(&bag.stands);
-    (bag, paints, workings, banked)
+    ((bag, paints, workings, banked), settled)
+}
+
+/// Pays into your balance, offline, the coins the houses that lay in the
+/// bag came to as it was read ([`PaidBack`]), once there is a you to pay.
+fn pay_back(online: Res<Online>, mut paid: ResMut<PaidBack>, mut me: Query<&mut Balance, With<Player>>) {
+    if paid.0 == 0 || online.is() {
+        return;
+    }
+    let Ok(mut balance) = me.single_mut() else {
+        return;
+    };
+    balance.0 = balance.0.saturating_add(std::mem::take(&mut paid.0));
 }
 
 /// Keeps the bag for the next run whenever what is in it changes, what is
@@ -663,7 +800,7 @@ fn save(bag: Res<Bag>, mut kept: Local<Option<Held>>) {
     };
     let saved = Saved {
         version: VERSION,
-        bag: bag.has.clone(),
+        bag: KeptBag::of(&bag.has),
         paints: bag.paints.clone(),
         workings: bag.workings.clone(),
         banked: bag.banked.clone(),
@@ -987,26 +1124,31 @@ mod tests {
             let own = world.resource::<Stashed>().0.as_ref().expect("your own bag put aside");
             assert_eq!((own.has.count(LAMP), own.has.gems), (1, 10));
         }
-        // Bought out of the purse at what a thing is worth, a house the town
-        // sells for gems too, and sold back for all of it; your coins as
-        // they were, and nothing asked of the server.
+        // Bought out of the purse at what a thing is worth, and sold back
+        // for all of it; a house not to be bought (since 2026-12-06), but a
+        // floor of one unlocked out of the purse and the house chosen; your
+        // coins as they were, and nothing asked of the server.
         world.write_message(Deal::Buy("softcouch"));
         world.write_message(Deal::Buy("square_house_five_floor"));
         world.run_system_once(deal).unwrap();
         world.resource_mut::<Messages<Deal>>().clear();
-        assert_eq!(world.resource::<Bag>().purse, Some(100_000 - 400 - 1_000));
+        assert_eq!(world.resource::<Bag>().purse, Some(100_000 - 400));
         world.write_message(Deal::Sell("softcouch"));
         world.run_system_once(deal).unwrap();
         world.resource_mut::<Messages<Deal>>().clear();
-        assert_eq!(world.resource::<Bag>().purse, Some(100_000 - 1_000));
-        assert_eq!(balance(&mut world), 1_000);
+        assert_eq!(world.resource::<Bag>().purse, Some(100_000));
         // Stood, painted and taken back here alone.
         world
-            .run_system_once(|mut bag: ResMut<Bag>, mut asks: MessageWriter<Ask>| {
-                assert!(bag.put(true, &mut asks, 1, "square_house_five_floor", here()));
-                assert!(bag.paint(true, &mut asks, 1, "plain_wall", [1, 2, 3]));
+            .run_system_once(|mut bag: ResMut<Bag>, mut asks: MessageWriter<Ask>, mut me: Query<&mut Balance, With<Player>>| {
+                let mut balance = me.single_mut().unwrap();
+                assert_eq!(bag.unlock(true, &mut asks, &mut balance, rules::Shape::Square), Ok(()));
+                assert_eq!(bag.choose_house(true, &mut asks, rules::Shape::Square, 2, &[], &[]), Ok(Some(0)));
+                let house = bag.has.house().map(|house| house.id).unwrap();
+                assert!(bag.paint(true, &mut asks, house, "plain_wall", [1, 2, 3]));
             })
             .unwrap();
+        assert_eq!(world.resource::<Bag>().purse, Some(100_000 - 1_000));
+        assert_eq!(balance(&mut world), 1_000);
         assert!(asked(&mut world).is_empty());
         assert_eq!(world.resource::<Bag>().has.stands.len(), 1);
         // What the server says of your own bag meanwhile is your own bag's.
@@ -1123,6 +1265,7 @@ mod tests {
                         name: lot.name,
                         look: lot.look,
                         holder: Holder::Minded,
+                        sign: None,
                     }
                 })
                 .collect();
@@ -1153,6 +1296,7 @@ mod tests {
             name: "someone".into(),
             look: "boy".into(),
             holder: Holder::Here,
+            sign: None,
         };
         world.resource_mut::<Deeds>().0 = vec![deed(8, 1), deed(PREMADE + 2, 2)];
         world.run_system(come_and_go).unwrap();
@@ -1212,7 +1356,7 @@ mod tests {
         let banked = Banked(vec![(5, 77)]);
         let saved = Saved {
             version: VERSION,
-            bag: bag.clone(),
+            bag: KeptBag::of(&bag),
             paints: paints.clone(),
             workings: workings.clone(),
             banked: banked.clone(),
@@ -1220,16 +1364,16 @@ mod tests {
         let text = serde_json::to_string(&saved).unwrap();
         let back: Saved = serde_json::from_str(&text).unwrap();
         assert_eq!(back.version, VERSION);
-        assert_eq!(kept_right(back), (bag.clone(), paints.clone(), workings.clone(), banked));
+        assert_eq!(kept_right(back).0, (bag.clone(), paints.clone(), workings.clone(), banked));
         // A file from before there were colours reads as it did, with
         // nothing painted, one from before anything worked with nothing at
         // work, and one from before piggy banks with no coins in any.
         let before = format!(r#"{{"version":{VERSION},"bag":{}}}"#, serde_json::to_string(&bag).unwrap());
         let back: Saved = serde_json::from_str(&before).unwrap();
-        assert_eq!(kept_right(back), (bag.clone(), Paints::default(), Workings::default(), Banked::default()));
+        assert_eq!(kept_right(back).0, (bag.clone(), Paints::default(), Workings::default(), Banked::default()));
         let before = format!(r#"{{"version":{VERSION},"bag":{},"paints":{}}}"#, serde_json::to_string(&bag).unwrap(), serde_json::to_string(&paints).unwrap());
         let back: Saved = serde_json::from_str(&before).unwrap();
-        assert_eq!(kept_right(back), (bag.clone(), paints.clone(), Workings::default(), Banked::default()));
+        assert_eq!(kept_right(back).0, (bag.clone(), paints.clone(), Workings::default(), Banked::default()));
         let before = format!(
             r#"{{"version":{VERSION},"bag":{},"paints":{},"workings":{}}}"#,
             serde_json::to_string(&bag).unwrap(),
@@ -1237,7 +1381,122 @@ mod tests {
             serde_json::to_string(&workings).unwrap()
         );
         let back: Saved = serde_json::from_str(&before).unwrap();
-        assert_eq!(kept_right(back), (bag, paints, workings, Banked::default()));
+        assert_eq!(kept_right(back).0, (bag, paints, workings, Banked::default()));
+    }
+
+    #[test]
+    fn a_file_from_before_houses_were_chosen_keeps_its_house_and_pays_back_the_rest_once() {
+        let price = |kind: &str| THINGS.iter().find(|thing| thing.kind == kind).map(|thing| thing.price).unwrap();
+        // A bag kept before 2026-12-06, with no floors in it: a two-floor
+        // Square House bought and standing, a Flat House and a five-floor
+        // Square House (sold for gems) in the bag.
+        let stands = serde_json::to_string(&vec![Standing {
+            id: 4,
+            kind: "square_house_two_floor".into(),
+            at: rules::MIDDLE,
+        }])
+        .unwrap();
+        let old = format!(
+            r#"{{"version":{VERSION},"bag":{{"gems":10,"owned":[["{LAMP}",1],["square_house_two_floor",1],["square_house_roofless",1],["square_house_five_floor",1]],"stands":{stands}}}}}"#
+        );
+        let ((bag, ..), settled) = kept_right(serde_json::from_str(&old).unwrap());
+        // The house stands, as the house of the plot, its floors unlocked;
+        // the rest is paid back, the gems into the bag and the coins for
+        // whoever pays them.
+        assert_eq!(bag.house().map(|house| house.kind.as_str()), Some("square_house_two_floor"));
+        assert_eq!(bag.floors, rules::Floors { square: 2, flat: 1 });
+        for house in ["square_house_two_floor", "square_house_roofless", "square_house_five_floor"] {
+            assert_eq!(bag.count(house), 0, "{house}");
+        }
+        assert_eq!((settled.coins, bag.gems), (price("square_house_roofless"), 10 + price("square_house_five_floor")));
+        assert_eq!(bag.count(LAMP), 1);
+        // Kept again, the house is among what is owned once, as an app of
+        // before reads it; read back, the bag is the same and nothing more is
+        // paid.
+        let kept = KeptBag::of(&bag);
+        assert!(kept.owned.contains(&("square_house_two_floor".to_string(), 1)));
+        assert_eq!(kept.floors, Some(bag.floors));
+        let saved = Saved {
+            version: VERSION,
+            bag: kept,
+            paints: Paints::default(),
+            workings: Workings::default(),
+            banked: Banked::default(),
+        };
+        let ((again, ..), settled) = kept_right(serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap());
+        assert_eq!(again, bag);
+        assert!(settled.is_nothing());
+    }
+
+    #[test]
+    fn offline_a_house_is_chosen_its_floor_unlocked_out_of_your_coins_and_changed() {
+        let mut world = world(false);
+        world
+            .run_system_once(|mut bag: ResMut<Bag>, mut asks: MessageWriter<Ask>, mut me: Query<&mut Balance, With<Player>>| {
+                let mut balance = me.single_mut().unwrap();
+                assert!(bag.known(false));
+                // Two floors are not to be had before the second is unlocked.
+                assert_eq!(bag.choose_house(false, &mut asks, rules::Shape::Square, 2, &[], &[]), Err(rules::No::Floor));
+                // The first, in the middle of the plot.
+                assert_eq!(bag.choose_house(false, &mut asks, rules::Shape::Square, 1, &[], &[]), Ok(Some(0)));
+                assert_eq!(bag.has.house().map(|house| (house.kind.as_str(), house.at)), Some(("square_house", rules::MIDDLE)));
+                // The second floor for a thousand of your thousand; the third
+                // not for nothing.
+                assert_eq!(bag.unlock(false, &mut asks, &mut balance, rules::Shape::Square), Ok(()));
+                assert_eq!((balance.0, bag.has.floors.of(rules::Shape::Square)), (0, 2));
+                assert_eq!(bag.unlock(false, &mut asks, &mut balance, rules::Shape::Square), Err(rules::No::Coins));
+                assert_eq!(bag.has.floors.of(rules::Shape::Square), 2);
+                // Up a floor under the same number, and to the other shape.
+                let id = bag.has.house().unwrap().id;
+                assert_eq!(bag.choose_house(false, &mut asks, rules::Shape::Square, 2, &[], &[]), Ok(Some(0)));
+                assert_eq!(bag.choose_house(false, &mut asks, rules::Shape::Square, 2, &[], &[]), Ok(None));
+                assert_eq!(bag.choose_house(false, &mut asks, rules::Shape::Flat, 1, &[], &[]), Ok(Some(0)));
+                assert_eq!(bag.has.house().map(|house| (house.id, house.kind.as_str())), Some((id, "square_house_roofless")));
+                assert_eq!(bag.has.stands.len(), 1);
+            })
+            .unwrap();
+        assert!(asked(&mut world).is_empty());
+    }
+
+    #[test]
+    fn online_a_house_is_asked_for_and_a_floor_unlocked_waits_for_the_server_as_a_purchase_does() {
+        let mut world = world(true);
+        world.run_system_once(come_and_go).unwrap();
+        asked(&mut world);
+        // Not known until the server has said what the bag is.
+        assert!(!world.resource::<Bag>().known(true));
+        // (Four things asked as the connection came: the server has
+        // answered them.)
+        world.write_message(Tell::Bag(rules::Tell::Yours { asked: 4, bag: rules::Bag::new() }));
+        world.run_system_once(hear).unwrap();
+        assert!(world.resource::<Bag>().known(true));
+        world
+            .run_system_once(|mut bag: ResMut<Bag>, mut asks: MessageWriter<Ask>, mut me: Query<&mut Balance, With<Player>>| {
+                let mut balance = me.single_mut().unwrap();
+                assert_eq!(bag.choose_house(true, &mut asks, rules::Shape::Flat, 1, &[], &[]), Ok(Some(0)));
+                // The coins are the server's to take: none here, and nothing
+                // more asked until it has answered.
+                assert_eq!(bag.unlock(true, &mut asks, &mut balance, rules::Shape::Flat), Ok(()));
+                assert_eq!((balance.0, bag.has.floors.of(rules::Shape::Flat)), (1_000, 1));
+                assert!(bag.waits());
+                assert_eq!(bag.unlock(true, &mut asks, &mut balance, rules::Shape::Flat), Err(rules::No::Coins));
+            })
+            .unwrap();
+        assert_eq!(
+            asked(&mut world),
+            vec![
+                rules::Ask::House {
+                    shape: rules::Shape::Flat,
+                    floors: 1,
+                    back: Vec::new(),
+                    moved: Vec::new(),
+                },
+                rules::Ask::Unlock {
+                    shape: rules::Shape::Flat,
+                    floor: 2,
+                },
+            ]
+        );
     }
 
     #[test]

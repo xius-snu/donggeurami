@@ -28,7 +28,9 @@
 //! season for each house, whatever is changed after; the season last paid is
 //! kept with the rating (`house_ratings.rewarded`), and the ratings given
 //! before there was any pay count as paid in the first. **A house's
-//! stats** and **the board** are worked out as they are asked for, from
+//! stats** and **the board**, in the order of each house's Popularity
+//! (`house::popularity`, since 2026-12-06; its stars weighted toward three
+//! until then), are worked out as they are asked for, from
 //! what is held here, the names from `social`, what stands on each plot from
 //! the bags (`bag::Holds`, `Towns::land`). An account deleted is left out
 //! of everything as soon as `social` has forgotten it, and the database's
@@ -1105,9 +1107,12 @@ mod tests {
         houses.rate(10, 1, Given { land: 78, ..given(4, 5.0) });
         assert_eq!(houses.rated(10, 1), Some(78));
         let all = |_: u64| true;
-        // Four stars once, weighted toward three (3.25), beats two and three
+        // By Popularity (since 2026-12-06): two ratings of three on average
+        // (24) are over one of four (23), more having said so; by the stars
+        // weighted toward three, until then, four once (3.25) beat them
         // (3.0).
-        assert_eq!(houses.ranked(all), vec![(2, 1, 8), (1, 2, 12)]);
+        assert_eq!(houses.ranked(all), vec![(1, 2, 12), (2, 1, 8)]);
+        assert_eq!((house::popularity(2, 12), house::popularity(1, 8)), (24, 23));
         // The newest first.
         let listed: Vec<u64> = houses.ratings_of(1, all).iter().map(|(rater, _)| *rater).collect();
         assert_eq!(listed, vec![10, 11]);

@@ -7,6 +7,192 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## People alone, two to eight of them, and a queue nobody can stall (2026-12-06)
+
+Hajun, 2026-12-05: "remove the ai bots in homebuilder minigame, and make
+it so the game can only start when there is atleast 2 players, so when it
+reaches 2 player, after 15s of noone else joining, and it will start the
+game after 10s if it reaches 3 players, and timer reset every time new
+person join or leave (also make it so if someone spamming join/leave it
+will not reset the timer, so that the troll cannot stall the queue forever
+- i guess this applies to other queue system as well for the other
+minigames.)"
+
+- **No computer's players**: `roundtown_net::builder::COMPUTER`, off. The
+  seats nobody takes stay empty. Their building and rating are kept
+  (`build_for_bots`, `tally`, the 64 designs), and the server's tests turn
+  them on for a game (`builder::Games::computer`).
+- **The queue** (`server/src/builder.rs`, `run_games`'s `Stage::Queue`;
+  `rules::people_wait`): with one person searching it never begins
+  ("Searching (1/8)" stays up, Cancel gives the fee back) and its wait does
+  not count; with exactly two, 15 s after the last time anyone joined or
+  left (`rules::PAIR_WAIT`); with three to seven, 10 s (`PEOPLE_WAIT`);
+  with all eight, at once (mine). Then "Game Found! (n/n)" and everyone in
+  together, as the other games do. A skip (`RT_ALLOW_SKIP`) does nothing
+  with one.
+- **Nobody holds it up**: an account's first join starts its wait again,
+  and so does its first leaving. Coming back and leaving again does
+  nothing to the wait, though it still counts toward how many are there
+  (`roundtown_net::queue::Restarts`; `docs/minigames.md` has it for every
+  queue).
+- **Two to eight builders everywhere**: each has the plot of their seat; a
+  house is visited by everyone else (with two, one visit each); the
+  standings, results, ranks (`standings_played`: one side for each seat
+  there was) and prizes are over the seats the game has.
+  `roundtown_net::placings` places them, and `rules::prize(place, seats)`
+  pays the first places of the eight-seat list (`rules::PRIZES`: Hajun's
+  of 2026-10-08 with its top brought down to 400 on 2026-11-29, his bottom
+  three kept), as many as there are builders but one, and the last nothing
+  (his rule of 2026-11-29: "1st reward is 400 and also 3rd,2nd, 1st should
+  all make a positive return, whereas last place will be just maybe 0"):
+  of two 400 and nothing, of three 400, 300 and nothing, of four 400, 300,
+  200 and nothing, of eight 400, 300, 200, 150, 100, 50, 25 and nothing as
+  it was (the table for 2 to 8 is in `homebuildersgameevent.md`; a list of
+  my own, every place but the last over the fee, was put back the same
+  day by the integrator, the bottom three being his on purpose).
+- **Leaving its lobby** (the back button's Leave, in the two seconds
+  between going in together and the building): a quit before play, the
+  fee back, as Bridge Wars' waiting room and the tables' countdowns have
+  it, while the game goes on with two or more; one that the leave calls
+  off (a game of two) is not, so that nobody calls off another's games for
+  nothing, and the one who stayed has the fee back and goes back to the
+  town (mine: the town, not the search again, which the device's "Game
+  Found!" and the fee would make more than a small change).
+- **Leaving once the building has begun**: they come after everyone who
+  stayed and are paid nothing, and for their ranks they all come last, as
+  everyone does in a game given up (tied after whoever stayed, two who
+  left a game of three would have come second, SR up for leaving). Their
+  house is visited no more, and a visit to it under way ends.
+  `Stage::Over` says who left (`left`, one bit a seat) so that every
+  device places them as the server does. With people alone, someone who
+  left can rate nobody, so a house left behind would otherwise come ahead
+  of the house of whoever stayed to rate it. **The one left builds on to
+  the end**, the visits skipped with nobody else to rate, and the results
+  come as ever, so that a game left by all but one pays no sooner than one
+  played out (two accounts taking turns to leave had 400 and 160 SR every
+  26 s the other way, the checker's run). Everyone gone, it is given up at
+  once (until now it waited until nobody had been connected for two
+  minutes).
+- **Fewer than two in it as the building would begin** (one gone as it
+  was found, or one of two leaving its lobby), it is called off, the fee
+  back to whoever stayed and to whoever's device had gone as they were
+  brought in (`Game::dropped`), but not to whoever chose to leave.
+- **A device that only drops** keeps its seat while it is away, and is
+  placed and paid as ever if the game is over first. House Builder has no
+  way back into a game (the tables and Bridge Wars have `returns`): opened
+  again while the game goes on, the app is in the town and has left it,
+  as before, and now comes last and unpaid for it (not changed here).
+- **A game emptied is closed only once a send of its room has gone out
+  since its last person left** (`Game::sent_since_anyone_went`, as Bridge
+  Wars' games and the tables have had it since 2026-11-18; found in the fix
+  pass's runs, and in the checker's pictures before them): closed in the
+  frame they left, as the server did with everyone gone from the results
+  and, since this lane, from the building, replicon wrote neither the
+  board's going nor its hiding to the device that had just left its room,
+  which kept the board for good; the next game of House Builder it played
+  had two boards to follow and followed neither, "0/8 Players" and
+  "Waiting for players..." in its lobby and nothing of its rounds
+  (`follow_round` follows a board only while there is one). Closing it a
+  frame later did not do: the server runs 60 frames a second and sends 15
+  times. A lobby that is called off waits for the send too.
+- **Once found it is final**: the bar's Cancel does nothing while "Game
+  Found!" is up (`search::final_once_found`), as it does under the black
+  screen after, where a press would have taken the bar away and the game
+  been gone into a moment later all the same, with no black screen (with
+  the computer, it took the seat). Asked all the same, the server lets a seat
+  go, fee back, while two others are left in it, and with only one other
+  holds it to the game (mine: nobody told "Game Found!" is left searching
+  alone again, which their device would not show).
+- **Offline it cannot be played**: the selector's card says "Online only"
+  in its band (`games::online_only`, as Blend In's did in its price), and
+  the device's own host of a game is behind the same switch.
+- The lobby's board says "2/2 Players" while it is found, as many seats as
+  there are.
+
+Checked: unit tests of the rules in `roundtown_net` (the waits, the
+prizes for two to eight, the placings with whoever left) and the server's
+(`house_builder_of_people_alone_never_goes_in_with_one_and_waits_15_s_for_two_and_10_for_three`,
+`nobody_holds_house_builder_up_by_joining_and_leaving_over_and_over`,
+`whoever_leaves_house_builder_while_it_is_built_comes_last_unpaid_and_the_one_left_builds_on_to_its_end`,
+`leaving_house_builder_s_lobby_gives_the_fee_back_unless_it_calls_the_game_off`,
+`a_device_gone_as_house_builder_is_found_has_its_fee_back_as_the_game_is_called_off`).
+Run hidden on the desktop against a server on this PC, by day: two
+copies, the first searching alone for 34 s with nothing begun ("Searching
+(1/8)", 0:30), the second coming and both found 15.0 s after it and in
+1.5 s later, then a whole game of two: a house each, each house visited
+and rated by the other ("1 of 2", "2 of 2"), 5 stars and 4, "You won!"
+with +400 and "You came 2nd" with +0 on the results, coins 1,300 and 900,
+SR 600 to 760 and to 630 (a newcomer's climb: a last climbs 30). Three
+copies coming 10 s apart, found 10.0 s after the third, "3/3 Players"
+(two of them then leaving in the building were rated last, 30 each).
+Two who stayed while a third came and went
+25 times (its fee back each time): in 12.9 s after its first going,
+while it kept on, it caught in the game as it was found and let go of,
+fee back (a run from before the bar's Cancel did nothing once found:
+the server's own rule).
+Cancel pressed on "Game Found! (2/2)" did nothing (the bar as it was,
+still red), and both went in; both leaving at once, it was given up,
+nobody paid, both rated last. Offline the card says "Online only" in a
+grey band, and a tap on it starts nothing. After the integrator's
+decisions the same day, hidden again against a server on this PC (the
+checker's scripts and the lane's): one of two leaving as the building
+began, the other built on alone through the five minutes and was paid
+400 then, "You won!" over 0 stars each (`hb_farm`; its second round
+left the new game's lobby at once, its script taking the last game's
+results for the new one's, which is what showed the stale board below);
+one of two leaving the lobby, the game called off, the one who stayed
+1,000 again and the one who left 900 (`hb_lobby`); one of two whose app
+quit on "Game Found!", the game called off and the fee back to both by
+the server's log (the run kept no accounts, so the one that quit could
+not be looked at again; a unit test has its coins); three, one leaving
+the lobby, fee back to 1,000, and the other two building with 110,000
+each; a whole game of two as before (`c_two`, its waits skipped); and
+House Builder played twice in one session, its first left last from the
+results: "0/8 Players" and nothing of the second's rounds before the
+emptied game's close waited for a send, "2/2 Players", "Match found!" and
+the theme and the clock after it. The server's log says each coming and
+going and whether it began the wait again.
+
+Not seen on a phone. Mine: a found search final on the device, and the
+server letting one go only with two others left; eight at once; the
+prizes the eight-seat list's first places for any count; whoever left
+last and unpaid, their house not visited; called off with fewer than two
+in the lobby, and its stayer to the town; "Online only" in the band. The
+integrator's, after an independent check the same day: the one left
+builds on to the end; a lobby leave a quit before play, but not one that
+calls the game off; the fee back to a device gone as it was brought in;
+the eight-seat list as it was.
+
+## The house chosen, its floors unlocked out of the purse (2026-12-06)
+
+Hajun, 2026-12-05, of the house as a setting of the plot (`docs/bag.md`,
+at the top): Home Builder gets the same flow, the house picked as Square
+or Flat, floors unlocked out of the game's purse, no houses in the game's
+shop. Once the words that open the build have gone from across the screen
+(the theme, 4.5 s, then the purse, 3.5 s: `builder::Game::opened`; at
+first the window stood over them, until a check later that day), "Choose
+your house" comes up over your plot of the game (`build::house::window`,
+while `builder::Building` is), the house stands with one floor and is picked up in edit mode; the gear over it
+opens its settings, and a floor is unlocked out of the purse, 1,000 the
+second and on up to 100,000 the tenth (`Bag::unlock` with the purse),
+which leaves the game with it, as everything of a game's bag does. The
+bag's window sells no houses there either (`bag::panel::HOUSES`), and the
+game's rules refuse to buy or sell one (`roundtown_net::builder`). Nothing
+new is sent for it: a change reaches the server as a thing taken and one
+put down, and the server counts a house at what its floors cost to
+unlock (`floors_worth`). The computer's builders and their 64 houses are
+as they were. In a game the "Editing Mode Enabled" plate, which stands
+under the game's time and theme, is down while a window of the house is
+up, being in its title row there (`customize::plate_up`, mine).
+`homebuildersgameevent.md` has the new lines. Checked hidden on the
+desktop, offline by day and by night: the fee, a purse of 117,000 and of
+150,000, the window, the Flat House chosen and carried, a floor unlocked
+(117,000 to 116,000, 150,000 to 149,000), your own coins untouched; and
+online with one copy against a server on this PC by day: searched for
+from the town, the server's purse of 103,000, the Flat House, its second
+floor unlocked (to 102,000) and stood, then a Square House, nothing
+refused in the server's log. Never on a phone.
+
 ## Everyone in a game is called by their rank (2026-12-03)
 
 Hajun's ask about every rated game (`docs/ranks.md`, at the top): in Home

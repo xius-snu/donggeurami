@@ -10,22 +10,216 @@ first.
 
 ## Contents
 
-0. 2026-11-27, late: the coins in piggy banks beside the bag, put in and taken out by anyone, a deal with the database as a purchase is; a piggy bank with coins in it is not binned; server deployed, APK 63
-1. 2026-11-27: what is kept in what keeps things, and the lights switched by hand, beside the bag; a thing binned brings what was kept in it, or is not binned; server deployed, APK 62
-2. 2026-11-26: a thing dragged upstairs stays upstairs, kept over its floor, sliding along the walls and stopping at the stairwell; what hangs from a ceiling, a small thing and what comes out of the bag too; APK 61
-3. 2026-11-25, evening: each floor of a house painted by itself; the shop's things kind by kind, the commonest first, and yours the rarest first; APK 60
-4. 2026-11-25, morning: a new thing comes up square to its plot, however the plot is turned; APK 57
-5. 2026-11-25, that night: the bin takes what is in a house, small things onto tops, what is in the way by its shape, the painting on a wall; APK 56
-6. 2026-11-25, later: everything on Hajun's list in the shop, 118 things: the cars, 17 houses, 59 things for a house; prices in gems; a seventh rarity; what hangs from a ceiling, and two things that light a room; the gifts to two accounts; server deployed, APK 55
-7. 2026-11-25: Hajun's list of rarities filled in with the 22 other cars, the 56 downloaded things and Hajun's cabinet, bathtub and end table; the list alone, nothing in the game (all of it in the game the same night, above)
-8. 2026-11-23: edit mode said along the top and round the plot, the edit button beating at a tap on a thing, the hint turned off; APK 52
-9. 2026-11-22, late: a spot of the colour chosen in its window, a hint at edit mode for someone tapping at a thing, and a house's walls numbered the same on every device, so that its doors are in the same wall for everyone; APK 51
-10. 2026-11-22, night: paint taken off with a cross, the colours used along the window's foot, the one button moved up, a tap away letting go, things dragged through each other with a grey tick, a house taking what is in it along, smaller menu buttons set by the thing as drawn, and two faults of see-through (things deaf to a tap, eyes fading); server deployed, APK 50
-11. 2026-11-22, evening: edit mode and its three buttons by the left edge, the paintbrush and the colour window, paint kept by the server and seen by everyone, the car's door where the bag's button is; server deployed, APK 49
-12. 2026-11-22, after that: a list flicked goes on by itself as a phone's does, and a swipe across the window changes its tab; APK 48
-13. 2026-11-22, afternoon: the coins' number the gems' size and the gem the coin's; a price you cannot afford in red; the box on the bag's button; APK 47
-14. 2026-11-22, later: the shop after Hajun had looked at it (both buttons always, over the picture and see-through; the price under the name; All first shown; six categories with no scrolling); APK 46
-15. 2026-11-22: the bag, its window, gems, and buildings on your plot that everyone sees; APK 45
+0. 2026-12-06: the house of your plot is a setting of it, Square or Flat, chosen out of a window you cannot close, changed and its floors unlocked in its settings behind a gear; every house that lay in a bag paid back; no houses in the shop, and its doors and windows among the furniture; no deploy, no APK
+1. 2026-11-27, late: the coins in piggy banks beside the bag, put in and taken out by anyone, a deal with the database as a purchase is; a piggy bank with coins in it is not binned; server deployed, APK 63
+2. 2026-11-27: what is kept in what keeps things, and the lights switched by hand, beside the bag; a thing binned brings what was kept in it, or is not binned; server deployed, APK 62
+3. 2026-11-26: a thing dragged upstairs stays upstairs, kept over its floor, sliding along the walls and stopping at the stairwell; what hangs from a ceiling, a small thing and what comes out of the bag too; APK 61
+4. 2026-11-25, evening: each floor of a house painted by itself; the shop's things kind by kind, the commonest first, and yours the rarest first; APK 60
+5. 2026-11-25, morning: a new thing comes up square to its plot, however the plot is turned; APK 57
+6. 2026-11-25, that night: the bin takes what is in a house, small things onto tops, what is in the way by its shape, the painting on a wall; APK 56
+7. 2026-11-25, later: everything on Hajun's list in the shop, 118 things: the cars, 17 houses, 59 things for a house; prices in gems; a seventh rarity; what hangs from a ceiling, and two things that light a room; the gifts to two accounts; server deployed, APK 55
+8. 2026-11-25: Hajun's list of rarities filled in with the 22 other cars, the 56 downloaded things and Hajun's cabinet, bathtub and end table; the list alone, nothing in the game (all of it in the game the same night, above)
+9. 2026-11-23: edit mode said along the top and round the plot, the edit button beating at a tap on a thing, the hint turned off; APK 52
+10. 2026-11-22, late: a spot of the colour chosen in its window, a hint at edit mode for someone tapping at a thing, and a house's walls numbered the same on every device, so that its doors are in the same wall for everyone; APK 51
+11. 2026-11-22, night: paint taken off with a cross, the colours used along the window's foot, the one button moved up, a tap away letting go, things dragged through each other with a grey tick, a house taking what is in it along, smaller menu buttons set by the thing as drawn, and two faults of see-through (things deaf to a tap, eyes fading); server deployed, APK 50
+12. 2026-11-22, evening: edit mode and its three buttons by the left edge, the paintbrush and the colour window, paint kept by the server and seen by everyone, the car's door where the bag's button is; server deployed, APK 49
+13. 2026-11-22, after that: a list flicked goes on by itself as a phone's does, and a swipe across the window changes its tab; APK 48
+14. 2026-11-22, afternoon: the coins' number the gems' size and the gem the coin's; a price you cannot afford in red; the box on the bag's button; APK 47
+15. 2026-11-22, later: the shop after Hajun had looked at it (both buttons always, over the picture and see-through; the price under the name; All first shown; six categories with no scrolling); APK 46
+16. 2026-11-22: the bag, its window, gems, and buildings on your plot that everyone sees; APK 45
+
+## 2026-12-06: the house of your plot is a setting of it
+
+Hajun, 2026-12-05: "i think for the house shape, remove it from the
+inventory and shop. instead i will make it so its not an item, but rather
+like a plot setting. so every plot will always have 1 house shape. ... a
+unclosable panel popups that has two options: square house on the left and
+flat house on the right ... it spawns that house shape as a movable object
+on ur plot in house edit mode, but instead of showing the trash icon on the
+north side, it is a setting icon ... below each house option, it shows a
+selector like left arrow button, then the current floor number: "1 Floor"
+and then a right arrow button, and then below that selector row, there is a
+"Unlock Next Floor: coin_icon 1000" button for each housetype ... when u
+change it to 2 floor, all ur furnitures that are in ur house stay (except
+the ones colliding with the new staircase) ... when u change it to 1 floor,
+the furnitures on floor 2 get removed and put into ur inven again"; "every
+plot should have 1 house, not multiple, and it doesnt make sense for u to
+own multiple house items separately"; "existing house should stay, and just
+when u are in house edit mode, and u tap ur house building, it should show
+the setting icon that opens ur house setting panel"; "for flat house, floor
+1= flathouse model, and floor 2 = roof terrace model and so on, but just
+keep the name same as Flat House"; and "in the shop, i think the doors and
+windows should be same category as the furnitures, so should be at the top
+rather than below the house shapes." His answers that day: only the house
+standing on a plot counts toward floors unlocked, every house lying in a
+bag is paid back in full, and Home Builder goes the same way. Built on the
+lane `house` (2026-12-06); nothing deployed, no APK.
+
+- **To play.** As the character page closes, "Choose your house" comes up
+  over your plot, the Square House on the left and the Flat House on the
+  right, and stays: it has no cross, and a tap round it or Escape does
+  nothing (it holds `hud::DialogUp`). A press on one stands it in the
+  middle of your plot with as many floors of that shape as you have
+  unlocked, and picks it up in edit mode, to carry and let go of; let go
+  where it cannot stand, it goes back to the middle. In edit mode a tap on
+  your house has a gear where the bin was (`editor::Gear`, `Edit::Gear`;
+  a house is never binned, `build::stand::BIN_A_HOUSE`, off), and the gear
+  opens "House Settings": the two cards again, your house's outlined in
+  white, and under each "<  1 Floor  >" and "Unlock Next Floor: (coin)
+  1,000", green with the coins for it and grey without, its price red. An
+  arrow on your house's card changes it there and then; on the other card
+  it says how many floors that house would have, and a press on its
+  picture changes your house to it. Whatever would not stay goes back to
+  your bag once a box has asked ("1 thing will go back to your bag",
+  Cancel, Change; "4 things, and what is in them, will go back to your
+  bag" where something kept in one goes with it); with nothing going back
+  nothing asks. Why something is not done (a piggy bank with coins in it
+  among what would go back, no room in the bag for what is kept in it,
+  too few coins for a floor) is said in a box over the cards, gone in
+  three seconds or at a press: never under the window. A change is tried
+  first on copies of the bag, as it would be done, so that what would be
+  refused is said at once, before anything asks. An unlock changes no
+  house. The right arrow is white up to what is unlocked. All of it in
+  `src/build/house/` (`window.rs` the windows, `change.rs` a change on its
+  way, `look.rs` the houses' shapes read off their models as the game
+  runs), its words and colours in `words.bag` and `colours.bag`.
+- **Floors** (`roundtown_net::bag::UNLOCKS`): the second 1,000 coins, then
+  3,000, 5,000, 10,000, 20,000, 30,000, 50,000, 75,000, and the tenth
+  100,000, each shape by itself (`Floors`, kept in the bag). The Flat
+  House of two floors is the Roof Terrace model and so on up its line, all
+  called "Flat House".
+- **What stays in a change** (`build::house::plan`, a pure function, held
+  to the 21 models by tests): a door or a window where the new house has a
+  wall on the same side that takes it at the same place, under that wall's
+  number; a thing on a floor where the new house has that floor under it
+  and none of its own shapes there, so that what stands where the new
+  staircase goes goes back; what hangs from a ceiling where there is one;
+  a small thing with what it stands on. Storage that goes back brings what
+  it keeps into the bag with it, as the bin does, and a change is refused,
+  as the bin is, for a piggy bank with coins in it or no room in the bag.
+- **Colours**: a change to fewer floors lets go of the colours of the
+  floors that went (`plain_wall@3` of a house of two), on both sides as
+  the plot's colours are fitted to what stands (`Paints::fit`, and
+  `Paints::sane` for a document kept with them); up again, they do not come
+  back. A part one shape's model has and the other's has not keeps its
+  colour: nothing on the server knows a model's parts.
+- **The rules** (`roundtown_net::bag`): `Shape`, `Floors`, `choose`,
+  `Bag::unlock`, `unlock_price`, `is_house` (21 kinds: ten floors of each
+  shape and the Wide Roof House), `settle`, `from_kept`, refusals
+  `No::House` and `No::Floor`. A house is never owned, bought or sold, and
+  does not count toward a plot's 300 things; a change keeps the house's
+  number, place and turn, so its paint stays.
+- **Online** (`server/src/bag.rs`): `bag::Ask::House` (the shape and
+  floors, what goes back and where what moves stands) and
+  `bag::Ask::Unlock` (the shape and the floor, so that an ask repeated
+  never pays twice), at the end of `bag::Ask`, and `floors` in the `Bag`
+  sent: protocol 29 still. An unlock is a deal with the bank, "unlocked a
+  floor of a house". The server goes by its own rules for money, what is
+  owned, floors unlocked, counts and storage, and takes on trust which
+  things go back and where the rest stand (checked only to stand sound and
+  on the same kind of place), as it does a thing put down.
+- **The houses there were** (the server as it starts, every account once,
+  before any bag is read, `accounts::set_up`; a document is not settled as
+  the server reads it, which pays nobody anything, `server::bag::read`;
+  the device settles its `bag.json` as it reads it): the house standing
+  stays the plot's, its floors counted unlocked; every house lying in a
+  bag or kept in storage on a plot is paid back in full, in coins or in
+  gems for the gem houses ("houses paid back"); a Wide Roof House standing
+  stays until it is changed, being of neither shape, and is paid back
+  then ("a house paid back"). A second house standing, which no device
+  could have put there, is paid back too, and what stood in it stays
+  where it stood: which things were in it, nothing on the server can tell
+  (it knows no house's size). The house of the plot is kept among `owned`
+  in the document as well, so that a server from before reads it as it
+  did; `floors` is the mark of a document of now.
+- **Put back to the server before this** (protocol 28), the apps of now
+  (29) cannot connect to it at all; the apps from before play on it as
+  they did, and read the house of a plot as owned and standing, so that
+  they can bin it into the bag again, and buy and sell houses. Brought
+  forward again, the server pays back every house lying in a bag at its
+  price in the shop, and counts the floors unlocked from the house
+  standing, one of each shape with none: a house of three floors reached
+  through 4,000 coins of unlocks and binned meanwhile comes back as 400
+  coins and one floor. And any bag the old server kept again has lost its
+  `floors`, which are counted from the house standing.
+- **The shop**: no houses (`bag::panel::HOUSES`, off); doors and windows
+  are furniture, by rarity among it, before the cars (`panel::Kind`, the
+  category of their own gone).
+- **Home Builder** the same, out of the game's purse: `docs/house-builder.md`.
+- **Checked**: unit tests, 739 of the game's, 360 of the rules', 178 of the
+  server's, and the server's database tests on a scratch database on this
+  PC (ignored ones: the start-up settling twice over, what it would do
+  printed, a copy of the accounts settled). The desktop build run hidden
+  (`scratch/house/*.txt` on the lane's branch): a device never seen,
+  offline, from the sign-up through the window that stays, the house
+  chosen, carried and let go of, the gear, a floor unlocked (20,000 to
+  19,000 coins; red for want of coins at 500), two floors with a bed kept,
+  a chair upstairs, back to one floor with the box and the chair in the
+  bag, then the Flat House with the bed kept, the cross; by day and again
+  by night. Online against a server on this PC with a database, three
+  copies: the three houses chosen, a floor unlocked out of an account's
+  1,000 coins (0 after, one coin change of -1,000), the second copy inside
+  the first one's house, its new staircase there; then the documents made
+  as a server from before kept them, the server and the copies started
+  again by night: the two-floor house found standing with its floor
+  unlocked, three spare houses paid back (100 coins, 50 gems), a Wide Roof
+  House standing and changed to a Flat House (50 coins back), the change
+  told to the second copy. Home Builder offline by day and by night, and
+  online by day (`docs/house-builder.md`).
+  **Not checked**: a phone, a real finger on any of it.
+- **Mine**: storage going back bringing what it keeps, where the brief
+  said a change should be refused; the Wide Roof House paid back as it is
+  changed; nothing marking a document settled but its `floors`, the
+  settling run at every start; the house outside the 300 things; the first
+  house with the most floors unlocked of its shape; "House Settings", "1
+  thing will go back to your bag", Cancel and Change; your house's card
+  outlined in white; the gear coloured as the turn buttons, letting go of
+  the house as it opens the window; a tap round the settings closing them;
+  the other card's floors at the most unlocked; an unlock changing no
+  house; a change waiting two seconds at most for the sizes of things;
+  coins paid back offline lasting the run, as every coin offline does; the
+  bin never taking a house; doors and windows by rarity among the
+  furniture; an unlock's button grey while a change is on its way, its
+  price red only for want of coins.
+- **After a check of it** (that day; another session read the diff and
+  ran it against twelve accounts it made in a scratch database): why a
+  change or an unlock was refused was said across the screen, faint behind
+  the window, and Home Builder's opening words came under the first
+  window; the colours of a floor that went were kept; the box that asks
+  counted things, not what is kept in them; and a door sent back as its
+  house changed was taken away twice, a warning in the log
+  (`stand::keep_mine`, `try_despawn` now, as `keep_theirs` has). All put
+  right as above; and in a game of Home Builder the first window waits
+  until the theme and then the purse have been said and are gone
+  (`builder::Game::opened`, by when the purse was said on the device: the
+  time left online is the server's in whole seconds). A second house
+  standing still leaves what stood in it where it stood (above).
+  **Checked**: 739, 361 and 178 unit tests (a new one of the rules': the
+  colours of floors that went), and the server's six database tests on
+  the scratch database. The check's own run again online, its twelve
+  accounts loaded afresh each time, three copies, by day and by night:
+  a fourth floor refused for want of coins, said in the box and pressed
+  away; three floors to two asked ("2 things") and done; two to one
+  refused at once for the piggy bank's 77 coins, the box gone by itself;
+  the coins taken out (3,150 to 3,227); two to one asked, "4 things, and
+  what is in them, will go back to your bag", and done; the database then
+  keeping the house's `plain_wall` and the bed's `blanket`, and neither
+  `plain_wall@2` nor `@3`; a Wide Roof House changed to a Flat House with
+  its glass door (1,200 to 1,250 coins), no warning in any copy's log.
+  Home Builder's opening offline by day and by night and online by day:
+  the theme, then the purse, then the window, nothing under it. The
+  pictures looked at enlarged.
+  **Mine**: the refusal in a box of its own over the cards, as the box
+  that asks is, gone in three seconds or at a press, a little wider than
+  that box so that each of the three refusals is one line, across the
+  screen only with no window up; a change tried first on copies of the
+  bag, so that a refusal comes before anything asks; both boxes' words
+  broken into lines where they are wider than the box; "1 thing, and what
+  is in it, will go back to your bag" and "{count} things, and what is in
+  them, will go back to your bag", said when anything going back keeps
+  something; the first window in a game coming after the words rather
+  than standing over them; the board's line under the clock ("Theme:
+  Cafe"), which every window of the game stands half over, left as it is.
 
 ## 2026-11-27, late: the coins in piggy banks, beside the bag
 

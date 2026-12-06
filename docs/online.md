@@ -7,6 +7,156 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 29 deployed (05:45:38 UTC on 2026-12-06)
+
+All of that day's work, Hajun's eighteen asks of 2026-12-05 (the entries
+of 2026-12-06 here and at the tops of `docs/bag.md`, `docs/land.md`,
+`docs/ranks.md`, `docs/house.md`, `docs/minigames.md`,
+`docs/house-builder.md`, `docs/knock-off.md`, `docs/bridge-wars.md` and
+`docs/town-hud.md`), at his "ship when everything passes", given before
+the work began.
+
+- **Rehearsed first, twice**, as `SERVER.md` has it: the server's tests
+  built here for the VM and run there with `RT_TEST_DB`, on copies of the
+  live database restored from a dump of it and on empty ones (04:15 UTC
+  with four of the day's six parts in, and 05:41 UTC with all of them).
+  Every database test passed: the houses settled once and whole, 103,200
+  coins; the accounts' tags; season 1 closed whole on a copy, six titles;
+  visits, ratings and tokens; the sign's column. The copies and the dump
+  were deleted after.
+- **Before**: nobody connected (the last two had left at 15:49:40 UTC on
+  the 5th, and nobody had come since); the database dumped to
+  `/var/backups/roundtown/before-29-2026-12-06.dump`; the binary running,
+  the one of 2026-12-03 (`88ce4446`), kept as
+  `roundtown-server.prev-2026-12-06`; `/etc/roundtown/env` read for any
+  of the knobs only tests may use (`RT_SEASON_SECS`, `RT_LAND_GRACE`,
+  `RT_LATE_SEASON`): none.
+- **Deployed** at 05:45:38 UTC (14:45 here): the binary built here in
+  release for the VM from the tree as committed, `c3be2941`, the same
+  bytes on the VM. Its first start **settled the houses of three
+  accounts**: 103,200 coins paid back, 550 to one and 102,650 to another,
+  whose bag held three Square Houses, the third's Wide Roof House left
+  standing; a line each in `coin_changes` ("houses paid back"); every
+  bag's document with its `floors`, each owning only the house standing
+  on its plot; `players.sign` added, nobody's sign written yet; the ranks
+  in season 1 on both sides, ending in 206,062 s, at 00:00 on 2026-12-09
+  here. Nothing else in its log but its usual lines.
+- **After**: this PC's own account online from the desktop build, hidden
+  ("똥#3690 joined, in Town(0)", the town's clock the server's), and gone
+  again ("똥 left"), nothing wrong on either side.
+- **Rolling back** to `.prev-2026-12-06` would lose every floor unlocked
+  beyond the standing house's (the older server keeps no `floors`), and
+  APK 84 would be told to update.
+
+Then APK 84 (`docs/building.md`).
+
+## Nobody is left by a plot that is not theirs: a device says which plot it was last stood by (`Ask::Hello::plot`), and whoever is seated afresh is stood in front of their own (2026-12-06, protocol 29)
+
+Hajun, 2026-12-05, as he approved the plan for that day's work: "also
+there was a bug where soemtime when i open the app, i would be standing
+on a plot that is not my plot, so fix that." (Where you arrive, which is
+in front of your plot since the same day, is the top entry of
+`docs/land.md`.)
+
+- **What it was.** An app opens offline, by the plot it has thrown for
+  itself (`land::thrown`: any of the 48, another each time it is opened),
+  and says in its hello where it stands. The server left a device where
+  it said it stood, and stood it by the plot it has only when that spot
+  was within 2 m of the middle of some plot (`land::just_arrived`: a
+  guess at "has not moved since the app opened"; both gone now). So
+  whoever had moved more than that by the time the server heard them
+  stayed where their device had guessed, by a plot that was nobody's or
+  someone else's, with their own somewhere else in the town.
+- **Four ways into it, each run before anything of the rule was
+  changed**, hidden on this PC against a server on it, and kept as
+  scripts (`scratch/plot/bug-*.txt`, on the lanes' branches with the
+  driver; `plotlog` is a line of the driver's that writes which plot is
+  yours, where you stand and by which plot). Each ended "BY A PLOT THAT
+  IS NOT YOURS":
+  1. **A slow answer** (`bug-slow-answer-plain.txt`: the stick held from
+     the first frame): the server's answer came 0.8 s after the town was
+     up, which is 5 m of walking, and with plot 8 theirs they were left
+     on plot 41, nobody's, 167 m from their own. No slow network is
+     needed for it, only a finger on the stick: 2 m is under a third of
+     a second at a walk, and the opening's cover waits for the server no
+     more than two seconds. With the connection held back until 8 m had
+     been walked (`bug-slow-answer.txt`, by the app being put away and
+     brought back as a phone says it, `suspend` and `resume`): plot 24
+     theirs, left on plot 42, 274 m away.
+  2. **Back after their plot was let go of** (`bug-back-later.txt`; the
+     server with `RT_LAND_GRACE=4`, below, the app put away 8 s): plot 9
+     before; back, plot 13 was theirs and they stood where they had been,
+     on plot 9, nobody's now, 73 m away. On a phone this is the app left
+     for more than five minutes and opened again, the commonest way to
+     it: Android keeps the app as it was, standing where it stood.
+  3. **The app closed and opened again within those five minutes**
+     (`bug-reopened-first.txt` and then `bug-reopened-again.txt` as the
+     same account 25 s later; mine, not in the brief): the server had
+     kept plot 11 for them; the app, opened again, guessed plot 5, they
+     walked 8 m, and were left on plot 5, 173 m from their own. **Their
+     seat was kept**, so a rule of "left where they say while the seat
+     is kept" alone would not have ended it.
+  4. By reading: a device whose body the server still had (a connection
+     made again before the old one was noticed gone) was left where it
+     said with no look at where that was at all.
+- **The rule now** (`players::stays`, `room_for`, `admit`). A device is
+  left where it says it stands only if all three: it says it is in the
+  town; **its plot was being kept for it** as it sat down, held by its
+  body still here or in a game, or left no longer ago than `land::GRACE`
+  (`Towns::seat` says so now, `Seating::kept`, by whether the channel had
+  a plot for it before it sat; `Towns::sit` is that without the answer,
+  for its other callers); and **that plot is the one the device says the
+  server last stood it by** (`Ask::Hello::plot`, new: `net::Link::plot`
+  on the device, set at every `Tell::Arrive` on the town, none in an app
+  just opened, forgotten when the account is started over). Anyone else
+  is stood in front of the plot they have, facing it, the camera turned
+  behind them (`Tell::Arrive` with no spot, as from a game). So: an app
+  just opened is always stood by its own plot, however far it walked
+  first; whoever comes back after their plot was let go of is stood by
+  the one they are given, the same plot or another; whoever only put the
+  app away for a moment stays where they were; and whoever comes out of a
+  game given up meanwhile is stood by their plot as anyone back from a
+  game is. A device never moves itself to "its" plot: it is the server's
+  to say.
+- **What the server takes on the device's word**: only which of two
+  honest things to do. A device that lied about the plot would be left
+  where it says it stands in the town, which is where its own walking
+  could take it anyway (its place in the town has always been its own to
+  say, checked only for how fast it moves).
+- **`RT_LAND_GRACE=<seconds>`** in the server's environment: how long a
+  plot is kept for whoever has gone, in place of the five minutes
+  (`rooms::plugin` reads it once, `Estate::tick_within`; the server warns
+  in its log while it is set). For trying this out and nothing else:
+  never on the VM.
+- **After**, the same scripts, each ending "BY YOUR OWN PLOT", 0.0 m from
+  where the plot arrives, facing its middle, the camera behind (0.1 m in
+  the first, the stick still held as the answer came): plot 34; plot 35
+  from a guess of 41; plot 1, walked 6 m onto, away past the grace, back
+  by plot 40; plot 21 kept, a guess of plot 4 walked 8 m from, back by
+  plot 21. And with the five minutes as they are, the app put away 8 s
+  and brought back was left where it stood, 6 m onto its plot 38, still
+  its own. Pictures and logs under `RoundTown-wt/scratch-plot/bug*-before`,
+  `bug*-after`, `kept-after`.
+- **Unit tests** (the server's, 174 with these three): what `Towns::seat`
+  says of someone new, sat again, back from a game, back within the
+  five minutes, back after them onto the plot their own land still fills
+  (the same plot, and not kept), moved to another channel, and into a
+  channel shut and opened again; `stays` over every case; and
+  `room_for` driven over a real `Towns` through an app opened, its body
+  still here, gone and back in time saying its plot, saying none and
+  saying another, back too late, a channel opened again with the same
+  plot number, and out of a game.
+- **Not checked**: on a phone, and against a network that is slow by
+  itself; `admit` as a whole is run by the runs above and not by a unit
+  test (its choice is `room_for`'s, which is).
+- **Mine**: the plot in the hello, where the brief had the kept seat
+  alone (the third way above is why); a seat given afresh onto the very
+  plot they stood on (their own land still filling it after the five
+  minutes) stood at its front all the same, as the brief has it;
+  whoever comes out of a game given up always stood at their plot;
+  `Towns::seat` beside `sit` rather than changing what `sit` gives its
+  twenty-odd callers; the knob.
+
 ## Whatever the server adds to `PostUpdate` runs before replicon sends; who rides in whose car: `Ask::Passengers`, `Ask::Ride`, `Tell::Passengers` at the ends (later on 2026-12-03)
 
 - **A system of the server's in `PostUpdate` that tells anything is

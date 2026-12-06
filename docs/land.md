@@ -5,16 +5,435 @@ Dated entries, newest first.
 
 ## Contents
 
-1. 2026-11-25, afternoon: no made-up land: a plot no real person's land fills is bare, with no sign and nobody on it; server deployed, APK 59
-2. 2026-11-25, morning: furniture upstairs in the made-up houses, every roof terrace somewhere to sit, the checker up the stairs, and the Square Houses of three to ten floors climbed again; server deployed, APK 58
-3. 2026-11-25: the made-up owners' tastes, sixteen of them, three owners each, in the new houses and with the new things, mostly one floor; server deployed, APK 56
-4. 2026-11-24: where everything is, is thrown as a channel opens (the numbers only say which plot); 48 to a channel, someone walking every plot nobody has; nobody's land in two channels; APK 53
-5. 2026-11-23: all 48 plots always filled, in Hajun's order: whoever is here on the first sixteen, everyone else's land and made-up land on the rest; protocol 25, APK 52
-6. 2026-11-22: what you own stands on your plot, and everyone sees it
-7. Later on 2026-11-21: everyone in your channel has their sign, and you see it
-8. 2026-11-21: the words are a thing in the world, a picture hung on the board; a metre and a half at the corner; the sign is solid; APK 44
-9. Later on 2026-11-20: you arrive on your plot; the words slant with the board, on both its faces; more room at the corner
-10. 2026-11-20: a plot for your seat, and the sign on it that says whose it is
+1. 2026-12-06, last: the checker's five: 32 MiB a channel, the sign's lines with the caret anywhere, back over the box, one change a second, arriving in your car; and the path where the lanes meet, run
+2. 2026-12-06, later still: what 100, 200 and 300 things on a plot cost, measured; nothing changed
+3. 2026-12-06, later: your sign says what you write on it, a line or two, by the pencil over it; protocol 29
+4. 2026-12-06: you arrive in front of your plot, facing it, the camera on your land; nobody left by a plot that is not theirs (`docs/online.md` has the bug); protocol 29
+5. 2026-12-06: the house of a plot is a setting of it (`docs/bag.md`)
+6. 2026-11-25, afternoon: no made-up land: a plot no real person's land fills is bare, with no sign and nobody on it; server deployed, APK 59
+7. 2026-11-25, morning: furniture upstairs in the made-up houses, every roof terrace somewhere to sit, the checker up the stairs, and the Square Houses of three to ten floors climbed again; server deployed, APK 58
+8. 2026-11-25: the made-up owners' tastes, sixteen of them, three owners each, in the new houses and with the new things, mostly one floor; server deployed, APK 56
+9. 2026-11-24: where everything is, is thrown as a channel opens (the numbers only say which plot); 48 to a channel, someone walking every plot nobody has; nobody's land in two channels; APK 53
+10. 2026-11-23: all 48 plots always filled, in Hajun's order: whoever is here on the first sixteen, everyone else's land and made-up land on the rest; protocol 25, APK 52
+11. 2026-11-22: what you own stands on your plot, and everyone sees it
+12. Later on 2026-11-21: everyone in your channel has their sign, and you see it
+13. 2026-11-21: the words are a thing in the world, a picture hung on the board; a metre and a half at the corner; the sign is solid; APK 44
+14. Later on 2026-11-20: you arrive on your plot; the words slant with the board, on both its faces; more room at the corner
+15. 2026-11-20: a plot for your seat, and the sign on it that says whose it is
+
+## 2026-12-06, last: the checker's five, and the path where the lanes meet, run
+
+An independent checker read the lane's work and found no blocker; the
+coordinator decided what to do of five of its findings (Hajun was not
+asked), after this lane's branch took in the lanes merged since
+(`todo-1205`: house's houses, controls' back button, ranks, knock off,
+trap). Protocol 29 still; nothing sent changed.
+
+- **A channel of the server's holds 32 MiB** (`CHANNEL_BYTES`,
+  `server/src/main.rs`'s `listen`; the server's alone): the lockout of
+  the entry below, whoever came into a channel of 46 plots at the worst
+  put out every 2.5 s, is gone. **A unit test works out the most a
+  channel can tell whoever comes into it** (`rooms`, `the_most_a_channel_
+  tells_whoever_comes_into_it_fits_twice_over`), worse than the rules let
+  anyone make it: their own bag and, for all 48 plots, 300 things each
+  under the longest name in the shop with as many slots as the dresser
+  (12), every slot full; 1,200 paints under 40-byte names; every light
+  lit, every piggy bank as full as a number goes, every number as long as
+  it can be written: 10,505,567 bytes in 192 messages, as postcard writes
+  them, 16 bytes over each for replicon's tick (five at most). It holds
+  them to half the channel: twice over, for someone sent into another
+  channel while the first is still on its way. **The run of the entry
+  below again**, 46 other plots and yours at the worst: the joiner stayed
+  in, knew all 13,800 of the others' things and the 1,200 paints and
+  2,880 full slots of the plot looked at 9.92 s after it came online,
+  and the server's log at debug has no error but the one disconnect of
+  its quitting (`RoundTown-wt/scratch-plot/town-worst-32mib`). The
+  device's own limit stays 5 MiB: it reads what it is sent every frame.
+  A cap, not memory taken: a channel holds only what a device has not
+  yet acknowledged.
+- **The sign's lines with the caret anywhere** (`sign::follow`): the box's
+  text on Android is the activity's, whose keyboard can put the caret
+  anywhere in it, and the first line's end, kept as a count of letters,
+  moved with a change in the middle of the first line. Now **a change
+  inside the first line, not at the end of everything, moves its end with
+  its words**, if the line still fits; if it does not, or the change ran
+  over where it ended, **the lines are worked out again by the wrap
+  typing uses**, and **a line ended by Enter gives way then**, a space put
+  between the two words either side of it (the keyboard's text never had
+  one there). A change not at the end that does not fit is undone rather
+  than anything typed taken out, in either line. Three tests, each
+  holding both lines within 18 widths and every word whole: a letter put
+  in the middle of the first line (`Wellcome to my ` / `lovely house`;
+  a full first line ended by Enter going down as `Wellcome to my ` /
+  `cafe Open daily`), a Hangul syllable put where a Latin letter was
+  (`Come to my cafes ` / `한 open every day`), and a deletion in the
+  first line (an Enter's end kept).
+- **Back over the box is Cancel**: controls' `back` lends a back press to
+  any window or box typed into that is up as Escape, which the box takes
+  as Cancel; nothing of the box changed. Seen in hidden runs offline and
+  online by the driver's `key back`: over the box with "Back test" typed
+  in it, the box gone, the sign as it was, the pencil back over it; and
+  with nothing up in the town, nothing at all.
+- **One change a second** (`players::SIGN_AGAIN`): a sign asked for
+  within a second of the same account's last change is let be, and
+  answered as ever (`Tell::Signed`) with what the sign says, so that the
+  device's own idea of it stays true; words the rule refuses are
+  answered as ever. A unit test (`a_sign_changed_again_within_a_second_
+  of_the_last_change_is_let_be_and_answered_with_what_it_says`).
+- **In your car**, stood by your plot by the server, you are stood as
+  much further out as the car reaches toward the plot as it faces, nose,
+  tail or side (`drive::Driving::reach`, in `net`'s `hear`), so that its
+  nearest is 2 m off the plot's front edge, as you would be on foot; it
+  had stood over the edge (its nose 1.7 m over, by the checker). Nothing
+  of the car's driving was touched. Run hidden (`arrive-in-car-out.txt`,
+  the server with `RT_LAND_GRACE=4`, the app put away 8 s in the car):
+  3.23 m further out, the car's nearest 2.00 m off the edge measured
+  along all of it with the car's own shape, and there 3 s on, the
+  server's check of moves letting it be. The camera then looks the way
+  the car faces, as it always has behind a car (`drive`), not at the
+  plot.
+- **The path where the lanes meet**, run hidden in the merged tree by
+  day, offline as a device never seen (`e2e-offline.txt`, `FRESH=off`)
+  and online with a database (`e2e-online.txt`; the device's account put
+  in the database by hand as the login makes one, the run being without
+  it), its pictures looked at whole: the sign-up's three pages; you in
+  front of your plot (28 offline, 43 online), 0.0 m from where it
+  arrives, facing its middle, the camera behind you; house's "Choose your
+  house" up at once over the town; Square House, which stands in the
+  middle of the plot picked up in edit mode, its menu on it (the gear,
+  the two turns, the tick), "Editing Mode Enabled" and the plot's edges
+  lit; let go, it stands; the tick, edit mode off. Online the account is
+  "Plotty" after the sign-up, and the database has the house standing at
+  the plot's middle and its floors. **All of it from 2 m out**, edit mode
+  lasting there by `customize::NEAR` (3 m): but once it is off, the edit
+  button by the left edge is not there until you step onto the plot (it
+  is shown on your plot only); by the sign, which stands on the plot, it
+  is. And back with house's window up leaves the window up, as Escape
+  does (a choice to be made, house's).
+- **Checked**: 766, 399 and 203 unit tests (the game's, `roundtown_net`'s
+  and the server's) on the tree as committed, and the runs above
+  (`RoundTown-wt/scratch-plot/e2e-off`, `e2e-on`, `car-out`,
+  `town-worst-32mib`). **Not checked**: a phone: the caret moved by a
+  real Android keyboard, the back button itself, a car stood by its
+  plot; the 6 MB of the worst channel over a slow or lossy network (9.9 s
+  here); arriving in a car on other plots and headings than the one run.
+- **Mine**: the test's worse-than-worst bound and its twice over; a
+  change wholly inside the first line keeping the line's end with its
+  words while the line still fits, where the coordinator's word was to
+  work the end out again for any change there (an Enter's end would go
+  at every letter mended in the first line); the space where an Enter's
+  end gives way; a change in the middle that does not fit undone, in
+  either line; a sign asked for too soon answered with what it says, the
+  second counted from the last change written, and logged at debug
+  only; the car's reach by how it faces rather than half its length.
+
+## 2026-12-06, later still: what 100, 200 and 300 things on a plot cost
+
+Hajun, 2026-12-05 (item 28, done in the base): "in the lobby for ur house,
+increase max # of objects u can place in ur house to be 300 objects. i
+think its 100 right now". The base raised `bag::MOST_STANDING` to 300 and
+`MOST_PAINTED` to 1,200; this measures what that costs, and changes
+nothing in the game. **Every number is this laptop's (Intel Core Ultra 7
+255H, RTX 5070 Laptop GPU, a 60 Hz screen), the desktop build run hidden
+in a window of a phone's shape (874 by 402). None of it is a phone's.**
+
+- **How.** The lane's driver (`src/arena/scratch/plot.rs`, throwaway)
+  fills your own plot from a made-up bag (`fillplot <n> [worst]`): things
+  1.3 m apart in rows of eighteen over the plot, every kind that stands on
+  the floor in turn, every tenth a street lamp and every twenty-fifth a
+  lamp with shade, switched on. The worst is 300 of the four kinds that
+  keep things (dresser, safe, cabinet, end table), every slot 99 of one
+  thing, and four paints a thing with names of 40 letters, 1,200 in all.
+  `frames <secs>` times the frames: each as it was (`Time<Real>`: Bevy's
+  `Time` holds a frame to 250 ms at the most), the main world's work in
+  it, the render world's on its own thread (without its wait for the
+  window's next picture), and with `RT_RENDER_TIMES=1` the GPU's passes
+  (Bevy's `RenderDiagnosticsPlugin`). Scripts `scratch/plot/fill-*.txt`.
+- **The PC was in Modern Standby from 11:12:56 to 12:07:49** (its screen
+  off, Hajun away). A hidden window that waits for the screen (vsync)
+  waited 260 to 780 ms a frame for its picture then, and from about 11:47
+  **lost the GPU within seconds** ("DeviceLost", then a panic in wgpu), by
+  day and by night, with nothing on the plot as well: three runs in a row.
+  With `novsync` (the driver's line, which the scripts begin with) it ran.
+  The frames below are from after it woke; the GPU's from runs in standby
+  with `novsync`, the GPU slower then, if anything.
+
+**Your own plot, offline** (milliseconds; the frame at the screen's 60 Hz,
+the PC awake; the work the mean of 600 frames):
+
+| On it | Day: frame mean / worst | Day: main / render world | Night: frame mean / worst | Night: main / render world | GPU, day / night |
+|---|---|---|---|---|---|
+| nothing | 16.67 / 25.3 | 1.93 / 1.87 | 16.67 / 22.8 | 2.10 / 2.34 | 0.16 / 0.36 |
+| 100 | 16.67 / 18.7 | 1.88 / 2.03 | 18.02 / 108.9 | 2.33 / 4.73 | 0.50 / 0.77 |
+| 200 | 16.66 / 18.7 | 1.74 / 1.93 | 16.64 / 35.2 | 2.24 / 2.68 | 0.60 / 1.12 |
+| 300 | 16.67 / 19.1 | 1.68 / 1.94 | 16.67 / 22.2 | 2.46 / 2.41 | 0.70 / 1.16 |
+| 300, the worst | 16.67 / 18.7 | 1.63 / 1.81 | 16.66 / 28.0 | 2.07 / 2.24 | 0.42 / 0.47 |
+| nothing again | 16.67 / 32.1 | 1.88 / 1.91 | 16.67 / 18.7 | 1.80 / 1.96 | 0.33 / 0.35 |
+| 300 again | 16.67 / 20.5 | 1.79 / 2.04 | 16.67 / 19.9 | 2.37 / 2.02 | 0.77 / 1.10 |
+
+- In sight: 35 to 53 meshes in 15 to 22 materials with nothing on the
+  plot, 624 to 652 in 103 to 110 with 300. Lights: by day those switched
+  on, 4, 8, 12; by night the town's 20, and 24 from 100 up (`lamps`'
+  `MOST_LIT` holds: with 200, 42 lamps were on and 24 gave light).
+- The one bad stretch is the first ten seconds after the first 100 by
+  night: the render world's work up to 108 ms a frame, 27 frames over
+  16.7 ms. Never again in that run, the same things filled again; most
+  likely their pipelines being made for lamplight (mine, not looked into).
+  Filling a plot all at once is the driver's: a plot is filled a thing at
+  a time.
+- **What is sent and kept** (bytes): what stands on a plot (`Theirs`)
+  2,861, 5,796 and 8,751 for 100, 200 and 300, and 7,696 for the worst;
+  your own bag (`Yours`) 3,526, 6,519, 9,474, 7,728; `Painted` and
+  `Workings` a few dozen but for the worst, 54,711 and 67,028. In the
+  database `players.bag` is 13,076, 25,624, 37,957 and 135,627, and
+  `players.workings` 63 with 300 and 130,051 for the worst.
+- **The town shows** in 1.32 and 1.34 s with nothing on your plot and 1.49
+  and 1.53 s with 300 (offline, `RT_INTRO=on`, two runs each): every model
+  is there at 0.25 s either way, and what is waited for last is the buses'
+  way, at 1.2 s, and 1.4 s with 300.
+- **Online, a second copy sees the first's 300** (two copies against a
+  server on this PC with its database, the first's 300 written into it,
+  `scratch/plot/fill-online-*.txt`): known 0.07 to 0.08 s after it came
+  online, all 300 standing at 0.09 to 0.10 s, with all 1,200 paints of the
+  worst; all 2,880 full slots of the worst were there when looked at
+  again (what is in them comes after what stands; when, not timed). All of
+  it before its cover lifted, at 1.21 and 1.31 s. Every message came
+  whole: nothing between the two cuts one of that size. renet cuts a
+  message over 1,200 bytes into slices and sends them all (and up to
+  60,000 bytes a tick): what it will not do is hold more than 5 MiB unsent
+  or unanswered on one channel, which the next point runs into.
+- **A channel can hold more than can be told** (found going further than
+  asked): whoever comes into a channel is told every plot in it at once,
+  on one channel. With 46 other plots at the worst (5.9 MB) they are let
+  in and put out 0.13 s later, every 2.5 s, never in, the server saying
+  only "joined" and "left"; at debug, bevy_replicon_renet says "send
+  channel 3 with error: reliable channel memory usage was exhausted"
+  (renet's `max_memory_usage_bytes`, 5 MiB a channel,
+  `bevy_replicon_renet`'s `create_configs`). With 20 such plots (2.6 MB)
+  they come in and see it all. It takes about 40 plots at the worst a
+  plot can be; 47 plots of 300 plain things are 0.4 MB, and full slots
+  mean 285,000 things to a plot. **Not fixed** (mine): nothing anyone can
+  make comes near it. Were it to: a larger cap on the server's channels in
+  `listen` (`server/src/main.rs`), the server deployed, or a channel's
+  plots told over several ticks. (Fixed later that day, the entry above:
+  32 MiB a channel.)
+- **A town full of full plots** (also further than asked: 46 other plots
+  and yours of 300 plain things each, 14,100 things, 100,000 entities,
+  28,660 meshes): it comes in, and draws 58 frames a second of the
+  screen's 60 (the worst 107 ms), but the main world's work is 9.8 to
+  10.5 ms a frame (the worst 55 to 98), over the 8.3 that 120 a second
+  leaves: `Update` 6.8, `PostUpdate` 2.9. Bevy's `trace_chrome` (a build of its own, slower
+  throughout), against a town of one thing a plot with the same 46
+  residents walking: `move_bodies` 0.28 to 4.49 ms a frame, most likely
+  every body's steps against the town's shape, which every thing's
+  triangles are laid over (`build.rs`'s stood layer); `resident::mind`
+  0.02 to 1.26; Bevy's `check_visibility_cpu_culling` 0.05 to 1.41; the
+  extract 0.99 to 2.21; the render thread 3.2 to 5.3. Laid over again
+  whenever anything on any plot is put down or moved: not timed in a full
+  town.
+- **Not checked**: a phone, whose processor would be several times this
+  one's in all of the above; several people on one plot; an iPhone; a
+  real network's losses.
+- **Mine**: the made-up bag and its worst; timing the work as well as the
+  frame, the frame being held to the screen; the full town and the
+  traced build; leaving both findings unfixed, as the brief asks no fix
+  of what is not broken (the frames held, and every message came).
+
+## 2026-12-06, later: your sign says what you write on it
+
+Hajun, 2026-12-05: "ur plot's sign, the one with the "username's land"
+thing should have a proximity thing as well with a pencil/edit icon. and
+when u press it, it gives a small popup where it has the current name
+"username's land" in a textbox and u can edit the whole thing and
+cancel/save buttons. so if u edit it to like "Hajun Shop" it will just say
+Hajun Shop in the sign without the 's land. the textbox should allow
+pressing enter to give newline (max 2 lines) and also should go to the
+next line automatically when u reach the character length limit for that
+line depending on the sign size." Protocol 29 with the rest of that day's
+work (two variants at the ends of `Ask` and `Tell`, and a field on
+`Deed`); the server has to be deployed with it. **Not seen on a phone,
+and never typed into on one.**
+
+- **What a sign may say** is one rule for both sides
+  (`roundtown_net::land::sign`): at most two lines (`SIGN_LINES`), each at
+  most 18 widths (`SIGN_LINE`; a Hangul syllable two, as names are
+  counted), each cleaned as a name is (`text::clean`), empty lines
+  dropped. Nothing left: the sign says whose land it is again. Longer:
+  refused (`Unwritten::Long`); with a common swear word in it, the lines
+  read together: refused (`Unwritten::Rude`). Why 18: the board is 1.3 by
+  0.65 m, and two lines of the widest letter there is, W, fill it with
+  capitals about 5 cm tall, readable from a few metres; and the words every
+  sign begins with under the longest name there is (16 widths and "'s")
+  fit on its first line as they are.
+- **The bubble**: a bubble with a pencil in it over your own sign
+  (`bubble::Says::Edit`, a thing in the world as every bubble is) while
+  you stand within 2 m of it (`sign::REACH`, from its outline along the
+  ground; kept to 2.6 m), in the town, on your feet, out of your car and
+  out of edit mode, with nothing else up. Nobody else's sign has one. A
+  tap, or E on desktop.
+- **The box** (`src/land/sign.rs`, as the rating's window is: a window's
+  pane over the world, nothing dimmed round it): "Edit Sign", the field
+  with what the sign says now on its two lines (for a sign never written
+  on, "Hajooon's" over "land"), the line under it that says why Save
+  cannot be pressed ("Pick other words." for a swear word, as a name with
+  one is refused; "Too long for the sign."), and Cancel dark red on the
+  left and Save green on the right, grey while it cannot be pressed. A
+  press on the screen round it, or Escape, is Cancel. On a phone it slides
+  up out from under the keyboard (`LiftsForKeyboard::whole`).
+- **Typing** (`sign::follow`, on the box everything is typed into,
+  `signup::NameBox`): Enter begins the second line, once (on the second it
+  does nothing); typing past what the first line holds goes on to the
+  second by itself, the word that would not fit taken down whole (a word
+  longer than a line goes by the letter; a paste wraps as typing would);
+  with the second line full nothing more goes in; a Backspace at the
+  start of an empty second line takes the line back. Android's keyboard
+  keeps what is typed as one line of its own and says Enter as an action
+  (`imeAction`), so the box keeps the text flat, as the keyboard has it,
+  and where the first line ends on this side; what does not fit is taken
+  back out of the keyboard's own text by opening the box again with what
+  does (`NameBox::open_for`).
+- **Kept**: online the account's (`players.sign`, TEXT, nothing for a
+  sign never written on), told on every deed of the channel
+  (`Deed::sign`), so that everyone sees it as soon as it is saved
+  (`Towns::stir`), and answered (`Ask::Land(land::Ask::Sign)`,
+  `Tell::Land(land::Tell::Signed)`, both at the ends); the box goes when
+  the server says yes, says why if it says no, and "Not saved. Try
+  again." after 6 s with no answer. Offline the device's own, in
+  `sign.json` beside `profile.json`. Saved empty, or with the words every
+  sign begins with unchanged, the sign is nobody's writing: it says whose
+  land it is under whatever name its owner goes by then.
+- **Found on the way**: a Vietnamese capital with a mark over a mark (Ấ,
+  Ễ, Ỗ) was cut off at the top of the sign's picture, which made room over
+  a line only as high as the font's ascent; a name with one in it was too,
+  since 2026-11-21. `draw_words` measures how far the letters of the first
+  line reach up and those of the last reach down, from their outlines, and
+  makes room for that (a test draws two lines of them, of W's, of Hangul
+  and of descenders, and finds none cut at an edge).
+- **Checked.** Unit tests: 350 of `roundtown_net` (three new: the rule),
+  176 of the server (two new: the sign written, kept and told, and asked;
+  and the database's round trip, ignored, run by name against this PC's
+  Postgres), 735 of the game (six new for the bubble, the box and the
+  typing, one for the words drawn whole, and the test of whose sign says
+  what given a deed's own words). Hidden runs of the desktop build with the scripted driver
+  (`scratch/plot/sign-*.txt`, pictures under `RoundTown-wt/scratch-plot/`,
+  looked at enlarged): offline by day, every case above one after
+  another (the bubble; the box on "Tester's / land"; saved unchanged and
+  still nobody's writing; emptied; "Hajun Shop"; "Hajun's" Enter "Cafe";
+  "Welcome to my lovely house" wrapped after "my"; 40 W's kept to 18 and
+  18; "동그라미타운의" Enter "하준이네 가게"; 20 syllables kept to 9 and 9;
+  "ẤM ÁP ỔN ĐỊNH" over "Quán Phở Ấm Áp"; a swear word refused, Save grey
+  and pressed for nothing; Cancel; Escape; saved empty, the land's words
+  back) and opened again by night with "Hajun Shop" read back from
+  `sign.json`; online against a server on this PC with its own database,
+  two copies: A writes "Mochi's Cafe / Open Daily" while B stands by the
+  sign, and B's picture has "Mochi's land" before and A's words after;
+  the server restarted, both copies open again by night and both see A's
+  words from the first ("1 signs written" as it starts).
+- **Not checked**: on a phone, and with a phone's keyboard (Android's
+  flat text and its Enter as an action are read, not run; an iPhone's
+  keys are a desktop's); the phone's back button over the box (nothing in
+  the game read it then; Cancel since, the entry above); the server
+  refusing words an app let through, and
+  "Not saved" with no answer, in unit tests and reading only.
+- **Mine**: 18 widths and two lines; 2 m; the box's layout and words
+  ("Edit Sign", the three warnings, `words.land` in `ui.ron`); Save grey
+  with the reason under the field; Escape and a press round it as Cancel;
+  saving the unchanged words as nobody's writing, so that a rename still
+  shows; the answer's 6 s; the box closing as the connection comes or
+  goes, or as you leave the town.
+
+## 2026-12-06: you arrive in front of your plot, facing it, the camera on your land; and nobody is left by a plot that is not theirs
+
+Hajun, 2026-12-05: "right now u spawn in the middle of your plot. i want
+it to spawn outside ur plot, small margin from the front edge of ur plot
+in the center, with ur camera facing toward ur land."; and, as he approved
+the plan: "also there was a bug where soemtime when i open the app, i
+would be standing on a plot that is not my plot, so fix that." (The bug,
+how it was found four ways and the rule that ends it are the top entry of
+`docs/online.md`.) Protocol 29 with the rest of that day's work; the
+server has to be deployed with it. **Not seen on a phone.**
+
+- **Where you arrive** (`roundtown_net::land::arrival`): two metres out
+  from the middle of your plot's front edge (`land::ARRIVES_OUT`; 14 m
+  from the plot's middle), facing the plot, with the camera behind you,
+  so that it looks over your head at your land with your sign to the
+  right of it. Everywhere an arrival is used: the app opening, offline
+  and online; back from a game; and wherever the server stands you in
+  the town (a group gathered to its leader's channel, a seat given
+  afresh). The camera is turned by what puts you there, as it always was
+  for anyone put anywhere (`lobby::put`, and `spawn_players` as the app
+  opens); nothing new was needed for it, and every run below has the
+  camera's own numbers as well as a picture. In the middle of the plot,
+  facing the fountain, from 2026-11-20 until now.
+- **A plot's front is in `shared/` now**, for the server and every device
+  to have the one arrival: `land::FRONTS`, the way each plot's front
+  looks, out of the plot, in degrees round from the game's +X toward +Z,
+  and `land::front(plot)`, the same as a unit vector along the ground. It
+  is the side the sign stands on. A device still reads each plot's front
+  off the map for its sign (`land::read_plots`: the side with a street
+  along it that looks most toward the pond, and with no street the side
+  that looks most toward the pond), and
+  `the_front_the_server_takes_for_each_plot_is_the_map_s` holds the table
+  to what that finds; when the map changes, the test fails and prints the
+  whole table as the map has it, to paste in. As the map has them: plots
+  1 to 12 look at the pond over its ring road; 13 to 20 and 29 to 36 at
+  the street that runs out from the pond beside them, across it from each
+  other; 37 to 44 at the road round the town's edge, their backs to the
+  pond; 21 to 28 and the four corners, 45 to 48, with no street, at the
+  pond. (My first table, each plot's side nearest the pond, was wrong
+  for 24 of the 48, which is what the test is for.)
+- **Clear on all 48, at 2 m** (`a_person_arrives_in_front_of_the_plot_
+  their_seat_is_facing_it`, on the town's own model with a sign laid over
+  every plot): ground under the spot and a stride each of six ways, all
+  within a step of it; off the plot (`house::plot_under` says none) and
+  by it still (`land::plot_at` says it), well within the 3 m of your plot
+  that edit mode allows (`customize::NEAR`); nothing in a body's way
+  there, with a quarter of a metre to spare all round; the sign more than
+  5 m off (its middle is 9.6 m away and its nearer post 8.2); no street
+  at the spot nor half a metre any way,
+  the nearest street 5.25 m further out; and the line a bus drives never
+  nearer than 8.0 m, a bus being 3.7 m wide. The brief let the margin
+  move between 1.5 and 3 m if some plot wanted it: none did.
+- **Offline** nothing else changes: the plot is still the one this device
+  throws for itself as the app opens, and `RT_LAND_ORDER=numbered` still
+  puts you by plot 1.
+- **Checked.** Unit tests: 347 of `roundtown_net` (one new: every
+  arrival 2 m out from its front edge's middle, off the plot, facing its
+  middle, each front a whole number of quarter turns from the plot's own
+  turn), 174 of the server, 728 of the game (the two above in place of
+  the one that held the arrival to the plot's middle). Hidden runs of the
+  desktop build with the scripted driver (`scratch/plot/arrive-*.txt`,
+  whose `plotlog` writes where you stand, by which plot, which way you
+  face and where the camera is and looks; the pictures are under
+  `RoundTown-wt/scratch-plot/<run>/`): offline by day by plot 1 (straight)
+  and by night by plots 47 and 11 (crooked) and 5; online against a
+  server on this PC by day by plots 14 and 13 (straight, at their street)
+  and 21 and 40 (crooked), by night by 38 and 45 (crooked); and back from
+  a whole game of Knock Off, having walked 9 m onto the plot before it,
+  stood in front of plot 38 again. In every one: 0.0 m from where the
+  plot arrives, facing the plot's middle, the camera behind you and
+  looking at it, the sign to the right in the picture. And stood by the
+  server while driving (`arrive-in-car.txt`: the connection held back,
+  into the car, 8 m driven): the car is in front of plot 16 with you in
+  it, facing the plot, the camera behind it.
+- **Not checked**: on a phone; with a real slow network (the runs hold
+  the connection back themselves); from Bridge Wars and House Builder
+  back to the town in a run (they use the same two lines of code as
+  Knock Off's, `arena.rs` and `table.rs`, read and not run).
+- **Mine**: 2 m; the table in degrees with a function beside it, and the
+  device's own reading of the map kept for the signs with a test between
+  the two, rather than the device taking the table; the front's turn
+  facing the middle of the plot exactly (on a crooked plot too, where
+  the fountain is no longer ahead).
+
+## 2026-12-06: the house of a plot is a setting of it
+
+Since 2026-12-06 (Hajun's asks of 2026-12-05) every plot that is someone's
+has one house, a Square House or a Flat House, chosen as its owner first
+comes, or for land from before the house that stood on it, its floors
+unlocked with coins, and no house is in a bag or the shop: all of it is in
+`docs/bag.md`, at the top. Nothing of the plots, the signs or who has which
+was changed.
 
 ## 2026-11-25, afternoon: no made-up land, and a plot nobody's land fills is bare; server deployed, APK 59
 

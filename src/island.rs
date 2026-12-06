@@ -231,11 +231,14 @@ pub(crate) fn arrival(venue: Venue, seat: usize) -> Transform {
 }
 
 /// Where you stand on arriving on `venue` in `seat`, you or anyone who is a
-/// person: in the town, in the middle of your own plot, facing the fountain
-/// (`roundtown_net::land`, since 2026-11-20; Hajun: "u need to spawn on
-/// your plot in the center, facing toward the fountain"), as the server has
-/// it too; anywhere else, where [`arrival`] has the seat. The town's AIs,
-/// which have no plot, arrive round the pond as ever ([`arrival`]).
+/// person: in the town, in front of your own plot, two metres out from the
+/// middle of its front edge, facing it (`roundtown_net::land::arrival`,
+/// since 2026-12-06; Hajun: "i want it to spawn outside ur plot, small
+/// margin from the front edge of ur plot in the center, with ur camera
+/// facing toward ur land"; in its middle, facing the fountain, from
+/// 2026-11-20 until then), as the server has it too; anywhere else, where
+/// [`arrival`] has the seat. The town's AIs, which have no plot, arrive
+/// round the pond as ever ([`arrival`]).
 pub(crate) fn arrival_of_a_person(venue: Venue, seat: usize) -> Transform {
     let (spot, turn) = roundtown_net::arrival_of_a_person(venue, seat);
     Transform::from_translation(spot.with_y(LAND_TOP)).with_rotation(turn)

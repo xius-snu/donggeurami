@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+00000. On 2026-12-06 there is a trap to throw, which holds whoever of another team steps on it ten seconds where they stand; and the computer's players lay it
 0000. On 2026-12-03, out before your teammate, you look on at them or leave and are paid as they come; and where your team came is said
 000. On 2026-12-01 the computer's players lean into an anchor they hit, and turn on whoever comes at them there, or keep at it, by who they are
 00. At night on 2026-11-30 a game given up is placed as it stood, and paid
@@ -79,6 +80,194 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **On 2026-12-06 there is a trap to throw, which holds whoever of
+  another team steps on it ten seconds where they stand; and the
+  computer's players lay it** (Hajun, 2026-12-05: "trap item - 2 amethyst
+  (similar ux as dynamite where u throw the trap at a certain place, and
+  when it lands, after 0.5s it activates and turns invisible (and semi
+  invisible for the team who threw it so u can see where u put ur own
+  trap) kind of like overwatch junkrat trap design (the design file is in
+  assets/trap_hold and assets/trap_active). and when someone step on it,
+  it gives alert to the person who threw that trap that "Someone stepped
+  on your trap!" and the person trapped is stuck there for 10seconds, they
+  can still attack and rotate but not move.  can be used on bridge, and
+  some ai should be updated so they use it too."). `Utility::Snare` in the
+  code, the Blindness Trap having had the name `Trap` since 2026-11-12
+  (`Ware::Trap`); "Trap" on the screen. The rules are
+  `roundtown_net::bridge_wars::Snares` (`shared/src/lib.rs`), one for the
+  server and for offline; the server's half is `server/src/arena.rs`'s,
+  the device's `src/snare.rs` (new), `src/arena.rs` (`snares_offline`),
+  `src/utility.rs` and `src/market.rs`, and the computer's
+  `shared/src/bots.rs`. Built on the branch `lane-trap` of the batch of
+  2026-12-05 (protocol 29); not deployed, in no APK, and seen on no phone.
+  - **Bought** at the red stand for 2 amethyst, three at most held
+    (`Utility::most_held`): the fifth card of its second row, beside the
+    Tracker, "Trap" over "Holds 10s" (`words.market.snare`, `snare_stat`),
+    its picture the trap's own model, open (`hud::Picture::Snare`). Mine:
+    the second row, where Hajun's line of items is full at six across.
+  - **Thrown as a stick of dynamite is** (`bridge_wars::Lob`, the same
+    flight): its button held and dragged, the arch up the screen and a
+    ring where it comes down as wide as it catches; 2.5 to 10 m, and a tap
+    throws it 4.5 m the way you face. In the air it is the open trap,
+    turning over (`snare::TURNS`).
+  - **Lying where it comes down**, or lost where that is the void. **Half
+    a second after it lands it is armed** (`SNARE_ARMS`), and from then on
+    is drawn faint, at 45%, to its thrower's team (`snare::FAINT`) and to
+    everyone else not at all. **Online the server sends a trap to the
+    devices of its thrower's team, and while it flies and arms to those of
+    anyone else within 30 m of its way, near enough to see it come down**
+    (`OnlyFor`, a visibility filter of the arena's own, on the trap's
+    entity from the moment it is thrown and changed as people come near and
+    go, `snare_devices`, `SNARE_SEEN_FROM`: the camera overhead shows about
+    23 m either side and 11 up and down); **armed, to its thrower's team's
+    alone**: a device of another team is told where one lies only if it was
+    near enough to see it come down, as a bot knows of one (below). (Until
+    the coordinator's checker found a device across the map drawing where
+    one would lie, later on 2026-12-06, the whole room was sent it until it
+    armed.)
+  - **Stepped on** by anyone of another team (within `SNARE_REACH` 0.65 m
+    of its middle and a foot's 0.2, along the straight line between two
+    looks at their feet however far apart they are, so that a device's
+    moves skip none however seldom they come, but not from where they were
+    before the game put them somewhere, stood up again or put back where
+    one holds them, `Snares::moved`: until the checker's finding, a move of
+    over 4 m was taken for one the game had made, and a device that said
+    where it was less often could walk over one; no more than half a metre
+    over it, so that a jump clears it), it
+    **shuts on them and holds them on its middle ten seconds**
+    (`SNARE_HOLDS`): they turn, punch, swing a sword and use what is on
+    their buttons, and do not walk, jump or build; a blow hurts them and
+    knocks them nowhere, as it does the flattened. The trap's other model,
+    shut, stands at their feet, and the seconds left over their head
+    ("10s" down to "1s", `colours.arena.snared`), for everyone, so that it
+    gives away someone unseen (whose potion it does not end). "Someone
+    stepped on your trap!" goes across its thrower's screen (Hajun's
+    words), "You're trapped!" across the held one's (mine;
+    `words.arena.snare_sprung`, `snared`). Its thrower, their teammate and
+    the zombies never set it off, nor does someone already held. One catch
+    and it is gone; whoever it let go is caught by no trap for 2.5 s more
+    (`SNARE_SPARE`).
+  - **Gone too** with a blast that reaches it, dynamite's or a
+    fireball's, and with the plank it lies on as that falls; and as a
+    fourth of one person's arms, the oldest of their three
+    (`SNARES_EACH`). It outlives its thrower's death and their team's
+    going out.
+  - **Online** a trap is asked as anything aimed is
+    (`Use::Snare { heading, far }`), and the server throws it, says who
+    is held (`Snared`, on the game's entity beside `Flattened`) and tells
+    the thrower (`Tell::Snapped`); a held device draws its body to the
+    trap's middle at 16 m/s (`snare::PULL`), and one that walks anyway is
+    put back (`Tell::PutBack`, after 1.5 s to settle, `SNARE_SETTLE`, and
+    0.3 m of slack; until the checker found an honest device put back, 2.5
+    m past a trap's middle and drawn back at 6 m/s, it was 0.6 s), and its
+    planks are refused. The chronicle of whole games counts the traps
+    (`cargo test -p roundtown_server many -- --ignored --nocapture`).
+  - **The computer's players** carry it by who they are (the eighth of
+    `Persona::carries`: INFJ, ENTP, ESFP, ESFJ, ISFJ and INTP most, the
+    two who are all rules, ESTJ and ISTJ, never), buy it as they buy
+    dynamite, with the amethyst to spare, and throw it where it does
+    something (`Squad::snare_spot`): in front of whoever comes at their
+    anchor, or under them; on the planks ahead of someone coming over a
+    bridge at them, where that one will be as it arms; behind themselves
+    on the way when chased; and idle at home, on the mouth of a bridge
+    onto their island. **A bot knows of another team's trap only if it
+    saw it come down** (from 18 to 40 m off, by who it is,
+    `Squad::see_snares`), and as it sees it throws what it will do about
+    it (`Known`): on its way, go round it, 1.3 to 2 m off its line, or jump
+    it, the likelier the more it jumps about (`Temper::bouncy`), from as
+    far short of it as clears it at its pace (`snare_cleared`), and with
+    no room to go round, out on a bridge, jump it whatever it meant;
+    standing by it, step off it, the likelier and the sooner the more it
+    reads a game (`Temper::wits`), and now and then too late, one shutting
+    half a second after it lands (`mind_snares`); held, it stands where it
+    is held, turns and fights. **Every number they go by with traps is a
+    spread** (Hajun's rule), thrown for each life (`SnareWays`), each trap
+    or each throw: until the checker found them fixed, all but how far off
+    it sees one and how wide it goes round were the same for every bot.
+  - **Mine**: `Snare` for the name in the code; three held at most and
+    the dynamite's flight; the second row of the shop; held on the trap's
+    middle, put there online and put back after 1.5 s, the device drawing
+    them there at 16 m/s; seeing one come down from 30 m off its way (the
+    coordinator's number); hit and not
+    knocked; let go at death and as its plank falls; caught by no trap for
+    2.5 s after one, and by one at a time; three of one person's lying at
+    once, the oldest giving way; blasts taking them; a trap outliving its
+    thrower; the line between two looks at the feet, and half a metre over
+    it clear; someone unseen caught and given away, the potion going on;
+    "You're trapped!" and the seconds over whoever is held; faint at 45%;
+    the two models made 1.3 m across, twice the reach, in their `.blend`s
+    (`assets/trap_hold.blend`, `trap_active.blend`; the files as Hajun put
+    them are kept out of git, `*.original.blend`); for the computer, who
+    carries it, where it is laid, that a bot knows only of one it saw come
+    down, and goes round or over it or steps off it, every spread of
+    theirs and how likely each is; and in a test of the server's, the
+    keeper's visits to its pad counted against the time it was alive
+    (`a_person_s_bot_teammate_comes_to_the_pad...`: with the traps a game
+    goes otherwise, and seed 9's bot came five times in the 253 s it was
+    alive, where six in seven minutes was asked; fifteen seeds came 1.2 to
+    2.8 times a minute alive; and, the checker's, alive 200 s at the least,
+    every seed seen having been alive 253 s or more).
+  - **Checked**, all of it on this PC and none on a phone: the unit tests,
+    356 of `roundtown_net` (the trap's rules eight, one of them a device
+    that says where it is seldom and a move of the game's; the bots' two,
+    round, over, off, and what a hundred of one kind mean to do), 175 of
+    the server's (four of the trap's: one held is hit and not knocked, and
+    put back only once their device has had 1.5 s; who is sent one in the
+    air and lying, a device of another team across the map never, one
+    that comes near it and goes; armed, its thrower's team alone; an
+    honest device 2.5 m past one never put back; its thrower alone told it
+    shut) and
+    730 of the game's (its picture, its seconds, the shut trap turned as it
+    lay). Sixty whole games of the computer before the bots had it and
+    after, from seed 100 (`RT_GAMES=60 RT_SEED=100`): over at 697 s and
+    696, getting nowhere 0.02 times a game both, over before 14:00 in 39
+    of 60 both, none drawn; 1.3 traps bought a game and 0.82 thrown, 0.28
+    of them shutting on someone, 0.05 falling with their planks, 0.03 blown
+    up, none lost or giving way; none thrown in 27 games of 60, five at the
+    most; 3.6 sticks of dynamite bought for 4.0, the rest alike. **And
+    again after the checker's findings** (`scratch-trap/games/fix-60.log`):
+    over at 723 s, getting nowhere 0.03 times a game, over before 14:00 in
+    35 of 60, none drawn, won by island [14, 13, 19, 14] (before [11, 16,
+    18, 15], after [18, 12, 14, 16]); 1.7 traps bought a game, 0.77 thrown,
+    0.35 shutting on someone, 0.03 falling with their planks, none blown
+    up, lost or giving way; 0.75 blows landing on someone held and 0.12 of
+    them dying held (0.42 and 0.08); none thrown in 32 games of 60, none
+    shutting in 42; 3.7 sticks of dynamite bought. The dice go otherwise
+    from the first frame, and sixty games are too few to tell the half
+    minute later they end from luck. The
+    desktop build run hidden, from the overhead camera, its pictures looked
+    at enlarged. Offline (`scratch/trap/off_trap.txt`) by day and by
+    night: the shop with the Trap, three bought, the button with the trap
+    and its count, the aim's arch and its ring, the trap in the air, lying
+    faint, one of the computer's put on it held with the shut trap at its
+    feet and "10s" over it, "Someone stepped on your trap!"; held yourself,
+    "You're trapped!", the stick pushed and going nowhere, a swing, one of
+    yours thrown meanwhile; another team's trap seen arming and then not;
+    a blast taking one. Online, three copies against a server on this PC
+    (`on_a.txt`, `on_b.txt`, `on_c.txt`), by day: the thrower and their
+    teammate saw it faint, the third, of another team, saw nothing where it
+    lay, walked onto it and was held on its middle ten seconds, its stick
+    pushed all the while, turned and swung, and ran on as it was let go;
+    the thrower read "Someone stepped on your trap!" with the held one's
+    "10s" and the shut trap over there. **After the checker's findings**,
+    three copies again by day and by night (`scratch-trap/fix_day2`,
+    `fix_night`; the scripts changed for it, the driver writing into each
+    copy's log every trap its device is sent): the third copy, of another
+    team, on its own island 257 m off as the thrower threw a first one,
+    was never sent it, and the thrower's teammate was, 0.06 to 0.08 s after
+    it was thrown; flown over to the thrower's island, it was sent the
+    second 0.03 to 0.05 s after it was thrown, drew it in the air and
+    lying, and then not as it armed, walked onto it, was held on its
+    middle ten seconds and let go. (A first run of it, `fix_day`, its third
+    copy waiting too long once it was there, never saw the second, which
+    had armed meanwhile, and ran out its time.) Not seen in a run: a device
+    put back, nor one that is not, from a slow network's 2.5 m; the unit
+    test has it.
+  - **Not checked**: a phone, a finger; a trap on a
+    bridge in a run (the rules' tests have it, and the bots' laying it
+    there); a game of the computer's watched (`RT_ARENA_WATCH=1`); the
+    server deployed. Where the two models come from is not known here (the
+    repository is public): Hajun's to say before they are pushed.
 - **On 2026-12-03, out before your teammate, you look on at them or leave
   and are paid as they come; and where your team came is said** (Hajun:
   "when ur in a group and u play bridewars and one of u are eliminated

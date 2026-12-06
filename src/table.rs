@@ -342,7 +342,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_observer(tap)
         .add_systems(
             Update,
-            (hear, ask, host, cut_off, sweep, mirror, show_board, show_results)
+            (hear, leave_by_the_box, ask, host, cut_off, sweep, mirror, show_board, show_results)
                 .chain()
                 .in_set(TableSystems)
                 .before(crate::read_player_input)
@@ -914,6 +914,20 @@ fn hear(mut tells: MessageReader<Tell>, mut seating: Seating) {
             }
             _ => {}
         }
+    }
+}
+
+/// "Leave the match?" answered Leave (`back`, since 2026-12-06): the table
+/// is left as its own Leave leaves it ([`Ask::Leave`]), whatever its stage,
+/// the fee back before the play and the game given up after. Knock Off's
+/// answer is its own screen's (`knock_off::screen`), which has two ways out
+/// once you are out of the game.
+fn leave_by_the_box(mut leaving: MessageReader<crate::back::Leaving>, at: Res<AtTable>, mut asks: MessageWriter<Ask>) {
+    if leaving.read().count() == 0 {
+        return;
+    }
+    if at.0.is_some_and(|sitting| sitting.game != Minigame::KnockOff) {
+        asks.write(Ask::Leave);
     }
 }
 

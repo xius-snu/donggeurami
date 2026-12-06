@@ -10,6 +10,10 @@ the plate after a game), `src/games.rs` (the selector) and
 
 ## Contents
 
+00000000. Later still on 2026-12-06: a place in the Top 100 is the board's own; "100" as wide as the badge's ring; the gems a season's end gives seen at once; a server that would close the first season late refuses to start
+0000000. Later on 2026-12-06: seasons of three days; a title for each game played in a season, given at its end ("S1 Top 2 Bridge Wars", "S1 Grandmaster Bridge Wars"), and no title of your rank as it is now; a soft reset
+000000. On 2026-12-06: one size and one place for the number on the Top 100's badge; "110 above Platinum"; "Top 2" and "10 more to Top 1"
+000000. On 2026-12-06: a few SR on top of the place for Knock Off's knock offs
 00000. On 2026-12-04: Blend In's tab off the board
 0000. Later on 2026-12-03: how much more SR the next tier wants on each card; the plate after a game opens the selector; everyone called by their rank in a rated game; your rank in each game a title, on its badge's colour, and what you wear seen under your name in the town
 000. On 2026-12-03: where your team came on the plate after a game of Bridge Wars you had left, and such a game rated as it really ends
@@ -18,6 +22,542 @@ the plate after a game), `src/games.rs` (the selector) and
 1. Later still on 2026-11-30: every row of the board has the Top 100's badge
 2. Later on 2026-11-30: everyone begins at Bronze, and there are no placements
 3. 2026-11-30: ranks, built: SR in every game, the selector and board as Hajun drew them, the computer at every level
+
+## Later still on 2026-12-06: a place in the Top 100 is the board's own; "100" as wide as the badge's ring; the gems a season's end gives seen at once; a server that would close the first season late refuses to start
+
+A checker read that day's work on ranks and ran it, its own tables shaped
+as production's are and a hundred and one people at Master or over (its
+notes, scripts and pictures in the lane's scratch folder, `check/`); the
+coordinator decided what was to come of each thing it found. Protocol 29
+still, nothing new sent; the server's half needs the deploy with the rest.
+
+- **A place in the Top 100 is the place on the board**
+  (`server/src/rank.rs`: `Ranks::placed`, the board's list, and
+  `top_place`). The board numbers everyone who has played a game of the
+  season; the Top 100's places were counted among those worthy of it
+  alone, Master and five games of the season, so that whoever stood under
+  someone over Master with four games had a place on their card one higher
+  than the board's (the checker's: "Top 3" on the card, 4th on the board),
+  and the hundredth of the worthy, a hundred and first on the board, would
+  have been given "S1 Top 100" as the season ended. Now the card's place,
+  the SR of the places either side of it ("5 more to Top 3", "10 above Top
+  2"), the title and the gems a season's end gives all go by the board's
+  list, its order and its ties, whoever stands on it: being worthy is only
+  whether someone has a place in the Top 100 at all, and it has to be one
+  of the board's first hundred. Whoever is not worthy keeps the tier's
+  badge on their card and stands on the board where their SR puts them, as
+  before. A row's own `top` is false past the hundredth too (your own row
+  under the board), which nothing draws while `leaderboard::TIER_BADGES`
+  is off.
+- **"100" is as wide as the ring round the gem** (`src/rank.rs`,
+  `place_on`; `PLACE_DIGITS` 2, `RING`). Three figures were drawn at the
+  full size, "100" 0.69 of the badge across, nearly to the laurels' tips
+  (the checker's pictures, on the selector and the board, by day and by
+  night). A place of three figures or more is drawn as wide as the gold
+  ring at its widest, 77 of `top100_blank.png`'s 192 (0.40), as Hajun's own
+  "100" is on his `top100.png` (80 of 192): at not quite three fifths of
+  the size of one or two figures, which keep theirs ("1" and "25", the
+  coordinator's word). The width is Inter's: its figures each 1,328 of
+  its 2,048 units apart (`FIGURE`, `tnum`), each drawn about 0.08 of its
+  size in from either side (`FIGURE_IN`). **Two figures at their size are
+  a little wider than the ring**, 0.43 to 0.46 of the badge ("25" 0.43, as
+  measured), as they were: a cap at the ring for them too would have made
+  "25" a tenth smaller, which the coordinator ruled out, so it begins at
+  three figures, and "99" stands a little wider than "100".
+- **The gems a season's end gives are seen at once** (`close`). The
+  server's bag had them, but a device is told its bag only as an ask of its
+  own is answered, so it showed the gems it had before (205 for 380 in the
+  checker's run) until it next bought or sold or came online. Now
+  everyone here is told their bag with all their season's gems together,
+  as a purchase's answer tells it: `Holds::tell_unasked`
+  (`server/src/bag.rs`, beside `gift_gems`, nothing else of the file
+  touched) sends the `Tell::Bag(Yours)` that `tell_its_own` sends after a
+  purchase and as a device sits down, with the device's count of asks
+  answered as it stands, so that a device with an ask of its own on the way
+  waits for the answer to it, which has the gems too. In a game of House
+  Builder the device puts it to your own bag, set aside, as it does a
+  purchase's answer (`bag::own`), the game's bag untouched.
+- **A server that would close the first season late refuses to start**
+  (`late_first_close`). Nothing else stops a deploy after `SEASON_1_ENDS`
+  (2026-12-09 00:00 in Korea) with the number left as it is: such a server
+  would close season 1 the moment it started, its titles and gems given by
+  everyone's SR as it was then, days after the end maybe, a season nobody
+  had been told was over. **With a database in which no season has ever
+  been closed, once the clock is past the end of the season its tables are
+  in, it logs an error saying why ("ranks: NOT STARTING") and stops.**
+  **`RT_LATE_SEASON=1` in its environment** (`/etc/roundtown/env` on the
+  VM) says the late close is meant: it starts, says so in its log as a
+  warning, and closes the season at once. If it is not meant, build it
+  with `SEASON_1_ENDS` a midnight in Korea after the deploy, as the entry
+  below has it. On the VM the service starts it again two seconds after
+  each stop (`Restart=always`, until systemd gives up), and the journal
+  says why each time, as do the last lines `server/deploy.sh` prints.
+  Never without a database (tests, a server on this PC without one), nor
+  in a run of `RT_SEASON_SECS`'s, whose first season ends after the start,
+  nor with a database with nothing in it, whose season is the clock's;
+  and not once a season has been closed (a later one closed late as the
+  server starts is what it was). **A server on this PC with a database of
+  its own of season 1, never closed, refuses too after the 9th**, as
+  production's would: the knob, or a season of `RT_SEASON_SECS`'s.
+- **A house's Popularity cubes how good it is** (the coordinator's call:
+  `docs/house.md`, at its top).
+- **Said plainly, and left as it is (the coordinator's)**: **the +50 for a
+  house's first rating of a season pays every three days now**, a season
+  being three days. It is once a season for each house someone rates, and
+  the same stars sent again unchanged are paid as a first rating is
+  (`server/src/house.rs`, `Gave::Same`): someone who goes back to ten
+  houses they have rated and sends their ratings again is paid 500 coins
+  every three days. Hajun's to weigh.
+- **Put right in the entry below**: Hajun's way with a rating not played,
+  pulled again for each season missed, is not had by taking out `if
+  self.games > 0` in `Rating::roll_into` alone, as this work's report said:
+  a rating rolled over several seasons in one call (as the server starts,
+  `Ranks::of`, one kept as of a season before the tables') would still be
+  pulled once. The pull would have to be made once for each season rolled
+  over. The call (only a rating played in the season it leaves is pulled)
+  stands.
+
+### Checked, and not
+
+**Checked**: 731, 351 and 176 unit tests pass on the tree as committed
+(the server's two new: `a_top_100_place_is_the_place_on_the_board_whoever_stands_over_it`,
+a non-worthy person over you moving your card's place, its line, your
+title and gems as it moves the board, and the hundredth of the worthy,
+101st on the board, given the tier's title; and
+`a_server_with_nothing_ever_closed_refuses_to_start_past_the_season_s_end_unless_told_it_is_meant`;
+the close's own test with a device here, told its gems, 20 + 150 + 150;
+`season_one`'s fifth person "Top 3" now, under someone with too few games;
+the badge's sizes; Popularity's numbers). Both database tests on the
+scratch Postgres, the checker's production-shaped tables closed and the
+test's own (its fifth account 3rd now: run first with 2nd still written
+in it, it failed on that), and the database put back as it was found
+after. Hidden, against a server on this PC with that database
+(`DB=1`), the checker's own scripts and tables again
+(`scratch-ranks/check/`): **p3** by day, the card "Top 4", "5 more to Top
+3" and the board's 4th, under Rank test 1 at 2,400 with four games; Knock
+Off's "Top 2", "100 more to Top 1". **p2**, two copies and a season of 90
+s: Mochiko's gems 380 before the turn and 555 on her screen five seconds
+after it, Dubu's 345 (240 before), neither of them connecting again;
+her chooser with "S1 Top 2 Knock Off" and "S1 Platinum Bridge Wars", and
+Dubu seeing her wear the first; in the database, Bridge Wars' Top 100
+places 2 to 100, 99 of them, and the hundredth of the worthy, 101st on
+the board, given Master and 60 gems, not "S1 Top 100". **abc_cards** by
+day and by night, enlarged: on the selector "100" 0.39 of the badge
+across, inside the ring, where it was 0.69, and "25" 0.43 and "1" and "2"
+as they were; on the board "100" inside the ring, about 6 pixels tall at
+the board's badge in a window 603 high, and your own row's "1000" inside
+it too, about 5: small, legible enlarged (and about 11 and 8 on a phone
+1,080 high). **e_board** by day and by night and **e_board_real** out of
+the database: `docs/house.md`. The guard never stopped a server in any
+run: tables in season 1 with nothing closed and the clock before its
+end, a season of 90 s, the tables a season ahead of the clock after that.
+
+Not checked: any of it on a phone; a real Top 100; the guard tripping
+in a server that runs (its unit test alone: no server on this PC is past
+the first season's end before 2026-12-09, and each run of this pass with
+the database started as it always had, with `RT_SEASON_SECS` and
+without).
+
+## Later on 2026-12-06: seasons of three days; a title for each game played in a season, given at its end, and no title of your rank as it is now; a soft reset
+
+Hajun, in `todotasks.txt` on 2026-12-05: "also i think for the rank system -
+i think each season should be 3 days for now. and at end of season, the top
+100 leaderboard ppl get "S1 Top 2 Bridge Wars" and other ppl get sth like
+"S1 Grandmaster Bridge Wars" sth like that. so remove the current title
+thing where the title is based on the current rank - it should instead
+only be given out at the end of season, as the rank that u finished that
+season with for each minigame that u atleast played 1 game. also at new
+season, sr should be soft reset so lets say ur grandmaster than maybe ur sr
+would become diamond, and lets say ur bronze then u stay bronzeish so its
+like an overall make the high sr lower so ppl are closer to the starting
+amount, including even softer mmr reset as well."
+
+Rules in `shared/src/rank.rs`, the close in `server/src/rank.rs` (both need
+the deploy), the device's `src/rank.rs`, `src/profile.rs`, `src/tags.rs`.
+Protocol 29, shared with that day's other work; nothing new is sent but
+the titles' new meaning (`Title::top` is the place, `Title::tier` the tier
+ended on).
+
+### The clock
+
+- **A season is three days** (`SEASON_LENGTH`), each ending at a midnight
+  in Korea. **Season 1 is the one that was running**, and ends at
+  `SEASON_1_ENDS`: written as 1,796,742,000, 2026-12-09 00:00 in Korea,
+  the third midnight there after this was written. **On the day of the
+  deploy it is set to the third midnight in Korea after that day**, and
+  the app built with the same number (a test keeps it a midnight in Korea,
+  and season 2 beginning at it to the second). Season 2 ends 2026-12-12,
+  and so on (`season_ends`, `season_at`, one `Calendar` for both sides).
+- **The season is the server's word** on the device (`Standings::season`):
+  "Play (Season 2)" and "Season ends in 2 days" turn with what it says,
+  within a second of its clock (`look_again`). In the moment between, on a
+  device whose clock is ahead, the line reads "Season ends soon", never a
+  number under nothing.
+- **The server closes every season whose end has passed, one after
+  another, the oldest first** (`close`, looked at once a second): a server
+  started after two ends closes both, the second giving nothing.
+- **`RT_SEASON_SECS=<seconds>`** in the server's environment (read once as
+  it starts, said in its log as a warning) makes every season that long,
+  the one the tables are in ending that many seconds after the start: for
+  living through a season's end in a run on this PC. **Never on the VM.**
+
+### A season's end gives a title for each game played in it
+
+- **For each game someone played at least one game of in the season, a
+  title of that season** (`close_season`): **in that game's Top 100 at the
+  end, "S1 Top 2 Bridge Wars"**, the place itself (its place on the board
+  since later that day, the entry above; the bracket 1, 10, 25,
+  50 or 100 until now, `top_bracket`, which nothing reads any more);
+  **everyone else, "S1 Grandmaster Bridge Wars"**: the tier of the SR they
+  ended the season on (shown, decay and all), where it was the tier of the
+  season's best. The words are each device's (`words.rank.title_tier`
+  "S{season} {tier} {game}", `title_top` "S{season} Top {place} {game}",
+  the games by the selector's names). Whoever played nothing of a game in
+  a season has no title of it.
+- **The Top 100 wants five games of the season** (`TOP_GAMES`, twenty until
+  now: a lot in three days; mine) and Master or over, as before.
+- **Kept for good** (`rank_seasons`, a row a person, game and season,
+  which nothing takes out but the account going). With Newcomer they are
+  the titles there are.
+- **Gems and the +50 for a house's first rating of a season are as they
+  were**, and come every three days now: Hajun's to weigh again (the +50
+  said plainly in the entry above).
+- **A season's end said across the screen** once you are in the town
+  (`rank::say_season`; mine, behind `SAYS_SEASON`): "Season 1 is over!"
+  over "New title: S1 Bronze Knock Off", or how many titles, or "Season 2
+  has begun" for whoever played nothing of it; in gold with a dark stroke,
+  the town's ground being as light as the gold by day.
+
+### No title of your rank as it is now
+
+- **"Gold Bridge Wars", your rank in a game as it is now (since
+  2026-12-03), is turned off** (`rank::RANK_TITLES`, off; `rank_title`,
+  `Worn::Rank` and its words kept behind it). Whoever chose it is seen in
+  Newcomer until they choose again, on both sides (`Worn::allowed`): the
+  server keeps them as Newcomer whatever their app says, and a device
+  draws anyone told to wear one as Newcomer. Nobody's kept choice breaks
+  anything.
+- **In a rated game people are still called by their rank** ("Gold
+  Hajooon"): that is no title, and stays.
+
+### The plate under a name, the profile's box, the chooser
+
+- A season's title is drawn on its tier's colour, a Top one on the Top
+  100's badge's (`colours.rank`), as wide as its words: "S12 Grandmaster
+  Home Builders", the longest there will be for years, stands whole under
+  a name in the town and on the profile.
+- **The box that chooses a title lists the newest season's first and
+  scrolls** (`profile::chooser`, `Choices`, flicked as the bag's lists are,
+  the wheel on the desktop): every title of yours is in it, ten and a half
+  rows in sight past eleven, the half saying there are more. A press that
+  has moved further than a tap is a drag of the list and chooses nothing
+  (`TAP_SLOP`). The box is as wide as the longest title in it needs, up to
+  the window's inside.
+- **The title you chose is said to the server again as it comes to be
+  yours** (`profile::say`; found in a run on this PC): it was said as the
+  device came online and as you chose another, and the server takes only
+  a title it has given you. A title kept on the device that the server
+  did not have for you then (its tables emptied, as on this PC, and the
+  title given again at the next season's end) was refused once and never
+  said again: you saw yourself in it on your profile and everyone else saw
+  Newcomer.
+
+### The soft reset
+
+As a rating goes into a new season (`Rating::roll_into`):
+
+- **SR 35% of the way back to 600** (`soft_reset`, `SR_KEEPS` 65: `600 +
+  (sr - 600) * 0.65`, rounded, a half away from 600). Each tier's line,
+  before and after:
+
+  | Tier's line | After | Its tier |
+  |---|---|---|
+  | Bronze, 1 | 211 | Bronze |
+  | (where everyone begins) 600 | 600 | Bronze |
+  | Silver, 750 | 698 | Bronze |
+  | Gold, 1000 | 860 | Silver |
+  | Platinum, 1250 | 1023 | Gold |
+  | Diamond, 1500 | 1185 | Gold |
+  | Master, 1750 | 1348 | Platinum |
+  | Grandmaster, 2000 | 1510 | Diamond |
+
+  So a Grandmaster at the line is a Diamond, as Hajun put it, and a Bronze
+  stays a Bronze.
+- **MMR a tenth of the way to the game's middle** (`RESET` 0.9; a fifth
+  until now: "even softer"), and the rating less sure of them by as far
+  as that moved it and no further (the root of the two squared), never
+  wider for it than a new season made everyone before (`SEASON_SIGMA`,
+  half a band) unless it was wider already. Every three days, the old
+  rule (everyone at least half a band unsure) would have had the SR of
+  anyone near the middle leaping about for ever.
+- **The climb is once in a rating's life** (`climb`, `Rating::placing`):
+  a new season no longer begins it again, so someone who has played
+  before has calm first games (under their MMR after the pull, a first of
+  four is 1.5 times a level game's, not a climb's 160), and a newcomer the
+  season's end comes in the middle of goes on climbing.
+- **The season's own things begin again**: its games, its best (the SR it
+  begins at), and the games a tier is kept for.
+- **Only a rating played in the season it leaves is pulled** (mine): one
+  that sat out a season, or ten, was pulled as the last season it was
+  played in ended, and stays where that left it. Rolled over several
+  seasons at once (whoever is offline is rolled as they are next read, as
+  before) it comes to what rolling it through each in turn does. The other
+  way, pulled again for each season missed, has a Grandmaster away for a
+  fortnight (five seasons) back in Silver; decay is the rule for whoever
+  is away, from Diamond (`decay`), and is unchanged. (To have the other
+  way, taking out `if self.games > 0` is not all: a rating rolled over
+  several seasons in one call, as the server starts, would still be
+  pulled once; the entry above.)
+- **The board lists only whoever has played a game of the season** (mine:
+  everyone with a rating was listed, which a new season had at 600 with
+  no game played; with SR kept softly, whoever has not played since would
+  stand over those who have). The card still shows your SR before your
+  first game of the season.
+
+What seasons of three days do to people of known skill, by how many games
+a season they play (`seasons_as_they_go`, ignored, `--nocapture`): at three
+games a season everyone sinks toward Bronze and Silver over the seasons;
+at forty a Master holds Master.
+
+### The server's close
+
+- **What a close gives and what it does to every rating are written
+  together, in one transaction** (`Job::Close`'s `rolled`), guarded by
+  `rank_closed`: a server stopped between them closes the season again as
+  it next starts, out of the ratings as they were, and nobody is given
+  anything twice. The gems go with the row that says they were given,
+  never without it. Until now each rating was its own job, written before
+  the close's, and a stop between them began the new season with the old
+  one never closed.
+- **A close is tried until the database has it**, everything else waiting
+  behind it (a rating, three times as before); the log says so every 120
+  tries, and an outright refusal from the database is logged as an error
+  that the season was NOT written.
+- **As the server starts** (`Ranks::of`): the season the tables are in is
+  the one after the last closed, or the one the ratings were last played
+  in. **Production's tables today**: every rating of season 1, nothing in
+  `rank_seasons` or `rank_closed`. The first start of the new server finds
+  season 1, touches nothing, and closes it as `SEASON_1_ENDS` passes: a
+  title and gems for each game each person played, every rating softly
+  reset into season 2, written whole.
+
+### What no longer matches Hajun's `ranksystem.txt`
+
+Line 26 and line 68 ("every 2 months"); 41 (MMR "moves a lot while unsure
+(new account, new season)": a new season hardly widens it now); 56 ("the
+climb is once a season"); 64 ("20 games"); 69 ("your title = the best badge
+of your latest season": a title for each game, the tier ended on, or the
+place in the Top 100); 70 ("MMR pulled 20% ... SR back to 600"). His file
+is his: not edited.
+
+### Checked, and not
+
+Unit tests: `roundtown_net` (the clock: season 1's end a midnight in Korea,
+2 from it to the second, 199 seasons of three days; a run's own calendar;
+the reset's table and every SR from 1 to the most, never past 600 nor out
+of order; the roll of someone played, at the middle, far from it, unsure
+already, a season sat out, three missed at once equal to each in turn, a
+newcomer mid-climb, someone who never played; the calm first games; your
+rank no title, its rule kept behind the switch); `roundtown_server` (a
+close with five people in two games: the Top's places, a Grandmaster
+outside it with four games, a newcomer with one game of each, someone with
+none; their titles, gems, ratings after and what each may wear; the same
+season closed again changing nothing; a second season with one player;
+three empty seasons; a server started after two ends closing both and
+writing each whole; the season read as the tables are, from production's
+shape, after a close written whole, and after one that was not; what a
+device says it wears); `the_database_closes_season_1_whole_and_once_from_tables_as_production_has_them`
+against this PC's Postgres (`ranks_scratch`): season 1 open with nothing
+closed, closed, written again with nothing changing, read again as the
+next start would, and a second season with an account deleted while its
+close was on its way; and `the_database_as_it_is_closes_its_season_whole_and_once`
+on the same database put by hand into season 1. The game's: what a season
+turning says, the chooser's rows and its fit up to 400 titles, the titles'
+words and colours, the selector's foot with "Season ends in 23 hours".
+
+Hidden runs (`scratch/ranks/`), the small things cropped and enlarged:
+`d_season_a.txt` and `d_season_b.txt`, two copies against a server on
+this PC with its database (`RT_SEASON_SECS=120`), by day and by night:
+Mochi and Dubu each play a game of Knock Off with the computer in season
+1 (673 SR), the season turns, the server gives each "S1 Bronze Knock Off"
+(5 gems, in the database: `rank_seasons`, `rank_closed`, `players.gems`
+read after) and resets them to 647, "Season 1 is over!" comes up on both,
+Mochi wears hers, Dubu sees it under her name, and the selector says
+"Play (Season 2)" and "103 more to Silver". The second of these runs
+found Dubu never seeing Mochi's title (above, `profile::say`); with that
+put right, Mochi's title, kept on her device from the run before, was
+under her name on Dubu's the moment the server gave it, before she had
+touched anything. `d_chooser.txt`, by day and by night: the chooser with
+Newcomer alone, one, three and thirty titles, dragged (nothing chosen),
+flicked, wheeled, the longest worn. `d_plate_a.txt` and `d_plate_b.txt`,
+by day and by night: the plate under a name with the longest titles,
+near and from 15, 35 and 60 m.
+
+Not checked: any of it on a phone; a real season of three days. **Found
+and not put right** (since 2026-11-30, and the server's bag is not this
+work's): the gems a close gives are in the database and the server's bag
+at once, but a device is told its bag only as one of its own asks is
+answered, so its count stays as it was (20 for 25 in the run) until it
+next buys or sells or comes online again. (Put right later that day: the
+entry above.)
+
+### My calls
+
+Five games for the Top 100; only a rating played in the season it leaves
+pulled, and the sigma rule; the climb once in a life; the tier of the SR
+ended on (as shown, decay and all); the board of whoever has played this
+season; a season's end said across the screen, stroked; the chooser's
+half row; the gems and the +50 left as they were.
+
+## On 2026-12-06: one size and one place for the number on the Top 100's badge; "110 above Platinum"; "Top 2" and "10 more to Top 1"
+
+Three of the asks Hajun wrote into `todotasks.txt` on 2026-12-05, each in
+his words below. The first is the device's alone. The second is a rule in
+`shared/` that only the device reads. The third has the server say two
+numbers more with where you stand (`Standing::above`, `below`): protocol
+29, which every lane of that day's work shares; the server's half needs
+the deploy.
+
+### The number on the Top 100's badge
+
+Hajun: "the rank number on top of the top 100 icon need to be same size
+and same location regardless of the icon size - i think the small icon in
+the minigame leaderboard the text size looks right, just move very
+slightly down a bit, and use that scale and position for the minigame
+selector top100 icon's rank text as well, cuz rn the minigame selsctor
+top100 icon's rank text is bit too up and too small."
+
+- **One rule for every size of the badge** (`rank::place_on`, which
+  `rank::stroked_place` draws by): the number is `PLACE_SIZE` of the badge
+  tall, the board's 2.2 on its 5.6, and its middle stands `PLACE_LIFT` of
+  the badge over the badge's own. Each window had a size of its own until
+  now (the board 2.2 on a badge of 5.6, the selector 4.0 on one of 16: 0.39
+  and 0.25 of the badge) and a lift of its own; both ask with their badge's
+  size and nothing else. The selector's number is 6.3 where it was 4.0.
+- **Its middle is the badge's middle** (`PLACE_LIFT` 0). The board's stood
+  0.05 of the badge over it and the selector's 0.06. Measured in the
+  pictures of a hidden run, the digits' middle is 0.491 of the way down the
+  badge and 0.50 across it at both sizes, where the board had 0.45: a pixel
+  and a half lower on the board at a phone's size. Hajun's own
+  `top100.png` has the middle of its "100" 0.503 down.
+- **A place of more than three digits is drawn smaller, to be as wide as
+  three** (your own row far down the board, "1000"). (Of more than two,
+  as wide as the badge's ring, since later that day: the entry above.)
+
+Mine: the middle, as his own picture has it, for "very slightly down"; the
+shrinking past three digits. "100" at the board's size is wider than the
+inside of the badge's ring (0.69 of the badge, the ring's inside a third of
+it), as it was on the board, whose size he says is right: it stands on the
+badge at both sizes, over the ring.
+
+### "110 above Platinum"
+
+Hajun: "in the minigame selector, right now it shows up to 250 more to next
+rank, but when that number is big its a bit demotivating cuz long way. so
+instead make is so it shows up to 125 more to next rank, and if its more
+than that, it will instead show how much you are above previous rank, like
+"110 above Platinum""
+
+- **Within 125 of the tier over yours, how much more; further off, how far
+  you are above your own tier's line** (`roundtown_net::rank::under_sr`,
+  `MORE_WITHIN`, `Under`; `rank::under_words` writes it, `words.rank.more_to`
+  and the new `words.rank.above`): 1360 reads "110 above Platinum", 1375
+  "125 more to Diamond".
+- **Bronze always says what Silver wants**: its line is the bottom of
+  everything, and "599 above Bronze" would say nothing. A new account's 600
+  reads "150 more to Silver", as it did.
+- **A Grandmaster outside the Top 100 reads "140 above Grandmaster"**,
+  where the card had no line at all.
+- Exactly on a tier's line it reads "0 above Silver".
+
+Mine, his words not reaching them: Bronze always saying what Silver wants;
+a Grandmaster's line; the 0 on a line.
+
+### "Top 2", "10 more to Top 1"
+
+Hajun: "right now in the minigame selector, when u are in top 100, instead
+of saying Top 100, put ur actual rank like "Top 2", and also the text below
+ur sr should say "10 more to Top 1" or if ur top 1, then it should say "10
+above Top 2""
+
+- **The card's heading is your place**, "Top 2" (`words.rank.top` is "Top
+  {place}" now), and the badge carries the same number as it did.
+- **The line under the SR is the place over yours**: "10 more to Top 1" is
+  the SR of whoever stands there less your own, **level with them, not one
+  past**. Where the two are level already it reads 1: the one over you is
+  there only by the board's own order (more games played, then the older
+  account), and one more SR is over them by any order.
+- **The first reads how far ahead**, "10 above Top 2", the first's SR less
+  the second's, 0 where they are level.
+- **Alone in the Top 100**, the tier's line above.
+- **The server says the two SRs with where you stand**
+  (`Standing::above`, `below`: the SR the board shows for the places next
+  over and next under yours, none outside the Top 100, at its ends or
+  alone), worked out as the Top 100 is (`Ranks::top`; by the board's own
+  list since later that day, the entry above). `Standing::under`
+  in `shared/` makes the line of them, so the device and any test go by
+  one rule. What a device is told is never old by more than a second:
+  the server looks every second (`look_again`) and says again to each
+  device that asked whatever of it has changed, someone else's game
+  included.
+
+Mine: two fields rather than a message of their own; level rather than one
+past, and the 1; the first's 0.
+
+### Checked
+
+Unit tests: `roundtown_net` (the line at 126, 125 and 124 to go and one
+short of every tier's line, on each line and one over it, a new account's
+600, Bronze's bottom, a Grandmaster at 2000, 2140 and 5000, and every SR
+from 750 to 2000 by the rule; the Top's lines for the first, the second,
+the hundredth, someone level with the one over, alone); `roundtown_server`
+(five people in a game, two of them level: everyone's place and
+neighbours, the lines they give, another game untouched, and alone after
+the rest are gone); the game's (the number a share of the badge at 5.6 and
+16 and no wider past three digits; the cards' words at each rule; the
+longest line of each kind inside a card). 728 of the game's, and the two
+others' rank tests.
+
+The desktop build, hidden, one copy against a server on this PC, by day
+and by night (`scratch/ranks/abc_cards.txt`, the driver's `stand` and
+`rankboard` writing what the server would say): the cards at 600, 624,
+625; 750, 874, 875; 1360, 1999, 2000; 2140, 5000 and 1; Top 2, Top 1 and
+Top 100 with their neighbours; Top 25, alone in the Top, and level with
+the one over; and the board with rows at 1, 25, 100, 9, 10, 99, 2, 3, 64
+and your own at 1000 and at 152; each badge cropped and enlarged, and the
+digits measured on the selector's.
+
+Not checked: any of it on a phone; a real Top 100 (nobody in production is
+near 1750: the places and their SRs were made up by the driver and by the
+server's unit test, never played for against a server).
+
+## On 2026-12-06: a few SR on top of the place for Knock Off's knock offs
+
+Hajun (2026-12-05): "in the knock off minigame results panel, it shows
+"turns survived" but instead u should show "knock offs" which is the
+amount of ppl u knocked off directly, and that should be considered in ur
+sr gain/sr loss slightly too" (the game's side: `docs/knock-off.md`, at
+the top).
+
+- **+3 SR for each knock off, +9 at most a game, won or lost**
+  (`roundtown_net::knock_off::sr_for`; the integrator's numbers for
+  "slightly", a place moving SR by up to `rank::K`, 30): what
+  `rank::apply`'s `bonus` adds after the place's change, the SR alone and
+  never the MMR, clamped as the SR always is. The server's tables ask
+  each game for it as it is over (`tables::Rules::bonus`, nothing in
+  every game but Knock Off) and hand it to the ranks in each side
+  (`tables::played`, `PlayedSide::bonus`). Nothing else of the ranks was
+  changed (this file's and `server/src/rank.rs` are the `ranks` lane's).
+- A game given up (`tables::given_up`) gives nothing for its knock offs
+  (mine): it rates its people last as a quit. Knock Off is seldom given
+  up so: a game whose people are all in the sea and gone is played out
+  and finished, and its knock offs count.
+- The server's log has the bonus by seat as each game of Knock Off is
+  over ("knock offs [..], SR on top of the place [..]"); the line
+  "KnockOff rated: ..." has the change with the bonus in it.
+- Checked: unit tests on both sides; two copies against a server on this
+  PC, hidden: the one who came fourth with a knock off went from 600 to
+  633 (+33 with the 3), the plate in the town saying so. Not on a phone.
 
 ## On 2026-12-04: Blend In's tab off the board
 

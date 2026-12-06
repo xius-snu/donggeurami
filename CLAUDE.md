@@ -9,8 +9,9 @@ bundles). It plays online against a server in Seoul (`server/`; `shared/` is
 
 **What matters now** (Hajun, 2026-11-14): the main lobby, Round Town, and
 Bridge Wars. House Builder, the build-battle game, is stalled but for what
-Hajun asks (on 2026-11-29: built as your plot of the town is, "House
-Builder" below): keep it working, and spend nothing on it unasked. Since 2026-11-18 the selector has
+Hajun asks (on 2026-11-29: built as your plot of the town is; on
+2026-12-05: people alone, the town's house; "House Builder" below): keep
+it working, and spend nothing on it unasked. Since 2026-11-18 the selector has
 the four games Hajun asked for that day, each played at a table: Blend In,
 Knock Off, Bridge Race, Last Stand (`docs/minigames.md`). Having played
 them (2026-11-19), Hajun likes Bridge Wars and Knock Off and had Bridge
@@ -18,19 +19,39 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-04: `PROTOCOL_VERSION` 28 (since 2026-11-30: Bridge Wars'
-anchors mending, their laser and fortifying, the fireball, the computer's
-players by level, `docs/bridge-wars.md`; everyone's rank from Bronze, no
-placements, `docs/ranks.md`, every rank reset at the deploy; so **APK 66
-and older are told to update**), **APK 83** (`versionCode`, built
-2026-12-04, not put on a phone from here, `docs/building.md`), the server
-deployed at 15:25:57 UTC on 2026-12-03 (00:25 on the 4th in Korea) with
-everything in `server/` and `shared/` (`docs/online.md`), the binary
-before kept as `.prev-2026-12-03`. **All of it committed and pushed, up
-to APK 83**, but
+As of 2026-12-06: `PROTOCOL_VERSION` 29 (since 2026-12-06: Hajun's
+eighteen asks of 2026-12-05, `todotasks.txt`, below; so **APK 83 and
+older are told to update**), **APK 84** (`versionCode`, built 2026-12-06,
+not put on a phone from here, `docs/building.md`), the server deployed at
+05:45:38 UTC on 2026-12-06 (14:45 in Korea) with everything in `server/`
+and `shared/` (`docs/online.md`), the binary before kept as
+`.prev-2026-12-06` and the database dumped before it
+(`/var/backups/roundtown/before-29-2026-12-06.dump`); its first start
+paid back every house that lay in a bag, 103,200 coins to two accounts
+(`docs/bag.md`). **All of it committed and pushed, up to APK 84**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
-iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`): **your name
+iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`) and the trap's
+two models (`assets/trap_hold.*`, `trap_active.*`: in the APK, out of git
+until Hajun says where they came from, so not in an iPhone's build):
+**the eighteen asks of 2026-12-05** (all 2026-12-06, APK 84, deployed,
+**none of it seen on a phone**): Bridge Wars' trap
+(`docs/bridge-wars.md`); Knock Off's ice broken differently every turn,
+knock offs counted and worth a little SR, its computer's players
+thinking each turn out with their boldness thrown for every decision,
+and its buttons moved (`docs/knock-off.md`); the back button's "Leave
+the match?" in every game, House Builder of people alone, two to eight,
+and no queue's wait restarted twice by one account (`docs/town-hud.md`,
+`docs/house-builder.md`, `docs/minigames.md`); seasons of three days,
+Season 1 ending at 00:00 on 2026-12-09 in Korea, titles by where a season
+ended, "110 above Platinum" and "Top 2" on the selector, the badge's
+number, your name and title changed on your profile, and Popularity
+(`docs/ranks.md`, `docs/house.md`); arriving in front of your plot and
+nobody left by a plot not theirs, your sign's words, the car's bubble
+bigger, 300 things on a plot (`docs/land.md`, `docs/online.md`,
+`docs/vehicles.md`); the house of your plot a setting of it, Square or
+Flat, its floors unlocked, no houses in the shop and doors and windows
+among the furniture (`docs/bag.md`). Before them: **your name
 alone on its plate top left, your house's page under your coins on your
 profile, and the friends' third tab the houses' board alone**
 (`docs/town-hud.md`, `docs/house.md`), Blend In's tab off the minigames'
@@ -416,6 +437,8 @@ to try again.
   wave, with coins to spend; offline, and the server's own),
   `RT_LAND_SIGNS=all` (a sign on every plot of the town, to look at),
   `RT_LAND_ORDER=numbered` (offline: you on Hajun's plot 1, not thrown),
+  `RT_LAND_GRACE=<seconds>` (the server's: a plot let go of that much
+  after its owner's connection goes, not five minutes; never on the VM),
   `RT_BACKGROUND=1` (below), `RT_SOUND_PROBE=1` (in such a hidden run:
   the sound effects played at nothing and timed in the log). Two copies need
   their own `APPDATA`. A server on this PC: `RT_PORT=5443
@@ -442,7 +465,9 @@ to try again.
   longer than two seconds once all else is there (`intro::SERVER_WAIT`).
 - Three crates: the game (root), `shared/` (`roundtown_net`: every message,
   registered in one order by `protocol`, and every rule both sides go by),
-  `server/` (headless Bevy, replicon and renet over UDP 443).
+  `server/` (headless Bevy, replicon and renet over UDP 443; its
+  channels hold 32 MiB each, `CHANNEL_BYTES`, a channel's 48 plots at
+  the worst twice over, by a test; a device's 5).
 - **replicon's protocol hash is only the names and order of the types.** A
   field added, or one meaning something new, needs `PROTOCOL_VERSION`
   bumped, or an old app connects and breaks. An app whose version differs
@@ -588,8 +613,14 @@ to try again.
   plot and the town is the server's before any of it is seen; "Playing
   online" has the limits); the "Loading..." bar and the
   drop through a circle are turned off (`SAYS_LOADING`, `DROPS_IN`). No
-  menu. You arrive in the middle of your plot, facing the fountain
-  (`roundtown_net::land`, since 2026-11-20, the server too).
+  menu. **You arrive two metres out from the middle of your plot's
+  front edge, facing it, the camera behind you** (since 2026-12-06,
+  Hajun's: `roundtown_net::land::arrival`, `FRONTS`, the server too; in
+  the middle facing the fountain until then), and **online nobody is
+  left by a plot not theirs** (his bug: a device is left where it says
+  it stands only while the server kept its plot and it names the plot
+  the server last stood it by, `Ask::Hello::plot`, `players::stays`;
+  anyone else is stood in front of their own; `docs/online.md`).
 - **The town's people** (since 2026-11-24, Hajun's: "there should be a
   character for all 48 plot"; 32 wanderers round the pond until the 23rd):
   whoever is in your channel (48 people to one), each on their plot, and
@@ -607,10 +638,13 @@ to try again.
   spawned only by `lobby`'s own functions (`spawn_player` and its kin,
   `spawn_resident`). Names over heads (`src/tags.rs`) are everyone's but
   your own. **Under a person's name in the town is the plate of the
-  title they wear** (since 2026-12-03, Hajun's: Newcomer, or their rank
-  in a game they have played this season, "Gold Bridge Wars" on its
-  badge's colour, `colours.rank`; `profile::Wearers`, `rank::Ask::Wear`
-  at the end; `docs/town.md`), and **in a rated game everyone is called
+  title they wear** (since 2026-12-03, Hajun's: Newcomer, or, since
+  2026-12-06, a season's title given as the season ends for each game
+  played in it, "S1 Gold Bridge Wars", or "S1 Top 2 Bridge Wars" in the
+  Top 100, on its badge's colour, `colours.rank`; your rank as it is now
+  no title since then, `rank::RANK_TITLES`, off; `profile::Wearers`,
+  `rank::Ask::Wear` at the end; `docs/town.md`, `docs/ranks.md`), and
+  **in a rated game everyone is called
   by their rank**, "Gold Hajooon", over heads, in the chat and on your
   own plate top left (the server writes it into `Member`: whatever of
   the server's needs a person's own name reads `Account`;
@@ -619,9 +653,13 @@ to try again.
   name on a plate (alone since 2026-12-04, Hajun's, the tag being your
   profile's: `hud::TAG_ON_THE_PLATE`, off; a tap on it opens your profile
   since 2026-11-30, `src/profile.rs`, Hajun's `profiletabdesign1.png` to
-  `3`: your name and tag, Newcomer, everyone's title, chosen by the
-  pencil, your coins, and since 2026-12-04 your house's six stats and its
-  ratings under them, `profile::my_house`), the gear (settings), and your
+  `3`: your name and tag, changed by the pencil beside it or a tap on it
+  since 2026-12-06, Newcomer, everyone's title, chosen by the pencil or,
+  since then, a tap on its plate, your coins, and since 2026-12-04 your
+  house's stats and its ratings under them, `profile::my_house`: worth,
+  visitors, the past 7 days, the average and since 2026-12-06 its
+  Popularity, the counts' cards off, `friends::house::COUNT_CARDS`), the
+  gear (settings), and your
   balance under them; down the right edge two people (friends, with the
   inbox's count in gold) and a gamepad (the game selector). The person
   button that stood by the gear and the gift over the two people (the
@@ -676,7 +714,19 @@ to try again.
   seven rarities, Transcendent the highest, sold back for half; the six
   houses his list marks "(gem)" are bought with gems and sold back for half
   of them (`roundtown_net::bag`: **a test holds the file and `THINGS`
-  together: change both, and deploy the server**). Everyone begins with ten gems, a car
+  together: change both, and deploy the server**). **The house of your
+  plot is a setting of it** (since 2026-12-06, Hajun's; `docs/bag.md`;
+  not seen on a phone): a Square or a Flat House, chosen out of a window
+  that cannot be closed as you first come into the town, changed behind
+  the gear on it in edit mode, floors 2 to 10 unlocked for 1,000 to
+  100,000 coins, each shape's by itself (`roundtown_net::bag::UNLOCKS`);
+  no houses in the shop (`bag::panel::HOUSES`, off; their kinds stay in
+  `THINGS`), a house never binned (`stand::BIN_A_HOUSE`, off), doors and
+  windows among the furniture; every house that lay in a bag paid back in
+  full as the server starts, the standing one kept with its floors (a
+  Wide Roof House until it is changed, paid back then). **300 things
+  stand on a plot at most** (`bag::MOST_STANDING`, since 2026-12-06;
+  `MOST_PAINTED` 1,200). Everyone begins with ten gems, a car
   and a street lamp. Online it is the account's (Postgres, `players.gems`
   and `.bag`): buying and selling are the server's; offline the device's
   own, kept in `bag.json`. A tap on a car in it drives that one; a tap on a
@@ -695,11 +745,14 @@ to try again.
   leaves room, and the chat's small button steps in from an island.
 - The gamepad opens the selector (`src/games.rs`), **as Hajun drew it
   since 2026-11-30** (`minigameselectordesign.png`; `docs/ranks.md`): "Play
-  (Season 1)", three black cards, Bridge Wars, Knock Off and Home Builder,
+  (Season N)", three black cards, Bridge Wars, Knock Off and Home Builder,
   each your rank in it (tier over its badge and SR, Bronze's 600 before
   any game since later that day, no placements; how much more the next
-  tier wants, "120 more to Silver", since 2026-12-03; your group's average
-  under it) over a band of the
+  tier wants, "120 more to Silver", since 2026-12-03, and since
+  2026-12-06 "110 above Platinum" further off, and in the Top 100 "Top 2"
+  and "10 more to Top 1", the badge's number one size and place
+  everywhere, `rank::place_on`; your group's average under it) over a
+  band of the
   game's colours, "TAP TO PLAY"; the costs along its bottom (100 to join,
   400 to first, Hajun's of 2026-11-29); its Leaderboard button opens the
   board (`src/leaderboard.rs`; three tabs, Blend In's off since
@@ -708,6 +761,15 @@ to try again.
   `leaderboard::TIER_BADGES`, off), its place white in a black stroke, as
   a card's Top 100 place is (`rank::stroked_place`). A tap on the plate
   that says what a game did to your SR opens it too (since 2026-12-03).
+  **A season is three days** (since 2026-12-06, Hajun's;
+  `rank::SEASON_1_ENDS`, 00:00 on 2026-12-09 in Korea, then every
+  `SEASON_LENGTH`): as it ends each game played in it gives its title by
+  the tier or the Top place it ended on, gems as before, SR is pulled 35%
+  of the way back to 600 (`rank::soft_reset`; MMR a tenth to the middle),
+  and a Top place wants 5 games a season (`TOP_GAMES`). **A server that
+  would close the first season late refuses to start**, unless
+  `RT_LATE_SEASON=1` in its env says that is meant; `RT_SEASON_SECS`
+  (seasons of so many seconds) is for tests, **never on the VM**.
   Blend In's card is off since then (`games::OFF`; his picture has
   three). It opens while you search too, every card blocked out
   ("Searching...", "Already searching"), and goes as the game found is
@@ -751,7 +813,11 @@ to try again.
   (`plotsign.glb`) stands on every plot that is someone's, a metre and a half in
   from the right hand end of its front, the side with a street along it
   or toward the pond, saying "{name}'s land" (`words.land.sign`) on both
-  faces of its board, the words hung on it only within 45 m of the
+  faces of its board, **or what its owner wrote on it** (since
+  2026-12-06, Hajun's: two lines of 18 widths, typed in a box by the
+  pencil bubble over your own sign within 2 m, `src/land/sign.rs`,
+  `roundtown_net::land::sign`; kept as `players.sign`, offline
+  `sign.json`; one change a second, `players::SIGN_AGAIN`), the words hung on it only within 45 m of the
   camera (`land::word_the_near`). **The words are a thing in the world**, a picture
   of them drawn once with the game's fonts and hung on the board (since
   2026-11-21): never text on the screen laid over it, which Hajun turned
@@ -854,7 +920,10 @@ to try again.
   (`house::RATE_REWARD`, Hajun's, since 2026-11-30), never again that
   season however it is changed (`house_ratings.rewarded`).
   The friends' panel's third tab (`src/friends/house.rs`) is the board of
-  the best hundred, under the leaderboard's picture, your own place under
+  the best hundred by Popularity (since 2026-12-06, `house::popularity`:
+  the stars weighted toward three, as a share of half a star to five,
+  cubed, times the root of how many ratings, times a hundred; each row its
+  number, its stars kept), under the leaderboard's picture, your own place under
   it for you alone, a row pressed showing that house (the board alone
   since 2026-12-04, Hajun's; its two tabs of its own off,
   `friends::house::INNER_TABS`); your own house's six stats and its
@@ -869,7 +938,8 @@ to try again.
   sees the car since 2026-11-21, `Ask::Drive`, and which since 2026-11-25,
   `Ask::Car`, `Tell::Cars`), **ride in the car someone else drives**
   (since 2026-12-03, Hajun's; `src/passenger.rs`, `docs/vehicles.md`: a
-  bubble over the car, over its names, within 2.5 m of its side; three
+  bubble over the car, over its names, 1.35 times the others and within
+  3.5 m of its side since 2026-12-06 (2.5 until then); three
   passengers; the door or the jump button gets you out; the server says
   who rides, `Ask::Ride`, `Tell::Passengers` at the ends; online only),
   and be thrown by the fountain's jet. **There
@@ -921,9 +991,10 @@ to try again.
   (the file's, `sound::TRACKS`) and has a bar each, dragged 0 to 100%, for
   the music and the sound effects (`sound::Audio`, kept in `audio.json`;
   `docs/town-hud.md`); Accounts
-  has your name on a row with a pencil (Edit name, a box over the window),
-  sign-in buttons that do nothing yet, and Delete account, which asks once
-  more in a box over the window.
+  has sign-in buttons that do nothing yet, and Delete account, which asks
+  once more in a box over the window (your name's row, with its pencil,
+  off since 2026-12-06, `settings::EDIT_NAME`: a name is changed on your
+  profile).
 
 ## Bridge Wars, as it stands
 
@@ -992,11 +1063,27 @@ and the game is as that file has it. The rules both sides play by are
 - **Two shops**, each opened by standing in its outline (`src/market.rs`):
   the red stand sells bridge by the metre, a Bridge Builder, three swords,
   three shields, a tracker, and what goes on a button (fireball, dynamite,
-  speed, leap, invisibility and healing potions); the blue stand sells the
+  the trap, speed, leap, invisibility and healing potions); the blue stand sells the
   team's upgrades (generator, swords, shields, heal pool, blindness trap,
   builder's speed, and since later on 2026-11-30 the anchor's laser and
   its fortifying, two rows). What everyone has is `Outfits` (`Kit`,
   `Upgrades`). A fireball's blast takes the planks it reaches, no more.
+- **The trap** (since 2026-12-06, Hajun's, "kind of like overwatch junkrat
+  trap", his models; `Utility::Snare`, `src/snare.rs`,
+  `docs/bridge-wars.md`; not seen on a phone): 2 amethyst, three held,
+  thrown as the dynamite is; armed half a second after it lands, then
+  drawn faint for its team and not at all for anyone else, and told by
+  the server only to its team's devices (in the air, to them and whoever
+  is near enough to see it come down; `OnlyFor`); an enemy who walks onto
+  it is held there 10 s, turning and hitting but not walking, jumping or
+  building, its thrower told "Someone stepped on your trap!"; never its
+  own team or a zombie; a blast takes it, it falls with its plank, three
+  of yours lie at most (`bridge_wars::Snares`); the computer's players
+  carry it by persona and know of one only if they saw it come down.
+  **Its two models are out of git** (`.gitignore`): in the APK, but kept
+  out of the public repository until Hajun says where they came from and
+  under what licence; an iPhone build, made from git, has none, so settle
+  it before the next `ios-` tag.
 - **Buttons** (`hud::Layout::Arena`): the sword where the jump button was,
   jump beside it, the plank (building on and off), a small speech bubble
   where the chat's keyboard was (since 2026-11-27, `hud::chat_spot`), and
@@ -1086,7 +1173,18 @@ computer in every seat left at once and everyone to it together (since
 game, then the results in a window (places, scores, everyone's coins, the
 computer's as its place pays a person since 2026-11-30; Leave, Play
 again) and back to the town. Leaving before play gives the fee back; a
-device that goes keeps its seat, as in Bridge Wars. Fees and prizes are in
+device that goes keeps its seat, as in Bridge Wars. **The phone's back
+button, and Escape on the desktop, open "Leave the match?" in every game
+at any time** (since 2026-12-06, Hajun's; Bridge Wars and House Builder
+too; `src/back.rs`, `MainActivity` taking `KEYCODE_BACK` to the native
+`backPressed`; not seen on a phone): a window up is closed first, Cancel
+quiet and Leave dark red as Delete account's, nothing in the town;
+leaving while playing is quitting, Bridge Wars' body standing in your
+place as a closed app's does; Knock Off has a Leave on its screen while
+you watch, an iPhone having no back button. **An account restarts a
+queue's wait at most once a game** (since 2026-12-06,
+`roundtown_net::queue::Restarts`): by its first join, and in House
+Builder's by its first leave too. Fees and prizes are in
 `docs/minigames.md`: by Hajun's rule since 2026-11-29, 100 to join, 400 to
 first, every place but the last more than the fee and the last nothing
 (`table::Shape::first`; Bridge Race and Last Stand, their cards off, left
@@ -1113,13 +1211,30 @@ server online and by the device offline.
   for the way, taken anywhere on the screen but round the buttons
   (`stick_anywhere`), up and down for power 1 to 10, from 1 each turn),
   then all slide at once, the same to the bit on every device and the
-  server; the ice shrinks toward its middle, keeping 85% of its size a
-  turn (`knock_off::KEEPS`, since 2026-11-30, Hajun's "smaller much
-  quicker initially, and then slows"; a twelfth of the island a turn
-  until then), gone after turn 13, and the computer plays boldly since
-  then. The last on it wins; the rest watch or
-  leave. A jump button under Ready, the town's size (since 2026-11-27,
-  APK 62 and deployed, never seen running): the town's jump while
+  server; **the ice breaks differently every game and every turn** (since
+  2026-12-06, Hajun's; `Floe::thrown`, `Floe::rim_in`): how much (about
+  51 to 97% kept, 85 on average) and where (all round, one bite, two, a
+  straight cut, a mix) thrown for each turn from the table's seed, the
+  first break mild, the going ice drawn cracked from the start of each
+  turn and through the countdown (`ice::SHOWN_BEFORE`), gone after turn
+  13. The last on it wins; the rest watch or leave. **The results count
+  knock offs** (since 2026-12-06): yours when you were the one going
+  into someone, last, in the slide that put them in the sea or onto ice
+  that then broke ("{by} knocked {name} onto breaking ice" in the chat),
+  +3 SR each and 9 at most a game (`knock_off::sr_for`, `Rules::bonus`).
+  **The computer's players** (since 2026-12-06,
+  `shared/src/knock_off/computer.rs`): six kinds dealt by the seed, each
+  turn playing out dozens of its moves against guesses at everyone
+  else's, **how much risk for how much reward thrown afresh for every
+  decision** (Hajun's: "sometime more risky, sometime less risky"), never
+  into the sea or onto breaking ice for nothing; the aim never ends
+  before they have thought, Ready pressed or not (`Mind::through_at`);
+  before the game they walk at a person's pace to where their kind would
+  stand (`Loiter`); a level is how well they see. **Its buttons** (since
+  2026-12-06, Hajun's): Ready's check where the town's jump button is,
+  the jump just left of it, the chat's bubble over the jump, the three
+  one size, the charge meter a fifth bigger (`KNOCK_OFF_JUMP`). The
+  jump (since 2026-11-27, APK 62 and deployed, never seen running): the town's jump while
   the table waits, a hop on the spot once it is played, never from the
   aim's end to the slide's end (`knock_off::may_hop`), seen by everyone,
   the computer's players now and then (`knock_off::Hops`).
@@ -1150,13 +1265,22 @@ server online and by the device offline.
   10 coins a wave cleared, to 400. Bridge Wars' camera and buttons.
 - Tuned by whole games, as Bridge Wars' bots are (`cargo test -p
   roundtown_net <name> -- --ignored --nocapture`): `many_games_of_blend_in`,
-  `many_games_of_the_computer` (Knock Off), `many_races`, `stand_many`.
+  `many_games_of_the_computer` (Knock Off), `many_races`, `stand_many`;
+  and Knock Off's computer against stand-ins of how people play,
+  `stand_ins` (`RT_GAMES`, `RT_WHO`, `RT_LEVEL`, `RT_READY`, `RT_SHOW`).
 
 ## House Builder (stalled but for Hajun's asks)
 
-"Build Your Own House", "Home Builders" on its card: a lobby, eight
-builders each on a plot of their own, five minutes to build, 15 s visits
-giving 1 to 5 stars, and a leaderboard that pays every place. Online it is
+"Build Your Own House", "Home Builders" on its card: a lobby, two to
+eight builders each on a plot of their own, five minutes to build, 15 s
+visits giving 1 to 5 stars, and a leaderboard that pays the first places
+by how many play, 400 first and the last nothing (`rules::prize`). **Since
+2026-12-06 it is people alone** (Hajun's; `roundtown_net::builder::COMPUTER`,
+off): never one alone, found 15 s after the last join or leave with two,
+10 s with three to seven, at once with eight, and final once found; a
+leaver comes last and unpaid (a lobby left while two others stay gives
+the fee back), one left alone builds out the five minutes and wins, and
+offline the card says "Online only". Online it is
 the server's (`server/src/builder.rs`). Hajun's models are loaded as they
 made them (`assets/mybuilds/`, `build::PIECES`): fix a model in its
 `.blend`, never convert it. `src/builder.rs`, `src/build.rs`. All of it is
@@ -1165,7 +1289,9 @@ in `docs/house-builder.md`.
 - **Since 2026-11-29 it is built as your plot of the town is** (Hajun:
   "use all the assets same as when ur editing a house in the lobby ... all
   same"; not seen on a phone): out of the bag's window, every building
-  there is, bought with **the game's purse**, 100,000 to 150,000 coins,
+  there is but the houses (since 2026-12-06: the house chosen and its
+  floors unlocked as in the town, out of the purse), bought with **the
+  game's purse**, 100,000 to 150,000 coins,
   the same for everyone in a game (`roundtown_net::builder::budget`: the
   lot's high half, nothing new sent), sold back for all of it; your own
   bag set aside meanwhile (`bag::begin_game`, `Stashed`: **a game's bag
@@ -1177,7 +1303,8 @@ in `docs/house-builder.md`.
   and to everyone in the game whose app asked (`Ask`/`Tell::HouseBuilder`,
   at the ends; protocol 27 still). The hammer's free shop is turned off
   (`shop::HAMMER_SHOP`).
-- **The computer's players build** one of 64 houses laid out ahead of time
+- **The computer's players built** (off since 2026-12-06,
+  `builder::COMPUTER`; the server's tests turn them on) one of 64 houses laid out ahead of time
   by the game's own rules, four to a theme
   (`roundtown_net::builder::designs`, baked by `RT_BAKE_DESIGNS=1 cargo
   test --lib designs_bake`: **bake again after a model changes, and deploy

@@ -16,18 +16,23 @@
 //!   plain from over the ice, names or not; and **a streak behind whoever
 //!   slides**, in their colour, fading, so that who went where can be
 //!   followed.
-//! * **The ice that will break**: while everyone aims, a thin dark ring of
-//!   cracks on the ice where it will break at the end of the turn
-//!   (`next_size`), with short cracks running out from it to the edge,
-//!   and the band from there to the edge darker, as thin ice is. By night
-//!   the ice that will stay has the moon on it, so that the bodies on it
-//!   stand out and the band does too.
-//! * **The ice breaking**: the island narrowed across the ground toward its
-//!   middle to the ice that is left (its land's `Transform.scale`, x and z,
-//!   put back as the game ends), while the band breaks into pieces of the
-//!   ice's own material, of every size, the crack running round the rim from
-//!   where it began and each piece tipping outward into the sea as it
-//!   reaches it. From a quarter of it down the island is a small floe.
+//! * **The ice that will break**: while everyone aims, a thin dark line of
+//!   cracks on the ice where it will break at the end of the turn (the
+//!   island's outline in the turn after, `rules::Floe::rim_in`: since
+//!   2026-12-06 every break takes its own share from its own side; Hajun:
+//!   "sometimes just the top region shrinks, somtime right, sometime
+//!   center/all equally"), with cracks running out from it toward the
+//!   edge, and the ice from there to the edge darker, as thin ice is,
+//!   whatever its shape: a band all round, a bite out of one side, a
+//!   straight cut. The first turn's is there while the table counts down
+//!   too ([`SHOWN_BEFORE`]). By night the ice that will stay has the moon
+//!   on it, so that the bodies on it stand out and the band does too.
+//! * **The ice breaking**: the island's own ice drawn again as what is left
+//!   (its mesh, by the next turn's outline; until 2026-12-06 its land was
+//!   narrowed toward its middle, every break being even all round), while
+//!   what goes breaks into pieces of the ice's own material, of every size,
+//!   the crack running round the rim from where the most goes and each
+//!   piece tipping outward into the sea as it reaches it.
 //! * **The island itself** (since 2026-11-27): the table's own outline
 //!   (`rules::Floe`), its ice 3 m deep in the ice's own material off Hajun's
 //!   `iceisland.glb`, whose own disc is put away; and the shape everyone
@@ -109,11 +114,17 @@ const TRAIL_WIDE: f32 = 0.55;
 const TRAIL_ALPHA: f32 = 0.6;
 const TRAIL_FROM: f32 = 1.2;
 /// The cracks: how wide a line of them is, in metres; how far either way
-/// across its line the ring of them wanders; and how long a crack running
-/// out from it is, at the most.
+/// across its line the ring of them wanders; how long a crack running out
+/// from it is, at the most, where the ice that goes is a narrow band, and
+/// as a share of the way to the edge where it is a wide one (a bite out of
+/// one side); and how far in from the edge the line has to be for there to
+/// be a crack at all (where a break leaves the edge as it is, there is
+/// none).
 const CRACK_WIDE: f32 = 0.07;
 const CRACK_WANDER: f32 = 0.16;
 const CRACK_OUT: f32 = 0.9;
+const CRACK_OUT_SHARE: f32 = 0.55;
+const CRACK_FROM: f32 = 0.03;
 /// The pieces the ice breaks into (mine; boxes all alike, all at once, had
 /// read as the teeth of a cog, a check of the game found): how long each is
 /// round the rim, in metres, thrown between these; the crack between two,
@@ -123,6 +134,10 @@ const CRACK_OUT: f32 = 0.9;
 /// to the far side of the rim from where it began, in seconds, each piece
 /// going as it reaches it; and how many of them splash, as a share.
 const PIECE_LONG: (f32, f32) = (1.1, 3.4);
+/// How wide the ice that goes has to be at a piece's middle for there to be
+/// a piece, in metres (mine, 2026-12-06: where a break takes one side of
+/// the island, nothing comes off the other).
+const PIECE_LEAST: f32 = 0.08;
 const PIECE_GAP: f32 = 0.07;
 const PIECE_JAG: f32 = 0.14;
 const SLAB_DEEP: (f32, f32) = (0.45, 0.9);
@@ -220,35 +235,73 @@ struct Trail {
     mesh: Handle<Mesh>,
 }
 
-/// The cracks, and what they were drawn for: the turn, how big the ice
-/// will be once it breaks, and the island.
+/// The cracks, and what they were drawn for: the turn whose break they
+/// show and the island; and whether there was anything to draw (a mesh
+/// with nothing in it is never made).
 #[derive(Component)]
 struct Cracks {
-    built: Option<(u16, f32, u64)>,
+    built: Option<(u16, u64)>,
+    drawn: bool,
     mesh: Handle<Mesh>,
 }
 
-/// The band of ice that will break, and what it was built for: from how big
-/// the ice will be to how big it is, and the island.
+/// The ice that will break, and what it was built for: the turn whose
+/// break takes it and the island; and whether there was anything to draw.
 #[derive(Component)]
 struct ThinIce {
-    built: Option<(f32, f32, u64)>,
+    built: Option<(u16, u64)>,
+    drawn: bool,
     mesh: Handle<Mesh>,
 }
 
 /// The moon on the ice that will stay, by night, and what it was built
-/// for: how big that ice is, and the island.
+/// for: the turn whose ice that is and the island; and whether there was
+/// anything to draw.
 #[derive(Component)]
 struct Sheen {
-    built: Option<(f32, u64)>,
+    built: Option<(u16, u64)>,
+    drawn: bool,
     mesh: Handle<Mesh>,
 }
 
 /// The table's island's own ice, under the island's model (whose own disc
-/// is put away), and which island it was shaped for.
+/// is put away): which island it was shaped for, and which turn's ice it
+/// is drawn as.
 #[derive(Component)]
 struct IslandIce {
     island: u64,
+    turn: u16,
+}
+
+/// Whether the ice the first turn's break will take is drawn thin and
+/// cracked while the table waits and counts down, as it is once everyone
+/// aims (mine, 2026-12-06: everyone begins where they stand as the
+/// countdown ends, and since that day a break may take one side of the
+/// island and leave the other, so that where to stand is something to
+/// choose by what is seen; the computer's players choose by it too,
+/// `rules::Loiter`). Off, the island is plain until the first aim.
+const SHOWN_BEFORE: bool = true;
+
+/// The turn whose break is shown ahead on the ice now ([`cracks`],
+/// [`thin_ice`]): this turn's while everyone aims, looks and slides; the
+/// first's while the table waits ([`SHOWN_BEFORE`]); none as the ice breaks
+/// and once the game is over.
+fn going(knock: &Knock) -> Option<u16> {
+    match knock.playing() {
+        Some(round) => matches!(round.stage, KnockStage::Aim | KnockStage::Reveal | KnockStage::Slide).then_some(round.turn),
+        None => (SHOWN_BEFORE && knock.seat.is_some()).then_some(rules::FIRST_TURN),
+    }
+}
+
+/// The turn whose ice is the island's as it is drawn now
+/// ([`shape_the_island`]): the ice everyone stands on (`Knock::ice`), and
+/// as it breaks what will be left, the next turn's, the pieces going from
+/// round it ([`break_off`]).
+fn drawn_as(knock: &Knock) -> u16 {
+    match knock.playing() {
+        Some(round) if round.stage == KnockStage::Break => round.turn + 1,
+        _ => knock.ice(),
+    }
 }
 
 /// How deep the island's ice goes under its top, in metres: as deep as
@@ -526,6 +579,7 @@ fn put_up(
         ChildOf(root),
         Cracks {
             built: None,
+            drawn: false,
             mesh: crack_mesh.clone(),
         },
         Mesh3d(crack_mesh),
@@ -540,6 +594,7 @@ fn put_up(
         ChildOf(root),
         ThinIce {
             built: None,
+            drawn: false,
             mesh: thin.clone(),
         },
         Mesh3d(thin),
@@ -554,6 +609,7 @@ fn put_up(
         ChildOf(root),
         Sheen {
             built: None,
+            drawn: false,
             mesh: sheen.clone(),
         },
         Mesh3d(sheen),
@@ -657,23 +713,23 @@ fn arrows(
         let wanted = match (round, start) {
             (Some(round), Some(at)) if in_play => match round.stage {
                 KnockStage::Aim if knock.seat == Some(seat as u8) && knock.aim.turn == round.turn => {
-                    (knock.aim.power > 0 && knock.aim.way != Vec2::ZERO).then(|| (at, knock.aim.way, rules::reach(knock.aim.power), round.size))
+                    (knock.aim.power > 0 && knock.aim.way != Vec2::ZERO).then(|| (at, knock.aim.way, rules::reach(knock.aim.power), round.turn))
                 }
                 KnockStage::Reveal if !sliding => {
                     let launch = round.launches.get(seat).map_or(Vec2::ZERO, |&(x, z)| Vec2::new(x, z));
                     let speed = launch.length();
-                    (speed > 1e-3).then(|| (at, launch / speed, speed * speed / (2.0 * rules::ICE), round.size))
+                    (speed > 1e-3).then(|| (at, launch / speed, speed * speed / (2.0 * rules::ICE), round.turn))
                 }
                 _ => None,
             },
             _ => None,
         };
-        let (Some((at, way, reach, size)), Some(floe)) = (wanted, &floe) else {
+        let (Some((at, way, reach, turn)), Some(floe)) = (wanted, &floe) else {
             shown.set_if_neq(Visibility::Hidden);
             continue;
         };
-        // Where its middle first leaves the ice, if it would.
-        let sea = floe.leaves(at, way, reach, size);
+        // Where its middle first leaves the ice of this turn, if it would.
+        let sea = floe.leaves(at, way, reach, turn);
         let same = arrow.built.is_some_and(|(built, left)| {
             (built - reach).abs() <= 1e-3
                 && match (left, sea) {
@@ -767,33 +823,34 @@ fn trails(
 }
 
 /// The cracks where the ice will break at the end of the turn, while
-/// everyone aims, looks and slides: built again for each turn.
+/// everyone aims, looks and slides (and the first turn's while the table
+/// waits, [`going`]): built again for each turn.
 fn cracks(knock: Res<Knock>, mut cracks: Query<(&mut Cracks, &mut Visibility)>, mut meshes: ResMut<Assets<Mesh>>) {
-    let wanted = knock
-        .playing()
-        .filter(|round| matches!(round.stage, KnockStage::Aim | KnockStage::Reveal | KnockStage::Slide))
-        .filter(|round| round.next_size < round.size - 1e-3)
-        .map(|round| (round.turn, round.next_size, round.size))
-        .zip(knock.floe.as_ref().zip(knock.island));
+    let wanted = going(&knock).zip(knock.floe.as_ref().zip(knock.island));
     for (mut cracked, mut shown) in &mut cracks {
-        let Some(((turn, next, now), (floe, island))) = wanted else {
+        let Some((turn, (floe, island))) = wanted else {
             shown.set_if_neq(Visibility::Hidden);
             continue;
         };
-        if cracked.built != Some((turn, next, island)) {
-            if meshes.insert(&cracked.mesh, crack_mesh(floe, next, now, u64::from(turn) ^ island)).is_err() {
+        if cracked.built != Some((turn, island)) {
+            let mesh = crack_mesh(floe, turn, u64::from(turn) ^ island);
+            cracked.drawn = mesh.is_some();
+            if let Some(mesh) = mesh
+                && meshes.insert(&cracked.mesh, mesh).is_err()
+            {
                 warn!("Knock Off: the cracks have lost their mesh");
             }
-            cracked.built = Some((turn, next, island));
+            cracked.built = Some((turn, island));
         }
-        shown.set_if_neq(Visibility::Inherited);
+        shown.set_if_neq(if cracked.drawn { Visibility::Inherited } else { Visibility::Hidden });
     }
 }
 
-/// The band of ice that will break, darker, while everyone aims, looks and
-/// slides (mine, from a check of the game: a line of cracks alone did not
-/// say at a glance who stood on it, and Bridge Wars marks its doomed planks
-/// too); and by night the moon on the ice that will stay. Each built again
+/// The ice that will break, darker, while everyone aims, looks and slides
+/// (mine, from a check of the game: a line of cracks alone did not say at a
+/// glance who stood on it, and Bridge Wars marks its doomed planks too):
+/// all of it between this turn's outline and the next's, whatever its
+/// shape; and by night the moon on the ice that will stay. Each built again
 /// only as it changes.
 #[allow(clippy::type_complexity)]
 fn thin_ice(
@@ -803,42 +860,51 @@ fn thin_ice(
     mut sheens: Query<(&mut Sheen, &mut Visibility), Without<ThinIce>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
-    let round = knock.playing();
     let island = knock.floe.as_ref().zip(knock.island);
-    let doomed = round
-        .filter(|round| matches!(round.stage, KnockStage::Aim | KnockStage::Reveal | KnockStage::Slide))
-        .filter(|round| round.next_size < round.size - 1e-3)
-        .map(|round| (round.next_size.max(0.0), round.size))
-        .zip(island);
+    let doomed = going(&knock).zip(island);
     for (mut band, mut shown) in &mut bands {
-        let Some(((inside, edge), (floe, island))) = doomed else {
+        let Some((turn, (floe, island))) = doomed else {
             shown.set_if_neq(Visibility::Hidden);
             continue;
         };
-        if band.built != Some((inside, edge, island)) {
-            if meshes.insert(&band.mesh, band_mesh(floe, inside, edge)).is_err() {
+        if band.built != Some((turn, island)) {
+            let mesh = band_mesh(floe.rim_in(turn + 1), floe.rim_in(turn));
+            band.drawn = mesh.is_some();
+            if let Some(mesh) = mesh
+                && meshes.insert(&band.mesh, mesh).is_err()
+            {
                 warn!("Knock Off: the thin ice has lost its mesh");
             }
-            band.built = Some((inside, edge, island));
+            band.built = Some((turn, island));
         }
-        shown.set_if_neq(Visibility::Inherited);
+        shown.set_if_neq(if band.drawn { Visibility::Inherited } else { Visibility::Hidden });
     }
-    // The ice that stays: all of it while the table waits, and from the
-    // first turn on what will be left once this turn's edge has gone.
-    let stays = round.map_or(1.0, |round| round.next_size);
-    let lit = knock.seat.is_some() && daylight.lamps > 0.02 && stays > 0.005;
+    // The ice that stays: what will be left once the edge that is shown
+    // going has gone; with none shown, as the ice breaks, what it leaves;
+    // and once the game is over, what there is.
+    let stays = match knock.playing() {
+        Some(round) if round.stage == KnockStage::Over => knock.ice(),
+        Some(round) => round.turn + 1,
+        None if SHOWN_BEFORE => rules::FIRST_TURN + 1,
+        None => rules::FIRST_TURN,
+    };
+    let lit = knock.seat.is_some() && daylight.lamps > 0.02;
     for (mut sheen, mut shown) in &mut sheens {
         let Some((floe, island)) = island.filter(|_| lit) else {
             shown.set_if_neq(Visibility::Hidden);
             continue;
         };
         if sheen.built != Some((stays, island)) {
-            if meshes.insert(&sheen.mesh, band_mesh(floe, 0.0, stays)).is_err() {
+            let mesh = band_mesh(&[], floe.rim_in(stays));
+            sheen.drawn = mesh.is_some();
+            if let Some(mesh) = mesh
+                && meshes.insert(&sheen.mesh, mesh).is_err()
+            {
                 warn!("Knock Off: the sheen has lost its mesh");
             }
             sheen.built = Some((stays, island));
         }
-        shown.set_if_neq(Visibility::Inherited);
+        shown.set_if_neq(if sheen.drawn { Visibility::Inherited } else { Visibility::Hidden });
     }
 }
 
@@ -846,7 +912,12 @@ fn thin_ice(
 /// under the island's model, in the ice's own material, the model's disc
 /// put away; and the shape everyone walks about on while the table waits,
 /// in place of the disc's, the frame it comes, before anyone moves on it.
-/// Away from the tables, the last island stays as it was, drawn nowhere.
+/// **Its ice is drawn again as each break leaves it** ([`drawn_as`]; since
+/// 2026-12-06, when a break stopped being the island made smaller): the
+/// mesh alone, once a turn; the shape walked on is the whole island's, for
+/// nobody walks once the game is played. Once the last of the ice is gone
+/// there is nothing of it to draw. Away from the tables, the last island
+/// stays as it was, drawn nowhere.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn shape_the_island(
     knock: Res<Knock>,
@@ -854,7 +925,7 @@ fn shape_the_island(
     lands: Query<(Entity, &Venue), With<Land>>,
     children: Query<&Children>,
     mut models: Query<&mut Visibility, (With<Mesh3d>, Without<IslandIce>)>,
-    mut ices: Query<(Entity, &IslandIce, &mut Mesh3d, &mut MeshMaterial3d<StandardMaterial>)>,
+    mut ices: Query<(Entity, &mut IslandIce, &Mesh3d, &mut MeshMaterial3d<StandardMaterial>, &mut Visibility)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut islands: ResMut<Islands>,
     mut commands: Commands,
@@ -871,7 +942,7 @@ fn shape_the_island(
             }
         }
     }
-    for (_, _, _, mut material) in &mut ices {
+    for (_, _, _, mut material, _) in &mut ices {
         if material.0 != look.ice {
             material.0 = look.ice.clone();
         }
@@ -879,29 +950,41 @@ fn shape_the_island(
     let (Some(floe), Some(island)) = (&knock.floe, knock.island) else {
         return;
     };
-    if ices.iter().any(|(_, ice, ..)| ice.island == island) {
+    let turn = drawn_as(&knock);
+    let fresh = !ices.iter().any(|(_, ice, ..)| ice.island == island);
+    if !fresh && ices.iter().all(|(_, ice, ..)| ice.turn == turn) {
         return;
     }
-    let mesh = meshes.add(island_mesh(floe));
+    let rim = floe.rim_in(turn);
     match ices.iter_mut().next() {
-        Some((entity, _, mut drawn, _)) => {
-            drawn.0 = mesh;
-            commands.entity(entity).insert(IslandIce { island });
+        Some((_, mut ice, drawn, _, mut shown)) => {
+            if rim.is_empty() {
+                shown.set_if_neq(Visibility::Hidden);
+            } else {
+                if meshes.insert(&drawn.0, island_mesh(rim, floe.furthest())).is_err() {
+                    warn!("Knock Off: the island has lost its mesh");
+                }
+                shown.set_if_neq(Visibility::Inherited);
+            }
+            *ice = IslandIce { island, turn };
         }
-        None => {
+        None if !rim.is_empty() => {
             commands.spawn((
                 ChildOf(land),
-                IslandIce { island },
-                Mesh3d(mesh),
+                IslandIce { island, turn },
+                Mesh3d(meshes.add(island_mesh(rim, floe.furthest()))),
                 MeshMaterial3d(look.ice.clone()),
                 Transform::default(),
                 Visibility::Inherited,
                 Name::new("Knock Off: the table's island"),
             ));
         }
+        None => {}
     }
-    islands.reshape(Venue::KnockOff, island_triangles(floe), &[]);
-    info!("Knock Off: the island shaped, {:#x}", island);
+    if fresh {
+        islands.reshape(Venue::KnockOff, island_triangles(floe), &[]);
+        info!("Knock Off: the island shaped, {:#x}", island);
+    }
 }
 
 /// Every triangle of the island's ice at its whole size, across the ground
@@ -924,17 +1007,20 @@ fn island_triangles(floe: &Floe) -> Vec<[Vec3; 3]> {
     corners
 }
 
-/// The island's ice as it is drawn: its top, flat, lit as the ice is;
-/// its sides, smooth round the outline; and its bottom. Its colour is its
-/// material's, the model's own ice.
-fn island_mesh(floe: &Floe) -> Mesh {
-    let rim = floe.rim();
+/// The island's ice as it is drawn, with the outline `rim` (a turn's,
+/// `Floe::rim_in`: every point of it seen from the middle the island was
+/// thrown round, whatever has broken off): its top, flat, lit as the ice
+/// is; its sides, smooth round the outline; and its bottom. Its colour is
+/// its material's, the model's own ice, laid across it by how far the whole
+/// island reaches (`furthest`), so that the ice does not swim as its edge
+/// breaks away.
+fn island_mesh(rim: &[Vec2], furthest: f32) -> Mesh {
     let count = rim.len();
     let mut positions: Vec<[f32; 3]> = Vec::with_capacity(count * 4 + 2);
     let mut normals: Vec<[f32; 3]> = Vec::with_capacity(count * 4 + 2);
     let mut uvs: Vec<[f32; 2]> = Vec::with_capacity(count * 4 + 2);
     let mut indices: Vec<u32> = Vec::with_capacity(count * 12);
-    let across = 2.0 * floe.furthest().max(1.0);
+    let across = 2.0 * furthest.max(1.0);
     let uv = |at: Vec2| [at.x / across + 0.5, at.y / across + 0.5];
     // The top: the middle, and every point of the outline.
     positions.push([0.0, 0.0, 0.0]);
@@ -991,40 +1077,26 @@ fn island_mesh(floe: &Floe) -> Mesh {
         .with_inserted_indices(Indices::U32(indices))
 }
 
-/// The ice breaking at the end of a turn: the island's model narrowed to
-/// the ice that is left (and whole again away from the game), and as it
-/// begins to break, the band where the edge was in pieces of every size,
-/// the crack running round the rim both ways from where it began, each
-/// piece tipping out and dropping into the sea as it reaches it, a few of
-/// them with a splash.
+/// The ice breaking at the end of a turn: as it begins to break (the
+/// island's own ice is drawn as what is left from the same frame,
+/// [`shape_the_island`]), the ice that goes, between this turn's outline
+/// and the next's, in pieces of every size, the crack running round the rim
+/// both ways from where the most goes, each piece tipping out and dropping
+/// into the sea as it reaches it, a few of them with a splash. Where the
+/// break leaves the edge as it is, nothing comes off it ([`PIECE_LEAST`]).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn break_off(
     clock: Res<TownClock>,
     knock: Res<Knock>,
     look: Res<IceLook>,
     roots: Query<Entity, With<IceRoot>>,
-    mut lands: Query<(&Venue, &mut Transform), (With<Land>, Without<Slab>)>,
-    mut slabs: Query<(Entity, &mut Slab, &mut Transform), Without<Land>>,
+    mut slabs: Query<(Entity, &mut Slab, &mut Transform)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut splashes: MessageWriter<Splashed>,
     mut broke: Local<Option<u16>>,
     mut commands: Commands,
 ) {
     let round = knock.playing();
-    let size = match round {
-        Some(round) if matches!(round.stage, KnockStage::Break | KnockStage::Over) => round.next_size,
-        Some(round) => round.size,
-        None => 1.0,
-    };
-    let across = size.max(0.02);
-    for (venue, mut land) in &mut lands {
-        if *venue == Venue::KnockOff {
-            let scale = Vec3::new(across, 1.0, across);
-            if land.scale != scale {
-                land.scale = scale;
-            }
-        }
-    }
     // As it begins to break: the pieces, once a turn.
     if let Some(round) = round.filter(|round| round.stage == KnockStage::Break)
         && *broke != Some(round.turn)
@@ -1032,16 +1104,20 @@ fn break_off(
         && let Some(floe) = &knock.floe
     {
         *broke = Some(round.turn);
-        let (outer, inner) = (round.size, round.next_size.max(0.0));
-        let mut dice = fastrand::Rng::with_seed(u64::from(round.turn) * 7919);
-        let began = dice.f32() * TAU;
-        for (from, to) in pieces_round(floe, (outer + inner) * 0.5, began, &mut dice) {
-            let out = floe.reach_toward(Vec2::from_angle((from + to) * 0.5)) * outer;
-            let gap = (PIECE_GAP * 0.5 / out.max(0.3)).min((to - from) * 0.2);
+        let turn = round.turn;
+        let mut dice = fastrand::Rng::with_seed(u64::from(turn) * 7919);
+        let began = most_goes(floe, turn);
+        for (from, to) in pieces_round(floe, turn, began, &mut dice) {
+            let half_way = (from + to) * 0.5;
+            let way = Vec2::from_angle(half_way);
+            let (edge, left) = (floe.reach_in(turn, way), floe.reach_in(turn + 1, way));
+            if edge - left < PIECE_LEAST {
+                continue;
+            }
+            let gap = (PIECE_GAP * 0.5 / edge.max(0.3)).min((to - from) * 0.2);
             let (from, to) = (from + gap, to - gap);
             let deep = SLAB_DEEP.0 + (SLAB_DEEP.1 - SLAB_DEEP.0) * dice.f32();
-            let (mesh, centre) = piece_mesh(floe, inner, outer, from, to, deep, &mut dice);
-            let half_way = (from + to) * 0.5;
+            let (mesh, centre) = piece_mesh(floe, turn, from, to, deep, &mut dice);
             // How far round the rim from where the crack began: it gets
             // there in its time, and the piece goes.
             let round_from = (half_way - began).rem_euclid(TAU);
@@ -1052,7 +1128,7 @@ fn break_off(
                 ChildOf(root),
                 Slab {
                     from: at,
-                    out: Vec2::from_angle(half_way),
+                    out: way,
                     began: round.since,
                     wait,
                     splashed: dice.f32() >= SLAB_SPLASHES,
@@ -1097,15 +1173,28 @@ fn break_off(
     }
 }
 
-/// The pieces the band of `floe` round its outline at `middle` (a share of
-/// the island, between the ice that breaks and what is left) breaks into:
-/// from where to where round it each one is, in radians from +x toward +z,
-/// all the way round from `began`, where the crack began; each its own
-/// length along the band ([`PIECE_LONG`]), as far round the island as that
-/// is where the band is (further round where the outline comes in close,
-/// nearer where it reaches out), and the last never a sliver.
-fn pieces_round(floe: &Floe, middle: f32, began: f32, dice: &mut fastrand::Rng) -> Vec<(f32, f32)> {
-    let out = |angle: f32| (floe.reach_toward(Vec2::from_angle(angle)) * middle).max(0.3);
+/// Which way from the middle the island was thrown round the most ice goes
+/// as `turn`'s ice breaks, in radians from +x toward +z: the middle of a
+/// bite, the far side of a cut, where an island that breaks evenly reaches
+/// furthest. Where the crack begins.
+fn most_goes(floe: &Floe, turn: u16) -> f32 {
+    let (now, next) = (floe.rim_in(turn), floe.rim_in(turn + 1));
+    let goes = |k: usize| now[k].length() - next.get(k).map_or(0.0, |at| at.length());
+    (0..now.len()).max_by(|&a, &b| goes(a).total_cmp(&goes(b))).map_or(0.0, |k| now[k].to_angle())
+}
+
+/// The pieces the ice of `floe` that goes as `turn`'s breaks is cut into,
+/// all the way round between this turn's outline and the next's: from where
+/// to where round it each one is, in radians from +x toward +z, all the way
+/// round from `began`, where the crack began; each its own length along the
+/// band ([`PIECE_LONG`]), as far round the island as that is where the band
+/// is (further round where the outline comes in close, nearer where it
+/// reaches out), and the last never a sliver.
+fn pieces_round(floe: &Floe, turn: u16, began: f32, dice: &mut fastrand::Rng) -> Vec<(f32, f32)> {
+    let out = |angle: f32| {
+        let way = Vec2::from_angle(angle);
+        (0.5 * (floe.reach_in(turn, way) + floe.reach_in(turn + 1, way))).max(0.3)
+    };
     let mut pieces = Vec::new();
     let mut from = 0.0;
     while from < TAU - 1e-3 {
@@ -1539,20 +1628,22 @@ fn trail_mesh(points: &VecDeque<(f32, Vec2)>, now: f32, colour: Color) -> Mesh {
         .with_inserted_indices(Indices::U32(indices))
 }
 
-/// A piece of the ice's edge broken off: the band from `inner` to `outer`
-/// out, from `from` to `to` round (radians), `deep` deep, its broken inside
-/// wandering a little either way of its line, thrown from `dice`; built
-/// round its own middle, which is returned (across the ground) for it to
-/// be put there and to tip about.
-fn piece_mesh(floe: &Floe, inner: f32, outer: f32, from: f32, to: f32, deep: f32, dice: &mut fastrand::Rng) -> (Mesh, Vec2) {
-    let reach = |angle: f32| floe.reach_toward(Vec2::from_angle(angle));
-    let steps = (((to - from) * reach((from + to) * 0.5) * outer / 0.6).ceil() as usize).clamp(2, 12);
+/// A piece of the ice's edge broken off as `turn`'s ice breaks: the ice
+/// between this turn's outline and the next's, from `from` to `to` round
+/// (radians), `deep` deep, its broken inside wandering a little either way
+/// of its line, thrown from `dice`, and never less than a hand's width in
+/// from the edge; built round its own middle, which is returned (across the
+/// ground) for it to be put there and to tip about.
+fn piece_mesh(floe: &Floe, turn: u16, from: f32, to: f32, deep: f32, dice: &mut fastrand::Rng) -> (Mesh, Vec2) {
+    let now_out = |angle: f32| floe.reach_in(turn, Vec2::from_angle(angle));
+    let next_out = |angle: f32| floe.reach_in(turn + 1, Vec2::from_angle(angle));
+    let steps = (((to - from) * now_out((from + to) * 0.5) / 0.6).ceil() as usize).clamp(2, 12);
     let angles: Vec<f32> = (0..=steps).map(|k| from + (to - from) * k as f32 / steps as f32).collect();
-    let outside: Vec<Vec2> = angles.iter().map(|&angle| Vec2::from_angle(angle) * reach(angle) * outer).collect();
+    let outside: Vec<Vec2> = angles.iter().map(|&angle| Vec2::from_angle(angle) * now_out(angle)).collect();
     let inside: Vec<Vec2> = angles
         .iter()
         .map(|&angle| {
-            let (out, edge) = (reach(angle) * inner, reach(angle) * outer);
+            let (out, edge) = (next_out(angle), now_out(angle));
             let jag = if out > 0.3 { (dice.f32() - 0.5) * 2.0 * PIECE_JAG } else { 0.0 };
             Vec2::from_angle(angle) * (out + jag).clamp(0.0, (edge - 0.1).max(0.0))
         })
@@ -1579,80 +1670,94 @@ fn piece_mesh(floe: &Floe, inner: f32, outer: f32, from: f32, to: f32, deep: f32
     (solid.mesh(), middle)
 }
 
-/// The cracks round `floe`'s ice where it will break, its outline at
-/// `next` (a share of the island) on ice at `size`: a ring of them along it
-/// that wanders a little either side of the line, and short ones running
-/// out from it toward the edge, thrown from `seed` (the turn's and the
-/// island's) so that each turn's are their own; on ice that will be gone,
-/// cracks running out from the middle.
-fn crack_mesh(floe: &Floe, next: f32, size: f32, seed: u64) -> Mesh {
+/// The cracks on `floe`'s ice of `turn` where it will break: along the next
+/// turn's outline wherever that is in from this turn's edge (where a break
+/// leaves the edge as it is there is nothing to crack), a line of them that
+/// wanders a little either side, no further than the ice between the two
+/// lets it; and cracks running out from it toward the edge, short ones
+/// across a narrow band and longer across a wide one, thrown from `seed`
+/// (the turn's and the island's) so that each turn's are their own. On ice
+/// that will be gone, cracks running out from the middle. None where there
+/// is nothing to draw.
+fn crack_mesh(floe: &Floe, turn: u16, seed: u64) -> Option<Mesh> {
     let mut dice = fastrand::Rng::with_seed(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0x6372_6163);
     let mut sheet = Sheet::default();
-    let reach = |way: Vec2| floe.reach_toward(way);
-    if floe.deepest(next) > 0.15 {
-        // Along the outline, a point every 0.45 m or so, each wandering.
-        let line: Vec<Vec2> = floe.rim_at(next).collect();
-        let mut points = Vec::new();
-        for k in 0..line.len() {
-            let (a, b) = (line[k], line[(k + 1) % line.len()]);
+    let (now, next) = (floe.rim_in(turn), floe.rim_in(turn + 1));
+    if !now.is_empty() && next.len() == now.len() && floe.deepest(turn + 1) > 0.15 {
+        // Along the outline, a point every 0.45 m or so, each wandering, and
+        // how far in from this turn's edge the line is there.
+        let wander = CRACK_WANDER.min(0.25 * floe.deepest(turn + 1));
+        let mut points: Vec<(Vec2, f32)> = Vec::new();
+        for k in 0..next.len() {
+            let j = (k + 1) % next.len();
+            let (a, b) = (next[k], next[j]);
+            let (in_a, in_b) = ((now[k].length() - a.length()).max(0.0), (now[j].length() - b.length()).max(0.0));
             let pieces = (a.distance(b) / 0.45).ceil().max(1.0) as usize;
             for piece in 0..pieces {
-                points.push(a.lerp(b, piece as f32 / pieces as f32));
+                let share = piece as f32 / pieces as f32;
+                let (at, room) = (a.lerp(b, share), in_a + (in_b - in_a) * share);
+                let off = (dice.f32() - 0.5) * 2.0 * wander.min(0.45 * room);
+                points.push((at + at.normalize_or_zero() * off, room));
             }
         }
-        let wander = CRACK_WANDER.min(0.25 * floe.deepest(next));
-        let points: Vec<Vec2> = points.into_iter().map(|at| at + at.normalize_or_zero() * (dice.f32() - 0.5) * 2.0 * wander).collect();
-        let steps = points.len().max(3);
-        if points.len() >= 3 {
+        let steps = points.len();
+        if steps >= 3 {
             for k in 0..steps {
-                sheet.line(points[k], points[(k + 1) % steps], CRACK_WIDE);
+                let (from, to) = (points[k], points[(k + 1) % steps]);
+                if from.1.max(to.1) >= CRACK_FROM {
+                    sheet.line(from.0, to.0, CRACK_WIDE);
+                }
             }
         }
-        // Short cracks out from it, toward the edge.
-        let runs = (steps / 4).max(4);
+        // Cracks out from it, toward the edge, where there is ice to go.
+        let cracked: Vec<usize> = (0..steps).filter(|&k| points[k].1 >= CRACK_FROM).collect();
+        let runs = if cracked.is_empty() { 0 } else { (cracked.len() / 4).max(4) };
         for _ in 0..runs {
-            let Some(&from) = points.get(dice.usize(..points.len().max(1))) else {
-                break;
-            };
+            let (from, _) = points[cracked[dice.usize(..cracked.len())]];
             let out = from.normalize_or(Vec2::X);
-            let room = (reach(out) * size - from.length()).max(0.0);
-            let long = (CRACK_OUT * (0.4 + dice.f32() * 0.6)).min(room * 0.8);
+            let room = (floe.reach_in(turn, out) - from.length()).max(0.0);
+            let long = (CRACK_OUT.max(CRACK_OUT_SHARE * room) * (0.4 + dice.f32() * 0.6)).min(room * 0.8);
             if long > 0.1 {
-                let bend = out.perp() * (dice.f32() - 0.5) * long * 0.6;
-                let middle = from + out * long * 0.5 + bend;
+                // Bent at its middle, where the bend keeps it on the ice
+                // that goes (beside a bite's end it may not).
+                let straight = from + out * long * 0.5;
+                let bent = straight + out.perp() * (dice.f32() - 0.5) * long * 0.6;
+                let middle = if floe.holds(bent, turn) && !floe.holds(bent, turn + 1) { bent } else { straight };
                 sheet.line(from, middle, CRACK_WIDE * 0.8);
                 sheet.line(middle, from + out * long, CRACK_WIDE * 0.6);
             }
         }
-    } else {
+    } else if !now.is_empty() {
         // Nothing will be left: cracks from the middle out.
         for k in 0..7 {
             let angle = (k as f32 + dice.f32() * 0.6) * TAU / 7.0;
             let way = Vec2::from_angle(angle);
-            let out = way * reach(way) * size * 0.9;
+            let out = way * floe.reach_in(turn, way) * 0.9;
             let middle = out * 0.5 + out.perp() * (dice.f32() - 0.5) * 0.3;
             sheet.line(Vec2::ZERO, middle, CRACK_WIDE);
             sheet.line(middle, out, CRACK_WIDE * 0.7);
         }
     }
-    sheet.mesh()
+    (!sheet.is_empty()).then(|| sheet.mesh())
 }
 
-/// The band of `floe`'s ice from its outline at `inner` to its outline at
-/// `outer` (shares of the island), lying on it: the ice that will break
-/// off, or, from none, all of the ice at `outer`.
-fn band_mesh(floe: &Floe, inner: f32, outer: f32) -> Mesh {
+/// The ice between two of an island's outlines, lying on it: from `inner`
+/// (the later turn's, each point on the way its point of `outer` is on) out
+/// to `outer`, the ice that will break off, whatever its shape; or, with no
+/// `inner`, all of the ice within `outer`, round the middle the island was
+/// thrown round. None where there is nothing between them.
+fn band_mesh(inner: &[Vec2], outer: &[Vec2]) -> Option<Mesh> {
     let mut sheet = Sheet::default();
-    let rim = floe.rim();
-    for k in 0..rim.len() {
-        let (a, b) = (rim[k], rim[(k + 1) % rim.len()]);
-        if inner > 0.0 {
-            sheet.quad(a * inner, a * outer, b * outer, b * inner);
-        } else {
-            sheet.triangle(Vec2::ZERO, a * outer, b * outer);
+    let count = outer.len();
+    for k in 0..count {
+        let j = (k + 1) % count;
+        if inner.len() != count {
+            sheet.triangle(Vec2::ZERO, outer[k], outer[j]);
+        } else if outer[k].distance_squared(inner[k]) > 1e-8 || outer[j].distance_squared(inner[j]) > 1e-8 {
+            sheet.quad(inner[k], outer[k], outer[j], inner[j]);
         }
     }
-    sheet.mesh()
+    (!sheet.is_empty()).then(|| sheet.mesh())
 }
 
 /// A flat sheet lying on the ground (x, z), built of triangles facing up.
@@ -1663,6 +1768,12 @@ struct Sheet {
 }
 
 impl Sheet {
+    /// Whether nothing has been put into it: a mesh of it would have no
+    /// corners, which must never be made.
+    fn is_empty(&self) -> bool {
+        self.points.is_empty()
+    }
+
     /// The triangle `a`, `b`, `c`, whichever way round, facing up.
     fn triangle(&mut self, a: Vec2, b: Vec2, c: Vec2) {
         let first = self.points.len() as u32;
@@ -1841,38 +1952,68 @@ mod tests {
 
     #[test]
     fn the_cracks_lie_where_the_ice_will_break_and_never_past_its_edge() {
-        for seed in 0..12 {
+        let mut drawn = 0;
+        for seed in 0..40 {
             let floe = Floe::thrown(seed);
             for turn in 1..=rules::LAST_TURN {
-                let (next, now) = (rules::size_after(turn), rules::size_in(turn));
-                let mesh = crack_mesh(&floe, next, now, u64::from(turn));
+                let mesh = crack_mesh(&floe, turn, u64::from(turn));
+                // Always some where a good deal of ice goes, and in the last
+                // turn, when all of it does.
+                let goes = floe.rim_in(turn).iter().zip(floe.rim_in(turn + 1)).map(|(now, next)| now.length() - next.length()).fold(0.0f32, f32::max);
+                if turn == rules::LAST_TURN || goes > 0.3 {
+                    assert!(mesh.is_some(), "seed {seed} turn {turn}");
+                }
+                let Some(mesh) = mesh else {
+                    continue;
+                };
+                drawn += 1;
                 let all = triangles(&mesh);
-                assert!(!all.is_empty(), "seed {seed} turn {turn}");
+                assert!(!all.is_empty(), "seed {seed} turn {turn}: never a mesh with nothing in it");
                 for at in all.iter().flatten() {
                     // On the ice there is now, but for how far a crack wanders
                     // and how wide it is.
-                    assert!(floe.depth(*at, now) > -(CRACK_WANDER + CRACK_WIDE), "seed {seed} turn {turn}: {at}");
+                    assert!(floe.depth(*at, turn) > -(CRACK_WANDER + CRACK_WIDE), "seed {seed} turn {turn}: {at}");
+                    // And on the ice that goes, or along its line: nowhere
+                    // well inside what will be left, while anything will be.
+                    if floe.deepest(turn + 1) > 0.15 {
+                        assert!(floe.depth(*at, turn + 1) < CRACK_WANDER + CRACK_WIDE, "seed {seed} turn {turn}: {at} on ice that stays");
+                    }
                 }
             }
         }
+        assert!(drawn > 40 * 10, "{drawn} turns with cracks");
+        // Past the last turn there is no ice, and nothing to crack.
+        assert!(crack_mesh(&Floe::thrown(3), rules::LAST_TURN + 1, 0).is_none());
     }
 
     #[test]
     fn the_band_that_will_break_is_the_ice_between_the_two_outlines() {
-        for seed in 0..12 {
+        for seed in 0..40 {
             let floe = Floe::thrown(seed);
-            let (inner, outer) = (rules::size_after(3), rules::size_in(3));
-            let band = triangles(&band_mesh(&floe, inner, outer));
-            assert!(!band.is_empty());
-            // Its middle is on the ice there is, and not on what is left.
-            for [a, b, c] in band.iter().step_by(7) {
-                let middle = (*a + *b + *c) / 3.0;
-                assert!(floe.depth(middle, outer) > -1e-3 && floe.depth(middle, inner) < 1e-3, "seed {seed}: {middle}");
+            for turn in [1, 3, 7] {
+                let band = triangles(&band_mesh(floe.rim_in(turn + 1), floe.rim_in(turn)).expect("some ice goes in every break"));
+                assert!(!band.is_empty());
+                // Its middle is on the ice there is, and not on what is left.
+                for [a, b, c] in band.iter().step_by(7) {
+                    let middle = (*a + *b + *c) / 3.0;
+                    assert!(floe.depth(middle, turn) > -1e-3 && floe.depth(middle, turn + 1) < 1e-3, "seed {seed} turn {turn}: {middle}");
+                }
+                // Facing up, as everything lying on the ice is.
+                for [a, b, c] in &band {
+                    assert!((*b - *a).perp_dot(*c - *a) <= 1e-6, "seed {seed}");
+                }
+                // And all of it: as much ice as the break takes.
+                let area: f32 = band.iter().map(|[a, b, c]| 0.5 * (*b - *a).perp_dot(*c - *a).abs()).sum();
+                let whole = |turn: u16| {
+                    let rim = floe.rim_in(turn);
+                    0.5 * (0..rim.len()).map(|k| rim[k].perp_dot(rim[(k + 1) % rim.len()])).sum::<f32>()
+                };
+                assert!((area - (whole(turn) - whole(turn + 1))).abs() < 0.02 * whole(turn), "seed {seed} turn {turn}: {area}");
             }
-            // Facing up, as everything lying on the ice is.
-            for [a, b, c] in &band {
-                assert!((*b - *a).perp_dot(*c - *a) <= 1e-6, "seed {seed}");
-            }
+            // All of the ice, with nothing inside it; and of no ice, nothing.
+            assert!(band_mesh(&[], floe.rim_in(5)).is_some());
+            assert!(band_mesh(&[], floe.rim_in(rules::LAST_TURN + 1)).is_none());
+            assert!(band_mesh(floe.rim_in(3), floe.rim_in(3)).is_none());
         }
     }
 
@@ -1900,21 +2041,30 @@ mod tests {
         for ((from, to), count) in &sides {
             assert_eq!(sides.get(&(*to, *from)), Some(count), "an open side");
         }
-        // As drawn: a mesh with something in it, every corner with a normal.
-        let mesh = island_mesh(&floe);
+        // As drawn: a mesh with something in it, every corner with a normal;
+        // and in every later turn the ice of that turn, its top within the
+        // turn's outline and reaching it.
+        let mesh = island_mesh(floe.rim(), floe.furthest());
         assert!(!triangles(&mesh).is_empty());
         assert_eq!(mesh.count_vertices(), 4 * floe.rim().len() + 2);
+        for turn in 2..=rules::LAST_TURN {
+            let mesh = island_mesh(floe.rim_in(turn), floe.furthest());
+            assert_eq!(mesh.count_vertices(), 4 * floe.rim().len() + 2, "turn {turn}");
+            let furthest = triangles(&mesh).iter().flatten().map(|at| at.length()).fold(0.0f32, f32::max);
+            assert!((furthest - floe.furthest_in(turn)).abs() < 1e-3, "turn {turn}: {furthest}");
+            for at in triangles(&mesh).iter().flatten() {
+                assert!(floe.depth(*at, turn) > -1e-3, "turn {turn}: {at}");
+            }
+        }
     }
 
     #[test]
     fn the_ice_breaks_into_pieces_of_every_size_that_go_all_the_way_round() {
         let floe = Floe::thrown(11);
         for turn in 1..=rules::LAST_TURN {
-            let (inner, outer) = (rules::size_after(turn), rules::size_in(turn));
-            let middle = (outer + inner) * 0.5;
             let mut dice = fastrand::Rng::with_seed(u64::from(turn));
             let began = 1.3;
-            let pieces = pieces_round(&floe, middle, began, &mut dice);
+            let pieces = pieces_round(&floe, turn, began, &mut dice);
             assert!(pieces.len() >= 2, "turn {turn}");
             // Round the whole rim, one after another, none a sliver.
             assert_eq!(pieces[0].0, began);
@@ -1922,7 +2072,10 @@ mod tests {
             for pair in pieces.windows(2) {
                 assert_eq!(pair[0].1, pair[1].0);
             }
-            let out = |angle: f32| (floe.reach_toward(Vec2::from_angle(angle)) * middle).max(0.3);
+            let out = |angle: f32| {
+                let way = Vec2::from_angle(angle);
+                (0.5 * (floe.reach_in(turn, way) + floe.reach_in(turn + 1, way))).max(0.3)
+            };
             let lengths: Vec<f32> = pieces.iter().map(|(from, to)| (to - from) * out((from + to) * 0.5)).collect();
             assert!(lengths.iter().all(|&long| long > 0.2 * PIECE_LONG.0), "turn {turn}: {lengths:?}");
             if pieces.len() > 6 {
@@ -1931,27 +2084,42 @@ mod tests {
             }
             // And each piece is solid, never a mesh with nothing in it,
             // facing out all round.
-            let (from, to) = pieces[0];
-            let (mesh, middle) = piece_mesh(&floe, inner, outer, from, to, 0.6, &mut dice);
-            let Some(bevy::mesh::VertexAttributeValues::Float32x3(points)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
-                panic!("positions");
-            };
-            assert!(!points.is_empty());
-            let Some(bevy::mesh::VertexAttributeValues::Float32x3(normals)) = mesh.attribute(Mesh::ATTRIBUTE_NORMAL) else {
-                panic!("normals");
-            };
-            let Some(Indices::U32(indices)) = mesh.indices() else {
-                panic!("indices");
-            };
-            for three in indices.chunks(3) {
-                let [a, b, c] = [0, 1, 2].map(|k| Vec3::from_array(points[three[k] as usize]));
-                let facing = Vec3::from_array(normals[three[0] as usize]);
-                let turning = (b - a).cross(c - a);
-                assert!(turning.dot(facing) >= -1e-6, "turn {turn}: a face turned inward");
+            for &(from, to) in pieces.iter().take(3) {
+                let (mesh, middle) = piece_mesh(&floe, turn, from, to, 0.6, &mut dice);
+                let Some(bevy::mesh::VertexAttributeValues::Float32x3(points)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+                    panic!("positions");
+                };
+                assert!(!points.is_empty());
+                let Some(bevy::mesh::VertexAttributeValues::Float32x3(normals)) = mesh.attribute(Mesh::ATTRIBUTE_NORMAL) else {
+                    panic!("normals");
+                };
+                let Some(Indices::U32(indices)) = mesh.indices() else {
+                    panic!("indices");
+                };
+                for three in indices.chunks(3) {
+                    let [a, b, c] = [0, 1, 2].map(|k| Vec3::from_array(points[three[k] as usize]));
+                    let facing = Vec3::from_array(normals[three[0] as usize]);
+                    let turning = (b - a).cross(c - a);
+                    assert!(turning.dot(facing) >= -1e-6, "turn {turn}: a face turned inward");
+                }
+                // Built round its own middle, which is among its own corners
+                // (over the sea, for a piece that goes round a bay), and no
+                // further out than the ice reaches.
+                let (low, high) = points.iter().fold((Vec2::MAX, Vec2::MIN), |(low, high), at| {
+                    let at = Vec2::new(at[0], at[2]);
+                    (low.min(at), high.max(at))
+                });
+                assert!(low.max_element() <= 1e-4 && high.min_element() >= -1e-4, "turn {turn}: {low} to {high}");
+                assert!(middle.length() < floe.furthest_in(turn) + 0.05, "turn {turn}: {middle}");
             }
-            let way = middle.normalize_or(Vec2::X);
-            let edge = floe.reach_toward(way);
-            assert!(middle.length() > edge * inner * 0.8 - 0.2 && middle.length() < edge * outer + 0.05, "turn {turn}: {middle}");
+            // The crack begins where the most goes.
+            let began = most_goes(&floe, turn);
+            let way = Vec2::from_angle(began);
+            let goes = floe.reach_in(turn, way) - floe.reach_in(turn + 1, way);
+            for k in 0..32 {
+                let other = Vec2::from_angle(k as f32 * TAU / 32.0);
+                assert!(floe.reach_in(turn, other) - floe.reach_in(turn + 1, other) <= goes + 0.02, "turn {turn}");
+            }
         }
     }
 

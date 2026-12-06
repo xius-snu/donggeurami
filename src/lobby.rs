@@ -316,9 +316,10 @@ pub(crate) fn ai_member(seat: usize, id: u64, seats: &[Member], elsewhere: &[Mem
     }
 }
 
-/// You, standing in the middle of your plot of the town: with no server
-/// to say which yet, the plot of the first place of the order this device
-/// has thrown (`land::thrown`), another each time the app is opened.
+/// You, standing in front of your plot of the town, facing it, the camera
+/// behind you (`island::arrival_of_a_person`): with no server to say
+/// which yet, the plot of the first place of the order this device has
+/// thrown (`land::thrown`), another each time the app is opened.
 fn spawn_players(
     mut commands: Commands,
     assets: Res<AssetServer>,
@@ -391,8 +392,8 @@ pub(crate) fn spawn_player(
     venue: Venue,
     mine: bool,
 ) -> Entity {
-    // You arrive as a person does, in the town on your own plot; the
-    // computer's, where its seat arrives.
+    // You arrive as a person does, in the town in front of your own plot;
+    // the computer's, where its seat arrives.
     let at = if mine { island::arrival_of_a_person(venue, seat) } else { island::arrival(venue, seat) };
     spawn_player_at(commands, assets, member, seat, venue, mine, at)
 }
@@ -534,8 +535,10 @@ pub(crate) type Whereabouts<'w, 's> = Query<
 /// jump it was in dropped, whatever car it was riding left behind, whatever
 /// walk the computer had it on forgotten, and the leap not taken for a
 /// stride. If it is yours, the camera swings round behind you; and you
-/// arrive as a person does, in the town in the middle of your own plot
-/// (`island::arrival_of_a_person`, since 2026-11-20).
+/// arrive as a person does, in the town in front of your own plot, facing
+/// it, so that the camera looks at your land
+/// (`island::arrival_of_a_person`; since 2026-12-06, Hajun's, and in the
+/// middle of the plot from 2026-11-20 until then).
 pub(crate) fn send(
     bodies: &mut Whereabouts,
     orbit: &mut OrbitCamera,

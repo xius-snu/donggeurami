@@ -9,6 +9,7 @@ share. Dated entries, newest first.
 
 ## Contents
 
+00000. 2026-12-06: nobody holds a queue up by joining and leaving it over and over (House Builder's people alone: `docs/house-builder.md`)
 0000. 2026-12-03: at a game with a rank, everyone at the table is called by their rank (`docs/ranks.md`)
 000. 2026-11-30, latest: the selector opens while you search, its cards blocked out
 00. 2026-11-30, later still: every row of the results says its coins, the computer's too; the search's Cancel redder; what a game pays flies in back in the town
@@ -20,6 +21,49 @@ share. Dated entries, newest first.
 5. Later on the evening of 2026-11-18: Knock Off's stick anywhere, Bridge Race's grants and dynamite, Last Stand's chests struck open
 6. The evening of 2026-11-18: Bridge Wars costs 50 too, prices drawn with the coin, and twelve asks after a play
 7. Since 2026-11-18 four new games are on the selector, each played at a table
+
+## 2026-12-06: nobody holds a queue up by joining and leaving it over and over
+
+Hajun, 2026-12-05, of House Builder's queue: "(also make it so if someone
+spamming join/leave it will not reset the timer, so that the troll cannot
+stall the queue forever - i guess this applies to other queue system as
+well for the other minigames.)"
+
+Every queue waited from the last time anyone joined it before its game
+began: Bridge Wars' 10 s before the computer takes the seats left, each
+table's (`Shape::wait`), House Builder's. So one person joining and
+leaving over and over held everyone there for ever. **Now an account
+starts a queue's wait again at most once** while that queue gathers one
+game: its first join does, and coming back after leaving does nothing to
+the wait, which goes on from where it was. It is still counted in and out
+of the people there as it comes and goes. One rule, in `shared/`
+(`roundtown_net::queue::Restarts`: `join`, `leave`, `forget`), held by
+each queue: Bridge Wars' `Game::restarts` (`put`, forgotten in `wait` as
+it is found or nobody is left), each table's `Table::restarts`
+(`rewait`, which a held fee and its seat taken call once between them;
+forgotten in `find` and in `wait` with nobody there), House Builder's
+`Game::restarts`, whose wait also begins again at a leaving, once an
+account (his words; `docs/house-builder.md`). Forgotten as the game is
+found and when its queue empties (mine): the next game's is anyone's.
+
+Checked: `roundtown_net`'s test of the rule, and the server's: someone
+joining and leaving twenty times moves nothing after their first coming
+(`whoever_comes_and_goes_over_and_over_starts_the_wait_again_once_and_holds_nobody_up`
+for Bridge Wars, found 6 s after the troll first came where its last
+coming would have had it wait 10;
+`nobody_holds_a_table_up_by_joining_and_leaving_it_over_and_over` for
+Knock Off's table; House Builder's in `docs/house-builder.md`), an honest
+second and third each starting the wait again, and a game left empty
+anyone's to start again. Run hidden on the desktop against a server on
+this PC: a copy coming and going 25 times while two waited for House
+Builder held nobody (`docs/house-builder.md`); Bridge Wars' and the
+tables' queues in the server's tests alone.
+
+Mine: once an account, per game gathered; forgotten as it is found or
+empties; at a table, a fee held and its seat then taken one coming; the
+tables' wait counting on while too few are there, as it did (Blend In's
+and Last Stand's, whose cards are off), so that someone coming back to
+make enough can start it at once.
 
 ## 2026-12-03: at a game with a rank, everyone at the table is called by their rank
 
