@@ -7,6 +7,44 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 31 deployed (12:15:39 UTC on 2026-12-08)
+
+Hajun's asks after APK 85 (the entries of 2026-12-08 at the tops of
+`docs/bridge-wars.md`, `docs/minigames.md`, `docs/knock-off.md` and
+`docs/bag.md`), at his "then rebuild apk and push".
+
+- **Why a new number**: the end of a game of Bridge Wars says where each
+  team came and how many each seat killed (`ArenaStage::Over { winner,
+  places, kills }`), which an app of protocol 30 would read wrong. **APK
+  85 and older are told to update.** The new prizes are the server's own
+  numbers, and would have needed none.
+- **Nothing new in the database**, nothing kept that was not: the
+  database's tests not run again, nothing of them having changed, and no
+  rehearsal on the VM.
+- **Before**: nobody connected (two people played Knock Off until 11:42
+  UTC, the last leaving at 11:42:29, nobody since); the database dumped
+  to `/var/backups/roundtown/before-31-2026-12-08.dump` (68,109 bytes, the
+  twelve tables' data the night's dump has); the binary running
+  (`8a4fee0c`, protocol 30's) kept as
+  `roundtown-server.prev-2026-12-08-30`; `/etc/roundtown/env` read for the
+  knobs only tests may use (`RT_SEASON_SECS`, `RT_LAND_GRACE`,
+  `RT_LATE_SEASON`): none.
+- **Deployed** at 12:15:39 UTC (21:15 here), well before season 1 closes
+  at 15:00 UTC (00:00 on the 9th here), so that it closes it on time:
+  built here in release for the VM from the tree that is committed
+  (`90c980d5`, the same bytes on the VM). Its first start: "6 accounts
+  ... 3 bags kept, 1 signs changed", the ranks in season 1 on both sides,
+  "which ends in 9861 s", at 15:00:00 UTC; nothing else in its log but
+  its usual lines.
+- **After**: this PC's own account online from the desktop build, hidden
+  ("똥#3690 joined, in Town(0)", the town's clock the server's to within
+  13 ms), and gone again ("똥 left"), nothing wrong on either side.
+- **Rolling back** to `.prev-2026-12-08-30` would pay the old prizes and
+  end Bridge Wars with no places or kills, and APK 86 would be told to
+  update.
+
+Then APK 86 (`docs/building.md`).
+
 ## The server of protocol 30 deployed (15:00:10 UTC on 2026-12-06)
 
 Hajun's five small asks of that evening (the entries of later on

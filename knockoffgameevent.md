@@ -62,9 +62,9 @@ Knock offs (the results' score): everyone you were the last to hit in a slide, g
 
 Entry: free (since 2026-12-06; 100 until then, and 400 | 200 | 150 | 0 by place: everyone comes away with what they did)
 
-1st: +300 | 2nd: +100 | 3rd: +50 | 4th: -100 (a loss takes no balance below 0: with 50 coins, last place leaves you 0)
+1st: +400 | 2nd: +200 | 3rd: +100 | 4th: 0 (since 2026-12-08; from 2026-12-06 +300 | +100 | +50 | -100, a loss taking no balance below 0)
 
-Out at the same moment = the places they take up, shared (all four at once: +87 each)
+Out at the same moment = the places they take up, shared (all four at once: +175 each)
 
 
 

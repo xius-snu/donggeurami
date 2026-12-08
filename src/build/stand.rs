@@ -117,16 +117,24 @@ const SAID_SECS: f32 = 2.5;
 pub(crate) const BIN_A_HOUSE: bool = false;
 
 /// Your own plot of the town, while you are in the town and its plots have
-/// been read: the square of it, whether you are standing on it, or within
-/// a few steps of it (`customize::NEAR`), and whether a house of yours
-/// stands there, and is down with its walls made. **In a game of House
-/// Builder** (since 2026-11-29), from the time to build on, your plot there
-/// instead ([`Home::in_game`]): stood on, or near, only while the time to
-/// build runs, when it is yours to change.
+/// been read: the square of it, whether you are by it, on it or within
+/// [`customize::REACH`] of every side of it, where edit mode begins
+/// ([`Home::by_it`]), or within a few steps more, where it goes on
+/// (`customize::NEAR`), and whether a house of yours stands there, and is
+/// down with its walls made. **In a game of House Builder** (since
+/// 2026-11-29), from the time to build on, your plot there instead
+/// ([`Home::in_game`]): by it, or near, only while the time to build runs,
+/// when it is yours to change.
 #[derive(Resource, Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Home {
     pub yard: Option<Yard>,
-    pub on_it: bool,
+    /// On the plot, or off it by no more than [`customize::REACH`] on any
+    /// side (since 2026-12-08; Hajun: "sometime i wanna keep editing or go
+    /// into editmode even when im slightly out of it, so make it so the
+    /// activation area for that is a bigger square around ur plot, maybe
+    /// like 10m more from each sides"): the edit button is there, and a thing
+    /// comes out of the bag. On the plot alone until then.
+    pub by_it: bool,
     pub near: bool,
     house: Option<bool>,
     /// The island the plot is on: the town's, or a game's plot.
@@ -140,7 +148,7 @@ impl Default for Home {
     fn default() -> Self {
         Self {
             yard: None,
-            on_it: false,
+            by_it: false,
             near: false,
             house: None,
             venue: Venue::Town,
@@ -153,7 +161,7 @@ impl Default for Home {
 /// now.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Why {
-    /// You are not standing on your own plot.
+    /// You are not by your own plot ([`Home::by_it`]).
     OffYourLand,
     /// A house stands there already.
     OneHouse,
@@ -162,12 +170,12 @@ pub(crate) enum Why {
 }
 
 impl Home {
-    /// A plot there is nothing known of but whether you are on it or near
+    /// A plot there is nothing known of but whether you are by it or near
     /// it.
     #[cfg(test)]
-    pub(crate) fn for_tests(on_it: bool, near: bool) -> Self {
+    pub(crate) fn for_tests(by_it: bool, near: bool) -> Self {
         Self {
-            on_it,
+            by_it,
             near,
             ..default()
         }
@@ -176,7 +184,7 @@ impl Home {
     /// Whether a piece of `def` may be taken out of your bag to put down
     /// now, or why not.
     pub(crate) fn may_stand(&self, def: &PieceDef) -> Result<(), Why> {
-        if self.yard.is_none() || !self.on_it {
+        if self.yard.is_none() || !self.by_it {
             return Err(Why::OffYourLand);
         }
         match def.mount {
@@ -377,8 +385,16 @@ fn hands_off(
     }
 }
 
-/// Says which plot is yours, whether you stand on it, and whether your
-/// house is on it ([`Home`]). Written only as it changes.
+/// Whether someone standing at `at`, across the ground, is by `yard`
+/// ([`Home::by_it`]: on it, or within [`customize::REACH`] of it on every
+/// side, a square bigger than it by that), and whether near it
+/// (`customize::NEAR`, a few steps further, where edit mode goes on).
+pub(crate) fn by_and_near(yard: &Yard, at: Vec2) -> (bool, bool) {
+    (yard.holds(at, customize::REACH), yard.holds(at, customize::NEAR))
+}
+
+/// Says which plot is yours, whether you are by it, and whether your house
+/// is on it ([`Home`]). Written only as it changes.
 #[allow(clippy::type_complexity)]
 fn find_home(
     plots: Res<Plots>,
@@ -401,10 +417,11 @@ fn find_home(
         return;
     }
     // In a game of House Builder, from the time to build on: your plot
-    // there, and stood on only while that runs; and stood on from within a
-    // few steps of it, where you come to it (`roundtown_net::builder::
+    // there, and by it only while that runs; by it as by your plot in the
+    // town, which takes in where you come to it (`roundtown_net::builder::
     // arrival`), the island being yours and nothing else on it to build on
-    // (mine).
+    // (mine; within a few steps of it, where edit mode went on, until
+    // 2026-12-08).
     if let Some(plot) = your_plot.0 {
         let yard = super::game_yard();
         let venue = Venue::Plot(plot);
@@ -413,11 +430,11 @@ fn find_home(
             .ok()
             .filter(|(.., here)| **here == venue && building.0 == Some(plot))
             .map(|(at, ..)| at.translation.xz());
-        let by_it = at.is_some_and(|at| yard.holds(at, customize::NEAR));
+        let (by_it, near) = at.map_or((false, false), |at| by_and_near(&yard, at));
         home.set_if_neq(Home {
             yard: Some(yard),
-            on_it: by_it,
-            near: by_it,
+            by_it,
+            near,
             house,
             venue,
             in_game: true,
@@ -426,12 +443,12 @@ fn find_home(
     }
     let mine = me.single().ok().filter(|(.., venue)| **venue == Venue::Town).and_then(|(at, seat, _)| {
         let yard = yard_of(plots.all.get(*plots.of_seat.get(seat.0)?)?);
-        let at = at.translation.xz();
-        Some((yard, yard.holds(at, 0.0), yard.holds(at, customize::NEAR)))
+        let (by_it, near) = by_and_near(&yard, at.translation.xz());
+        Some((yard, by_it, near))
     });
     home.set_if_neq(Home {
         yard: mine.map(|(yard, ..)| yard),
-        on_it: mine.is_some_and(|(_, on_it, _)| on_it),
+        by_it: mine.is_some_and(|(_, by_it, _)| by_it),
         near: mine.is_some_and(|(.., near)| near),
         house,
         venue: Venue::Town,
@@ -1142,11 +1159,11 @@ fn tapped(pointer: &EditPointer, took: bool, dialog: bool) -> bool {
 }
 
 /// Whether a tap at a thing of yours is someone's who may not know that
-/// edit mode is off: it is off, and they stand on their plot, where the
-/// button that turns it on is, and are not in their car, where nothing of
-/// theirs answers a tap whatever the mode ([`hands_off`]).
+/// edit mode is off: it is off, and they are by their plot, where the
+/// button that turns it on is ([`Home::by_it`]), and are not in their car,
+/// where nothing of theirs answers a tap whatever the mode ([`hands_off`]).
 fn at_a_loss(customize: &Customize, home: &Home, driving: bool) -> bool {
-    !customize.on() && home.on_it && !driving
+    !customize.on() && home.by_it && !driving
 }
 
 /// Whether a tap at `at` on the screen is on a thing of yours: the ray
@@ -1351,17 +1368,48 @@ mod tests {
     }
 
     #[test]
+    fn edit_mode_begins_ten_metres_out_from_every_side_of_your_plot_and_goes_on_three_more() {
+        // (Since 2026-12-08: on the plot alone, and three metres past it,
+        // until then.) A plot 24 m across, turned an eighth to the world.
+        let front = Vec2::new(1.0, 1.0).normalize();
+        let yard = yard(front);
+        let side = Vec2::new(-front.y, front.x);
+        let out = |along: Vec2, metres: f32| yard.middle + along * (yard.half + metres);
+        assert_eq!(customize::REACH, 10.0);
+        assert_eq!(customize::NEAR, 13.0);
+        for along in [front, -front, side, -side] {
+            // On it, by its edge, and nine metres out: by it.
+            assert_eq!(by_and_near(&yard, yard.middle), (true, true));
+            assert_eq!(by_and_near(&yard, out(along, -0.5)), (true, true));
+            assert_eq!(by_and_near(&yard, out(along, 9.9)), (true, true));
+            // Eleven out: no longer by it, but edit mode goes on.
+            assert_eq!(by_and_near(&yard, out(along, 10.1)), (false, true));
+            assert_eq!(by_and_near(&yard, out(along, 12.9)), (false, true));
+            // Thirteen and more: neither.
+            assert_eq!(by_and_near(&yard, out(along, 13.1)), (false, false));
+        }
+        // A square, not a ring: its corner reaches as far out along each
+        // side, further off its middle.
+        let corner = yard.middle + (front + side) * (yard.half + 9.9);
+        assert_eq!(by_and_near(&yard, corner), (true, true));
+        assert!(corner.distance(yard.middle) > (yard.half + customize::REACH) * 1.3);
+        // You arrive in the town two metres out from your plot's front:
+        // by it, the button there at once.
+        assert!(roundtown_net::land::ARRIVES_OUT < customize::REACH);
+    }
+
+    #[test]
     fn a_thing_comes_out_of_the_bag_only_onto_your_own_plot_one_house_to_it_and_doors_into_a_house() {
         let on_it = Home {
             yard: Some(yard(Vec2::NEG_Y)),
-            on_it: true,
+            by_it: true,
             near: true,
             house: None,
             ..default()
         };
         let (lamp, house, door, window) = (def("streetlamp"), def("square_house"), def("classic_door"), def("wide_window"));
-        // Off your plot, and anywhere but the town, nothing.
-        for home in [Home::default(), Home { on_it: false, ..on_it }] {
+        // Not by your plot, and anywhere but the town, nothing.
+        for home in [Home::default(), Home { by_it: false, ..on_it }] {
             for def in [lamp, house, door] {
                 assert_eq!(home.may_stand(def), Err(Why::OffYourLand));
             }
@@ -1679,8 +1727,9 @@ mod tests {
         let off = Customize::default();
         let (on_it, beside_it) = (Home::for_tests(true, true), Home::for_tests(false, true));
         assert!(at_a_loss(&off, &on_it, false));
-        // In your car nothing answers a tap whatever the mode; and a step
-        // off your plot the button is not there to point at.
+        // In your car nothing answers a tap whatever the mode; and further
+        // off your plot than the button is there, it is not there to point
+        // at.
         assert!(!at_a_loss(&off, &on_it, true));
         assert!(!at_a_loss(&off, &beside_it, false));
         // In edit mode a tap picks the thing up, or paints it.

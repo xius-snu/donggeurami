@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+00000000. On 2026-12-08 the end of a game is a scoreboard of everyone, by their team's place and then their kills, with Exit and Play again and the town after 15 s; kills are counted; the places pay 1,000, 500, 250 and nothing
 0000000. On 2026-12-07 the trap's two models are in git, being Hajun's own; and the computer's players keep no further off a trap they cannot see
 000000. Later on 2026-12-06 the trap costs one amethyst, is as big as Hajun made it, is plain to its team in the air and lying, and the computer's players of other teams know nothing of it; the blindness trap says "Someone walked into your blind trap!"; nothing to join, and the places pay 300, 100, 50 and -100
 00000. On 2026-12-06 there is a trap to throw, which holds whoever of another team steps on it ten seconds where they stand; and the computer's players lay it
@@ -82,6 +83,96 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **On 2026-12-08 the end of a game is a scoreboard of everyone, by
+  their team's place and then their kills, with Exit and Play again and
+  the town after 15 s; kills are counted; the places pay 1,000, 500, 250
+  and nothing** (Hajun, with APK 85 out: "at the end of bridgewars on win
+  screen, rn it shows 5s timer before exiting. but i think it should
+  instead show an unclosable scoreboard panel similar as knockoff that
+  shows 8 ppl's stats ordered by coin reward (so team's place) first and
+  then by killcount. so #1&#2 is both the winning team ppl, but #1 is the
+  person with more kills than #2, and #3&#4 is the 2nd place team, and
+  again #3 is more kill than #4 and so on until #8. and so #1 and #2 would
+  be same coin reward. and #3 and #4 same coin reward. and also the same
+  exit/play again button as knockoff, with similar timer for auto going
+  to lobby. and also i guess you can still use ur joystick/move around and
+  press the buttons that is not covered by the scoreboard even in that end
+  screen. but no confetti animation thing"; and "for bridge wars make it
+  so 1st: 1000 coins, 2nd: 500 coins, 3rd: 250 coins, 4th: 0 coins").
+  Protocol 31, the server deployed (`docs/online.md`); APK 86.
+  - **Kills are counted**, by seat, by one rule for the server and for a
+    device offline (`bridge_wars::count_kill`): a death the chat puts
+    down to someone of another team, whoever has what the dead held
+    (`takes_spoils`): by a hand, a sword, a fireball or a stick of
+    dynamite, or knocked off the world. A fall alone, a bus, an anchor's
+    laser, a zombie and a teammate's blast are nobody's kill (mine: as
+    the spoils go). Nothing counted them until now.
+  - **The end says where each team came and how many each seat killed**
+    (`ArenaStage::Over { winner, places, kills }`), the places as they
+    are paid (`places`, by when each team went out; `rules::prizes`).
+    That is the new number.
+  - **The scoreboard** (`src/arena/scores.rs`, made of `src/window.rs`'s
+    pieces as Knock Off's results are): two seconds after the end
+    (`scores::AFTER`, as a table's results wait), the end's headline
+    across the screen meanwhile ("Victory!"), for whoever is out now
+    too. Along its top "Bridge Wars: results" and who won, "Team Red
+    wins!", in their colour; then "#1" to "#8", a row to each seat, by
+    where its team came and then by how many it killed, a tie by team
+    and then by seat (mine): the name in its team's colour, the rank
+    before it in a rated game, its kills under "Kills", and what its
+    place paid, "+1,000" with the coin, the computer's what the place
+    pays a person, as Knock Off's results show the computer's; your own
+    row picked out as a table's is; "Back to the town in 0:13" counting
+    down; Exit, dark red, and Play again, green, as Knock Off's Leave and
+    Play again are ("Exit", Hajun's word here and the out panel's, mine:
+    `words.arena.exit`). **No cross: nothing closes it.** **Nor is it a
+    dialog**: you walk, jump and press whatever it does not stand over
+    (on a screen of Hajun's phone's shape, about 2.2 to 1, the stick, the
+    jump, the sword, the plank, the chat's bubble and the minimap all
+    stand clear of it, the jump by a hair; on a squarer one it stands over
+    the edges of the stick and the jump, and a press there is its own, as
+    on any window). No confetti (Bridge Wars never had any).
+  - **What gives way to it**: the board top centre, whose clock was the
+    "5s timer", shows nothing once the game is over (`show_board`); the
+    panel of whoever is out ("You're out!", "Your team placed 3rd!",
+    `out`) goes as the game ends, the scoreboard saying it all, and so
+    the end's headline is theirs as it is everyone's (it went to them on
+    that panel from 2026-12-03; `hud::HeadlineSystems`: the panel goes
+    before a headline put up that frame could be hushed by it); the
+    words over the dead; names over heads under it (`tags::HidesNames`);
+    the headline as it comes up (`hud::HushesHeadlines`); and your
+    prize's line, "+1,000", which is on your row.
+  - **Fifteen seconds** to the town (`RESULTS_SECS`, 6 until now; a
+    table's results are up 15), the server taking everyone still there
+    back as it did; Exit leaves at once and Play again searches for the
+    next game, online and offline, as the panel's buttons did.
+  - **1,000, 500, 250 and nothing** (`bridge_wars::PRIZES`), teams that
+    tie sharing what their places pay, toward nothing (two first, 750
+    each; all four, 437); nothing to join still, and nothing to lose now.
+    A card of the selector would say 1,000 should its costs be shown
+    again (`games::COSTS_IN_THE_FOOT`, off).
+  Checked: `roundtown_net`'s tests (a kill counted to whoever of another
+  team made it and to nobody else, a zombie's and a teammate's to nobody;
+  the prizes at every tie); the server's (a game stepped as the server
+  steps it, to its end, telling the room where each team came and what
+  each seat killed; everything a game pays); the device's (the rows by
+  place, kills, team and seat, each paid its team's coins; the board up
+  two seconds after the end, counting down, its two buttons and nothing
+  else to press, gone with the game; the out panel gone at the end). Run
+  hidden on the desktop with a throwaway driver since taken out: offline
+  by day and by night, a game won, the headline and then the board with
+  kills made up for each seat, walked and jumped under it, the town
+  after its 15 s by itself, and Play again into the next game; out
+  before the end, "You're out!", then "Victory!" and the board, Exit to
+  the town and the +1,000 flying in; and one copy against a server on
+  this PC (`RT_ARENA_FROM=1080`), a game the server played to its end,
+  its places on the board, the rank before each name, Exit. Kills made
+  by people online by the tests alone: that game's deaths were zombies'
+  and falls. None of it seen on a phone.
+  Mine: two seconds; the rows' sizes, smaller than a table's, for eight
+  to stand on a phone; "#1"; a tie by team and seat; the computer's rows
+  saying what their place pays; who won in the window's top; no cross;
+  "Exit"; the out panel gone at the end; what counts as a kill; 15 s.
 - **On 2026-12-07 the trap's two models are in git, being Hajun's own**
   (Hajun, asked where they came from: "the trap models are mine, i made
   them in blender"): `assets/trap_hold.glb` and `trap_active.glb`, the

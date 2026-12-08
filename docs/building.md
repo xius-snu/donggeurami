@@ -7,6 +7,45 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 86: Hajun's asks after APK 85; and the server of protocol 31 deployed
+
+2026-12-08, 21:27 here (12:27 UTC), at Hajun's "then rebuild apk and
+push". What is in it: the entries of 2026-12-08 at the tops of
+`docs/bridge-wars.md` (the scoreboard at the end, kills, the prizes),
+`docs/minigames.md` and `docs/knock-off.md` (the prizes) and
+`docs/bag.md` (edit mode's reach).
+
+- **The server first** (`docs/online.md`, at the top): deployed at
+  12:15:39 UTC and checked with this PC's own account, and only then the
+  library built. Protocol 31: **APK 85 and older are told to update** and
+  stay offline until this one is put on.
+- **From Hajun's checkout**, where the work was done, nobody else at work
+  in it; the throwaway driver of the runs taken out first, and none of
+  its own names in the library (the two "SCRATCH"es in it are Vulkan's,
+  as in APK 85's). `src/lib.rs` and `shared/src/lib.rs` touched first.
+  One build at a time: nothing else was building. `versionCode` 86, read
+  back with `aapt dump badging`; `apksigner verify` passes it. cargo ndk
+  8 m 26 s (`release-android`), stripped from 208.8 MB to 113,088,976
+  bytes (197,696 fewer than APK 85's), `GameActivity_onCreate` and the
+  eleven `MainActivity` natives in it, every one the Java declares, and
+  in it by name "Back to the town in" and "Kills" (`ui.ron`, compiled in
+  and left out of the APK as a file).
+- Gradle 29 s. **143,919,873 bytes**, 1,210 entries: 318 of the game's
+  files under `assets/`, each equal byte for byte to the one on disk, and
+  Android's own two `dexopt` profiles; against APK 85's only two entries
+  differ, the manifest and the library, which is the stripped one to the
+  byte. `assets/`, 640 files, hashed the same before the build and after
+  Gradle.
+- **Before it, on the tree as committed**: the unit tests (771 of `cargo
+  test --lib`, 403 of `-p roundtown_net`, 204 of `-p roundtown_server`;
+  the server's five of the database not run again, nothing of them
+  changed), the iPhone's type-check, and the hidden runs on the desktop
+  each entry above says, offline and in one copy against a server on
+  this PC.
+- Committed and pushed in one commit with this entry.
+- **Not installed on a phone from here**: none was attached, and nothing
+  of it has been seen on one.
+
 ## APK 85: the five small asks of the evening of 2026-12-06; and the server of protocol 30 deployed
 
 2026-12-07, 00:07 here (15:07 UTC on the 6th), at Hajun's "then build

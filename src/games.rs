@@ -1065,13 +1065,20 @@ mod tests {
     fn each_card_says_what_its_game_costs_or_why_it_is_not_to_be_had() {
         let ui = ui();
         let words = &ui.words.games;
-        // Every game on the selector costs nothing and pays first 300 since
-        // 2026-12-06 (Hajun: "i want it so it has no entrance fees, but
-        // instead, the last place is -100 coin ... adjust the 1st 2nd 3rd
-        // price accordingly so its 100 less than what it was before"); 100
-        // and 400 from 2026-11-29.
+        // Every game on the selector costs nothing since 2026-12-06 (Hajun:
+        // "i want it so it has no entrance fees, but instead, the last place
+        // is -100 coin ... adjust the 1st 2nd 3rd price accordingly so its
+        // 100 less than what it was before"), when each paid first 300; 100
+        // and 400 from 2026-11-29. Since 2026-12-08 Bridge Wars pays first
+        // 1,000 and Knock Off 400 (Hajun: "for bridge wars make it so 1st:
+        // 1000 coins ... and for knock off make it so its: 1st: 400 coins").
         for game in shown() {
-            assert_eq!((fee(game), reward(game)), (0, 300), "{game:?}");
+            let first = match game {
+                Minigame::BridgeWars => 1000,
+                Minigame::KnockOff => 400,
+                _ => 300,
+            };
+            assert_eq!((fee(game), reward(game)), (0, first), "{game:?}");
         }
         // Every game at its fee, the four's by their tables, Bridge Wars' by
         // its rules, Home Builders' its own; and each to be had with no
@@ -1098,7 +1105,9 @@ mod tests {
         };
         assert_eq!(fee.parts().1.as_deref(), Some("100"));
         assert_eq!(fee.read(), reads(&words.price, 100));
-        assert_eq!(prize(Minigame::KnockOff).read(), reads(&words.reward, 300));
+        assert_eq!(prize(Minigame::KnockOff).read(), reads(&words.reward, 400));
+        // (A thousand with its comma, as every number of coins is written.)
+        assert_eq!(prize(Minigame::BridgeWars).read(), words.reward.replace("{coins}", "O 1,000").trim());
         assert_eq!(prize(Minigame::HouseBuilder).read(), reads(&words.reward, PRIZES[0] as u32));
         // Blend In needs people, and House Builder since 2026-12-06: offline
         // neither is to be had, whatever you have; the rest are.

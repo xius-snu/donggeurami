@@ -19,20 +19,26 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-07: `PROTOCOL_VERSION` 30 (since the evening of
-2026-12-06: Hajun's five small asks after APK 84, below; so **APK 84 and
-older are told to update**), **APK 85** (`versionCode`, built 00:07 on
-2026-12-07 here, not put on a phone from here, `docs/building.md`), the
-server deployed at 15:00:10 UTC on 2026-12-06 (00:00 on the 7th in
-Korea) with everything in `server/` and `shared/` (`docs/online.md`),
-the binary before kept as `.prev-2026-12-06-29` and the database dumped
-before it (`/var/backups/roundtown/before-30-2026-12-06.dump`). **All of
-it committed and pushed, up to APK 85**, but
+As of 2026-12-08: `PROTOCOL_VERSION` 31 (since 2026-12-08: Hajun's asks
+after APK 85, below; so **APK 85 and older are told to update**), **APK
+86** (`versionCode`, built 21:27 on 2026-12-08 here, not put on a phone
+from here, `docs/building.md`), the server deployed at 12:15:39 UTC on
+2026-12-08 (21:15 in Korea, before season 1 closed at 15:00 UTC) with
+everything in `server/` and `shared/` (`docs/online.md`), the binary
+before kept as `.prev-2026-12-08-30` and the database dumped before it
+(`/var/backups/roundtown/before-31-2026-12-08.dump`). **All of it
+committed and pushed, up to APK 86**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**the five small asks of that evening** (APK 85, deployed, **none of it
-seen on a phone**): the trap at 1 amethyst, 2.5 m across as his models
+**Hajun's asks after APK 85** (APK 86, deployed, **none of it seen on a
+phone**): Bridge Wars' end a scoreboard nothing closes, everyone by their
+team's place and then their kills, Exit and Play again and the town
+after 15 s, kills counted, and its places 1,000, 500, 250 and nothing
+(`docs/bridge-wars.md`); Knock Off's 400, 200, 100 and nothing
+(`docs/minigames.md`); the edit button within 10 m of your plot
+(`docs/bag.md`). Before them, **the five small asks of the evening of
+2026-12-06** (APK 85, deployed, **none of it seen on a phone**): the trap at 1 amethyst, 2.5 m across as his models
 are, plainer to its team and unknown to the other teams' computer
 players, and the blind trap's notice its own (`docs/bridge-wars.md`); a
 sign's word chosen out of nine, nothing typed (`docs/land.md`); Knock
@@ -686,7 +692,8 @@ to try again.
   its place, which gets you out (`hud::ExitButton`; half way down the
   left edge until APK 49). By the left edge, just above half way
   down, where the chat's lines begin, which step aside of it: a house and
-  pencil while you stand on your plot, which begins changing it, and in
+  pencil while you are on your plot or within 10 m of it (since
+  2026-12-08, Hajun's: `customize::REACH`), which begins changing it, and in
   edit mode three, the house and pencil over that place, the brush in it
   and the tick under it (`hud::LeftEdge`, `src/customize.rs`, below). Under
   your balance, your gems, the two numbers one size and the gem as wide
@@ -848,7 +855,8 @@ to try again.
   yours answers a tap but in edit mode** (`src/customize.rs`, since APK
   49, Hajun's; not seen on a phone): on by the button by the left edge,
   or by bringing a thing out of your bag, and off by its tick, or by
-  going more than 3 m off your plot, into your car or out of the town.
+  going more than 13 m off your plot (3 m until 2026-12-08,
+  `customize::NEAR`), into your car or out of the town.
   **While it is on** (since APK 52, Hajun's) "Editing Mode Enabled"
   stands on a plate top centre and the edges of your plot are lit; with
   it off, a tap on a thing of yours makes the edit button beat
@@ -1015,8 +1023,9 @@ and the game is as that file has it. The rules both sides play by are
 `roundtown_net::bridge_wars` (`shared/src/lib.rs`).
 
 - **A game**: nothing to join (since 2026-12-06), each person paid by
-  their team's place, 300, 100, 50 and -100, a loss taking no balance
-  below nothing (`PRIZES`, `places`, `table::after`, `Bank::lose`), and so too in a game all its
+  their team's place, 1,000, 500, 250 and nothing (since 2026-12-08,
+  Hajun's; 300, 100, 50 and -100 from 2026-12-06; `PRIZES`, `places`),
+  and so too in a game all its
   people have left before its end, placed as it stood
   (`Game::given_up_places`, since 2026-11-30); the selector, searching from the
   town (since 2026-11-30); ten seconds after the last person joins the
@@ -1053,7 +1062,15 @@ and the game is as that file has it. The rules both sides play by are
   and then twice as many every 36 s, to fifty, all over the map
   (`zombies_at`, `zombie_spot`); at 19:30 everyone is told the end is
   coming, and at 20:00 it is a draw; the generators quicken on the way
-  (`TIMETABLE`).
+  (`TIMETABLE`). **The end is a scoreboard** (since 2026-12-08, Hajun's;
+  `src/arena/scores.rs`; not seen on a phone): two seconds after it, for
+  everyone still there, out or not, a window nothing closes, "#1" to
+  "#8" by their team's place and then their kills (`bridge_wars::
+  count_kill`: a death the chat puts down to someone of another team;
+  `ArenaStage::Over`'s `places` and `kills`), each its kills and what
+  its place pays, Exit and Play again, and the town after 15 s
+  (`RESULTS_SECS`); you walk, jump and press whatever it does not cover,
+  and the panel of whoever is out goes as the game ends.
 - **Zombies** (`roundtown_net::horde`, one mind for the server and for
   offline): each goes for whoever of the players is nearest that it can
   see, at 6 m/s, over anything that can be walked, a bridge too, and hits
@@ -1201,7 +1218,8 @@ Builder's by its first leave too. Prizes are in `docs/minigames.md`:
 since 2026-12-06 (Hajun's) nothing to join, 300 to first, every place but
 the last something and the last -100, a loss taking no balance below
 nothing (`table::LAST`, `table::after`, the server's `Bank::lose`; Bridge
-Race and Last Stand, their cards off, -50). Each game's rules are one `Game` in `shared/`, stepped by the
+Race and Last Stand, their cards off, -50); Knock Off 400, 200, 100 and
+nothing since 2026-12-08 (Hajun's, `knock_off::PRIZES`). Each game's rules are one `Game` in `shared/`, stepped by the
 server online and by the device offline.
 
 - **Blend In** (online only; 2 to 4 people, no computer): on the town's map

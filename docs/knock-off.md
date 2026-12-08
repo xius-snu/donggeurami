@@ -6,6 +6,7 @@
 
 ## Contents
 
+00000000. 2026-12-08: first 400, second 200, third 100 and last nothing (`docs/minigames.md`)
 0000000. Later on 2026-12-06, the evening: the jump, the check and the two arrows a little bigger again
 000000. The fix pass of 2026-12-06: the aim waits for the computer's thinking, knock offs go to whoever went into them, and who knocked whom onto breaking ice is said
 00000. Later still on 2026-12-06: the computer's players see the turn, take what is there, and each plays as its kind, by chance; they walk to their places before the game
@@ -22,6 +23,14 @@
 6. Later still on 2026-11-18, after a play-test: the camera comes in as the ice breaks, a hit is felt, nothing stands over the play, the ice breaks into pieces, and whoever wins has a moment
 7. Later on 2026-11-18, after a check of it: the last person to leave is paid for their place online too, where you came is the game's own word for it, a device that comes back is held ready if it was, and every slide begins on every device the moment it begins
 8. Since 2026-11-18 Knock Off is a game people play, online and offline: four on a disc of ice in the sea, everyone aiming at once in secret and sliding at once, the ice breaking a metre a turn
+
+## 2026-12-08: first 400, second 200, third 100 and last nothing
+
+Hajun, with APK 85 out: "for knock off make it so its: 1st: 400 coins,
+2nd: 200 coins, 3rd: 100 coins, 4th: 0 coins." `knock_off::PRIZES`; all
+four out at once, 175 each; `knockoffgameevent.md`. The rest, with
+Bridge Wars' new prizes, is in `docs/minigames.md`. Nothing else of the
+game changed. By the tests alone; seen on no phone.
 
 ## Later on 2026-12-06, the evening: the jump, the check and the two arrows a little bigger again
 

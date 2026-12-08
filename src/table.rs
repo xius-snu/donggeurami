@@ -1843,7 +1843,7 @@ mod tests {
         };
         // What the table pays: people alone (`host`, and the server).
         results.prizes = prizes(Minigame::KnockOff, &results, &[true, false, false, true]);
-        assert_eq!(results.prizes, [50, 0, 0, 200]);
+        assert_eq!(results.prizes, [100, 0, 0, 300]);
         let rows = rows(Minigame::KnockOff, &results, &members, Some(0));
         let order: Vec<(usize, u8)> = rows.iter().map(|row| (row.seat, row.place)).collect();
         // The two tied first by seat, then the third; the empty seat not at
@@ -1851,7 +1851,7 @@ mod tests {
         assert_eq!(order, [(1, 0), (3, 0), (0, 2)]);
         // Everyone's coins: people what they were paid, the computer what
         // its place pays a person, first and second shared by the two tied.
-        assert_eq!(rows.iter().map(|row| row.prize).collect::<Vec<_>>(), [200, 200, 50]);
+        assert_eq!(rows.iter().map(|row| row.prize).collect::<Vec<_>>(), [300, 300, 100]);
         assert_eq!(rows.iter().map(|row| row.mine).collect::<Vec<_>>(), [false, false, true]);
         assert_eq!(rows[1].name, "Dubu");
         assert_eq!(rows[1].score, 9);

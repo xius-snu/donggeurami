@@ -249,11 +249,13 @@ mod tests {
         assert_eq!(numbers(Minigame::LastStand), (4, 1, false, 15.0, 5.0, 20.0, 0));
         // What first place is paid: 300 for the games on the selector since
         // 2026-12-06, 100 less than the 400 from 2026-11-29 (Hajun: "1st
-        // reward is 400"), as the fee is gone; the two whose cards are off
-        // the fee they had less than they were (110 and 400).
+        // reward is 400"), as the fee is gone; Knock Off 400 again since
+        // 2026-12-08 (Hajun: "for knock off make it so its: 1st: 400 coins");
+        // the two whose cards are off the fee they had less than they were
+        // (110 and 400).
         let first = |game| shape(game).expect("a game at a table").first;
         assert_eq!(first(Minigame::BlendIn), 300);
-        assert_eq!(first(Minigame::KnockOff), 300);
+        assert_eq!(first(Minigame::KnockOff), 400);
         assert_eq!(first(Minigame::BridgeRace), 60);
         assert_eq!(first(Minigame::LastStand), 350);
         for game in Minigame::TABLES {
@@ -306,7 +308,8 @@ mod tests {
             (Minigame::BlendIn, blend_in::prizes, 2, LAST),
             (Minigame::BlendIn, blend_in::prizes, 3, LAST),
             (Minigame::BlendIn, blend_in::prizes, 4, LAST),
-            (Minigame::KnockOff, knock_off::prizes, 4, LAST),
+            // Knock Off's last loses nothing since 2026-12-08.
+            (Minigame::KnockOff, knock_off::prizes, 4, 0),
             (Minigame::BridgeRace, bridge_race::prizes, 2, bridge_race::LOST),
             (Minigame::BridgeRace, bridge_race::prizes, 4, bridge_race::LOST),
         ];
@@ -375,8 +378,9 @@ mod tests {
             assert!(prizes(&results, &none).iter().all(|&coins| coins == 0));
         }
         // Knock Off: the person second is paid second's, though the
-        // computer came first, and the person last loses last's.
-        assert_eq!(knock_off::prizes(&results, &people), vec![100, 0, -100, 0]);
+        // computer came first, and the person last is paid last's, nothing
+        // since 2026-12-08.
+        assert_eq!(knock_off::prizes(&results, &people), vec![200, 0, 0, 0]);
         // Bridge Race: the team that came first is paid, its people alone,
         // and the other's people lose.
         let race = Results {

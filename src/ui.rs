@@ -2532,6 +2532,11 @@ pub(crate) struct ArenaWords {
     pub team_wins: String,
     pub play_again: String,
     pub exit: String,
+    /// The scoreboard at the end (`arena::scores`, since 2026-12-08): each
+    /// row's number down its left (`{number}`, 1 to 8), and what is over
+    /// the column of kills.
+    pub scores_number: String,
+    pub kills: String,
     /// What the generators make, as each is called in a line about it.
     pub silver: String,
     pub gold: String,

@@ -17,15 +17,16 @@
 //!   either way; Exit, and **Spectate** where Play again was. Whoever the
 //!   teammate is, a friend, a stranger or the computer's (mine: he spoke of
 //!   a group).
-//! - **your team out, or the game over** ([`Says::Done`]): **"Your team
-//!   placed 3rd!"**, under "You're out!" or, the game over, under who won;
-//!   Exit and Play again, as ever. Where the place is not known (below),
-//!   what the panel said until now.
+//! - **your team out** ([`Says::Done`]): **"Your team placed 3rd!"**,
+//!   under "You're out!"; Exit and Play again, as ever. Where the place is
+//!   not known (below), what the panel said until now.
 //!
-//! The game's result is the panel's to say for whoever is out, where a
-//! headline stood behind it until now; whoever is still standing at the end
-//! has the headline as before, "Victory!" being first place said already
-//! (mine).
+//! **The game over, the panel goes** (since 2026-12-08): the result is
+//! across the screen for everyone, out or not ("Victory!"), and a moment
+//! later the scoreboard is up for everyone still in the game (`scores`,
+//! Hajun's), with who won and every seat's place, kills and coins. Until
+//! then the panel said who won over where your team came, for whoever was
+//! out, and whoever was still standing had the headline alone.
 //!
 //! **Looking on** ([`look_on`], [`Strip`]): Spectate takes the panel away
 //! and puts the camera over your teammate (`crate::Lookout`), going to them
@@ -53,7 +54,7 @@ use bevy::prelude::*;
 use bevy_replicon::prelude::Remote;
 use roundtown_net::{ARENA_SEATS, ARENA_TEAMS, Member, arena_team};
 
-use super::{Ask, AsksFor, Game, InArena, Stage, result_line};
+use super::{Ask, AsksFor, Game, InArena};
 use crate::builder;
 use crate::ui::{UiChanged, fill, ui};
 use crate::window;
@@ -114,28 +115,25 @@ pub(super) enum Says {
     /// look on at them, or go. `paid`: the game goes on without you and
     /// pays you as your team comes, which it does online.
     MateOn { mate: usize, paid: bool },
-    /// Your team out, or the game over: where it came, if that is known;
-    /// and, the game over, who won it (none, a draw).
-    Done { place: Option<u8>, over: Option<Option<u8>> },
+    /// Your team out: where it came, if that is known.
+    Done { place: Option<u8> },
 }
 
 /// What the panel is to say now, if it is to be up: out for good, in a game
-/// that is yours to play, and not looking on at a teammate still in it.
+/// that is yours to play and not over, and not looking on at a teammate
+/// still in it. Over, the scoreboard is up instead (`scores`, since
+/// 2026-12-08).
 pub(super) fn says(game: &Game) -> Option<Says> {
-    if !game.out_of_it() {
+    if !game.out_of_it() || game.over() {
         return None;
     }
-    let over = match game.stage {
-        Stage::Over { winner, .. } => Some(winner),
-        _ => None,
-    };
     match game.mate_in_play() {
-        Some(_) if over.is_none() && game.spectating => None,
-        Some(_) if over.is_none() => Some(Says::MateOn {
+        Some(_) if game.spectating => None,
+        Some(_) => Some(Says::MateOn {
             mate: game.mate(),
             paid: game.online,
         }),
-        _ => Some(Says::Done { place: game.placed, over }),
+        None => Some(Says::Done { place: game.placed }),
     }
 }
 
@@ -193,7 +191,8 @@ pub(crate) fn placed_line(place: u8) -> String {
 /// The panel in the middle of the screen while you are out, and what it
 /// says ([`Says`]). (The end had one for everyone for a day; Hajun found a
 /// "times up popup" in the way and had it taken out, 2026-11-09: the end
-/// is a headline for whoever is still standing.)
+/// was a headline for whoever was still standing, until he asked for the
+/// scoreboard, 2026-12-08, `scores`.)
 #[derive(Component)]
 pub(super) struct Panel(Says);
 
@@ -260,13 +259,12 @@ fn written(game: &Game, says: Says) -> (Vec<Line>, Ask, String) {
             }
             (lines, Ask::Spectate, words.spectate.clone())
         }
-        Says::Done { place, over } => {
-            let result = over.map(result_line);
+        Says::Done { place } => {
             let lines = match place {
-                // The place the headline, under how the game went, as a
+                // The place the headline, under "You're out!", as a
                 // headline across the screen has its caption over it.
-                Some(place) => vec![line(result.unwrap_or_else(|| words.out.clone())), title(placed_line(place))],
-                None => vec![title(words.out.clone()), line(result.unwrap_or_else(|| words.anchor_gone.clone()))],
+                Some(place) => vec![line(words.out.clone()), title(placed_line(place))],
+                None => vec![title(words.out.clone()), line(words.anchor_gone.clone())],
             };
             (lines, Ask::Again, words.play_again.clone())
         }
@@ -453,6 +451,7 @@ mod tests {
 
     use roundtown_net::bridge_wars as rules;
 
+    use super::super::Stage;
     use super::super::tests::a_game;
     use super::*;
 
@@ -487,7 +486,7 @@ mod tests {
         game.out[5] = true;
         game.out[4] = true;
         game.placed = Some(2);
-        assert_eq!(says(&game), Some(Says::Done { place: Some(2), over: None }));
+        assert_eq!(says(&game), Some(Says::Done { place: Some(2) }));
         assert_eq!(looked_on(&game), None);
         let (lines, asks, yes) = written(&game, says(&game).unwrap());
         let said: Vec<(&str, f32)> = lines.iter().map(|(text, size, _)| (text.as_str(), *size)).collect();
@@ -495,19 +494,19 @@ mod tests {
         assert!(third.contains(words.table.places[2].as_str()) && third != words.arena.placed, "{third:?}");
         assert_eq!(said, [(words.arena.out.as_str(), PANEL_TEXT), (third.as_str(), PANEL_TITLE)]);
         assert_eq!((asks, yes.as_str()), (Ask::Again, words.arena.play_again.as_str()));
-        // The game over: who won, over where yours came.
+        // The game over: the panel goes, the scoreboard being up for
+        // everyone (`scores`, since 2026-12-08), out or not.
         game.stage = Stage::Over { winner: Some(3), left: 5.0 };
-        let (lines, ..) = written(&game, says(&game).unwrap());
-        assert_eq!(lines[0].0, result_line(Some(3)));
-        assert_eq!(lines[1].0, third);
-        // Out with your teammate still standing as the game ends: the
-        // panel, not Spectate, the fight being over.
+        assert_eq!(says(&game), None);
+        // Out with your teammate still standing as the game ends, or
+        // looking on at them: the same.
         let mut won = a_game();
         won.out[0] = true;
         won.placed = Some(0);
         won.stage = Stage::Over { winner: Some(0), left: 5.0 };
-        assert_eq!(says(&won), Some(Says::Done { place: Some(0), over: Some(Some(0)) }));
-        assert_eq!(written(&won, says(&won).unwrap()).0[1].0, placed_line(0));
+        assert_eq!(says(&won), None);
+        won.spectating = true;
+        assert_eq!((says(&won), looked_on(&won)), (None, None));
         assert!(placed_line(0).contains(words.table.places[0].as_str()));
         // Where the place is not known, a game come back to with the team
         // out already: what the panel said before there were places.

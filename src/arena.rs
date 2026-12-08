@@ -157,6 +157,7 @@ mod laser;
 #[cfg(test)]
 mod nav_bake;
 mod out;
+mod scores;
 mod squash;
 mod watch;
 
@@ -757,6 +758,13 @@ struct Game {
     /// the team out already is not, how many teams it outlasted not being
     /// known.
     team_seen_in: bool,
+    /// How many each seat has killed (`rules::count_kill`), and, the game
+    /// over, where each team came, from 0 (`rules::places`): what the
+    /// scoreboard at the end shows (since 2026-12-08, `scores`). Offline
+    /// counted here as the chat is told of each kill; online the server's
+    /// word as the game ends (`ArenaStage::Over`).
+    kills: [u16; ARENA_SEATS],
+    places: Option<[u8; ARENA_TEAMS]>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -886,6 +894,7 @@ impl Game {
         self.last_hit.insert(victim, (by, self.elapsed, with));
         if killed {
             self.slain(victim, by, at);
+            rules::count_kill(&mut self.kills, by, victim);
         }
         (killed && victim < ARENA_SEATS).then_some(Fed(Feed::Killed {
             seat: victim as u8,
@@ -998,6 +1007,7 @@ impl Game {
             .map(|&(by, ..)| by);
         if let Some(by) = by {
             self.spoils(seat, by);
+            rules::count_kill(&mut self.kills, by, seat);
         }
         Some(Fed(match by {
             Some(by) => Feed::Knocked {
@@ -1464,7 +1474,18 @@ pub(crate) fn plugin(app: &mut App) {
                     .after(crate::move_bodies)
                     .after(fire::fly)
                     .before(crate::follow_camera),
-                (show_death, out::show, place_tags, place_anchor_bars, float_numbers, write_over_generators)
+                (
+                    show_death,
+                    // The panel of whoever is out gone, as the game ends,
+                    // before anything is hushed for it: the end's headline
+                    // is theirs too (`announce_result`).
+                    out::show.before(crate::hud::HeadlineSystems),
+                    scores::show,
+                    place_tags,
+                    place_anchor_bars,
+                    float_numbers,
+                    write_over_generators,
+                )
                     .after(crate::follow_camera),
                 // Out and looking on at your teammate: the camera over
                 // them, once everyone has moved.
@@ -1505,6 +1526,7 @@ fn say_prize(
     game: Option<Res<Game>>,
     me: Query<&Balance, With<Player>>,
     assets: Res<AssetServer>,
+    boards: Query<(), With<scores::Board>>,
     mut was: Local<Option<u32>>,
     mut commands: Commands,
 ) {
@@ -1513,10 +1535,13 @@ fn say_prize(
         return;
     };
     let now = balance.0;
+    // Nor once the scoreboard is up, which says it, with everyone's
+    // (`scores`, since 2026-12-08).
     if let Some(before) = *was
         && now > before
         && game.over()
         && !game.watched
+        && boards.is_empty()
     {
         let gold = ui().colours.gold;
         commands.spawn((
@@ -2012,7 +2037,17 @@ fn follow_round(
         ArenaStage::Waiting => Stage::Waiting { since_join: 0.0 },
         ArenaStage::Countdown => Stage::Countdown { left },
         ArenaStage::Playing => Stage::Playing { left },
-        ArenaStage::Over { winner } => Stage::Over { winner, left },
+        ArenaStage::Over { winner, places, kills } => {
+            // Where each team came and who killed how many: the server's
+            // word, for the scoreboard (`scores`).
+            if game.places != Some(places) {
+                game.places = Some(places);
+            }
+            if game.kills != kills {
+                game.kills = kills;
+            }
+            Stage::Over { winner, left }
+        }
     };
     let was = game.stage;
     game.stage = stage;
@@ -2031,12 +2066,13 @@ fn follow_round(
     for seat in 0..ARENA_SEATS {
         game.out[seat] = round.is_out(seat);
     }
-    // (After who is out: out in the very moment that ends the game, its
-    // result is the panel's to say, with where your team came, `out`. The
-    // headline stood behind the panel until 2026-12-03.)
+    // The result across the screen for everyone, out or not, a moment
+    // before the scoreboard comes up over it (`scores`), the panel of
+    // whoever is out going as the game ends (since 2026-12-08). From
+    // 2026-12-03 whoever was out had the result on that panel instead, and
+    // until then the headline stood behind the panel.
     if let Stage::Over { winner, .. } = stage
         && !matches!(was, Stage::Over { .. })
-        && !game.out_of_it()
     {
         announce_result(&mut commands, game.my_team(), winner);
     }
@@ -2478,13 +2514,15 @@ fn play(
             game.stage = match winner {
                 Some(winner) => {
                     info!("Bridge Wars: over, team {winner:?} wins");
-                    // (Out, it is the panel's to say: `out`.)
-                    if !game.out_of_it() {
-                        announce_result(&mut commands, game.my_team(), winner);
-                    }
+                    // For everyone, out or not (since 2026-12-08: the
+                    // panel of whoever is out goes as the game ends).
+                    announce_result(&mut commands, game.my_team(), winner);
                     // Your seat paid by how your team came, as the
                     // server pays online (`rules::PRIZES`); a game the
                     // computer plays alone, to be watched, nothing.
+                    // Where each team came, for the scoreboard
+                    // (`scores`), as the server says it online.
+                    game.places = Some(rules::places(&game.out_at));
                     if !game.watched {
                         let people: Vec<bool> = (0..ARENA_SEATS).map(|seat| seat == game.me).collect();
                         let paid = rules::prizes(&rules::places(&game.out_at), &people)[game.me];
@@ -2615,6 +2653,8 @@ fn open(
         spectating: false,
         placed: None,
         team_seen_in: false,
+        kills: [0; ARENA_SEATS],
+        places: None,
     }
 }
 
@@ -5311,7 +5351,9 @@ fn show_death(
         return;
     };
     *had = true;
-    let mut waiting = me.single_mut().ok().filter(|dead| dead.left.is_finite());
+    // Over, nothing is waited for: the scoreboard is up (`scores`), and
+    // nobody stands again.
+    let mut waiting = me.single_mut().ok().filter(|dead| dead.left.is_finite() && !game.over());
     // Online the server stands you up; the count is for the eye, from the
     // frame the words are up.
     if game.online
@@ -5363,6 +5405,10 @@ fn died_in(words: &str, left: f32) -> String {
 /// over every body with a team and a name that has health, its bar under
 /// its name; and over one marked [`NoBar`], its name alone, health or
 /// none (Bridge Wars' zombies, told by their team until then).
+///
+/// None under anything marked `tags::HidesNames` (since 2026-12-08: the
+/// scoreboard at the end, `scores`, which is see-through, and would have
+/// names behind it among its own), as none is under Knock Off's results.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn place_tags(
     me: Query<(&Venue, Option<&Team>), With<Player>>,
@@ -5378,6 +5424,7 @@ fn place_tags(
     mut tags: Query<(Entity, &TagOf, &mut Visibility, &mut UiTransform, &ComputedNode, &Children)>,
     parts: Query<&Children>,
     mut fills: Query<&mut Node, With<TagFill>>,
+    hiding: Query<(&ComputedNode, &UiGlobalTransform, &InheritedVisibility), (With<crate::tags::HidesNames>, Without<TagOf>)>,
     mut commands: Commands,
 ) {
     let (here, my_team) = me.single().map(|(venue, team)| (Some(*venue), team.copied())).unwrap_or((None, None));
@@ -5404,6 +5451,16 @@ fn place_tags(
     };
     let turned = eye.rotation;
     let eye = GlobalTransform::from(*eye);
+    // What no name is shown under, where it is in the window's logical
+    // pixels.
+    let hidden: Vec<Rect> = hiding
+        .iter()
+        .filter(|(.., shown)| shown.get())
+        .map(|(node, place, _)| {
+            let scale = node.inverse_scale_factor();
+            Rect::from_center_size(place.translation * scale, node.size() * scale)
+        })
+        .collect();
     for (tag, of, mut shown, mut place, node, children) in &mut tags {
         let Ok((_, body, health, team, _, dead, squashed, no_bar)) = bodies.get(of.0) else {
             commands.entity(tag).despawn();
@@ -5434,6 +5491,11 @@ fn place_tags(
             continue;
         };
         let size = node.size() * node.inverse_scale_factor();
+        let rect = Rect::from_center_size(Vec2::new(point.x, point.y - size.y * 0.5), size);
+        if hidden.iter().any(|hider| !hider.intersect(rect).is_empty()) {
+            shown.set_if_neq(Visibility::Hidden);
+            continue;
+        }
         place.set_if_neq(UiTransform {
             translation: Val2::px(point.x - size.x * 0.5, point.y - size.y),
             scale: Vec2::ONE,
@@ -5773,11 +5835,14 @@ fn show_board(
     // In the fight there is no clock (since the night of 2026-11-16;
     // Hajun: "i dont want the 25min timer to be displayed during game ...
     // the timer should only appear when its 10 second left"): the board
-    // is away until the last seconds, and up again for the count at the
-    // end, which is no longer than that.
+    // is away until the last seconds. Over, it is away too, the time to
+    // the town being the scoreboard's to say (since 2026-12-08, `scores`;
+    // until then the board was up again for the count at the end, the
+    // "5s timer" Hajun had taken out).
     let shown = match game.stage {
         Stage::Waiting { .. } | Stage::Countdown { .. } => true,
-        Stage::Playing { left } | Stage::Over { left, .. } => left <= CLOCK_FROM,
+        Stage::Playing { left } => left <= CLOCK_FROM,
+        Stage::Over { .. } => false,
     };
     let seen = if shown { Visibility::Inherited } else { Visibility::Hidden };
     for mut board in &mut boards {
@@ -6153,6 +6218,8 @@ mod tests {
         spectating: false,
         placed: None,
         team_seen_in: false,
+        kills: [0; ARENA_SEATS],
+        places: None,
     }
     }
 

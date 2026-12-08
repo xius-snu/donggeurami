@@ -90,9 +90,20 @@ use crate::ui::UiChanged;
 
 pub(crate) mod picker;
 
-/// How far off your plot edit mode lasts, in metres: a step over its edge
-/// with something in your hand does not end it.
-pub(crate) const NEAR: f32 = 3.0;
+/// How far off your plot edit mode begins, in metres, on every side of it:
+/// the edit button is there, and a thing comes out of your bag (since
+/// 2026-12-08, `build::stand::Home::by_it`; Hajun: "right now the house
+/// edit button/option disables when u step off ur plot. but sometime i
+/// wanna keep editing or go into editmode even when im slightly out of it,
+/// so make it so the activation area for that is a bigger square around ur
+/// plot, maybe like 10m more from each sides"). On the plot alone until
+/// then.
+pub(crate) const REACH: f32 = 10.0;
+/// How far off your plot edit mode lasts, in metres: a few steps past
+/// where it begins ([`REACH`]), so that a step over that line with
+/// something in your hand does not end it (3 m past the plot's edge until
+/// 2026-12-08, when it began on the plot).
+pub(crate) const NEAR: f32 = REACH + 3.0;
 /// The round button that shows the colour, beside the brush: how big, how
 /// far from the brush, and how thick its rim is, which is also the ring
 /// round the tool in hand; in shares of the short side of the screen.
@@ -644,14 +655,14 @@ fn settle(mut customize: ResMut<Customize>, in_hand: Query<(), (With<Mine>, With
 
 /// Which buttons are to be by the left edge: none anywhere but on the
 /// island your plot is on (the town, or a game's plot while you build
-/// there), out of your car; the one while you stand on your plot; and the
-/// three for as long as edit mode is on.
+/// there), out of your car; the one while you are by your plot (on it, or
+/// within [`REACH`] of it); and the three for as long as edit mode is on.
 fn shown(customize: &Customize, home: &Home, here: Option<Venue>, driving: bool) -> Shown {
     if here != Some(home.venue) || driving {
         Shown::Nothing
     } else if customize.on {
         Shown::Three(customize.tool, customize.ink)
-    } else if home.on_it {
+    } else if home.by_it {
         Shown::One
     } else {
         Shown::Nothing
@@ -1166,8 +1177,8 @@ mod tests {
         assert_eq!(dark.full().rgb(), colour(0.6, 0.7, 1.0));
     }
 
-    fn home(on_it: bool, near: bool) -> Home {
-        Home::for_tests(on_it, near)
+    fn home(by_it: bool, near: bool) -> Home {
+        Home::for_tests(by_it, near)
     }
 
     #[test]

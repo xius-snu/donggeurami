@@ -2841,15 +2841,16 @@ mod tests {
         assert_eq!(server.table(KNOCK_OFF, 0).seats.len(), 4);
         // The game is Knock Off's own, played by the clock (`knock_off`,
         // whose own tests play it through): here it is over as it says it
-        // is, seat 0 first: the person is paid first's 300 (400 for a fee of
-        // 100 until 2026-12-06), the computer nothing.
+        // is, seat 0 first: the person is paid first's 400 (since
+        // 2026-12-08; 300 from 2026-12-06, and 400 for a fee of 100 until
+        // then), the computer nothing.
         server.frame(0.1);
         assert!(server.table(KNOCK_OFF, 0).playing());
         server.table_mut(KNOCK_OFF, 0).finish(vec![0, 1, 2, 3], vec![4, 3, 2, 1], None);
         server.frame(0.1);
         let results = server.table(KNOCK_OFF, 0).results.clone().expect("how it came out");
-        assert_eq!((results.places, results.prizes), (vec![0, 1, 2, 3], vec![300, 0, 0, 0]));
-        assert_eq!((server.body(body).coins, server.balance(client)), (1300, Some(1300)));
+        assert_eq!((results.places, results.prizes), (vec![0, 1, 2, 3], vec![400, 0, 0, 0]));
+        assert_eq!((server.body(body).coins, server.balance(client)), (1400, Some(1400)));
         // And said to be over for its ranks, once: each seat a side in its
         // place, the person by their account, the computer at its level.
         let rated = played(&mut server);
@@ -2863,7 +2864,7 @@ mod tests {
         server.frame(0.1);
         assert!(played(&mut server).is_empty(), "rated once");
         let board = server.world.get::<Board>(shown).expect("the board").clone();
-        assert!(matches!(&board.stage, table::Stage::Over(shown) if shown.prizes == vec![300, 0, 0, 0]), "{board:?}");
+        assert!(matches!(&board.stage, table::Stage::Over(shown) if shown.prizes == vec![400, 0, 0, 0]), "{board:?}");
         assert_eq!(board.left, 15);
         // Fifteen seconds of results, and it closes: the computer's bodies
         // and the board go while the person is still in the room...
@@ -2876,7 +2877,7 @@ mod tests {
         assert!(matches!(server.body(body).room, Room::Town(_)));
         assert!(matches!(server.heard(client).last(), Some(Tell::Arrive { venue: Venue::Town, .. })));
         assert!(!server.world.resource::<Tables>().tables.contains_key(&(KNOCK_OFF, 0)));
-        assert_eq!(server.body(body).coins, 1300);
+        assert_eq!(server.body(body).coins, 1400);
     }
 
     #[test]
@@ -3122,8 +3123,9 @@ mod tests {
         server.table_mut(KNOCK_OFF, 0).finish(vec![0, 0, 2, 3], vec![9, 9, 4, 0], None);
         server.frame(0.1);
         let results = server.table(KNOCK_OFF, 0).results.clone().expect("how it came out");
-        assert_eq!(results.prizes, vec![200, 200, 0, 0]);
-        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (1000 + 200, 1000 + 200));
+        // First's 400 and second's 200, shared (since 2026-12-08).
+        assert_eq!(results.prizes, vec![300, 300, 0, 0]);
+        assert_eq!((server.body(body_a).coins, server.body(body_b).coins), (1000 + 300, 1000 + 300));
     }
 
     #[test]
@@ -3257,8 +3259,9 @@ mod tests {
         server.world.resource_mut::<Tables>().games.insert((KNOCK_OFF, 0), Box::new(OverAsTheyGo));
         server.ask(a, Ask::Leave);
         server.frame(0.1);
-        // Second, behind the computer: second's 200, in the town.
-        assert_eq!((server.body(body).coins, server.balance(a)), (900 + 200, Some(900 + 200)));
+        // Second, behind the computer: second's 200 (since 2026-12-08), in
+        // the town.
+        assert_eq!((server.body(body).coins, server.balance(a)), (1000 + 200, Some(1000 + 200)));
         assert!(matches!(server.body(body).room, Room::Town(_)));
         server.until(1.0, |server| !server.world.resource::<Tables>().tables.contains_key(&(KNOCK_OFF, 0)));
     }
@@ -3917,15 +3920,18 @@ mod tests {
     }
 
     #[test]
-    fn last_place_loses_a_hundred_in_the_database_and_first_is_paid() {
-        // Since 2026-12-06 (Hajun: "the last place is -100 coin, but ur
-        // balance cannot become less than 0"): a loss asked of the database,
-        // which takes it as far as the account goes (`accounts`'s own test),
-        // its line saying why; a gain given as ever.
+    fn knock_off_pays_its_places_in_the_database_and_last_place_nothing() {
+        // Since 2026-12-08 (Hajun: "for knock off make it so its: 1st: 400
+        // coins, 2nd: 200 coins, 3rd: 100 coins, 4th: 0 coins"): a gain
+        // asked of the database, its line saying why, and nothing asked for
+        // the last. From 2026-12-06 the last lost 100, a loss asked of the
+        // database, which takes it as far as the account goes, as
+        // `accounts`'s own test has it still, for a game whose last loses.
         for (places, wanted) in [
-            (vec![3, 0, 1, 2], ("lose", 100, "Knock Off loss")),
-            (vec![0, 1, 2, 3], ("credit", 300, "Knock Off prize")),
-            (vec![1, 0, 2, 3], ("credit", 100, "Knock Off prize")),
+            (vec![3, 0, 1, 2], None),
+            (vec![0, 1, 2, 3], Some(("credit", 400, "Knock Off prize"))),
+            (vec![1, 0, 2, 3], Some(("credit", 200, "Knock Off prize"))),
+            (vec![2, 0, 1, 3], Some(("credit", 100, "Knock Off prize"))),
         ] {
             let mut server = Server::new(true);
             let (a, _) = server.person(1, 1000);
@@ -3944,7 +3950,7 @@ mod tests {
                     _ => None,
                 })
                 .collect();
-            assert_eq!(asked, [wanted], "{places:?}");
+            assert_eq!(asked, wanted.into_iter().collect::<Vec<_>>(), "{places:?}");
         }
     }
 

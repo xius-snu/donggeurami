@@ -10,6 +10,7 @@ first.
 
 ## Contents
 
+000. 2026-12-08: edit mode begins anywhere within 10 m of your plot, on every side, and goes on to 13 m
 00. Later on 2026-12-06: the whole card of a house pressed to choose it
 0. 2026-12-06: the house of your plot is a setting of it, Square or Flat, chosen out of a window you cannot close, changed and its floors unlocked in its settings behind a gear; every house that lay in a bag paid back; no houses in the shop, and its doors and windows among the furniture; no deploy, no APK
 1. 2026-11-27, late: the coins in piggy banks beside the bag, put in and taken out by anyone, a deal with the database as a purchase is; a piggy bank with coins in it is not binned; server deployed, APK 63
@@ -28,6 +29,41 @@ first.
 14. 2026-11-22, afternoon: the coins' number the gems' size and the gem the coin's; a price you cannot afford in red; the box on the bag's button; APK 47
 15. 2026-11-22, later: the shop after Hajun had looked at it (both buttons always, over the picture and see-through; the price under the name; All first shown; six categories with no scrolling); APK 46
 16. 2026-11-22: the bag, its window, gems, and buildings on your plot that everyone sees; APK 45
+
+## 2026-12-08: edit mode begins anywhere within 10 m of your plot, on every side, and goes on to 13 m
+
+Hajun, with APK 85 out: "right now the house edit button/option disables
+when u step off ur plot. but sometime i wanna keep editing or go into
+editmode even when im slightly out of it, so make it so the activation
+area for that is a bigger square around ur plot, maybe like 10m more from
+each sides."
+
+- **The edit button** by the left edge is there anywhere in the square of
+  your plot grown 10 m on every side (`customize::REACH`): the plot's own
+  square, turned as the plot is (`Yard::holds`, `stand::by_and_near`,
+  `Home::by_it`, which was `on_it`). On the plot alone until now. So it
+  is there as you arrive, two metres out from your plot's front.
+- **Once on, edit mode goes on to 3 m past that** (`customize::NEAR`, 13
+  m; 3 m past the plot until now) and ends beyond it as before, what is
+  in your hand put down or back.
+- **A building out of your bag** is put down from anywhere the button is
+  (`Home::may_stand`), coming up pulled in onto the plot as it did
+  (`Yard::pull_in`); and a tap on a thing of yours beats the button from
+  there too (`at_a_loss`).
+- **House Builder's plot** the same (mine): 10 m and 13 m, where both
+  were 3 m.
+- Nothing for the server, which never asked where you stand to change
+  your plot.
+
+Checked: the unit tests
+(`edit_mode_begins_ten_metres_out_from_every_side_of_your_plot_and_goes_on_three_more`,
+the button's and the bag's), and hidden on the desktop, offline, put 9.5
+m and 10.5 m out before the plot and at its side: by it, and the button
+there, at 9.5 and not at 10.5, enlarged in the pictures; near at 12.5 m
+and not at 13.5. Not seen on a phone.
+
+Mine: the 3 m more to keep it on, as before; House Builder the same; the
+bag's buildings brought out from as far.
 
 ## Later on 2026-12-06: the whole card of a house pressed to choose it
 

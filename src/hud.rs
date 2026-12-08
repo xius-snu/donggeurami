@@ -648,10 +648,19 @@ pub(crate) fn plugin(app: &mut App) {
                 release_held,
                 repicture.after(restyle),
                 repaint,
-                (arrive, welcome, hush_welcome, hush_under, fade_headlines).chain(),
+                (arrive, welcome, hush_welcome, hush_under, fade_headlines)
+                    .chain()
+                    .in_set(HeadlineSystems),
             ),
         );
 }
+
+/// The headlines put up, hushed and faded (`arrive` to `fade_headlines`):
+/// whatever takes away something that hushes them goes before, so that one
+/// put up the frame it goes is not hushed by it (Bridge Wars' panel for
+/// whoever is out, as the game ends: `arena::out`).
+#[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct HeadlineSystems;
 
 /// The bar across the top: your name, the buttons and your balance; in a
 /// game, the game's own ([`game_bar`]). What hangs anything of its own on a

@@ -330,7 +330,14 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// says its owner's name and a word they choose from nine
 /// ([`land::Place`], [`land::Ask::Place`], [`land::Sign`] on a `Deed` and
 /// in [`land::Tell::Signed`]), where it could say words of their own.
-pub const PROTOCOL_VERSION: u32 = 30;
+///
+/// 31 since 2026-12-08 (Hajun, after APK 85: "at the end of bridgewars on
+/// win screen ... it should instead show an unclosable scoreboard panel
+/// similar as knockoff that shows 8 ppl's stats"): the end of a game of
+/// Bridge Wars says where each team came and how many each seat killed
+/// ([`ArenaStage::Over`]'s `places` and `kills`), which an app from before
+/// would read wrongly.
+pub const PROTOCOL_VERSION: u32 = 31;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -1378,8 +1385,13 @@ pub mod bridge_wars {
     pub const ANCHORS_BREAK: f32 = 840.0;
     pub const SUDDEN_DEATH: f32 = 900.0;
     /// How long the result is up at the end, in seconds, before everyone
-    /// still there is sent back to the town.
-    pub const RESULTS_SECS: f32 = 6.0;
+    /// still there is sent back to the town: the scoreboard's while, as
+    /// long as a table's results are up (Knock Off's 15, `table::Shape`'s
+    /// `results`), since 2026-12-08 (Hajun: "it should instead show an
+    /// unclosable scoreboard panel similar as knockoff ... with similar
+    /// timer for auto going to lobby"); 6 until then, with no more than
+    /// the headline up.
+    pub const RESULTS_SECS: f32 = 15.0;
     /// What a seat in a game costs, in coins, taken as you go in and given
     /// back to whoever leaves before the fight begins: nothing since
     /// 2026-12-06 (Hajun: "rn minigame has an entrance fee. i want it so it
@@ -1391,21 +1403,24 @@ pub mod bridge_wars {
     pub const FEE: u32 = 0;
     /// What each person in a game is paid at its end, in coins, by how
     /// their team came, first to fourth: the team left standing first, and
-    /// the rest by the order they went out, the last out second. Since
-    /// 2026-12-06, with nothing to join (Hajun: "the last place is -100
-    /// coin, but ur balance cannot become less than 0 ... and adjust the 1st
-    /// 2nd 3rd price accordingly so its 100 less than what it was before"):
-    /// 300, 100, 50 and -100 ([`crate::table::LAST`], taken no further than
-    /// a balance goes, [`crate::table::after`]), as Knock Off's four places,
-    /// which each came away with from 2026-11-29, when it was 100 to join
-    /// and 400, 200, 150 and nothing (Hajun then: "1st reward is 400 and
+    /// the rest by the order they went out, the last out second. **1000,
+    /// 500, 250 and nothing** since 2026-12-08 (Hajun: "for bridge wars
+    /// make it so 1st: 1000 coins, 2nd: 500 coins, 3rd: 250 coins, 4th: 0
+    /// coins"): last place loses nothing now, though a loss is still taken
+    /// no further than a balance goes, should one come back
+    /// ([`crate::table::after`]). From 2026-12-06, with nothing to join,
+    /// 300, 100, 50 and -100 ([`crate::table::LAST`]; Hajun then: "the last
+    /// place is -100 coin, but ur balance cannot become less than 0 ... and
+    /// adjust the 1st 2nd 3rd price accordingly so its 100 less than what it
+    /// was before"), what each came away with from 2026-11-29, when it was
+    /// 100 to join and 400, 200, 150 and nothing ("1st reward is 400 and
     /// also 3rd,2nd, 1st should all make a positive return, whereas last
     /// place will be just maybe 0 so u lose all 100"; the 200 and 150 mine);
     /// 130, 60, 10 and nothing for a fee of 50 until then. Teams that share
     /// a place, out in the same moment or still in at the draw, share what
     /// the places they take up pay ([`prizes`]); the computer is paid
     /// nothing.
-    pub const PRIZES: [i32; ARENA_TEAMS] = [300, 100, 50, crate::table::LAST];
+    pub const PRIZES: [i32; ARENA_TEAMS] = [1000, 500, 250, 0];
 
     /// Where each team came in a game that is over, from how far into the
     /// fight each had nobody left in play, `out_at[team]` (none: still in at
@@ -2572,6 +2587,21 @@ pub mod bridge_wars {
     /// holds nothing and takes nothing.
     pub fn takes_spoils(killer: usize, victim: usize) -> bool {
         killer < ARENA_SEATS && victim < ARENA_SEATS && killer != victim && arena_team(killer) != arena_team(victim)
+    }
+
+    /// Counts a kill to whoever is in the seat `killer` in `kills`, by seat,
+    /// for having killed whoever is in `victim` (since 2026-12-08, for the
+    /// scoreboard at the end; Hajun: "shows 8 ppl's stats ordered by coin
+    /// reward (so team's place) first and then by killcount"): every death
+    /// the chat puts down to someone, as whoever it is has what was held
+    /// ([`takes_spoils`]): killed with a hand, a sword, a fireball or a stick
+    /// of dynamite, or knocked off the world. Nobody's for a fall alone, a
+    /// bus, an anchor's laser or a zombie, nor a teammate's (mine). The
+    /// server's, and a device's offline, the same.
+    pub fn count_kill(kills: &mut [u16; ARENA_SEATS], killer: usize, victim: usize) {
+        if takes_spoils(killer, victim) {
+            kills[killer] = kills[killer].saturating_add(1);
+        }
     }
 
     /// What whoever kills someone gets of what they held (since the night
@@ -4926,8 +4956,16 @@ pub enum ArenaStage {
     /// Everyone on their island, fighting.
     Playing,
     /// Done: `winner` is the team left standing, or none, the time having
-    /// run out with more than one.
-    Over { winner: Option<u8> },
+    /// run out with more than one. And for the scoreboard everyone still
+    /// in the game is shown (since 2026-12-08, protocol 31): where each team
+    /// came, from 0, those that tie sharing a place ([`bridge_wars::places`],
+    /// what the prizes go by), and how many each seat killed
+    /// ([`bridge_wars::count_kill`]).
+    Over {
+        winner: Option<u8>,
+        places: [u8; ARENA_TEAMS],
+        kills: [u16; ARENA_SEATS],
+    },
 }
 
 /// One rung of a bridge someone has built in a game of Bridge Wars (the
@@ -8955,31 +8993,30 @@ mod tests {
     }
 
     #[test]
-    fn bridge_wars_costs_nothing_and_every_team_but_the_last_comes_out_ahead() {
+    fn bridge_wars_costs_nothing_and_pays_a_thousand_five_hundred_two_hundred_and_fifty_and_nothing() {
         use bridge_wars::{FEE, PRIZES, prizes};
-        // Hajun's rule since 2026-12-06: nothing to join, and every place
-        // 100 less than from 2026-11-29 (when first paid 400, second and
-        // third more than the fee of 100, the last nothing): first 300,
-        // second and third something, the last -100.
+        // Hajun's numbers since 2026-12-08: "for bridge wars make it so 1st:
+        // 1000 coins, 2nd: 500 coins, 3rd: 250 coins, 4th: 0 coins"; and
+        // nothing to join since 2026-12-06.
         assert_eq!(FEE, 0);
-        assert_eq!(PRIZES, [300, 100, 50, crate::table::LAST]);
-        assert_eq!(crate::table::LAST, -100);
-        assert!(PRIZES[1] > 0 && PRIZES[2] > 0);
+        assert_eq!(PRIZES, [1000, 500, 250, 0]);
+        assert!(PRIZES.iter().all(|&coins| coins >= 0), "no place loses anything");
         assert!(PRIZES.windows(2).all(|pair| pair[0] > pair[1]));
         // By seat: seats 0 and 4 are team 0, 1 and 5 team 1, and so on; the
         // computer's seats (here 4 to 7) are paid nothing, nor take anything.
         let people = [true, true, true, true, false, false, false, false];
-        assert_eq!(prizes(&[0, 1, 2, 3], &people), vec![300, 100, 50, -100, 0, 0, 0, 0]);
-        assert_eq!(prizes(&[3, 0, 2, 1], &people), vec![-100, 300, 50, 100, 0, 0, 0, 0]);
+        assert_eq!(prizes(&[0, 1, 2, 3], &people), vec![1000, 500, 250, 0, 0, 0, 0, 0]);
+        assert_eq!(prizes(&[3, 0, 2, 1], &people), vec![0, 1000, 250, 500, 0, 0, 0, 0]);
         // Two people on the winning team: each is paid.
         let two = [true, false, false, false, true, false, false, false];
-        assert_eq!(prizes(&[0, 1, 2, 3], &two), vec![300, 0, 0, 0, 300, 0, 0, 0]);
+        assert_eq!(prizes(&[0, 1, 2, 3], &two), vec![1000, 0, 0, 0, 1000, 0, 0, 0]);
         // Out in the same moment, or both still in at the draw: the places
-        // they take up, shared; all four in at the draw, a quarter of them
-        // all each. Each 100 less than it was with a fee of 100.
-        assert_eq!(prizes(&[0, 0, 2, 3], &people)[..4], [200, 200, 50, -100]);
-        assert_eq!(prizes(&[0, 0, 0, 0], &people)[..4], [87, 87, 87, 87]);
-        assert_eq!(prizes(&[0, 1, 2, 2], &people)[..4], [300, 100, -25, -25]);
+        // they take up, shared, rounded toward nothing; all four in at the
+        // draw, a quarter of them all each.
+        assert_eq!(prizes(&[0, 0, 2, 3], &people)[..4], [750, 750, 250, 0]);
+        assert_eq!(prizes(&[0, 0, 0, 0], &people)[..4], [437, 437, 437, 437]);
+        assert_eq!(prizes(&[0, 1, 2, 2], &people)[..4], [1000, 500, 125, 125]);
+        assert_eq!(prizes(&[0, 1, 1, 1], &people)[..4], [1000, 250, 250, 250]);
         // Places by how long each team lasted: the one left in first, the
         // last out second; out together, together; all still in, all first.
         use bridge_wars::places;
@@ -8988,6 +9025,31 @@ mod tests {
         assert_eq!(places(&[None, None, Some(900.0), None]), [0, 0, 3, 0]);
         // Everyone out at once (the last two fallen together): first, both.
         assert_eq!(places(&[Some(1000.0), Some(1000.0), Some(10.0), Some(20.0)]), [0, 0, 3, 2]);
+    }
+
+    #[test]
+    fn a_kill_is_counted_to_whoever_of_another_team_did_it_and_nobody_else() {
+        use bridge_wars::count_kill;
+        let mut kills = [0u16; ARENA_SEATS];
+        // Seat 0 (team 0) kills seat 1 (team 1) twice, and seat 5 (team 1)
+        // once; seat 7 (team 3) kills seat 0.
+        count_kill(&mut kills, 0, 1);
+        count_kill(&mut kills, 0, 1);
+        count_kill(&mut kills, 0, 5);
+        count_kill(&mut kills, 7, 0);
+        assert_eq!(kills, [3, 0, 0, 0, 0, 0, 0, 1]);
+        // A teammate (seat 4 is team 0, as seat 0 is), themselves, a zombie
+        // killing anyone (a seat past the players'), and anyone killing a
+        // zombie: nobody's.
+        count_kill(&mut kills, 4, 0);
+        count_kill(&mut kills, 2, 2);
+        count_kill(&mut kills, ARENA_SEATS, 3);
+        count_kill(&mut kills, 3, ARENA_SEATS + 5);
+        assert_eq!(kills, [3, 0, 0, 0, 0, 0, 0, 1]);
+        // As many as there are, and never round past the most a count holds.
+        let mut many = [u16::MAX; ARENA_SEATS];
+        count_kill(&mut many, 0, 1);
+        assert_eq!(many[0], u16::MAX);
     }
 
     #[test]

@@ -996,6 +996,13 @@
             team_wins: "{team} wins!",
             play_again: "Play again",
             exit: "Exit",
+            // The scoreboard at the end, whoever came out best first: each
+            // row's number down its left ({number} is 1 to 8), and the word
+            // over the column of kills. Its title and the time back to the
+            // town are the tables' ("results" and "back_in", further down),
+            // as Knock Off's results have them.
+            scores_number: "#{number}",
+            kills: "Kills",
             // What the generators make, as each is called in the lines
             // below.
             silver: "Silver",

@@ -9,6 +9,7 @@ share. Dated entries, newest first.
 
 ## Contents
 
+0000000. 2026-12-08: Knock Off pays 400, 200, 100 and nothing, and Bridge Wars 1,000, 500, 250 and nothing (its new scoreboard: `docs/bridge-wars.md`)
 000000. Later on 2026-12-06: nothing to join any game; last place loses 100, taking no balance below 0, and every other place pays 100 less; "Play minigames to earn coins!" along the selector's foot; protocol 30
 00000. 2026-12-06: nobody holds a queue up by joining and leaving it over and over (House Builder's people alone: `docs/house-builder.md`)
 0000. 2026-12-03: at a game with a rank, everyone at the table is called by their rank (`docs/ranks.md`)
@@ -22,6 +23,37 @@ share. Dated entries, newest first.
 5. Later on the evening of 2026-11-18: Knock Off's stick anywhere, Bridge Race's grants and dynamite, Last Stand's chests struck open
 6. The evening of 2026-11-18: Bridge Wars costs 50 too, prices drawn with the coin, and twelve asks after a play
 7. Since 2026-11-18 four new games are on the selector, each played at a table
+
+## 2026-12-08: Knock Off pays 400, 200, 100 and nothing, and Bridge Wars 1,000, 500, 250 and nothing
+
+Hajun, with APK 85 out: "also for the minigame rewards, for bridge wars
+make it so 1st: 1000 coins, 2nd: 500 coins, 3rd: 250 coins, 4th: 0
+coins. and for knock off make it so its: 1st: 400 coins, 2nd: 200 coins,
+3rd: 100 coins, 4th: 0 coins."
+
+- **Knock Off** (`knock_off::PRIZES`, `SHAPE.first` 400): 400, 200, 100
+  and nothing; seats that tie share what their places pay, toward
+  nothing (all four out at once, 175 each; second and third together,
+  150 each). Its last place loses nothing now. `knockoffgameevent.md`.
+- **Bridge Wars** (`bridge_wars::PRIZES`): 1,000, 500, 250 and nothing,
+  with the scoreboard that now ends it (`docs/bridge-wars.md`).
+- Nothing to join any game, as since 2026-12-06. Blend In, House Builder
+  (`docs/house-builder.md`) and the two games whose cards are off pay as
+  they did, their last places losing what they did. The selector's foot
+  says "Play minigames to earn coins!" still; its cards' "1st Place
+  Reward", turned off with the foot's costs (`games::COSTS_IN_THE_FOOT`),
+  would say 1,000 and 400.
+- Neither game asks the database to take anything now (`Bank::lose`):
+  last place is paid nothing.
+
+Checked: `roundtown_net`'s tests of both games' prizes and ties; the
+server's, what each place of Knock Off is paid in the database
+(`knock_off_pays_its_places_in_the_database_and_last_place_nothing`, the
+last nothing asked) and someone alone at a table paid 400; the device's,
+a table's rows and the selector's cards. Bridge Wars' 1,000 paid and
+flying in, hidden on the desktop, offline and against a server on this
+PC (`docs/bridge-wars.md`); Knock Off's in no game run here, by the tests
+alone. Seen on no phone. Nothing here was mine.
 
 ## Later on 2026-12-06: nothing to join any game; last place loses 100, taking no balance below nothing; every other place 100 less; "Play minigames to earn coins!"
 

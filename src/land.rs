@@ -74,7 +74,7 @@
 //! written there (`HOMES`, `FRONTS`), which tests here hold to the map,
 //! and which stand someone there on every one of the 48: ground under
 //! them, off the plot and near enough to begin changing it
-//! (`customize::NEAR`), nothing in their way, their sign well clear, on
+//! (`customize::REACH`), nothing in their way, their sign well clear, on
 //! no street and in no bus's lane.
 //!
 //! **The sign is solid** (Hajun, 2026-11-21: "oh sign need to be solid
@@ -1567,7 +1567,7 @@ pub(crate) mod tests {
             // enough to begin changing it from where you stand.
             assert_eq!(plot_under(at), None, "plot {number}");
             assert_eq!(roundtown_net::land::plot_at(at), Some(seat), "plot {number}");
-            assert!(ARRIVES_OUT + 0.5 < crate::customize::NEAR);
+            assert!(ARRIVES_OUT + 0.5 < crate::customize::REACH);
             // Ground under you, a step at the most from the height you
             // are put at, and no more than a step to anywhere a stride
             // round you: nothing to fall off, nothing to be stuck on.
