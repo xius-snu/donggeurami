@@ -17,6 +17,7 @@ use bevy::gltf::GltfPlugin;
 use bevy::gltf::convert_coordinates::GltfConvertCoordinates;
 use bevy::light::cluster::{ClusterConfig, GlobalClusterSettings};
 use bevy::log::LogPlugin;
+use bevy::pbr::PbrPlugin;
 use bevy::prelude::*;
 use bevy::render::view::NoIndirectDrawing;
 use bevy::window::WindowResolution;
@@ -45,6 +46,7 @@ mod land;
 mod clock;
 mod compass;
 mod customize;
+mod drivers;
 mod drive;
 mod dynamite;
 mod editor;
@@ -1654,6 +1656,7 @@ pub fn main() {
         .add_message::<Landed>()
         .add_message::<Swung>()
         .add_systems(Startup, (setup_world, cluster_lights_on_the_cpu));
+    drivers::plugin(&mut app);
     // The font everything is written in, Inter, in place of Bevy's own:
     // before anything that draws a word.
     font::plugin(&mut app);
@@ -1853,6 +1856,10 @@ fn plugins() -> PluginGroupBuilder {
     let plugins = DefaultPlugins
         .set(WindowPlugin {
             primary_window: Some(window_settings()),
+            ..default()
+        })
+        .set(PbrPlugin {
+            use_gpu_instance_buffer_builder: !drivers::cpu_preprocessing(),
             ..default()
         })
         .set(GltfPlugin {
@@ -2058,7 +2065,7 @@ fn window_settings() -> Window {
 /// The camera. The players, you among them, come from the lobby
 /// (`lobby::spawn_players`).
 fn setup_world(mut commands: Commands) {
-    commands.spawn((
+    let mut camera = commands.spawn((
         ThirdPersonCamera,
         Camera3d::default(),
         IsDefaultUiCamera,
@@ -2090,6 +2097,14 @@ fn setup_world(mut commands: Commands) {
         // "clustering dummy texture" and quits on the first frame.
         ClusterConfig::default(),
     ));
+    // On the desktop, each mesh drawn as asked for, as a phone does, to see
+    // here what a phone draws: `RT_PREPROCESSING=gpu` (`drivers`).
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if drivers::direct_draws() {
+        camera.insert(NoIndirectDrawing);
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let _ = camera;
 }
 
 /// Sorts lights into the camera's clusters on the CPU, as Bevy already does on

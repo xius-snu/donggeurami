@@ -19,18 +19,23 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-08: `PROTOCOL_VERSION` 31 (since 2026-12-08: Hajun's asks
+As of 2026-12-10: `PROTOCOL_VERSION` 31 (since 2026-12-08: Hajun's asks
 after APK 85, below; so **APK 85 and older are told to update**), **APK
-86** (`versionCode`, built 21:27 on 2026-12-08 here, not put on a phone
+87** (`versionCode`, built 02:22 on 2026-12-10 here, not put on a phone
 from here, `docs/building.md`), the server deployed at 12:15:39 UTC on
 2026-12-08 (21:15 in Korea, before season 1 closed at 15:00 UTC) with
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-08-30` and the database dumped before it
 (`/var/backups/roundtown/before-31-2026-12-08.dump`). **All of it
-committed and pushed, up to APK 86**, but
+committed and pushed, up to APK 87**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
+**Hajun's ask of 2026-12-10** (APK 87, no deploy, **not seen on a
+phone**): everyone's body drawn on his Galaxy Tab S8 Ultra, whose Adreno
+730 drew only their faces, Bevy's skinning shader mended as it loads,
+and the desktop drawn as any phone is when asked (`RT_PREPROCESSING`;
+`src/drivers.rs`, `docs/rendering-and-frame-rate.md`). Before it,
 **Hajun's asks after APK 85** (APK 86, deployed, **none of it seen on a
 phone**): Bridge Wars' end a scoreboard nothing closes, everyone by their
 team's place and then their kills, Exit and Play again and the town
@@ -207,7 +212,7 @@ heading in one of these:
 
 | Before touching | Read | Old sections in it |
 |---|---|---|
-| rendering, sky, lights, see-through, frame rate | `RENDERING.md`, `docs/rendering-and-frame-rate.md` | "Before touching rendering", "It aims for 120 frames a second" |
+| rendering, sky, lights, see-through, frame rate, what a GPU's driver gets wrong (`drivers`) | `RENDERING.md`, `docs/rendering-and-frame-rate.md` | "Before touching rendering", "It aims for 120 frames a second" |
 | colours and words on the screen, how a window looks | `docs/ui-style.md` | "Every window is drawn as the friends' panel is", "The screen's colours and words are in `assets/ui.ron`" |
 | building, packaging, APK numbers | `docs/building.md` | "Building" |
 | the players' models, walk and punch | `docs/models.md` | "Models" |
@@ -285,6 +290,16 @@ to try again.
 - **`NoIndirectDrawing` on the camera (`setup_world`, `src/lib.rs`) is
   load-bearing.** Without it the Adreno 840 silently drops the sorted
   transparent phase: water, clouds, sun glow gone, no error. Never remove it.
+- **Bevy draws different GPUs different ways** (since 2026-12-10,
+  `src/drivers.rs`, `RENDERING.md`): the PC from lists the GPU makes, the
+  phones and iPads each mesh as asked for, and an Adreno 730 or older, an
+  old Mali or OpenGL with the processor working out where each mesh is.
+  `RT_PREPROCESSING=cpu` draws the desktop that last way, `=gpu` the
+  phones'. **Nothing reads a matrix out of a bare list of them in a
+  storage buffer** (Adrenos read it wrong; a test): Bevy 0.19.1's skinning
+  shader did, so the Galaxy Tab S8 drew only faces, and it is mended as it
+  loads (`drivers::mend_skinning`; Bevy 0.20 has the fix, and a test fails
+  on any upgrade, to look at it again).
 - **Do not fake transparency with opaque geometry** (it made the sky grey).
 - **Test on the device, do not infer from the engine's source** (the adb
   build-install-screenshot loop is in `RENDERING.md`).
@@ -454,7 +469,9 @@ to try again.
   `RT_LAND_GRACE=<seconds>` (the server's: a plot let go of that much
   after its owner's connection goes, not five minutes; never on the VM),
   `RT_BACKGROUND=1` (below), `RT_SOUND_PROBE=1` (in such a hidden run:
-  the sound effects played at nothing and timed in the log). Two copies need
+  the sound effects played at nothing and timed in the log),
+  `RT_PREPROCESSING=cpu|gpu` (drawn as an Adreno 730 or older draws, or
+  as the phones do; `src/drivers.rs`). Two copies need
   their own `APPDATA`. A server on this PC: `RT_PORT=5443
   RT_ALLOW_SKIP=1 target/debug/roundtown-server.exe`, and the copies with
   `RT_SERVER=127.0.0.1:5443 RT_UNSECURE=1`.

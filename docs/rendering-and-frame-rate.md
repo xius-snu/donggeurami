@@ -7,6 +7,143 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Everyone's body drawn on the Galaxy Tab S8 and every GPU of its kind: Bevy's skinning shader mended as it loads; the desktop draws as any phone does when asked (2026-12-10)
+
+Hajun, with APK 86 on his Galaxy Tab S8 Ultra: "i tried downloading the
+apk on my samsung galaxy tab s8 ultra, and the game works, but the player
+models are invisible (just the face is visible) so ppl look like floating
+face. see tabs8playermodelbug.jpg. fix any compabitibility issue across
+mobile devices, samsung phones, apple phones, samsung tablets, apple
+ipads, etc so this kind of similar error does not happen. then rebuild
+apk and push".
+
+`src/drivers.rs` (new), `src/lib.rs`. The app's own, no deploy. **In APK
+87** (`docs/building.md`). His picture, `tabs8playermodelbug.jpg`, stays
+at the root out of git, as it came.
+
+**What was wrong.**
+
+- The tablet's chip is a Snapdragon 8 Gen 1, its GPU Qualcomm's Adreno
+  730. Of every body only what hangs rigid on the head's bone was drawn,
+  the two eyes and the mouth (`docs/models.md`), and nothing that the
+  bones bend.
+- **No fault of the game's, nor one a phone of ours had shown**: Bevy's
+  issue 24926 ("Skinned GLB corrupted on Android Vulkan / Adreno when
+  using storage-buffer skinning path", opened 2026-07-09 on a Snapdragon
+  8 Gen 1's Adreno 730). Qualcomm's Vulkan compiler, on the Adreno 506,
+  540, 650 and 730 at least, reads the first column of a matrix right and
+  the other three wrong when it comes out of a bare list of matrices in a
+  storage buffer, `var<storage> joint_matrices: array<mat4x4<f32>>`,
+  which is how Bevy 0.19's skinning shader reads every bone. On a 730
+  "only a few stray pixels" of a body are drawn, as here.
+- Bevy fixed it on 2026-12-08, two days ago (its pull request 26831,
+  "Wrap skinning storage-buffer matrix arrays in a struct", for 0.20 and
+  not in 0.19.1): the list wrapped in a struct, `struct Joints { data:
+  array<mat4x4<f32>> }`, and read through it, `joint_matrices.data[i]`;
+  its author saw the same 730 draw right with it, with the depth and
+  motion prepasses too. The layout in memory is the same.
+- What naga 29 writes for Vulkan differs, for the two, only in how a
+  matrix is reached: out of the bare list in two steps (a pointer to the
+  list, then into it), through the struct in one; the strides and the
+  column-major layout the same (compiled here and read, 2026-12-10). Which
+  of that the compiler gets wrong is Qualcomm's to say.
+
+**What was done.**
+
+- **`drivers::mend_skinning`**: the skinning shader is Bevy's own asset,
+  and the frame it loads, the game makes the pull request's four changes
+  to its text and puts it back where it was, which Bevy takes as a shader
+  edited while a game runs: every pipeline that imports it is made again
+  (the bodies', their shadows'), before anything with bones is drawn. Only
+  on 0.19.1's text, every line it changes there as often as there
+  (`drivers::mended`): anything else is left as it is, with a warning in
+  the log. Bevy 0.20's own is left alone, and **a test fails as soon as
+  Bevy is not 0.19.1**, to look at it again then (Bevy 0.20 has the fix,
+  in `skinning.wesl`). A switch, `drivers::MEND_SKINNING`.
+- **The same on every device**, the one rule (`RENDERING.md`): the PC,
+  the phones, the iPhone and the iPad draw the struct as they drew the
+  list. Metal's code for it, read off naga here, is the struct's own.
+- **No shader of the game's own reads a matrix out of a list, nor has a
+  storage buffer at all** (a test, which also says the game has those four
+  shaders and no other). Nor does any of Bevy 0.19.1's but the skinning
+  one: `mesh_types.wgsl`'s matrices are a fixed array in a struct already.
+
+**Bevy draws differently on different GPUs**, and the PC and Hajun's
+phone had taken only two of its three ways:
+
+1. the GPU works out where every mesh is and what is in sight, and draws
+   from lists it makes itself: the PC;
+2. the GPU works out where every mesh is, and each is drawn as asked for:
+   every phone and iPad (`NoIndirectDrawing` on the camera, since
+   2026-09-21, `RENDERING.md`);
+3. the processor works out where every mesh is: Bevy's own choice for the
+   GPUs it knows to get the GPU's way wrong
+   (`is_non_supported_android_device`): the Adreno 730 and older but the
+   720 (the Galaxy S22, the Tab S8, the Snapdragons before them), Malis
+   with a driver older than r48, and anything drawn by OpenGL.
+
+The tablet took the third, which nothing here had been looked at in, and
+the bodies are drawn the same in all three (not the fault there, but a
+way of drawing no device here could show). So:
+
+- **`RT_PREPROCESSING=cpu`** has the desktop draw the third way, and
+  **`RT_PREPROCESSING=gpu`** the second, as the phones do (desktop only:
+  a phone takes what Bevy gives it). What looks right in both is right in
+  all three as far as the game's own code goes.
+- **Every device says in its log once how it is drawn**
+  (`drivers::say_how_it_is_drawn`), for `adb logcat` or an iPhone's
+  `log.txt` to say at once: "drawn by Adreno (TM) 730 (Vulkan, driver
+  ...): the processor works out where every mesh is; the bones in a
+  storage buffer, read through a struct".
+
+**What else was looked at for other devices** (Hajun's "samsung phones,
+apple phones, samsung tablets, apple ipads"):
+
+- Bevy's issues since 0.19.1 that a phone or tablet could meet. **26691**
+  (open): an Adreno 830, the Galaxy S25 Ultra's, hanging now and then as
+  it draws from the GPU's own lists, 17 launches in 87, and never with
+  each mesh drawn as asked for (none in 30) nor in the processor's way
+  (none in 87): the phones draw the second way already. **25682**: a
+  panic as an app comes back to the front, on a Galaxy Z Flip4's Adreno
+  730, from a change Bevy made after 0.19.1: 0.19.1 keeps its windows in
+  a map and despawns nothing there (read in its source). **16890**:
+  bindless materials on an Adreno 610 and older: 0.19.1 turns them off
+  there itself.
+- **The screen's shape.** The town's buttons, the game selector and the
+  bag at a 16:10 tablet's shape (the Tab S8 Ultra's 2960 x 1848) and a
+  4:3 iPad's, run hidden at 1280 x 800 and 1024 x 768: all of each on the
+  screen and nothing over what it should not be. The widest window, the
+  bag, 130 vmin across, is inside a 4:3 screen's 133.
+- The iPad's settings: `TARGETED_DEVICE_FAMILY` 1,2, landscape either
+  way, `UIRequiresFullScreen` (as before; `Info.plist`'s note on iPadOS
+  26's windows stands). The biggest picture the game loads is 2,048 across
+  (the clouds'), under every GPU's limit.
+
+**Checked, and where.** On the PC (an RTX 5070 laptop GPU, Vulkan), run
+hidden with throwaway code since taken out: the town by day in each of
+the three ways; by night and with shadows on in the third; the log saying
+the shader mended and how each was drawn; and **with the mended shader
+squashed on purpose, the bodies came out squashed in the third way and
+in the phones' alike, the eyes where the head's bone is**: what is drawn
+is what was mended. A game of Bridge Wars the computer plays alone, in
+the third way, from 15:05 (`RT_ARENA_WATCH`, `RT_ARENA_FROM=905`): the
+players, a zombie, a bus, the shops. The screens above. 777 unit tests
+of the game's, six new (`drivers::tests`, one of them reading Bevy's own
+`skinning.wgsl` where cargo keeps it and mending it), and the iPhone's
+type-check. **Not seen on the tablet, nor on any phone**: none was
+attached. That the struct draws right on an Adreno 730 is the pull
+request's author's report; Hajun's tablet with APK 87 is the test here.
+
+**Mine**: mending the shader as it loads, rather than a copy of Bevy
+patched in (`[patch]`, for four lines of one shader); the struct, Bevy's
+own, rather than the uniform buffers' way (which the issue says the 730
+draws right, but not with morph targets, and Bevy did not take); the log
+line; the knob and its name; the phones left in the second way rather
+than put in the third, which the 830's numbers would also allow, the
+second being what Hajun's own phone has played in since September; and
+nothing done for a Mali, an Xclipse or a PowerVR, none of which is here to
+look at.
+
 ## Soft clouds again, each a baked picture on one card; the sky's colours as they were before the flat clouds (2026-12-04)
 
 Hajun, of the flat clouds of the day before: "idk man. the clouds are so

@@ -30,6 +30,9 @@ NoIndirectDrawing,
 ```
 
 Do not remove it. Everything else about mobile rendering follows from that.
+(On the desktop, `RT_PREPROCESSING=gpu` puts the same on its camera, to draw
+as the phones do, and `RT_PREPROCESSING=cpu` draws as Bevy has an Adreno 730
+or older draw: "Not every GPU is drawn the same way", below.)
 
 ---
 
@@ -58,7 +61,10 @@ Bevy already carries workarounds for exactly this class of bug — see
 `bevy_render-0.19.1/src/batching/gpu_preprocessing.rs`, which disables GPU
 preprocessing for Adreno ≤730 and Mali drivers <48. The Adreno 840 is not on that
 list but has the same problem. If a newer chip shows the same symptom, this is
-the first thing to try.
+the first thing to try. The GPUs on that list draw a third way, the processor
+working out where every mesh is, which neither the PC nor the S26 takes: it is
+what Hajun's Galaxy Tab S8 Ultra drew by when it showed only faces (2026-12-10,
+below).
 
 `NoIndirectDrawing` (`bevy::render::view::NoIndirectDrawing`) drops the camera
 back to direct draws. Bevy's docs note it "generally reduces rendering
@@ -234,7 +240,10 @@ adb exec-out screencap -p > shot.png     # then read the PNG
 - **Read Bevy's own log lines** with
   `adb logcat -d | grep RustStdoutStderr`. `AdapterInfo`, the clustering line and
   the GPU preprocessing line all print at INFO and tell you which paths are
-  active.
+  active. So does the game's own, once (`drivers::say_how_it_is_drawn`):
+  "drawn by Adreno (TM) 840 (Vulkan, driver ...): the GPU works out where every
+  mesh is, each drawn as asked for; the bones in a storage buffer, read through
+  a struct".
 
 ---
 
@@ -668,6 +677,46 @@ Found on the way, of the phone and of Bevy 0.19:
   wears it is looked at again**: the sky's three are written only when what
   they are handed differs (`dome::paint`), a quarter of a second at a time at
   most, and each is one mesh.
+
+---
+
+## Not every GPU is drawn the same way, and a driver can compile a shader wrong (2026-12-10)
+
+Hajun's Galaxy Tab S8 Ultra (Snapdragon 8 Gen 1, **Adreno 730**) drew every
+body as a face in the air: the eyes and the mouth, which hang rigid on the head
+bone, and nothing the bones bend. The full account is the top entry of
+`docs/rendering-and-frame-rate.md` of that day; what to know before touching
+anything here:
+
+- **Bevy picks how to draw by the GPU** (`GpuPreprocessingSupport`): the PC
+  works out every mesh's place and what is in sight on the GPU and draws from
+  lists the GPU makes; the phones and iPads work out the places on the GPU and
+  draw each mesh as asked for (`NoIndirectDrawing`); and **an Adreno 730 or
+  older (but the 720), a Mali with a driver older than r48, or OpenGL works the
+  places out on the processor** (`is_non_supported_android_device`). Three
+  ways, and nothing here had ever been looked at in the third.
+- **`RT_PREPROCESSING=cpu`** draws the desktop the third way and
+  **`RT_PREPROCESSING=gpu`** the phones' way (`src/drivers.rs`; desktop only).
+  Look at a change in both before calling it right on every phone.
+- **What a driver compiles wrong, no way of drawing gets past.** The 730's
+  bodies were Bevy's issue 24926: Qualcomm's Vulkan compiler (the Adreno 506,
+  540, 650 and 730 at least) reads columns 1 to 3 of a matrix wrong when it
+  comes out of a bare `var<storage> ...: array<mat4x4<f32>>`, which is how
+  Bevy 0.19.1's `skinning.wgsl` reads every bone. **Never read a matrix out of
+  a bare list of them in a storage buffer: wrap the list in a struct and read
+  `.data[i]`** (a test holds the game's shaders to it). Bevy fixed its own on
+  2026-12-08 (pull request 26831, for 0.20).
+- **`drivers::mend_skinning` makes Bevy's change to 0.19.1's shader as it
+  loads**: it changes the text of Bevy's own shader asset where it is kept, on
+  its `AssetEvent::Added`, and Bevy makes every pipeline that imports it again
+  as for a shader edited while a game runs. It touches only 0.19.1's text (a
+  warning in the log for anything else), so 0.20's is left alone; a test fails
+  while `Cargo.lock` has any `bevy_pbr` but 0.19.1, to look at it again. On an
+  upgrade, turn it off (`drivers::MEND_SKINNING`) once Bevy's own is in.
+- The proof on the PC that the mended text is what draws, if it is ever
+  doubted: squash `skin_model`'s result in the mended text (a throwaway, as on
+  2026-12-10) and every body comes out squashed, in each of the three ways. On
+  a phone, the device's own sight of a body is the only test.
 
 ---
 

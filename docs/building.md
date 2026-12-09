@@ -7,6 +7,68 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 87: everyone's body drawn on the Galaxy Tab S8 and GPUs of its kind; built from a clean copy
+
+2026-12-10, 02:22 here (17:22 UTC on the 9th), at Hajun's "then rebuild
+apk and push". What is in it: the top entry of
+`docs/rendering-and-frame-rate.md` (Bevy's skinning shader mended as it
+loads, `src/drivers.rs`), and nothing else.
+
+- **Another session's work was in the tree, not committed and not asked
+  to be** (Knock Off's computer players: `shared/src/knock_off/`,
+  `server/src/knock_off.rs`, `src/knock_off.rs`, their docs and lines of
+  `CLAUDE.md`; deployed to the server meanwhile, which needs nothing new
+  of an app: `docs/knock-off.md`). So, as APK 82's was, **the library was
+  built from a clean copy** in a scratch folder: the index as it was to be
+  committed, written out by `git checkout-index` with line endings left as
+  the index has them (the files the library is built from are LF in the
+  tree too), its 794 files checked against the index by hash, each the
+  same; the commit differs from it only in this entry and the time of the
+  build in `CLAUDE.md`, which no library is built from. `cargo ndk` was run
+  there with `CARGO_TARGET_DIR` the repository's `target/` (only `shared/`
+  and the game compiled again), the library stripped and put into
+  `jniLibs` by hand, the file there removed first, and Gradle run in the
+  repository, whose Android project and `assets/` the other session has
+  not touched. The copy's Knock Off is the last commit's: offline, the
+  computer's players there are the old ones.
+- **One build at a time**: the other session's builds (its tests and the
+  server's for Linux) had ended before this began, it started none
+  meanwhile, and Gradle's daemon was stopped after.
+- **No deploy** of this: nothing in `shared/` or `server/` is in it.
+  Protocol 31 still: APK 86 plays on as it did.
+- `versionCode` 87, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before (`signingConfigs.debug`).
+  cargo ndk 5 m 18 s (`release-android`), stripped from 209,108,320 bytes
+  to 113,063,504 (25,472 fewer than APK 86's), `GameActivity_onCreate` and
+  the eleven `MainActivity` natives in it, every one the Java declares;
+  in it by name the mended shader's struct (`struct Joints {`), the mark
+  it carries and "Bevy's skinning shader mended", and none of the
+  throwaway code the runs were driven with (the two "SCRATCH"es in it are
+  Vulkan's, as in APK 86's; `RT_PREPROCESSING` is not in it, being the
+  desktop's alone).
+- Gradle 24 s. **143,894,401 bytes**, 1,210 entries, the same names as
+  APK 86's, of which only the manifest and the library differ; the library
+  equal to the stripped one; 318 of the game's files under `assets/`, each
+  equal byte for byte to the one on disk, and Android's own two `dexopt`
+  profiles; `assets/`, 640 files, hashed the same before Gradle and after.
+- **Before it**: in the working tree, with the other session's work
+  besides, the game's unit tests (777 of `cargo test --lib`, six new), the
+  iPhone's type-check (run into a fresh folder of its own: the one under
+  `%TEMP%`, `roundtown-ios-check`, has lost a file of serde's to a clean-up
+  and fails at once, and was left as it is), and the desktop build run
+  hidden, offline (`docs/rendering-and-frame-rate.md` says what was looked
+  at). `-p roundtown_net` and `-p roundtown_server` not run again for this:
+  nothing of either is in it.
+- **For whoever builds in the tree next**: the copy's Android library was
+  written into the repository's `target/` under the names the tree's own
+  have; `src/lib.rs` and `shared/src/lib.rs` were touched after, so that
+  the next `cargo ndk` there compiles the tree's own.
+- Committed and pushed in one commit with this entry: `src/drivers.rs`,
+  `src/lib.rs`, the docs, `build.gradle`, and of `CLAUDE.md` only its lines
+  of this. Nothing of the other session's.
+- **Not installed on a phone from here**: none was attached. Hajun's
+  tablet with it is the test of the fix.
+
 ## APK 86: Hajun's asks after APK 85; and the server of protocol 31 deployed
 
 2026-12-08, 21:27 here (12:27 UTC), at Hajun's "then rebuild apk and
