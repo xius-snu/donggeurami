@@ -84,19 +84,29 @@ const SPAN_INSET: f32 = 0.5;
 /// A piece of the map's land, apart from every other until a bridge joins
 /// them: a team's island, by team; one of the four smaller islands on the
 /// diagonals, by its pad's number ([`SAPPHIRE_PADS`]); the middle of the
-/// map; and the pond in the middle of that, whose floor is standing room
-/// nobody can walk into or out of, its rim being higher than a step.
+/// map, a ring round the void since Hajun's map of 2026-12-11; the island
+/// in that void, with the fifth amethyst pad, since then ([`Region::Core`]);
+/// and standing room nobody can walk into or out of (the pond in the
+/// middle of the map was, its rim being higher than a step, until that
+/// map; none is left on it).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Region {
     Team(u8),
     Sapphire(u8),
     Middle,
     Pocket,
+    /// The island in the very middle of the map, in the void where the
+    /// pond was (Hajun, 2026-12-11: "another island in the middle that
+    /// will be the 5th amysyst gen, so u need to bridge to it"): 12 m
+    /// across, its amethyst pad in its middle behind four curved walls.
+    /// Its middle is the middle of the map, as the ring's is: a span
+    /// between the two is drawn from a side of it ([`Grid::span_on`]).
+    Core,
 }
 
 impl Region {
     /// Every piece of land a body can walk about on.
-    pub const LANDS: [Region; 9] = [
+    pub const LANDS: [Region; LANDS] = [
         Region::Team(0),
         Region::Team(1),
         Region::Team(2),
@@ -106,6 +116,7 @@ impl Region {
         Region::Sapphire(2),
         Region::Sapphire(3),
         Region::Middle,
+        Region::Core,
     ];
 
     /// The number a square of the grid keeps it as.
@@ -114,6 +125,7 @@ impl Region {
             Region::Team(team) => 1 + team,
             Region::Sapphire(island) => 5 + island,
             Region::Middle => 9,
+            Region::Core => 10,
             Region::Pocket => 15,
         }
     }
@@ -124,6 +136,7 @@ impl Region {
             Region::Team(team) => Some(usize::from(team) % 4),
             Region::Sapphire(island) => Some(4 + usize::from(island) % 4),
             Region::Middle => Some(8),
+            Region::Core => Some(9),
             Region::Pocket => None,
         }
     }
@@ -133,6 +146,7 @@ impl Region {
             1..=4 => Some(Region::Team(code - 1)),
             5..=8 => Some(Region::Sapphire(code - 5)),
             9 => Some(Region::Middle),
+            10 => Some(Region::Core),
             15 => Some(Region::Pocket),
             _ => None,
         }
@@ -143,10 +157,17 @@ impl Region {
         match self {
             Region::Team(team) => ARENA_ISLANDS[usize::from(team) % ARENA_ISLANDS.len()],
             Region::Sapphire(island) => SAPPHIRE_PADS[usize::from(island) % SAPPHIRE_PADS.len()],
-            Region::Middle | Region::Pocket => Vec2::ZERO,
+            Region::Middle | Region::Pocket | Region::Core => Vec2::ZERO,
         }
     }
 }
+
+/// How many lands there are ([`Region::LANDS`]): ten since Hajun's map of
+/// 2026-12-11, its island in the middle the tenth; nine until then, which
+/// is how many the grids baked before it keep ([`Grid::decode`]).
+pub const LANDS: usize = 10;
+/// How many lands a grid baked before 2026-12-11 keeps the middles of.
+const LANDS_BEFORE: usize = 9;
 
 /// No floor: a square over the void.
 const NO_FLOOR: u8 = 255;
@@ -156,8 +177,14 @@ const FLOOR_BASE: f32 = -0.5;
 const CLEAR: u8 = 1;
 /// The square has a floor: it holds a body knocked onto it.
 const GROUND: u8 = 2;
-/// What a baked grid begins with.
-const MAGIC: &[u8; 8] = b"RTNAV1\0\0";
+/// What a baked grid begins with: one with the middles of all ten lands
+/// ([`LANDS`]), as every grid is baked since 2026-12-11; and one baked
+/// before that, with nine, which Bridge Race's and the town's still are,
+/// and are read as they are, the tenth land's middle its own
+/// ([`Region::centre`]), as a grid baked now has it unless it is told
+/// otherwise.
+const MAGIC: &[u8; 8] = b"RTNAV2\0\0";
+const MAGIC_BEFORE: &[u8; 8] = b"RTNAV1\0\0";
 
 /// Where a body can stand and walk on the map, in squares [`CELL`] across:
 /// the map as it is with nothing built on it.
@@ -174,7 +201,7 @@ pub struct Grid {
     flags: Vec<u8>,
     /// Where the middle of each land is ([`Region::LANDS`]): what a span
     /// between two of them is drawn through.
-    lands: [Vec2; 9],
+    lands: [Vec2; LANDS],
 }
 
 static ARENA: LazyLock<Arc<Grid>> = LazyLock::new(|| {
@@ -253,11 +280,15 @@ impl Grid {
         bytes
     }
 
-    /// The grid `bytes` are ([`Grid::encode`]), if they are one.
+    /// The grid `bytes` are ([`Grid::encode`]), if they are one: baked
+    /// now, or before the tenth land ([`MAGIC_BEFORE`]).
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        let rest = bytes.strip_prefix(MAGIC.as_slice())?;
+        let (rest, kept) = match bytes.strip_prefix(MAGIC.as_slice()) {
+            Some(rest) => (rest, LANDS),
+            None => (bytes.strip_prefix(MAGIC_BEFORE.as_slice())?, LANDS_BEFORE),
+        };
         let (head, rest) = rest.split_at_checked(12)?;
-        let (lands, mut runs) = rest.split_at_checked(72)?;
+        let (lands, mut runs) = rest.split_at_checked(kept * 8)?;
         let number = |bytes: &[u8]| f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
         let width = usize::from(u16::from_le_bytes([head[0], head[1]]));
         let height = usize::from(u16::from_le_bytes([head[2], head[3]]));
@@ -266,7 +297,7 @@ impl Grid {
             f32::from_le_bytes([head[8], head[9], head[10], head[11]]),
         );
         let mut grid = Self::blank(width, height, corner);
-        for (slot, land) in grid.lands.iter_mut().enumerate() {
+        for (slot, land) in grid.lands.iter_mut().enumerate().take(kept) {
             *land = Vec2::new(number(&lands[slot * 8..]), number(&lands[slot * 8 + 4..]));
         }
         let mut index = 0;
@@ -382,11 +413,27 @@ impl Grid {
     /// The straight bridge from the land `from` to the land `to`, on the
     /// line between their middles moved `aside` to its right: from just
     /// inside the one's shore to just inside the other's ([`SPAN_INSET`]).
-    /// `None` if the line does not leave the one and come to the other.
+    /// `None` if the line does not leave the one and come to the other,
+    /// and between two lands with one middle, the ring round the void and
+    /// the island in it ([`Region::Core`]), which have no line between
+    /// them: [`Grid::span_on`] for those.
     pub fn span(&self, from: Region, to: Region, aside: f32) -> Option<Span> {
-        let (a, b) = (self.land(from), self.land(to));
+        self.span_on(from, to, self.land(from), self.land(to), aside)
+    }
+
+    /// The straight bridge from the land `from` to the land `to`, on the
+    /// line from `a` toward `b`, moved `aside` to its right: where the line
+    /// last leaves `from` before it first comes to `to`, from just inside
+    /// the one's shore to just inside the other's ([`SPAN_INSET`]). From
+    /// the ring round the void to the island in it, along the line from a
+    /// team's island to the middle of the map: in off the ring on that
+    /// side ([`Grid::span`] goes between the lands' own middles).
+    pub fn span_on(&self, from: Region, to: Region, a: Vec2, b: Vec2, aside: f32) -> Option<Span> {
         let whole = a.distance(b);
-        let along = (b - a) / whole.max(1e-3);
+        if whole < 1e-3 {
+            return None;
+        }
+        let along = (b - a) / whole;
         let start = a + Vec2::new(-along.y, along.x) * aside;
         let step = 0.1;
         let steps = (whole / step).ceil() as usize;
@@ -733,7 +780,7 @@ pub struct Nav {
     doom_touched: bool,
     /// Somewhere to stand on each land ([`Region::LANDS`]): the square a
     /// body can walk that is nearest its middle.
-    hearts: [Option<usize>; 9],
+    hearts: [Option<usize>; LANDS],
 }
 
 impl Nav {
@@ -754,7 +801,7 @@ impl Nav {
             doom_at: HashMap::new(),
             clock: 0.0,
             doom_touched: false,
-            hearts: [None; 9],
+            hearts: [None; LANDS],
         };
         for index in 0..squares {
             if !nav.grid.clear_index(index) {

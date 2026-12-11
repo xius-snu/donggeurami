@@ -7,6 +7,41 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 32 deployed (12:56:00 UTC on 2026-12-11, 21:56 here)
+
+Hajun's ask of 2026-12-11 (the entry of that day at the top of
+`docs/bridge-wars.md`): Bridge Wars on his new map, the island in the
+void and its fifth generator, the computer's players bridging to it,
+Fortify Anchor not sold, the builder's steps for 3, 6 and 10 sapphire.
+
+- **Protocol 32**: APK 87 and older are told to update and stay offline
+  until APK 88 is on the phone. With the map before in it, an older app
+  would have everyone stood 50 m over its waiting room's floor, and the
+  island's generator taken for a team's forge.
+- **Built from the tree**, with everything in `server/` and `shared/`:
+  this day's work, committed with this entry, and **another session's
+  Knock Off work of 2026-12-10, deployed since then and still not
+  committed**, so that its computer players are as they were on the VM;
+  in release for the VM, `1900b012`. Rebuilding from git as it stands
+  would put Knock Off's players of before 2026-12-10 back.
+- **Before**: nobody connected since 10:54 UTC (bunnihihi and helpme had
+  played Knock Off until then); the database dumped to
+  `/var/backups/roundtown/before-32-2026-12-11.dump` (71,488 bytes); the
+  binary running (`c279df95`) kept as `roundtown-server.prev-2026-12-11-31`;
+  `/etc/roundtown/env` read for the knobs only tests may use
+  (`RT_SEASON_SECS`, `RT_LAND_GRACE`, `RT_LATE_SEASON`): none.
+- **Deployed** at 12:56:00 UTC, two hours before season 2 closes at 15:00
+  UTC (00:00 on the 12th here), so that this server closes it: "the
+  tables are in season 2, the clock in season 2 (which ends in 7440 s)",
+  "the last season closed Some(1)"; nothing else in its log but its
+  usual lines.
+- **After**: this PC's own account online from the desktop build, hidden
+  ("똥#3690 joined, in Town(0)", the town's clock the server's to within
+  6 ms), and gone again.
+- **Rolling back** to `.prev-2026-12-11-31` gives protocol 31 and the map
+  before, which APK 88 cannot play: an APK of 31 would have to go back on
+  the phones with it.
+
 ## The server of protocol 31 deployed (12:15:39 UTC on 2026-12-08)
 
 Hajun's asks after APK 85 (the entries of 2026-12-08 at the tops of

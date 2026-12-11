@@ -7,6 +7,54 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 88: Bridge Wars on Hajun's new map; built from a clean copy
+
+2026-12-11, 22:06 here (13:06 UTC), at Hajun's "then
+rebuild apk and push". What is in it: the entry of 2026-12-11 at the top
+of `docs/bridge-wars.md` (his map, the island in the void and its fifth
+generator, the computer's players bridging to it, Fortify Anchor not
+sold, the builder's steps for 3, 6 and 10 sapphire), protocol 32.
+
+- **Another session's work is still in the tree, not committed and not
+  asked to be** (Knock Off's computer players of 2026-12-10), as it was
+  for APK 87; so the library was built as that one's was, **from a clean
+  copy**: the index as it was to be committed, written out by `git
+  checkout-index` with the index's line endings, its 794 files checked
+  against the index by hash, each the same; the commit differs from it
+  only in this entry, `docs/bridge-wars.md`'s and `docs/online.md`'s and
+  `CLAUDE.md`'s lines of it, which no library is built from. `cargo ndk`
+  run there with `CARGO_TARGET_DIR` the repository's `target/`, the
+  library stripped and put into `jniLibs` by hand, the file there removed
+  first, and Gradle run in the repository. The copy's Knock Off is the
+  last commit's: offline, the computer's players there are the old ones,
+  as in APK 87; online they are the server's.
+- **One build at a time**: no other session was running.
+- **Deployed with it**: the server of protocol 32, at 12:56:00 UTC, before
+  the APK (`docs/online.md`): APK 87 and older are told to update.
+- `versionCode` 88, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before (`signingConfigs.debug`).
+  cargo ndk 6 m 45 s (`release-android`), stripped from 209,109,104
+  bytes to 113,069,936 (6,432 more than APK 87's),
+  `GameActivity_onCreate` in it and every `MainActivity` native the Java
+  declares; none of the throwaway code the runs were driven with.
+- Gradle 57 s. **144,016,493 bytes**, 1,210 entries; the
+  library equal to the stripped one; 318 of the game's files
+  under `assets/`, each equal byte for byte to the one on disk, the new
+  `pvptownmap.glb` among them, and no `.blend` (Hajun's
+  `pvptownmap2.blend`, which appeared in `assets/` that evening and is
+  not in git, stays out with the rest); `assets/`, 642
+  files, hashed the same before Gradle and after.
+- **For whoever builds in the tree next**: the copy's Android library
+  was written into the repository's `target/` under the names the tree's
+  own have; `src/lib.rs` and `shared/src/lib.rs` were touched after, so
+  that the next `cargo ndk` there compiles the tree's own.
+- Committed and pushed in one commit with this entry: the day's work
+  (`docs/bridge-wars.md` has the files), Hajun's `pvptownmap.blend` and
+  `.glb` and his `bridgewarsgameevent.md`, `build.gradle`, and of
+  `CLAUDE.md` and `docs/online.md` only their lines of this. Nothing of
+  the other session's.
+- **Not installed on a phone from here**: none was attached.
+
 ## APK 87: everyone's body drawn on the Galaxy Tab S8 and GPUs of its kind; built from a clean copy
 
 2026-12-10, 02:22 here (17:22 UTC on the 9th), at Hajun's "then rebuild

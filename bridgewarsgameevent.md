@@ -34,7 +34,7 @@ Silver and Gold spawn in each player’s personal island’s square pad.
 
 Sapphire spawn in the 4 corner islands’s square pad.
 
-Amethyst spawn in the center map’s 4 square pads.
+Amethyst spawn in the center map’s 4 square pads, and in a 5th on the small island in the middle of the void, which you have to bridge to (since 2026-12-11).
 
 
 
@@ -152,21 +152,18 @@ Blindness Trap (1st 2nd, 3rd queued): 1sapphire, 2sapphire, 4sapphire (when enem
 
 
 
-Bridge building speed upgrade: Default = 50% bridge speed \& 50% bridge speed for your bridge bot. One upgrade - Advanced Builder (cost = 4 diamond) = 75% bridge speed \& 75% bridge speed for your bridge bot. Master Builder (cost = 8 diamond) = 100% bridge speed \& 100% bridge speed for your bridge bot. Grand Builder (cost = 16 diamond) = 125% bridge speed \& 125% bridge speed.
+Bridge building speed upgrade: Default = 50% bridge speed \& 50% bridge speed for your bridge bot. One upgrade - Advanced Builder (cost = 3 diamond) = 75% bridge speed \& 75% bridge speed for your bridge bot. Master Builder (cost = 6 diamond) = 100% bridge speed \& 100% bridge speed for your bridge bot. Grand Builder (cost = 10 diamond) = 125% bridge speed \& 125% bridge speed.
 
 (one shop slot -> progressive upgrade, one upgrade changes that slot to the next progression)
 Anchor Laser: 3 sapphire (your anchor shoots a laser at the nearest enemy within 10m of it every 1.5 sec for 6 dmg - not at invisible players, no knockback) -> Laser II: 5 sapphire (10 dmg) -> Laser III: 8 sapphire (15 dmg)
 
-(one shop slot -> progressive upgrade, one upgrade changes that slot to the next progression)
-Fortify Anchor: 2 sapphire (+60 max anchor hp - not a heal, the anchor regenerates into it) -> Fortify II: 4 sapphire (+60 more) -> Fortify III: 6 sapphire (+60 more, max anchor hp 300)
-
-(anchor laser and fortify anchor can't be bought once your anchor is broken)
+(anchor laser can't be bought once your anchor is broken)
 
 
 
 ###### Spawn anchor:
 
-Anchor hp: 120 (10 bare-hand punches; a sword breaks it faster), + 60 per Fortify Anchor
+Anchor hp: 120 (10 bare-hand punches; a sword breaks it faster)
 
 Regeneration: after 10 sec of not being hit, the anchor regenerates to its max hp over 5 sec. Being hit again stops it, and the 10 sec start again
 

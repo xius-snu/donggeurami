@@ -6373,7 +6373,9 @@ mod tests {
             ]
         );
         assert!(told.iter().all(|feed| feed.only_for() == Some(arena_team(0))));
-        assert_eq!(game.purses[0][2], 40 - 1 - 4 - 8);
+        // (The heal pool 1 sapphire, and the builder's first two steps 3
+        // and 6 since 2026-12-11, 4 and 8 until then.)
+        assert_eq!(game.purses[0][2], 40 - 1 - 3 - 6);
         assert_eq!(Feed::Fell { seat: 1 }.only_for(), None);
         // An anchor broken by someone's punches is said, to everyone.
         for _ in 0..20 {
@@ -6855,14 +6857,20 @@ mod tests {
         assert_eq!(game.anchors[1], 60.0);
         run(&mut game, 0.5 + MEND_SECS + 0.2);
         assert_eq!(game.anchors[1], ANCHOR_HEALTH);
-        // Fortifying is bought at the upgrade shop, raises what it can
-        // have and gives nothing of it back: it mends into it.
+        // Fortifying is not sold since 2026-12-11 (Hajun: "remove the
+        // "fortify anchor" upgrade from the upgrade shop";
+        // `bridge_wars::FORTIFY_SOLD`): asked for, it is refused and
+        // nothing is taken. Had (as it was bought until then), it raises
+        // what the anchor can have and gives nothing of it back: it mends
+        // into it.
         let shop = roundtown_net::ARENA_UPGRADE_SHOPS[1];
         game.purses[1] = [0, 0, 20, 0];
         game.anchors[1] = 100.0;
         game.wards.struck(1);
-        assert!(game.buy(1, Ware::FortifyAnchor, shop));
-        assert_eq!((game.outfits.teams[1].fortify, game.anchors[1]), (1, 100.0));
+        assert!(!game.buy(1, Ware::FortifyAnchor, shop));
+        assert_eq!((game.outfits.teams[1].fortify, game.purses[1]), (0, [0, 0, 20, 0]));
+        game.outfits.teams[1].fortify = 1;
+        assert_eq!(game.anchors[1], 100.0);
         run(&mut game, MEND_AFTER + MEND_SECS + 0.5);
         assert_eq!(game.anchors[1], ANCHOR_HEALTH + FORTIFY);
         // Broken, it is to be had no more, and its laser shoots nobody.
@@ -7420,6 +7428,11 @@ mod tests {
         /// first of the smaller islands was.
         joined: [Option<f32>; ARENA_TEAMS],
         sapphire: Option<f32>,
+        /// When the island in the void (since Hajun's map of 2026-12-11)
+        /// was first joined to the middle, and how many amethyst were
+        /// taken off its pad in the game.
+        core: Option<f32>,
+        core_taken: u32,
         /// When the first team upgrade was bought, and the first sword.
         upgrade: Option<f32>,
         sword: Option<f32>,
@@ -7578,6 +7591,8 @@ mod tests {
         middle: [f32; 2],
         sapphire: [f32; 2],
         bridge: [f32; 2],
+        /// On the island in the void (since Hajun's map of 2026-12-11).
+        core: [f32; 2],
         /// Once its island was joined to anything: standing, and of that
         /// on its own island.
         bridged: [f32; 2],
@@ -7606,8 +7621,10 @@ mod tests {
         /// own island to the middle, its own island to a smaller island,
         /// the middle to a smaller island, the middle to another team's
         /// island, a smaller island to another team's island, its own
-        /// island straight to another team's, and anything else.
-        bridges: [u32; 7],
+        /// island straight to another team's, the ring round the void to
+        /// the island in it or back (since 2026-12-11), and anything
+        /// else.
+        bridges: [u32; 8],
         /// How far the teams had quickened their building by the end, all
         /// four together; and how many leap potions were bought and drunk.
         build_speed: u32,
@@ -7620,6 +7637,8 @@ mod tests {
                 seed: 0,
                 joined: [None; ARENA_TEAMS],
                 sapphire: None,
+                core: None,
+                core_taken: 0,
                 upgrade: None,
                 sword: None,
                 anchor: [None; ARENA_TEAMS],
@@ -7746,6 +7765,7 @@ mod tests {
         let mut ashore = [false; ARENA_SEATS];
         let mut leaps_held = [0u8; ARENA_SEATS];
         let mut anchors_were = game.anchors;
+        let mut core_lying = 0usize;
         // For telling a fall with a bridge from walking off an edge: the
         // plank each stood on a frame ago, out over the void, if it did;
         // when the ground last went from under where each stood, and
@@ -7753,6 +7773,11 @@ mod tests {
         // whether any were, a frame ago.
         let mut stood: [Option<Vec2>; ARENA_SEATS] = [None; ARENA_SEATS];
         let mut dropped = [f32::NEG_INFINITY; ARENA_SEATS];
+        // Whether each had stepped off on purpose, a frame ago: its death
+        // forgets it ([`Squad::died`]), and until 2026-12-11 it was asked
+        // after that, so that a bot stranded on the island in the void
+        // that stepped off was told as one that walked off an edge.
+        let mut stepping = [false; ARENA_SEATS];
         let mut crumbling = false;
         let mut cutting = [false; ARENA_SEATS];
         // How each anchor went, for saying so (`RT_ANCHORS`): when it was
@@ -8036,6 +8061,14 @@ mod tests {
             if told.sapphire.is_none() && (0..4).any(|island| game.nav.joined(Region::Sapphire(island), Region::Middle)) {
                 told.sapphire = Some(now);
             }
+            if told.core.is_none() && game.nav.joined(Region::Core, Region::Middle) {
+                told.core = Some(now);
+            }
+            // (A generator's pile goes down only as what lies on it is
+            // taken.)
+            let lying = game.mint.held(roundtown_net::bridge_wars::FIRST_AMETHYST + roundtown_net::MIDDLE_PAD);
+            told.core_taken += core_lying.saturating_sub(lying) as u32;
+            core_lying = lying;
             if told.sword.is_none() && game.outfits.kits.iter().any(|kit| kit.sword > 0) {
                 told.sword = Some(now);
             }
@@ -8081,7 +8114,7 @@ mod tests {
                         } else {
                             count.1 += 1;
                         }
-                    } else if fallen && game.squad.bot(seat).is_some_and(|bot| bot.stepped_off()) {
+                    } else if fallen && stepping[seat] {
                         told.stepped_off += 1;
                     } else if fallen && game.since_hit[seat] > 3.0 {
                         told.walked_off += 1;
@@ -8089,6 +8122,7 @@ mod tests {
                 }
                 alive[seat] = standing;
                 let bot = game.squad.bot(seat).expect("the computer's");
+                stepping[seat] = bot.stepped_off();
                 if bot.cutting().is_some() && !cutting[seat] {
                     told.cuts += 1;
                 }
@@ -8162,6 +8196,7 @@ mod tests {
                         Some(region) if region == own => habits.home[role] += dt,
                         Some(Region::Team(_)) => habits.enemy[role] += dt,
                         Some(Region::Middle | Region::Pocket) => habits.middle[role] += dt,
+                        Some(Region::Core) => habits.core[role] += dt,
                         Some(Region::Sapphire(_)) => habits.sapphire[role] += dt,
                         None => habits.bridge[role] += dt,
                     }
@@ -8312,7 +8347,8 @@ mod tests {
                 (Region::Middle, Region::Team(_)) => 3,
                 (Region::Sapphire(_), Region::Team(_)) => 4,
                 (Region::Team(_), Region::Team(_)) => 5,
-                _ => 6,
+                (Region::Middle, Region::Core) | (Region::Core, Region::Middle) => 6,
+                _ => 7,
             };
             told.habits.bridges[kind] += u32::from(times);
         }
@@ -8410,6 +8446,12 @@ mod tests {
                 winners[usize::from(winner)] += 1;
             }
         }
+        // The island in the void (since Hajun's map of 2026-12-11) is
+        // bridged to in most games, and its amethyst taken: in all eight,
+        // at 141 s on average, and 8.6 taken a game, when it came.
+        let cored = games.iter().filter(|game| game.core.is_some_and(|at| at < 600.0)).count();
+        let taken: u32 = games.iter().map(|game| game.core_taken).sum();
+        assert!(cored >= 6 && taken >= 24, "the island in the void joined in {cored} games of eight, {taken} amethyst taken off it");
         // And no island wins them all.
         println!("wins by team: {winners:?}");
         assert!(winners.iter().filter(|wins| **wins > 0).count() >= 3, "{winners:?}");
@@ -8616,7 +8658,7 @@ mod tests {
             mean(&|game| game.lane.2),
         );
         println!(
-            "a game: {:.2} times one set out to cut another team's way; {:.2} bridges brought down, at least one in {} games of {}; {:.2} of them fell with one before ten minutes and {:.2} after; {:.2} stepped off planks left in the middle of nowhere; {:.2} walked off an edge",
+            "a game: {:.2} times one set out to cut another team's way; {:.2} bridges brought down, at least one in {} games of {}; {:.2} of them fell with one before ten minutes and {:.2} after; {:.2} stepped off where they were stranded; {:.2} walked off an edge",
             mean(&|game| game.cuts as f32),
             mean(&|game| game.cascades as f32),
             games.iter().filter(|game| game.cascades > 0).count(),
@@ -8666,6 +8708,7 @@ mod tests {
             ("out looking about", sum(&|habits| habits.scouting)),
             ("out on a bridge", sum(&|habits| habits.bridge)),
             ("in the middle", sum(&|habits| habits.middle)),
+            ("on the island in the void", sum(&|habits| habits.core)),
             ("on a smaller island", sum(&|habits| habits.sapphire)),
             ("on another team's", sum(&|habits| habits.enemy)),
         ] {
@@ -8715,10 +8758,18 @@ mod tests {
             ANCHOR_HEALTH * ARENA_TEAMS as f32,
             mean(&|habits| habits.anchor_hits as f32),
         );
-        let bridges: Vec<String> = (0..7).map(|kind| format!("{:.2}", mean(&|habits| habits.bridges[kind] as f32))).collect();
+        let bridges: Vec<String> = (0..8).map(|kind| format!("{:.2}", mean(&|habits| habits.bridges[kind] as f32))).collect();
         println!(
-            "a game, bridges begun: home to the middle, home to a smaller island, the middle to a smaller island, the middle to another team's, a smaller island to another team's, home to another team's, anything else: {}",
+            "a game, bridges begun: home to the middle, home to a smaller island, the middle to a smaller island, the middle to another team's, a smaller island to another team's, home to another team's, the ring to the island in the void, anything else: {}",
             bridges.join(", ")
+        );
+        let cored: Vec<f32> = games.iter().filter_map(|game| game.core).collect();
+        println!(
+            "the island in the void: joined to the middle in {} games of {}, at {:.0} s on average; {:.1} amethyst taken off it a game",
+            cored.len(),
+            games.len(),
+            cored.iter().sum::<f32>() / cored.len().max(1) as f32,
+            games.iter().map(|game| game.core_taken as f32).sum::<f32>() / many,
         );
         println!(
             "a game: building quickened {:.2} steps, all four teams together; {:.2} leap potions bought, {:.2} drunk",

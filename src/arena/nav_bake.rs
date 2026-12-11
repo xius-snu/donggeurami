@@ -4,8 +4,10 @@
 //! is the map's as it is now.
 //!
 //! The server has no map, and a bot there has to know where it can stand,
-//! where the stands, the anchors' slabs, the pond and the lamps are, and
-//! where each island ends. So the map is read here as the game reads it
+//! where the stands, the anchors' slabs, the benches, the planters and the
+//! lamps are, and where each island ends (and the pond was, until Hajun's
+//! map of 2026-12-11, which has the void there and an island in it with a
+//! fifth amethyst pad: `Region::Core`). So the map is read here as the game reads it
 //! (`island::read_island`: every mesh but the water and the skinned), and
 //! walked over a grid half a metre to a square from where everyone
 //! arrives, the way a body walks: onto a square whose floor is no more
@@ -23,7 +25,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use roundtown_net::nav::{CELL, Grid, Nav, Region};
-use roundtown_net::{AMETHYST_PADS, ARENA_PADS, ARENA_SHOPS, ARENA_UPGRADE_SHOPS, SAPPHIRE_PADS};
+use roundtown_net::{AMETHYST_PADS, ARENA_ISLANDS, ARENA_PADS, ARENA_SHOPS, ARENA_UPGRADE_SHOPS, MIDDLE_PAD, SAPPHIRE_PADS};
 
 use super::*;
 use crate::LAND_STEP_UP;
@@ -97,8 +99,9 @@ fn bake() -> Grid {
     };
 
     // Where the walking begins: where everyone arrives, the smaller
-    // islands' open ground, the path round the pond, and the pond's own
-    // floor, which is a pocket nobody walks into or out of.
+    // islands' open ground, the path round the void in the middle, and
+    // the island in the void, by its pad (the pond's floor, until the map
+    // of 2026-12-11: a pocket nobody walked into or out of).
     let mut seeds: Vec<(Vec2, Region)> = Vec::new();
     for seat in 0..ARENA_SEATS {
         let at = island::arrival(Venue::Arena, seat).translation.xz();
@@ -114,7 +117,7 @@ fn bake() -> Grid {
         let angle = island as f32 * std::f32::consts::TAU / 4.0 + std::f32::consts::TAU / 8.0;
         seeds.push((Vec2::from_angle(angle) * roundtown_net::TOWN_ARRIVAL_RADIUS, Region::Middle));
     }
-    seeds.push((Vec2::ZERO, Region::Pocket));
+    seeds.push((AMETHYST_PADS[MIDDLE_PAD], Region::Core));
 
     let mut walked: Vec<Option<(f32, Region)>> = vec![None; side * side];
     let mut waiting: VecDeque<usize> = VecDeque::new();
@@ -208,13 +211,16 @@ fn the_grid_built_in_is_the_map_s_as_it_is() {
 }
 
 #[test]
-fn the_map_baked_is_nine_lands_a_body_walks_with_the_pond_shut_off() {
+fn the_map_baked_is_ten_lands_a_body_walks_with_a_void_in_the_middle() {
     let grid = bake();
     let nav = Nav::new(std::sync::Arc::new(grid.clone()));
     // How much of each land a body walks: the teams' islands, 20.8 m
     // across, less their edges, their stands, slabs and barrels; the
-    // smaller islands, 24 m across; and the middle, out to 76 m, without
-    // its pond.
+    // smaller islands, 24 m across; the middle, a ring from the void 27.5
+    // m out to 76 m, less its benches, planters and lamps (the map of
+    // 2026-12-11; its pond and the path round it, in the void now, were
+    // walked until then); and the island in the void, 12 m across, less
+    // its edge and the four walls round its pad.
     let (width, height) = grid.size();
     let mut squares: HashMap<Region, usize> = HashMap::new();
     for row in 0..height {
@@ -233,14 +239,22 @@ fn the_map_baked_is_nine_lands_a_body_walks_with_the_pond_shut_off() {
         assert!((360.0..450.0).contains(&smaller), "sapphire island {team}: {smaller} m2 walked");
     }
     let middle = area(Region::Middle);
-    assert!((14_500.0..16_300.0).contains(&middle), "the middle: {middle} m2 walked");
-    assert_eq!(area(Region::Pocket), 0.0, "nobody walks the pond");
-    assert_eq!(squares.len(), 9, "{:?}", squares.keys().collect::<Vec<_>>());
-    // The pond is its own: its floor holds a body, and there is no walking
-    // out of it.
-    assert_eq!(grid.region(Vec2::ZERO), Some(Region::Pocket));
-    assert!(grid.height(Vec2::ZERO).is_some() && !grid.clear(Vec2::ZERO));
-    assert!(!nav.walkable_at(Vec2::new(10.0, -8.0)));
+    assert!((13_500.0..15_600.0).contains(&middle), "the middle: {middle} m2 walked");
+    let core = area(Region::Core);
+    assert!((25.0..80.0).contains(&core), "the island in the middle: {core} m2 walked");
+    assert_eq!(area(Region::Pocket), 0.0, "nothing walked that cannot be walked out of");
+    assert_eq!(squares.len(), 10, "{:?}", squares.keys().collect::<Vec<_>>());
+    // In the very middle, the island and its pad, and round it the void
+    // to the ring 27.5 m out, where the pond was.
+    assert_eq!(grid.region(Vec2::ZERO), Some(Region::Core));
+    assert!(grid.clear(Vec2::ZERO) && grid.height(Vec2::ZERO) == Some(PAD_TOP));
+    for angle in 0..16 {
+        let way = Vec2::from_angle(angle as f32 * std::f32::consts::TAU / 16.0);
+        for far in [7.0, 12.0, 20.0, 27.0] {
+            assert!(grid.height(way * far).is_none(), "ground {far} m out at {:?}", way * far);
+        }
+        assert_eq!(grid.region(way * 28.5), Some(Region::Middle), "{:?}", way * 28.5);
+    }
     // No land is joined to any other until something is built.
     for (n, &a) in Region::LANDS.iter().enumerate() {
         for &b in &Region::LANDS[n + 1..] {
@@ -257,13 +271,15 @@ fn the_map_baked_is_nine_lands_a_body_walks_with_the_pond_shut_off() {
         let floor = grid.height(at).expect("a floor where a body walks");
         assert!((floor - island::LAND_TOP_OF_THE_ISLANDS).abs() < 0.03, "seat {seat} arrives {floor} m up");
     }
-    for (pads, name) in [(ARENA_PADS, "a team's"), (SAPPHIRE_PADS, "a sapphire"), (AMETHYST_PADS, "an amethyst")] {
-        for pad in pads {
+    for (pads, name) in [(&ARENA_PADS[..], "a team's"), (&SAPPHIRE_PADS[..], "a sapphire"), (&AMETHYST_PADS[..], "an amethyst")] {
+        for &pad in pads {
             assert!(grid.clear(pad), "{name} pad at {pad} is not walked");
             assert_eq!(grid.height(pad), Some(PAD_TOP));
         }
     }
+    assert_eq!(grid.region(AMETHYST_PADS[MIDDLE_PAD]), Some(Region::Core));
     for team in 0..ARENA_TEAMS {
+        assert_eq!(grid.region(AMETHYST_PADS[team]), Some(Region::Middle));
         for shop in [ARENA_SHOPS[team], ARENA_UPGRADE_SHOPS[team]] {
             let stand = grid.nearest_clear(shop, 3.0).unwrap_or_else(|| panic!("nowhere to stand by the shop at {shop}"));
             assert!(stand.distance(shop) < rules::SHOP_SLACK - 1.0, "the shop at {shop} is served from {stand}");
@@ -282,12 +298,23 @@ fn the_map_baked_is_nine_lands_a_body_walks_with_the_pond_shut_off() {
         assert!(beside.distance(anchor) < rules::REACH + ANCHOR_RADIUS, "the anchor at {anchor} is {} m from {beside}", beside.distance(anchor));
     }
     // What stands on the map is walked round: the stands either side of
-    // an island's middle, and the lamp on each axis in the middle.
+    // an island's middle, the lamp on each axis in the middle, a bench
+    // and a planter of the map of 2026-12-11, and the walls round the
+    // middle island's pad; and its pad is walked to from its shore.
     assert!(!grid.clear(Vec2::new(5.3, 130.0)) && !grid.clear(Vec2::new(-5.3, 130.0)));
     assert!(!grid.clear(Vec2::new(0.0, 43.3)));
+    assert!(!grid.clear(Vec2::new(32.5, 6.3)), "a bench");
+    assert!(!grid.clear(Vec2::new(35.2, 6.3)), "a planter");
+    for angle in [22.5f32, 112.5, 202.5, 292.5] {
+        let wall = Vec2::from_angle(angle.to_radians()) * 4.36;
+        assert!(!grid.clear(wall), "the wall at {angle} degrees, {wall}");
+    }
     // The star's eight spans: each team's island to the middle, 43.6 m of
     // void and a metre of shore, and each smaller island to it, 37 m and
-    // the same; all of a length, by the map's four-fold symmetry.
+    // the same; all of a length, by the map's four-fold symmetry. And
+    // since 2026-12-11 the four ways in off the ring to the island in the
+    // void, one on each team's side: 21.5 m of void and a metre of shore,
+    // one buy of bridge.
     for team in 0..4u8 {
         let span = grid.span(Region::Team(team), Region::Middle, 0.0).expect("a span to the middle");
         assert!((span.length() - 44.6).abs() < 0.6, "team {team}: {} m", span.length());
@@ -301,9 +328,26 @@ fn the_map_baked_is_nine_lands_a_body_walks_with_the_pond_shut_off() {
         for aside in [-2.5, 2.5] {
             assert!(grid.span(Region::Team(team), Region::Middle, aside).is_some());
         }
+        let side = ARENA_ISLANDS[usize::from(team)];
+        for aside in [-4.0, 0.0, 4.0] {
+            let inward = grid.span_on(Region::Middle, Region::Core, side, Vec2::ZERO, aside).expect("a span to the island in the middle");
+            assert_eq!(grid.region(inward.from), Some(Region::Middle));
+            assert_eq!(grid.region(inward.to), Some(Region::Core));
+            assert!(inward.length() <= rules::BRIDGE_A_BUY, "team {team}, {aside} aside: {} m", inward.length());
+            if aside == 0.0 {
+                assert!((inward.length() - 22.5).abs() < 0.6, "team {team}: {} m", inward.length());
+            }
+            let outward = grid.span_on(Region::Core, Region::Middle, Vec2::ZERO, side, aside).expect("a span off the island");
+            assert_eq!(grid.region(outward.from), Some(Region::Core));
+            assert_eq!(grid.region(outward.to), Some(Region::Middle));
+        }
     }
+    // The ring and the island in it have one middle: no span between their
+    // middles, only from a side.
+    assert!(grid.span(Region::Middle, Region::Core, 0.0).is_none());
     // Laid, a span joins its two lands, and the way from the island to a
-    // pad in the middle goes over it and round the lamp.
+    // pad in the middle goes over it and round the lamp; and with a span
+    // laid in off the ring, on to the pad in the void.
     let mut built = nav.clone();
     let span = grid.span(Region::Team(0), Region::Middle, 0.0).unwrap();
     for index in 0..=span.planks() {
@@ -311,21 +355,35 @@ fn the_map_baked_is_nine_lands_a_body_walks_with_the_pond_shut_off() {
     }
     assert!(built.joined(Region::Team(0), Region::Middle) && !built.joined(Region::Team(1), Region::Middle));
     let from = island::arrival(Venue::Arena, 0).translation.xz();
-    let way = built.path(from, AMETHYST_PADS[0]).expect("a way to the pad in the middle");
-    let mut at = from;
-    let mut walked = 0.0;
-    for &point in &way {
-        assert!(built.line(at, point), "{at} to {point}");
-        walked += at.distance(point);
-        at = point;
-    }
+    let walk = |nav: &Nav, to: Vec2| -> f32 {
+        let way = nav.path(from, to).unwrap_or_else(|| panic!("no way to {to}"));
+        let mut at = from;
+        let mut walked = 0.0;
+        for &point in &way {
+            assert!(nav.line(at, point), "{at} to {point}");
+            walked += at.distance(point);
+            at = point;
+        }
+        walked
+    };
+    let walked = walk(&built, AMETHYST_PADS[0]);
     assert!((94.0..104.0).contains(&walked), "{walked} m to the pad, as the crow flies {}", from.distance(AMETHYST_PADS[0]));
+    assert!(!built.joined(Region::Middle, Region::Core) && built.path(from, AMETHYST_PADS[MIDDLE_PAD]).is_none());
+    let inward = grid.span_on(Region::Middle, Region::Core, ARENA_ISLANDS[0], Vec2::ZERO, 0.0).unwrap();
+    for index in 0..=inward.planks() {
+        built.hear(4, 1, index as u16, inward.rung(index));
+    }
+    assert!(built.joined(Region::Team(0), Region::Core) && built.joined(Region::Middle, Region::Core));
+    let walked = walk(&built, AMETHYST_PADS[MIDDLE_PAD]);
+    assert!((124.0..140.0).contains(&walked), "{walked} m to the pad in the void, as the crow flies {}", from.length());
     println!(
-        "the grid: {} bytes baked; a team's island {:.0} m2, a smaller one {:.0}, the middle {:.0}; a span {:.1} m",
+        "the grid: {} bytes baked; a team's island {:.0} m2, a smaller one {:.0}, the middle {:.0}, the island in it {:.0}; a span {:.1} m, one in to that island {:.1} m",
         grid.encode().len(),
         area(Region::Team(0)),
         area(Region::Sapphire(0)),
         middle,
-        span.length()
+        core,
+        span.length(),
+        inward.length()
     );
 }

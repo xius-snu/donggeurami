@@ -13,6 +13,66 @@
 object was taken out of `pvptownmap.blend`, and every bridge is built by
 walking, "Games" above. What follows describes the bridges as they were.)
 
+**The map as it is since 2026-12-11** (Hajun: "update the bridge wars
+map with the updated pvptownmap. i moved the waiting room a bit up. i also
+removed the water fountain in the middle and put void, and also put
+another island in the middle that will be the 5th amysyst gen, so u need
+to bridge to it. also i added some props like benches and bushes. update
+the map and update the bots so they work with the new updated map"; his
+export of 20:34 that day, the modifiers applied: 144 objects, 97,050
+triangles, 89 and 78,380 until then, three pictures, every material
+opaque but the glass). Read part by part against the export before it;
+what the game goes by, and what changed in it:
+
+- **The waiting room is 50 m higher again**: its floor's top 200.5 m up,
+  its walls to 205.5 (`roundtown_net::bridge_wars::WAITING_FLOOR` 200.5,
+  150.5 until then; offline the floor is read off the map as ever, and a
+  test holds the two together).
+- **The pond is void**: the fountain (`outerfountain`), the path beside it
+  (`peoplepathnexttofountain`) and the water are gone, and nothing is
+  under the middle of the map inside 27.46 m but the island in it. Off the
+  path's inner edge is a fall as off any island's. The path round it
+  (`peoplepathoutsideoffountain`, 27.46 to 44 m out, its top 0.25), the
+  road, its crossings and the lamps are as they were.
+- **The island in the void** (`Circle.007`): a disc 6 m out at the most,
+  its top 0.25 as every island's, stone under it to -0.75; on it four
+  curved walls (the material `road`) 3.6 to 4.72 m out and 2.9 m high,
+  each an eighth of the way round, between 0 and 45 degrees, 90 and 135,
+  180 and 225, and 270 and 315 (turned from east toward +z, as the game
+  has it), an eighth open between each and the next, with a walk about a
+  metre wide round them inside the rim; and in the middle
+  `amethystgen.004`, a pad 2 m square as the others are, at (0, 0), its
+  top 0.5 (`PAD_TOP`). From the path to the island is 21.5 m of void; a
+  bridge laid straight in from a team's side is 22.6 m, inside one buy
+  (25 m). `roundtown_net::AMETHYST_PADS` has it fifth (`MIDDLE_PAD`): the
+  fifth amethyst generator, made at the same rates as the four on the path
+  (`bridge_wars::GENERATORS` 17, `FIRST_AMETHYST` 12; each team's forge
+  numbered from 17 since, 16 until then). The bots' map calls the island
+  `Region::Core`.
+- **Benches and planters** (Hajun's "some props like benches and
+  bushes"): 47 benches (`Node.001` to `Node.048`, the materials `mat20` and
+  `mat23`) in two rings round the path, 32 to 33.5 and 37 to 39 m out,
+  and eight planters of bushes (`PlanterBushes`: `dirt`, `plant`, `wood`)
+  35 m out, 6 m either side of each axis, beside the amethyst pads; solid,
+  as everything of the map is, and walked round (the road and its four
+  lanes, 44 to 71 m out, are clear of them, so the buses go as they did).
+  Two of the three trees (`pine_tree`, `tree01.001`) stand a few metres
+  from where they stood.
+- The anchors, the shops, the pads but the fifth, the team islands and
+  the smaller ones are where they were: the tests that read each off the
+  map pass as they did.
+- **The bots' map baked again** (`RT_BAKE_NAV=1 cargo test --lib
+  nav_bake`, `shared/src/arena.nav`, 42,632 bytes, 39,832 until then): ten
+  lands where there were nine (`RTNAV2`; Bridge Race's and the town's
+  grids, baked before it, are read as they are, with nine), a team's
+  island 294 m2 a body walks, a smaller one 422, the path round the void
+  15,005, the island in it 68 (its walls and its rim not walked); and no
+  `Pocket` any more (the pond's water, 1,936 m2 that held a body and could
+  not be walked out of). Drawn as a picture from the bytes, the benches,
+  the planters and the lamps stand on the path as holes in it, the void is
+  bare, and the island in it is ringed by its walls with the four ways in
+  between them.
+
 **The map as it is since 2026-11-11** (Hajun: "i updated the pvp map
 slightly. adjust the spawn locations/etc accordingly. dont rebuild apk.
 just fix"; their export of 18:50, with the modifiers applied, the islands'

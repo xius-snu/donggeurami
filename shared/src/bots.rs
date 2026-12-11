@@ -33,12 +33,12 @@ use crate::bridge_wars::{
     DRINK_SECS, DRINK_SLOW, DYNAMITE_FURTHEST, DYNAMITE_FUSE, DYNAMITE_NEAREST, DYNAMITE_RADIUS, FAST, LANES, Traffic,
     crossing_at, FIREBALL_RANGE, FORGE_SPEED, ANCHOR_HEALTH, HURT_TIME, anchor_most,
     GROUND_DRAG, HUNT_RADIUS, KNOCK_BACK, KNOCK_UP, Laid, Mint, Outfits, REACH, RUN_SPEED, SPRINT_BONUS, builder_speed, interval,
-    leap_speed, price,
+    leap_speed, price, FIRST_AMETHYST,
 };
-use crate::nav::{BODY, Gap, Nav, Region, Span};
+use crate::nav::{BODY, Gap, Grid, Nav, Region, Span};
 use crate::{
     AMETHYST_PADS, ANCHOR_RADIUS, ARENA_ANCHORS, ARENA_ISLANDS, ARENA_PADS, ARENA_SEATS, ARENA_SHOPS, ARENA_TEAMS,
-    ARENA_UPGRADE_SHOPS, Item, Kit, Purse, SAPPHIRE_PADS, Upgrades, Utility, Ware, arena_team,
+    ARENA_UPGRADE_SHOPS, Item, Kit, MIDDLE_PAD, Purse, SAPPHIRE_PADS, Upgrades, Utility, Ware, arena_team,
 };
 
 /// Whether a bot takes note of another team's trap it sees come down, and
@@ -1122,6 +1122,11 @@ pub struct Plan {
     pub middle_from: f32,
     /// The team a team that rushes means to rush ([`Opening::Rush`]).
     pub target: u8,
+    /// From when it bridges in off the ring to the island in the void,
+    /// for its amethyst, if nobody has yet (since Hajun's map of
+    /// 2026-12-11, [`Region::Core`]), in seconds into the fight: thrown
+    /// for each game from [`CORE_FROM`].
+    pub core_from: f32,
 }
 
 impl Plan {
@@ -1132,8 +1137,20 @@ impl Plan {
         side: 0,
         middle_from: 0.0,
         target: 0,
+        core_from: (CORE_FROM.0 + CORE_FROM.1) * 0.5,
     };
 }
+
+/// From when a team of the computer's bridges in off the ring round the
+/// void to the island in it (Hajun's map of 2026-12-11: "another island
+/// in the middle that will be the 5th amysyst gen, so u need to bridge to
+/// it"), in seconds into the fight: anywhere in this, thrown for each
+/// team each game ([`Plan::core_from`]); and only once it has its way to
+/// the middle and to a smaller island, and nobody has bridged there yet
+/// ([`Squad::next_span`]). Mine: after the sapphire, as Bedwars' players
+/// go for the emeralds in the middle once they have their diamonds, the
+/// first of them a little before the second amethyst tier (4:00).
+pub const CORE_FROM: (f32, f32) = (100.0, 260.0);
 
 /// A way of playing: who a bot is. Each of the computer's players takes
 /// one by chance as it is seated, two of a game the same one as likely as
@@ -1338,12 +1355,18 @@ impl Persona {
     fn plan(&self, dice: &mut Dice, team: usize) -> Plan {
         let rush = dice.roll() < self.rushes;
         let opening = if rush { Opening::Rush } else { [Opening::Middle, Opening::Sapphire, Opening::Late][pick(dice, &self.opening)] };
+        let bridge_from = if opening == Opening::Late { dice.around(45.0, 120.0) } else { 0.0 };
+        // Which side is the whole of this roll, and from when it bridges
+        // to the island in the void its fraction (since 2026-12-11): a
+        // roll of its own would have moved every roll after it.
+        let sided = dice.roll() * 2.0;
         Plan {
             opening,
-            bridge_from: if opening == Opening::Late { dice.around(45.0, 120.0) } else { 0.0 },
-            side: (dice.roll() * 2.0) as u8 % 2,
+            bridge_from,
+            side: sided as u8 % 2,
             middle_from: if opening == Opening::Sapphire { self.middle_from } else { 0.0 },
             target: ((team + 1 + (dice.roll() * 3.0) as usize % 3) % ARENA_TEAMS) as u8,
+            core_from: CORE_FROM.0 + (CORE_FROM.1 - CORE_FROM.0) * sided.fract(),
         }
     }
 }
@@ -5246,13 +5269,16 @@ impl Squad {
         // late.
         // (And since 2026-11-15 the one that keeps the base too, while it
         // is one for going out and nobody is near its island.)
+        // (The one on the island in the void, since Hajun's map of
+        // 2026-12-11, is no team's: anyone's who can get to it, from the
+        // first.)
         let quiet = nearest_foe > 25.0;
         let late = now >= bot.keeper_from;
         if runner || (with_person && quiet && now > 45.0) || (bot.out && quiet) {
             let base = 0.5;
             for (pad, &at) in AMETHYST_PADS.iter().enumerate() {
-                let stock = view.mint.held(12 + pad);
-                if stock > 0 && (pad == team || late) && reach(here, at) {
+                let stock = view.mint.held(FIRST_AMETHYST + pad);
+                if stock > 0 && (pad == team || pad == MIDDLE_PAD || late) && reach(here, at) {
                     let score = base + 0.06 + 0.08 * stock.min(2) as f32 - here.distance(at) / 300.0;
                     offers.push((score, Goal::Fetch(at, Item::Amethyst)));
                 }
@@ -5706,7 +5732,9 @@ impl Squad {
     /// Somewhere for a bot with nothing it has to do to go and look about
     /// from ([`Goal::Scout`]): where its own team's way comes ashore in
     /// the middle, the amethyst pad toward its island, the middle of the
-    /// map, where another team's way comes ashore (the likelier the
+    /// map (the island in the void since Hajun's map of 2026-12-11, once
+    /// it can get there; the path round the pond until then), where another
+    /// team's way comes ashore (the likelier the
     /// bolder it is), or one of the two smaller islands beside its own.
     /// One of those it can get to and is not standing at, by chance, and
     /// a little to one side of it, so that no two stand on one spot. None
@@ -5719,10 +5747,15 @@ impl Squad {
         let in_play = |other: usize| {
             (0..ARENA_SEATS).any(|seat| usize::from(arena_team(seat)) == other && view.seats.get(seat).is_some_and(|seen| seen.in_play))
         };
+        // (The middle of the map: the island in the void, where the map has
+        // one and it can get there; the path round the void until then,
+        // and on a map that has none.)
+        let core = nav.heart(Region::Core);
+        let middle = if nav.grid().region(core) == Some(Region::Core) && Self::reachable(nav, here, core) { core } else { nav.heart(Region::Middle) };
         let mut places: Vec<(f32, Vec2)> = vec![
             (2.0, spots[usize::from(team) % ARENA_TEAMS].rim),
-            (1.4, AMETHYST_PADS[usize::from(team) % AMETHYST_PADS.len()]),
-            (0.8, nav.heart(Region::Middle)),
+            (1.4, AMETHYST_PADS[usize::from(team) % ARENA_TEAMS]),
+            (0.8, middle),
         ];
         for other in (0..ARENA_TEAMS).filter(|&other| other != usize::from(team) && in_play(other)) {
             places.push((0.9 * bot.temper.bold, spots[other].rim));
@@ -5819,7 +5852,10 @@ impl Squad {
     /// straight to a smaller island beside it, with the middle left for
     /// as long as it leaves it; then from the middle to one of the two
     /// smaller islands beside its own, if neither is joined to its
-    /// island; none before its team means to build. The one that goes out
+    /// island; then, from when its team means to ([`Plan::core_from`]), in
+    /// off the ring to the island in the void (since Hajun's map of
+    /// 2026-12-11), if nobody has bridged there yet; none before its team
+    /// means to build. The one that goes out
     /// lays them; beside a person the bot does, once they have had the
     /// time to. Not one a teammate is laying. The line of it between the
     /// two lands is a little to one side or the other, and straight: it
@@ -5851,6 +5887,11 @@ impl Squad {
         let own = Region::Sapphire(beside[usize::from(plan.side) % 2]);
         let to_middle = nav.joined(home, Region::Middle);
         let to_sapphire = beside.iter().any(|&island| nav.joined(home, Region::Sapphire(island)));
+        // The island in the void (since Hajun's map of 2026-12-11), from
+        // when its team means to, once it has its sapphire, and nobody
+        // has bridged there yet: anyone's bridge to it is a way in.
+        let core = (to_middle && to_sapphire && now >= plan.core_from && !nav.joined(Region::Middle, Region::Core))
+            .then_some((Region::Middle, Region::Core));
         // A hole blown in its team's way to the middle is either of the
         // team's to mend, whichever of them goes out and whoever is
         // beside it, from whichever side of it they stand on: a few
@@ -5871,6 +5912,8 @@ impl Squad {
                 (home, Region::Middle)
             } else if to_middle && !to_sapphire && now > 75.0 {
                 (Region::Middle, own)
+            } else if let Some(core) = core {
+                core
             } else {
                 return None;
             }
@@ -5901,7 +5944,7 @@ impl Squad {
                 })
                 .flatten()
                 .map(|other| (Region::Middle, Region::Team(other)));
-            direct.or(middle).or(rush).or(sapphire).or(stranger)?
+            direct.or(middle).or(rush).or(sapphire).or(core).or(stranger)?
         };
         self.span_for(bot, view, wanted)
     }
@@ -5928,12 +5971,13 @@ impl Squad {
         let tried = self.begun.iter().find(|begun| (begun.0, begun.1) == wanted).map_or(0, |begun| begun.2);
         let off = ((bot.seat * 31 + usize::from(bot.chains) * 17 + self.salt * 7) % 13) as f32 / 6.0 - 1.0;
         let aside = [0.0, 2.9, -2.9][usize::from(tried) % 3] + off * 1.4;
-        let span = nav.grid().span(wanted.0, wanted.1, aside).or_else(|| nav.grid().span(wanted.0, wanted.1, 0.0))?;
+        let team = arena_team(bot.seat);
+        let span = span_between(nav.grid(), team, wanted.0, wanted.1, aside).or_else(|| span_between(nav.grid(), team, wanted.0, wanted.1, 0.0))?;
         // From its far end, for a bot that stands on that side of the
         // water and cannot get round to this one.
         let here = bot.body.at.xz();
         if !Self::reachable(nav, here, span.from) && Self::reachable(nav, here, span.to) {
-            let back = nav.grid().span(wanted.1, wanted.0, -aside).or_else(|| nav.grid().span(wanted.1, wanted.0, 0.0))?;
+            let back = span_between(nav.grid(), team, wanted.1, wanted.0, -aside).or_else(|| span_between(nav.grid(), team, wanted.1, wanted.0, 0.0))?;
             return Some((wanted.0, wanted.1, back));
         }
         Some((wanted.0, wanted.1, span))
@@ -6622,8 +6666,12 @@ impl Squad {
                 // Gone for what someone dropped as they died, and all of it
                 // taken: something else, at once, and not stood where it
                 // lay until it next thinks (a generator's pad is where it
-                // stands, to wait).
-                let a_pad = ARENA_PADS.iter().chain(SAPPHIRE_PADS.iter()).chain(AMETHYST_PADS.iter()).any(|at| at.distance(pad) < 3.0);
+                // stands, to wait; the one on the island in the void, since
+                // Hajun's map of 2026-12-11, where the map has that island:
+                // a made-up map for a test has other land there).
+                let core = AMETHYST_PADS[MIDDLE_PAD];
+                let a_pad = ARENA_PADS.iter().chain(SAPPHIRE_PADS.iter()).chain(AMETHYST_PADS[..MIDDLE_PAD].iter()).any(|at| at.distance(pad) < 3.0)
+                    || (core.distance(pad) < 3.0 && view.nav.grid().region(core) == Some(Region::Core));
                 if !a_pad && !view.mint.pieces().iter().any(|piece| piece.dropped() && piece.at.distance(pad) < 4.0) {
                     bot.think_at = bot.think_at.min(now);
                     return Vec2::ZERO;
@@ -8033,6 +8081,22 @@ fn beside(team: u8) -> [u8; 2] {
     [nearest[0], nearest[1]]
 }
 
+/// The straight bridge a bot of `team` would lay from the land `from` to
+/// the land `to`, `aside` to the right of the line ([`Grid::span`]).
+/// Between the ring round the void and the island in it, whose middles
+/// are one (since Hajun's map of 2026-12-11), on the line from the team's
+/// own island to the middle of the map: in off the ring on its own side,
+/// where its amethyst pad and its way to the middle are, or out off the
+/// island toward them (mine).
+fn span_between(grid: &Grid, team: u8, from: Region, to: Region, aside: f32) -> Option<Span> {
+    let side = ARENA_ISLANDS[usize::from(team) % ARENA_ISLANDS.len()];
+    match (from, to) {
+        (Region::Middle, Region::Core) => grid.span_on(from, to, side, Vec2::ZERO, aside),
+        (Region::Core, Region::Middle) => grid.span_on(from, to, Vec2::ZERO, side, aside),
+        _ => grid.span(from, to, aside),
+    }
+}
+
 /// What a bot would buy, in the order it would: by what it does on its
 /// team, what it holds and has, how many metres of bridge it is `short`
 /// of for the span it means to lay, **and who it is**
@@ -8099,7 +8163,8 @@ fn shopping(
             // advanced bridger upgrade or leap potion"): early for one
             // given to bridges, and late, with sapphire to spare, for the
             // rest; each step after the first a little less wanted than
-            // the last, as each costs twice as much.
+            // the last, as each costs more (twice as much until
+            // 2026-12-11; 3, 6 and 10 sapphire since).
             (
                 0.95 * [1.0, 0.8, 0.6, 0.0][usize::from(team.build_speed).min(3)],
                 0.35 + 1.1 * persona.schemes,
@@ -8546,7 +8611,8 @@ mod tests {
         let sapphire: Purse = [0, 0, 9, 0];
         let safe = shopping(persona("ISFJ"), &healing, Role::Keeper, false, 200.0, &sapphire, &armed, &team, 0.0, false, false, true);
         assert_eq!(&safe[..3], &[Ware::HealPool, Ware::AnchorLaser, Ware::BetterShields], "{safe:?}");
-        assert!(safe.contains(&Ware::FortifyAnchor) && safe.contains(&Ware::Trap), "{safe:?}");
+        // (Fortify Anchor not sold since 2026-12-11: nobody buys it.)
+        assert!(!safe.contains(&Ware::FortifyAnchor) && safe.contains(&Ware::Trap), "{safe:?}");
         // Nothing for its anchor once that is broken (since 2026-11-30).
         let broken = shopping(persona("ISFJ"), &healing, Role::Keeper, false, 200.0, &sapphire, &armed, &team, 0.0, false, false, false);
         assert!(!broken.contains(&Ware::AnchorLaser) && !broken.contains(&Ware::FortifyAnchor), "{broken:?}");
@@ -10622,16 +10688,18 @@ mod tests {
 
     #[test]
     fn with_nothing_it_has_to_do_one_goes_out_to_look_about_and_another_stands_at_its_stands() {
-        // Hajun's map, team 1's island joined to the middle and the middle
-        // to a smaller island beside it, so that there is no bridge it
-        // has to build; one of the computer's alone on it for two
-        // minutes, with nothing in its purse and nothing lying on its pad.
+        // Hajun's map, team 1's island joined to the middle, the middle
+        // to a smaller island beside it and, since his map of 2026-12-11,
+        // to the island in the void, so that there is no bridge it has to
+        // build; one of the computer's alone on it for two minutes, with
+        // nothing in its purse and nothing lying on its pad.
         let seat = 5;
         let home = ARENA_ISLANDS[1];
         let watch = |name: &str, out: bool| {
             let mut nav = Nav::arena();
-            for (chain, (from, to)) in [(Region::Team(1), Region::Middle), (Region::Middle, Region::Sapphire(beside(1)[0]))].into_iter().enumerate() {
-                let span = nav.grid().span(from, to, 0.0).expect("a span between them");
+            let chains = [(Region::Team(1), Region::Middle), (Region::Middle, Region::Sapphire(beside(1)[0])), (Region::Middle, Region::Core)];
+            for (chain, (from, to)) in chains.into_iter().enumerate() {
+                let span = span_between(nav.grid(), 1, from, to, 0.0).expect("a span between them");
                 for index in 0..=span.planks() {
                     nav.hear(1, chain as u16, index as u16, span.rung(index));
                 }

@@ -507,11 +507,13 @@ mod tests {
     #[test]
     fn a_generator_s_mark_sits_inside_the_island_its_pad_is_on() {
         use roundtown_net::{AMETHYST_PADS, Item, SAPPHIRE_ISLAND_RADIUS, SAPPHIRE_PADS};
-        // Eight marks: the four sapphire generators and the four amethyst
+        // Nine marks: the four sapphire generators and the five amethyst
         // ones, each on the map, the sapphire ones out on the diagonals
-        // and the amethyst ones round the middle.
+        // and the amethyst ones round the middle and, since Hajun's map
+        // of 2026-12-11, in it, on the island in the void (eight until
+        // then).
         let marked: Vec<(Item, Vec2)> = (0..GENERATORS).map(generator).filter(|(item, _)| steady(*item)).collect();
-        assert_eq!(marked.len(), 8);
+        assert_eq!(marked.len(), 9);
         for (item, pad) in &marked {
             assert!(matches!(item, Item::Sapphire | Item::Amethyst));
             let place = share(*pad);

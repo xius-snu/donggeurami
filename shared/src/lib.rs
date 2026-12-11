@@ -337,7 +337,20 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// Bridge Wars says where each team came and how many each seat killed
 /// ([`ArenaStage::Over`]'s `places` and `kills`), which an app from before
 /// would read wrongly.
-pub const PROTOCOL_VERSION: u32 = 31;
+///
+/// 32 since 2026-12-11 (Hajun: "update the bridge wars map with the
+/// updated pvptownmap ... removed the water fountain in the middle and put
+/// void, and also put another island in the middle that will be the 5th
+/// amysyst gen ... remove the "fortify anchor" upgrade ... make the bridge
+/// building speed a bit cheaper"): Bridge Wars' map of that day, its
+/// waiting room 50 m higher ([`bridge_wars::WAITING_FLOOR`]), a void where
+/// the pond was and an island in it with a fifth amethyst generator
+/// ([`AMETHYST_PADS`], [`bridge_wars::GENERATORS`]), which renumbers the
+/// generators a team raises to make amethyst; Fortify Anchor no longer
+/// sold, and the builder's steps at 3, 6 and 10 sapphire. An app from
+/// before would walk on a pond that is not there, count the generators
+/// otherwise and show other prices than the server charges.
+pub const PROTOCOL_VERSION: u32 = 32;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -929,7 +942,11 @@ pub const ANCHOR_RADIUS: f32 = 0.85;
 /// (Hajun's `bridgewarsgameevent.txt`: "Silver and Gold spawn in each
 /// player's personal island's square pad. Sapphire spawn in the 4 corner
 /// islands's square pad. Amethyst spawn in the center map's 4 square
-/// pads."). Each pad is 2 m square with its top [`PAD_TOP`] up.
+/// pads."), and since his map of 2026-12-11 a fifth, no team's, in the
+/// very middle (`amethystgen.004`), on the island he put in the void where
+/// the pond was ("another island in the middle that will be the 5th
+/// amysyst gen, so u need to bridge to it"). Each pad is 2 m square with
+/// its top [`PAD_TOP`] up.
 pub const ARENA_PADS: [Vec2; ARENA_TEAMS] = [
     Vec2::new(0.16, 135.92),
     Vec2::new(-135.92, 0.16),
@@ -942,12 +959,16 @@ pub const SAPPHIRE_PADS: [Vec2; 4] = [
     Vec2::new(-88.39, -88.39),
     Vec2::new(88.39, -88.39),
 ];
-pub const AMETHYST_PADS: [Vec2; 4] = [
+pub const AMETHYST_PADS: [Vec2; 5] = [
     Vec2::new(0.16, 35.82),
     Vec2::new(-35.82, 0.16),
     Vec2::new(-0.16, -35.82),
     Vec2::new(35.82, -0.16),
+    Vec2::ZERO,
 ];
+/// Which of [`AMETHYST_PADS`] is the one in the very middle, on the island
+/// in the void, which nobody can walk to until someone has bridged to it.
+pub const MIDDLE_PAD: usize = 4;
 
 /// How high a pad's top is, in metres, and how far it reaches from its
 /// middle each way across the ground: a slab 2 m square, 0.25 m over the
@@ -1092,7 +1113,10 @@ pub enum Ware {
     /// upgrade that just makes the max anchor hp larger (not full heal)"):
     /// so much more the anchor can have ([`bridge_wars::FORTIFY`]), and
     /// nothing given back of what it has lost; its mending fills the rest
-    /// in ([`bridge_wars::Wards`]). At the upgrade shop, three steps.
+    /// in ([`bridge_wars::Wards`]). At the upgrade shop, three steps, from
+    /// 2026-11-30 until 2026-12-11, when Hajun had it taken out of the
+    /// shop: not sold since ([`bridge_wars::FORTIFY_SOLD`]), and kept here
+    /// so that the wares keep their numbers.
     FortifyAnchor,
 }
 
@@ -1494,10 +1518,11 @@ pub mod bridge_wars {
     /// The waiting room, Hajun's glass box over the middle of the map
     /// (`pvptownmap.glb`, the object `waiting room`): where its floor is,
     /// in metres up, and how far from its middle everyone stands in it,
-    /// facing the middle. The game checks the map agrees. 150.5 since
-    /// Hajun's map of 2026-11-11, which has the room 50 m higher; 100.5
-    /// until then.
-    pub const WAITING_FLOOR: f32 = 150.5;
+    /// facing the middle. The game checks the map agrees. 200.5 since
+    /// Hajun's map of 2026-12-11 ("i moved the waiting room a bit up"),
+    /// 50 m higher again; 150.5 from his map of 2026-11-11, which had the
+    /// room 50 m higher; 100.5 until then.
+    pub const WAITING_FLOOR: f32 = 200.5;
     pub const WAIT_RING: f32 = 3.0;
 
     /// Where the player in `seat` waits for the game: on a ring round the
@@ -1583,11 +1608,18 @@ pub mod bridge_wars {
 
     /// How many generators the map has: a silver one and a gold one on
     /// each team's pad, a sapphire one on each of the four smaller
-    /// islands, and four amethyst ones in the middle ([`generator`]).
-    pub const GENERATORS: usize = 16;
+    /// islands, and five amethyst ones in the middle, four on the ring
+    /// round the void and one on the island in it ([`generator`]; four,
+    /// and sixteen in all, until Hajun's map of 2026-12-11).
+    pub const GENERATORS: usize = 17;
+
+    /// The number of the first amethyst generator: the one on
+    /// [`AMETHYST_PADS`]' first, the rest after it in the pads' order.
+    pub const FIRST_AMETHYST: usize = 12;
+    const _: () = assert!(GENERATORS - FIRST_AMETHYST == AMETHYST_PADS.len());
 
     /// What the generator numbered `index` makes, and the middle of the
-    /// pad it makes it on. Past the map's own sixteen are the four a
+    /// pad it makes it on. Past the map's own seventeen are the four a
     /// team's own generator becomes once it is raised to make amethyst
     /// too ([`FORGE_AMETHYST`]): on the team's pad, by team.
     pub fn generator(index: usize) -> (Item, Vec2) {
@@ -1595,7 +1627,7 @@ pub mod bridge_wars {
             0..=3 => (Item::Silver, ARENA_PADS[index]),
             4..=7 => (Item::Gold, ARENA_PADS[index - 4]),
             8..=11 => (Item::Sapphire, SAPPHIRE_PADS[index - 8]),
-            12..=15 => (Item::Amethyst, AMETHYST_PADS[index - 12]),
+            FIRST_AMETHYST..GENERATORS => (Item::Amethyst, AMETHYST_PADS[index - FIRST_AMETHYST]),
             _ => (Item::Amethyst, ARENA_PADS[(index - GENERATORS) % ARENA_TEAMS]),
         }
     }
@@ -2370,6 +2402,14 @@ pub mod bridge_wars {
     /// shop is, is mine: the file says only "your bridge bot".
     pub const BUILD_PACE: [f32; 4] = [0.5, 0.75, 1.0, 1.25];
     pub const BUILD_SPEED_MOST: u8 = 3;
+    /// What each step of it costs, in sapphire, as everything at the
+    /// upgrade shop is (the game has no diamond; it was what sapphire was
+    /// called at first): 3, 6 and 10 since 2026-12-11 (Hajun: "make the
+    /// bridge building speed a bit cheaper, i put the prices in
+    /// bridgewarsgameevent.md": "Advanced Builder (cost = 3 diamond) ...
+    /// Master Builder (cost = 6 diamond) ... Grand Builder (cost = 10
+    /// diamond)"); 4, 8 and 16 until then.
+    pub const BUILD_SPEED_PRICES: [u16; 3] = [3, 6, 10];
 
     /// What share of a run someone of a team with `team` walks at while
     /// they carry a plank ([`BUILD_PACE`]).
@@ -2402,9 +2442,17 @@ pub mod bridge_wars {
     /// if it has been left alone long enough ([`MEND_AFTER`]). Half the
     /// anchor's own each step, three steps and their prices, mine (Last
     /// Stand's, which it is like, gave 250 a step and all of it back).
+    /// **Not sold since 2026-12-11** ([`FORTIFY_SOLD`]).
     pub const FORTIFY: f32 = 60.0;
     pub const FORTIFY_MOST: u8 = 3;
     pub const FORTIFY_PRICES: [u16; 3] = [2, 4, 6];
+    /// Whether the upgrade shop sells Fortify Anchor: off since 2026-12-11
+    /// (Hajun: "remove the "fortify anchor" upgrade from the upgrade
+    /// shop"). Off, it has no price ([`price`]), so that nobody can buy it,
+    /// the server, a device offline and the computer's players alike, and
+    /// the shop has no card for it (the game's `market`); every anchor is
+    /// [`ANCHOR_HEALTH`] at the most. On, it is as it was from 2026-11-30.
+    pub const FORTIFY_SOLD: bool = false;
     /// The Anchor Laser, at the upgrade shop (since 2026-11-30; Hajun: "an
     /// upgrade for making the anchor shoot laser and upgading the laser
     /// strength after lvl 2"; like Last Stand's Anchor Beam): with its
@@ -2666,20 +2714,20 @@ pub mod bridge_wars {
                 })
             }
             Ware::Forge => step(&[2, 4, 6, 8], team.forge),
-            // "Advanced Builder (cost = 4 diamond) ... Master Builder
-            // (cost = 8 diamond) ... Grand Builder (cost = 16 diamond)":
-            // in sapphire, as everything at the upgrade shop is (the game
-            // has no diamond; it was what sapphire was called at first).
-            Ware::BuildSpeed => step(&[4, 8, 16], team.build_speed),
+            // "Advanced Builder (cost = 3 diamond) ... Master Builder
+            // (cost = 6 diamond) ... Grand Builder (cost = 10 diamond)":
+            // [`BUILD_SPEED_PRICES`].
+            Ware::BuildSpeed => step(&BUILD_SPEED_PRICES, team.build_speed),
             Ware::StrongerSwords if !team.swords => Some((Item::Sapphire, 4)),
             Ware::BetterShields => step(&[2, 3, 4, 6], team.shields),
             Ware::HealPool if !team.heal_pool => Some((Item::Sapphire, 1)),
             Ware::Trap => step(&[1, 2, 4], team.traps),
             // The anchor's laser and its fortifying (since 2026-11-30, in
             // sapphire as the rest of the upgrade shop is; the prices
-            // mine): [`LASER_PRICES`], [`FORTIFY_PRICES`].
+            // mine): [`LASER_PRICES`], [`FORTIFY_PRICES`]; the
+            // fortifying not sold since 2026-12-11 ([`FORTIFY_SOLD`]).
             Ware::AnchorLaser => step(&LASER_PRICES, team.laser),
-            Ware::FortifyAnchor => step(&FORTIFY_PRICES, team.fortify),
+            Ware::FortifyAnchor if FORTIFY_SOLD => step(&FORTIFY_PRICES, team.fortify),
             // Once a life: with one, there is none to buy.
             Ware::Compass if !kit.compass => Some((Item::Amethyst, 2)),
             _ => None,
@@ -9284,8 +9332,9 @@ mod tests {
         assert_eq!(back, kit);
 
         // A team's building: half a run to begin with, and three steps at
-        // the upgrade shop, for 4, 8 and 16 sapphire, to three quarters of
-        // one, all of one, and a quarter over.
+        // the upgrade shop, for 3, 6 and 10 sapphire (Hajun's, 2026-12-11;
+        // 4, 8 and 16 until then), to three quarters of one, all of one,
+        // and a quarter over.
         let (mut kit, mut team) = (Kit::default(), Upgrades::default());
         assert_eq!(sold_at(Ware::BuildSpeed), Shop::Upgrades);
         assert_eq!((build_pace(&team), builder_speed(&team)), (0.5, BUILDER_SPEED));
@@ -9296,8 +9345,8 @@ mod tests {
             assert!(buy(Ware::BuildSpeed, &mut purse, &mut kit, &mut team));
             steps.push((cost, build_pace(&team)));
         }
-        assert_eq!(steps, vec![(4, 0.75), (8, 1.0), (16, 1.25)]);
-        assert_eq!((team.build_speed, purse[2]), (BUILD_SPEED_MOST, 40 - 28));
+        assert_eq!(steps, vec![(3, 0.75), (6, 1.0), (10, 1.25)]);
+        assert_eq!((team.build_speed, purse[2]), (BUILD_SPEED_MOST, 40 - 19));
         assert!(!buy(Ware::BuildSpeed, &mut purse, &mut kit, &mut team));
         assert_eq!(builder_speed(&team), 12.5);
         assert_eq!(BUILD_PACE.len(), usize::from(BUILD_SPEED_MOST) + 1);
@@ -9739,7 +9788,9 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), made.len());
         // Left alone for two minutes, every generator holds what it may
-        // and no more: 48, 6, 4 and 2.
+        // and no more: 48, 6, 4 and 2; and the fifth amethyst generator,
+        // on the island in the void since Hajun's map of 2026-12-11, its
+        // 2 more.
         while elapsed < 125.0 {
             elapsed += dt;
             mint.run(elapsed, &[0; ARENA_TEAMS], &mut dice);
@@ -9748,7 +9799,7 @@ mod tests {
             let (item, _) = generator(index);
             assert_eq!(mint.held(index), cap(item), "generator {index}, {item:?}");
         }
-        assert_eq!(mint.pieces().len(), 4 * (48 + 6 + 4 + 2));
+        assert_eq!(mint.pieces().len(), 4 * (48 + 6 + 4 + 2) + 2);
         // Full, a generator makes nothing however long it is left; and
         // emptied, its next thing comes as its time next comes round,
         // within a wait, and not all at once.
@@ -10092,9 +10143,16 @@ mod tests {
         assert_eq!(steps(Ware::StrongerSwords, &|team| team.swords = true), [4]);
         assert_eq!(steps(Ware::HealPool, &|team| team.heal_pool = true), [1]);
         // The anchor's laser and its fortifying (since 2026-11-30): three
-        // steps each, for the anchor alone.
+        // steps each, for the anchor alone; the fortifying not sold since
+        // 2026-12-11 (`FORTIFY_SOLD`), whatever the team has.
         assert_eq!(steps(Ware::AnchorLaser, &|team| team.laser += 1), bridge_wars::LASER_PRICES);
-        assert_eq!(steps(Ware::FortifyAnchor, &|team| team.fortify += 1), bridge_wars::FORTIFY_PRICES);
+        assert!(!bridge_wars::FORTIFY_SOLD);
+        assert!(steps(Ware::FortifyAnchor, &|team| team.fortify += 1).is_empty());
+        for fortify in 0..=bridge_wars::FORTIFY_MOST {
+            let team = Upgrades { fortify, ..Upgrades::default() };
+            let mut purse: Purse = [99; 4];
+            assert!(!buy(Ware::FortifyAnchor, &mut purse, &mut bare.clone(), &mut team.clone()) && purse == [99; 4]);
+        }
         assert_eq!(bridge_wars::LASER_PRICES.len(), usize::from(bridge_wars::LASER_MOST));
         assert_eq!(bridge_wars::FORTIFY_PRICES.len(), usize::from(bridge_wars::FORTIFY_MOST));
         assert!(bridge_wars::for_the_anchor(Ware::AnchorLaser) && bridge_wars::for_the_anchor(Ware::FortifyAnchor));

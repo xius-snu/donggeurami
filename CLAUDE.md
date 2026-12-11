@@ -19,18 +19,29 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-10: `PROTOCOL_VERSION` 31 (since 2026-12-08: Hajun's asks
-after APK 85, below; so **APK 85 and older are told to update**), **APK
-87** (`versionCode`, built 02:22 on 2026-12-10 here, not put on a phone
-from here, `docs/building.md`), the server deployed at 12:15:39 UTC on
-2026-12-08 (21:15 in Korea, before season 1 closed at 15:00 UTC) with
+As of 2026-12-11: `PROTOCOL_VERSION` 32 (since 2026-12-11: Hajun's new
+Bridge Wars map, below; so **APK 87 and older are told to update**),
+**APK 88** (`versionCode`, built 22:06 on 2026-12-11 here, not put on a
+phone from here, `docs/building.md`), the server deployed at 12:56:00
+UTC on 2026-12-11 (21:56 here, two hours before season 2 closes at 15:00
+UTC) with everything in `server/` and `shared/`, another session's
+uncommitted Knock Off work among it (`docs/online.md`; the binary before
+kept as `.prev-2026-12-11-31`, the database dumped to
+`before-32-2026-12-11.dump`); before it at 12:15:39 UTC on 2026-12-08
+(21:15 in Korea, before season 1 closed at 15:00 UTC) with
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-08-30` and the database dumped before it
 (`/var/backups/roundtown/before-31-2026-12-08.dump`). **All of it
-committed and pushed, up to APK 87**, but
+committed and pushed, up to APK 88**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
+**Hajun's ask of 2026-12-11** (APK 88, deployed, **not seen on a
+phone**): Bridge Wars on his new map, the waiting room 200 m up, the pond
+a void with an island in it whose amethyst pad is a fifth generator,
+bridged to (by the computer's players too), benches and planters about
+the path; Fortify Anchor not sold; the builder's steps 3, 6 and 10
+sapphire (`docs/bridge-wars.md`, `docs/bridge-wars-map.md`).
 **Hajun's ask of 2026-12-10** (APK 87, no deploy, **not seen on a
 phone**): everyone's body drawn on his Galaxy Tab S8 Ultra, whose Adreno
 730 drew only their faces, Bevy's skinning shader mended as it loads,
@@ -1047,7 +1058,7 @@ and the game is as that file has it. The rules both sides play by are
   (`Game::given_up_places`, since 2026-11-30); the selector, searching from the
   town (since 2026-11-30); ten seconds after the last person joins the
   computer takes every seat left at once ("Game Found!"), and a moment
-  later everyone goes into a glass waiting room 150 m over the map
+  later everyone goes into a glass waiting room 200 m over the map
   together (`arena::bring_in`), the computer's players going about it each
   as who it is (`bots::mingle`); a countdown; 20 minutes, with no clock on the screen until the last ten
   seconds (`show_board`). **Which team anyone is on is drawn nowhere until
@@ -1063,7 +1074,10 @@ and the game is as that file has it. The rules both sides play by are
 - **The map** (`pvptownmap.glb`): the town's middle, four team islands 130
   m out on the axes, red, blue, green, yellow, four smaller islands on the
   diagonals, and the void: fall 30 m and you are dead. Bridges are not in
-  the map, they are built.
+  the map, they are built. **Since 2026-12-11 (Hajun's export) the pond
+  is void**, with a small island in it, 6 m out, whose amethyst pad is a
+  fifth, to be bridged to (`MIDDLE_PAD`, `Region::Core`), and benches and
+  planters stand about the path (`docs/bridge-wars-map.md`).
 - **Winning**: each island has its team's anchor. With it standing, the dead
   come back in 4 s; with it broken, they are out. Left alone 10 s it mends
   to whole over 5 s (`bridge_wars::Wards`, since later on 2026-11-30). The last team with anyone
@@ -1104,16 +1118,19 @@ and the game is as that file has it. The rules both sides play by are
   bridge that is coming down, they go to whoever did it
   (`bridge_wars::spoils`).
 - **Generators** (`bridge_wars::Mint`) make silver and gold on each team's
-  pad, sapphire on the smaller islands, amethyst in the middle; you pick up
+  pad, sapphire on the smaller islands, amethyst in the middle (five pads
+  since 2026-12-11, the fifth on the island in the void); you pick up
   what you walk into (`src/loot.rs`).
 - **Two shops**, each opened by standing in its outline (`src/market.rs`):
   the red stand sells bridge by the metre, a Bridge Builder, three swords,
   three shields, a tracker, and what goes on a button (fireball, dynamite,
   the trap, speed, leap, invisibility and healing potions); the blue stand sells the
   team's upgrades (generator, swords, shields, heal pool, blindness trap,
-  builder's speed, and since later on 2026-11-30 the anchor's laser and
-  its fortifying, two rows). What everyone has is `Outfits` (`Kit`,
-  `Upgrades`). A fireball's blast takes the planks it reaches, no more.
+  builder's speed, 3, 6 and 10 sapphire since 2026-12-11, and since later
+  on 2026-11-30 the anchor's laser, two rows; its fortifying not sold
+  since 2026-12-11, Hajun's, `bridge_wars::FORTIFY_SOLD`, off). What
+  everyone has is `Outfits` (`Kit`, `Upgrades`). A fireball's blast takes
+  the planks it reaches, no more.
 - **The trap** (since 2026-12-06, Hajun's, "kind of like overwatch junkrat
   trap", his models; `Utility::Snare`, `src/snare.rs`,
   `docs/bridge-wars.md`; not seen on a phone): 1 amethyst (since that
@@ -1156,7 +1173,9 @@ and the game is as that file has it. The rules both sides play by are
   later on 2026-11-30; but its own pad's while a person of its team is at
   it), facing the way it runs (`TURNED_UNDER`), staying over whoever a bus
   has flattened to finish them or leaving them be (`Squad::mind_downed`), stands at its shops or goes out to look about with nothing to do
-  (`Goal::Scout`), throws what a raid is for as it lands (`Aim`: the
+  (`Goal::Scout`), bridges in to the island in the void once it has its
+  sapphire, from a time thrown for each team (`Plan::core_from`, since
+  2026-12-11), throws what a raid is for as it lands (`Aim`: the
   anchor, the people, the pad), at an anchor leans into it as people hold
   the stick, and turns on whoever comes at it there or keeps at it, by who
   it is (since 2026-12-01; `LEANS_IN`, `TURNS_ON_COMERS`,

@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+000000000. On 2026-12-11 Bridge Wars is on Hajun's new map, the pond a void with an island in it whose amethyst generator is a fifth, which the computer's players bridge to; Fortify Anchor is not sold; and the builder's steps cost 3, 6 and 10 sapphire
 00000000. On 2026-12-08 the end of a game is a scoreboard of everyone, by their team's place and then their kills, with Exit and Play again and the town after 15 s; kills are counted; the places pay 1,000, 500, 250 and nothing
 0000000. On 2026-12-07 the trap's two models are in git, being Hajun's own; and the computer's players keep no further off a trap they cannot see
 000000. Later on 2026-12-06 the trap costs one amethyst, is as big as Hajun made it, is plain to its team in the air and lying, and the computer's players of other teams know nothing of it; the blindness trap says "Someone walked into your blind trap!"; nothing to join, and the places pay 300, 100, 50 and -100
@@ -83,6 +84,123 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **On 2026-12-11 Bridge Wars is on Hajun's new map, the pond a void
+  with an island in it whose amethyst generator is a fifth, which the
+  computer's players bridge to; Fortify Anchor is not sold; and the
+  builder's three steps cost 3, 6 and 10 sapphire** (Hajun: "update the
+  bridge wars map with the updated pvptownmap. i moved the waiting room a
+  bit up. i also removed the water fountain in the middle and put void,
+  and also put another island in the middle that will be the 5th amysyst
+  gen, so u need to bridge to it. also i added some props like benches
+  and bushes. update the map and update the bots so they work with the
+  new updated map. also, remove the "fortify anchor" upgrade from the
+  upgrade shop, and also make the bridge building speed a bit cheaper, i
+  put the prices in bridgewarsgameevent.md. then rebuild apk and push").
+  Protocol 32, the server deployed (`docs/online.md`); APK 88.
+  - **The map**: the top entry of `docs/bridge-wars-map.md`. The waiting
+    room's floor 200.5 m up, the pond a void, an island in it 6 m out
+    with four curved walls round a pad, benches and planters on the path;
+    the bots' map baked again, with a tenth land, `Region::Core`.
+  - **A fifth amethyst generator**, on the island's pad
+    (`AMETHYST_PADS[MIDDLE_PAD]`, at (0, 0)), as the four on the path are:
+    the same tiers, two at most, for whoever walks onto it.
+    `bridge_wars::GENERATORS` is 17 (`FIRST_AMETHYST` 12) and each team's
+    forge is numbered 17 to 20 (16 to 19 until then); nine generators are
+    marked on the minimap and written over, eight until then.
+  - **The computer's players** (`shared/src/bots.rs`):
+    - **a team bridges in off the path to the island** from a time thrown
+      for it each game, 100 to 260 s into the fight (`Plan::core_from`,
+      `CORE_FROM`), once its ways to the middle and to a smaller island
+      stand, and while nobody has bridged there yet (`Squad::next_span`,
+      anyone's bridge being a way in): the one that goes out, and the one
+      beside a person after its smaller island. The time is the fraction
+      of the roll that throws which smaller island it goes for, so that no
+      other roll of a game moved;
+    - **straight in** on the line from its own island to the middle of the
+      map (`span_between`, `Grid::span_on`): the path and the island have
+      one middle, and `Grid::span` lays a bridge from one land's middle
+      toward the other's. In from a team's side it is 22.6 m, inside one
+      buy;
+    - one on the island when its bridge is blown lays a way back out to
+      the path as from any island it is cut off on;
+    - **the island's amethyst is anyone's at once**, where a team's own pad
+      on the path is its own until a while in (`keeper_from`);
+    - one out looking about with nothing to do may go and stand on the
+      island once it can get there, and on the path by the void until
+      then (`Squad::lookout`);
+    - one fetching what the dead dropped waits at the island's pad as at
+      any generator's only where the map has the island: a made-up map for
+      a test has other land at (0, 0).
+    - **Over eight whole games** (`cargo test -p roundtown_server`,
+      `the_computer_s_players_play_whole_games_sensibly`): the island
+      bridged to in all eight, 141 s into the fight on average, 1.9 bridges
+      begun to it a game, 8.6 amethyst taken off its pad a game; nobody
+      walked off an edge and nobody was held fast; wins by team 4, 2, 2
+      and 0. The test holds them to the island in six games of eight at
+      the least, and 24 amethyst. **Over 32** (`RT_GAMES=32 cargo test -p
+      roundtown_server many -- --ignored`): the island bridged to in all
+      32, 164 s in on average, 1.16 bridges begun to it and 10.3 amethyst
+      taken off it a game; wins by team 8, 12, 5 and 7; nobody walked off
+      an edge. **One stepped off it**, in one game of the 32: stranded on
+      the island when its bridge back came down, with no metres to lay
+      another and no shop there, it stood a while and stepped off the
+      edge to stand again on its own island, as one
+      stranded anywhere has since 2026-11-15 (`Squad::think`,
+      "Stranded"; a Bedwars player does the same). The whole-games test
+      had told that as a walk off an edge, its death forgetting the step
+      before it was asked (`Squad::died`), as it would have anywhere: it
+      now remembers it from the frame before, and says so as "stepped off
+      where they were stranded".
+  - **Fortify Anchor is not sold** (`bridge_wars::FORTIFY_SOLD`, off: turned
+    off, not taken out): it has no price, so the upgrade shop's second row
+    is three cards (`market::shelves`), the server refuses it and the
+    computer's players never want it, a test holding each. What a team has
+    of it (nothing, now) would still raise its anchor's most, and the
+    anchor's laser is still not to be had once the anchor is broken. His
+    sheet's anchor line said "+ 60 per Fortify Anchor": taken out, with the
+    empty heading his edit left over the laser's line, and the amethyst's
+    line given the fifth pad.
+  - **The builder's three steps** cost 3, 6 and 10 sapphire, 4, 8 and 16
+    until then (`bridge_wars::BUILD_SPEED_PRICES`; his sheet's "diamond"
+    is sapphire, as everywhere in it).
+  - **Protocol 32** (`PROTOCOL_VERSION`): what a generator's number means,
+    where the waiting room is, what the shop sells and for what are new
+    with nothing sent changed, so APK 87 and older are told to update (an
+    older app, with the map before in it, would have everyone stood 50 m
+    over its waiting room's floor, bridges laid to an island it has not
+    got, and the island's generator taken for a team's forge).
+  - **Checked**: 777 of the game's unit tests, 406 of `-p roundtown_net`
+    and 204 of `-p roundtown_server`, and the iPhone's type-check, in the
+    working tree with another session's uncommitted Knock Off work
+    besides; the bots' map baked again (`RT_BAKE_NAV=1 cargo test --lib
+    nav_bake`: 42,632 bytes; a team's island 294 m2, a smaller one 422,
+    the middle 15,005, the island in it 68; a span 44.6 m, one in to the
+    island 22.6 m) and drawn as a picture to look at: the void where the
+    pond was, the island with its four walls and four ways in, the
+    benches, planters and lamps on the path where nobody walks. Run
+    hidden on the desktop, offline, a game played by the computer alone
+    and watched (`RT_ARENA_WATCH=1`, by day): the waiting room from 200 m
+    up with the whole map under it; the fight begun, the minimap's fifth
+    mark in the void; one of the computer's players on the island 174 s
+    in, its generator counting down over it; the benches and planters
+    from overhead; and the upgrade shop's window, opened for a picture by
+    a throwaway line (a watched game opens none): Advanced Builder's
+    first step 3 sapphire, the second row Heal Pool, Blindness Trap and
+    Anchor Laser, three cards in its middle. The server deployed at
+    12:56:00 UTC and this PC's own account online with it
+    (`docs/online.md`). **Not seen on a phone**, and no game of Bridge
+    Wars played online since: the server's games were its tests'.
+  - **Mine**: when a team bridges to the island, 100 to 260 s in, after
+    its sapphire (as Bedwars' emeralds come after its diamonds; the first
+    a little before the amethyst's second tier at 4:00), and that throw
+    being the fraction of a roll already made; the bridge in from the
+    team's own side, straight; the island's amethyst anyone's at once;
+    one with nothing to do standing on the island; the test's numbers
+    (six games of eight, 24 amethyst); the sheet's tidying (the fifth pad
+    on the amethyst's line, "+ 60 per Fortify Anchor" and the empty
+    heading taken out); Fortify Anchor's words and picture kept in
+    `ui.ron` behind the switch; the protocol bumped, and why; a step off
+    told apart from a walk off in the test.
 - **On 2026-12-08 the end of a game is a scoreboard of everyone, by
   their team's place and then their kills, with Exit and Play again and
   the town after 15 s; kills are counted; the places pay 1,000, 500, 250

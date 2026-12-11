@@ -6428,7 +6428,9 @@ mod tests {
                 .collect()
         };
         let map = hajuns_map();
-        for (called, wanted) in [("gen", &ARENA_PADS), ("sapphiregen", &SAPPHIRE_PADS), ("amethystgen", &AMETHYST_PADS)] {
+        // (Five amethyst pads since Hajun's map of 2026-12-11: the fifth on
+        // the island in the void.)
+        for (called, wanted) in [("gen", &ARENA_PADS[..]), ("sapphiregen", &SAPPHIRE_PADS[..]), ("amethystgen", &AMETHYST_PADS[..])] {
             let found = pads(called);
             assert_eq!(found.len(), wanted.len(), "{called}: {found:?}");
             for pad in wanted {
@@ -6576,9 +6578,11 @@ mod tests {
         assert_eq!(seconds_to_next(Item::Amethyst, 480.0), 25);
         assert_eq!(seconds_to_next(Item::Amethyst, 505.0), 25);
         // Only the sapphire and the amethyst generators are written over:
-        // eight of the sixteen.
+        // nine of the seventeen (eight of sixteen until Hajun's map of
+        // 2026-12-11, which has a fifth amethyst one on the island in the
+        // void).
         let written = (0..rules::GENERATORS).filter(|index| rules::steady(rules::generator(*index).0)).count();
-        assert_eq!(written, 8);
+        assert_eq!(written, 9);
     }
 
     #[test]

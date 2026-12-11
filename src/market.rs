@@ -619,10 +619,15 @@ fn shelves(shop: Shop) -> Vec<Vec<Ware>> {
         // The team's own: its generator, swords, shields and building;
         // and its island's, the heal pool, the trap and, since
         // 2026-11-30, its anchor's laser and fortifying (one row of six
-        // until then).
+        // until then); the fortifying not since 2026-12-11 (Hajun:
+        // "remove the "fortify anchor" upgrade from the upgrade shop";
+        // `rules::FORTIFY_SOLD`, off), the row three cards.
         Shop::Upgrades => vec![
             vec![Ware::Forge, Ware::StrongerSwords, Ware::BetterShields, Ware::BuildSpeed],
-            vec![Ware::HealPool, Ware::Trap, Ware::AnchorLaser, Ware::FortifyAnchor],
+            [Ware::HealPool, Ware::Trap, Ware::AnchorLaser, Ware::FortifyAnchor]
+                .into_iter()
+                .filter(|ware| *ware != Ware::FortifyAnchor || rules::FORTIFY_SOLD)
+                .collect(),
         ],
     }
 }
@@ -1337,11 +1342,11 @@ mod tests {
         let (items, upgrades) = (shelves(Shop::Items), shelves(Shop::Upgrades));
         assert_eq!((items.len(), upgrades.len()), (3, 2));
         assert_eq!(items.iter().map(Vec::len).collect::<Vec<_>>(), [5, 5, 6]);
-        assert_eq!(upgrades.iter().map(Vec::len).collect::<Vec<_>>(), [4, 4]);
-        for ware in [Ware::AnchorLaser, Ware::FortifyAnchor] {
-            assert!(upgrades.iter().flatten().any(|sold| *sold == ware), "{ware:?} is not sold");
-            assert_eq!(rules::sold_at(ware), Shop::Upgrades);
-        }
+        assert_eq!(upgrades.iter().map(Vec::len).collect::<Vec<_>>(), [4, 3]);
+        assert!(upgrades.iter().flatten().any(|sold| *sold == Ware::AnchorLaser), "the anchor's laser is not sold");
+        assert_eq!(rules::sold_at(Ware::AnchorLaser), Shop::Upgrades);
+        // Fortify Anchor, not since 2026-12-11 (`rules::FORTIFY_SOLD`).
+        assert!(!rules::FORTIFY_SOLD && !upgrades.iter().flatten().any(|sold| *sold == Ware::FortifyAnchor));
         for utility in Utility::ALL {
             assert!(items.iter().flatten().any(|ware| *ware == Ware::Utility(utility)), "{utility:?} is not sold");
         }
@@ -1489,31 +1494,31 @@ mod tests {
         assert_eq!(offer(Ware::StrongerSwords, &armed, &rich).state, State::Owned);
         assert!(matches!(offer(Ware::HealPool, &armed, &rich).state, State::Buy { cost: 1, .. }));
         assert_eq!(offer(Ware::Forge, &bare, &rich).name, ui().words.market.forge[0]);
-        // The anchor's laser and its fortifying (since 2026-11-30), step by
-        // step: the laser here at its last step, the fortifying at its
-        // second, each card named for the step it sells.
+        // The anchor's laser (since 2026-11-30), step by step: here at its
+        // last step, each card named for the step it sells. (Its
+        // fortifying, a card of its own until 2026-12-11, is not to be had:
+        // `rules::FORTIFY_SOLD`.)
         let laser = offer(Ware::AnchorLaser, &armed, &rich);
         assert_eq!((laser.state, laser.pips, laser.picture), (State::Max, Some((3, 3)), Picture::Beam));
         assert_eq!(laser.name, ui().words.market.anchor_laser[2]);
-        let fortify = offer(Ware::FortifyAnchor, &armed, &rich);
-        let cost = rules::FORTIFY_PRICES[1];
-        assert_eq!((fortify.state, fortify.pips), (State::Buy { item: Item::Sapphire, cost, able: true }, Some((1, 3))));
-        assert_eq!((fortify.name.as_str(), fortify.picture), (ui().words.market.fortify[1].as_str(), Picture::Crystal));
+        assert_eq!(rules::price(Ware::FortifyAnchor, &armed.kit, &armed.team), None);
+        assert_eq!(rules::price(Ware::FortifyAnchor, &bare.kit, &bare.team), None);
         let first = offer(Ware::AnchorLaser, &bare, &rich);
         let cost = rules::LASER_PRICES[0];
         assert_eq!((first.name.as_str(), first.state), (ui().words.market.anchor_laser[0].as_str(), State::Buy { item: Item::Sapphire, cost, able: true }));
         // The leap potion, 1 amethyst, five times as high for 45 s; and
-        // the team's building, three steps for 4, 8 and 16 sapphire, each
-        // card saying how fast the team builds once it has it.
+        // the team's building, three steps for 3, 6 and 10 sapphire (4, 8
+        // and 16 until 2026-12-11), each card saying how fast the team
+        // builds once it has it.
         let leap = offer(Ware::Utility(Utility::Leap), &bare, &[0, 0, 0, 1]);
         assert_eq!((leap.name.as_str(), leap.stat.as_str(), leap.picture), ("Leap", "x5 jump 45s", Picture::Flask));
         assert_eq!(leap.state, State::Buy { item: Item::Amethyst, cost: 1, able: true });
         let first = offer(Ware::BuildSpeed, &bare, &rich);
         assert_eq!((first.name.as_str(), first.stat.as_str()), ("Advanced Builder", "75% speed"));
-        assert_eq!((first.state, first.pips), (State::Buy { item: Item::Sapphire, cost: 4, able: true }, Some((0, 3))));
+        assert_eq!((first.state, first.pips), (State::Buy { item: Item::Sapphire, cost: 3, able: true }, Some((0, 3))));
         let second = offer(Ware::BuildSpeed, &armed, &rich);
         assert_eq!((second.name.as_str(), second.stat.as_str()), ("Master Builder", "100% speed"));
-        assert_eq!(second.state, State::Buy { item: Item::Sapphire, cost: 8, able: true });
+        assert_eq!(second.state, State::Buy { item: Item::Sapphire, cost: 6, able: true });
         let done = Outfit {
             team: Upgrades { build_speed: 3, ..armed.team },
             ..armed
