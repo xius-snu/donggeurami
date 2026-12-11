@@ -7,7 +7,7 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
-## The server of protocol 33: pushed before it was deployed, to be deployed once nobody is connected (2026-12-12)
+## The server of protocol 33 deployed (17:28:43 UTC on 2026-12-11, 02:28 on the 12th here)
 
 Hajun's asks of the evening of 2026-12-11 (the entry of that night at the
 top of `docs/bridge-wars.md`: every game of Bridge Wars thrown half and
@@ -18,22 +18,48 @@ Rare, `THINGS` 120, and two sitting on the bench).
 
 - **Protocol 33**: `Tell::Seated` and `Tell::Back` say which of Bridge
   Wars' two maps a game is on, a field more, which an older app cannot
-  read. The bench and the planter alone would have needed no new number:
-  the server prices them by `THINGS`.
-- **Pushed before the server took it**, at Hajun's word to the other
-  session at 01:55 here ("just build apk and puush to git first"): at
-  16:49 UTC two people were playing Knock Off on the VM, one game after
-  another, and the deploy waits for nobody to be connected. Until then
-  the VM runs protocol 32 (`1900b012`, deployed at 12:56:00 UTC on
-  2026-12-11): **APK 89 is told to update** there and plays offline, and
-  APK 88 plays on. From the deploy, APK 88 and older are told to update.
-- **Read before it, at 16:49 UTC**: `/etc/roundtown/env` has none of the
-  knobs only tests may use (`RT_SEASON_SECS`, `RT_LAND_GRACE`,
-  `RT_LATE_SEASON`), nor `RT_ARENA_MAP`, which would throw one map every
-  game; season 2 was closed at 15:00:00 UTC by the server running ("season
-  2 closed, 4 titles given, season 3 begins").
-- **After it**: the journal says "Bridge Wars game N opened on Town" or
-  "on Mars" as each opens; the first few should show both.
+  read: **APK 88 and older are told to update** and stay offline until
+  APK 89 is on the phone. The bench and the planter alone would have
+  needed no new number: the server prices them by `THINGS`.
+- **Pushed first** (`2f6d922`, at 17:04 UTC), at Hajun's word to the
+  other session at 01:55 here ("just build apk and puush to git first"):
+  two people had been playing Knock Off on the VM since 16:46 UTC, one
+  game after another. **Deployed at Hajun's "im off now deploy"**, once
+  the journal showed nobody connected: bunnihihi left at 17:25:58 UTC
+  and helpme at 17:27:50.
+- **Built from the tree**, with everything in `server/` and `shared/`:
+  that night's work of both sessions, committed in `2f6d922`, and
+  **another session's Knock Off work of 2026-12-10, deployed since then
+  and still not committed** (its files unchanged since 22:27 on
+  2026-12-10 here, so the VM's Knock Off is as it was); in release for
+  the VM, `1e9507fb`. Rebuilding from git as it stands would put Knock
+  Off's players of before 2026-12-10 back.
+- **Before**: the database dumped to
+  `/var/backups/roundtown/before-33-2026-12-12.dump` (71,542 bytes); the
+  binary running (`1900b012`) kept as
+  `roundtown-server.prev-2026-12-12-32`; `/etc/roundtown/env` read for
+  the knobs only tests may use (`RT_SEASON_SECS`, `RT_LAND_GRACE`,
+  `RT_LATE_SEASON`) and for `RT_ARENA_MAP`, which would throw one map
+  every game: none. The server before had closed season 2 at 15:00:00
+  UTC ("season 2 closed, 4 titles given, season 3 begins").
+- **Deployed** at 17:28:43 UTC: "the last season closed Some(2)", "the
+  tables are in season 3, the clock in season 3 (which ends in 250277
+  s)", at 15:00 UTC on 2026-12-14; nothing else in its log but its
+  usual lines, no warning and no error.
+- **After**: this PC's own account online from the desktop build, hidden
+  ("똥#3690 joined, in Town(0)", the town's clock the server's to within
+  13 ms), and gone again. **helpme#3901 joined 14 s after the restart**,
+  left 4 s later, joined again 2 s after that and stayed: an app of
+  protocol 33, the server admitting a device only once replicon has
+  found its protocol the same (`players::admit`, `AuthorizedClient`);
+  which app, and on what, is not known here. No game of Bridge Wars had
+  opened when this was written: the journal says "Bridge Wars game N
+  opened on Town" or "on Mars" as each opens, and the first few should
+  show both.
+- **Rolling back** to `.prev-2026-12-12-32` gives protocol 32, which APK
+  89 cannot play: an APK of 32 would have to go back on the phones with
+  it; and a bench or a planter bought meanwhile would be a thing that
+  server has no price for (what it would do with one, not tried).
 
 ## The server of protocol 32 deployed (12:56:00 UTC on 2026-12-11, 21:56 here)
 

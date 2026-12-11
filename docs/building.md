@@ -46,9 +46,10 @@ sitting on the bench); protocol 33.
   server's 206, and the game's tests compile (`cargo test --lib
   --no-run`; run in the tree, 780 pass).
 - **Not deployed when pushed**: two people were playing Knock Off on the
-  VM, and the server waits for nobody to be connected (`docs/online.md`).
-  Until it is, the VM's protocol 32 tells APK 89 to update, and APK 89
-  plays offline; from then APK 88 and older are told to update.
+  VM, and the server waited for nobody to be connected. It was deployed
+  at 17:28:43 UTC (02:28 here), at Hajun's "im off now deploy", once both
+  had left (`docs/online.md`): since then APK 88 and older are told to
+  update, and an app of protocol 33 was let in 14 s after it.
 - `versionCode` 89, read back with `aapt dump badging`; `apksigner
   verify` passes it, signed as every APK before (`signingConfigs.debug`).
   cargo ndk 3 m 29 s (`release-android`), stripped from 208,911,288

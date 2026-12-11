@@ -20,18 +20,17 @@ spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
 As of 2026-12-12: `PROTOCOL_VERSION` 33 (since 2026-12-12: Bridge Wars
-on two maps, below), **APK 89** (`versionCode`, built 01:57 on
-2026-12-12 here, not put on a phone from here, `docs/building.md`),
-**pushed before the server took it**, as Hajun asked at 01:55 here, the
-deploy waiting for nobody to be connected (two people were playing on
-the VM; `docs/online.md`): until it is deployed the VM runs 32, so APK
-89 is told to update and APK 88 plays on, and from then **APK 88 and
-older are told to update**. The server was deployed last at
-12:56:00 UTC on 2026-12-11 (21:56 here, before season 2 closed at 15:00
-UTC) with everything in `server/` and `shared/`, another session's
-uncommitted Knock Off work among it (`docs/online.md`; the binary before
-kept as `.prev-2026-12-11-31`, the database dumped to
-`before-32-2026-12-11.dump`); before it at 12:15:39 UTC on 2026-12-08
+on two maps, below; so **APK 88 and older are told to update**),
+**APK 89** (`versionCode`, built 01:57 on 2026-12-12 here, not put on a
+phone from here, `docs/building.md`), pushed first at Hajun's word, and
+the server deployed at 17:28:43 UTC on 2026-12-11 (02:28 on 2026-12-12
+here, once the two playing had left) with everything in `server/` and
+`shared/`, another session's uncommitted Knock Off work among it
+(`docs/online.md`; the binary before kept as `.prev-2026-12-12-32`, the
+database dumped to `before-33-2026-12-12.dump`); before it at 12:56:00
+UTC on 2026-12-11 (21:56 here, before season 2 closed at 15:00 UTC;
+`.prev-2026-12-11-31`, `before-32-2026-12-11.dump`) and at 12:15:39 UTC
+on 2026-12-08
 (21:15 in Korea, before season 1 closed at 15:00 UTC) with
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-08-30` and the database dumped before it
@@ -40,15 +39,15 @@ committed and pushed, up to APK 89**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's asks of the evening of 2026-12-11** (protocol 33, APK 89, the
-server not yet deployed when pushed, **not seen on a phone**): the
+**Hajun's asks of the evening of 2026-12-11** (protocol 33, APK 89,
+deployed, **not seen on a phone**): the
 minimap's island in the void drawn round its amethyst, the town's map
 with Hajun's dark ring round the void, and every game of Bridge Wars
 thrown half and half between that map and Hajun's second, Mars
 (`pvptownmap2.glb`), which the computer's players play by leanings of
 its own (`docs/bridge-wars.md`, `docs/bridge-wars-map.md`); and
-**Hajun's ask of later that night** (APK 89, the server not yet
-deployed when pushed, **not seen on a phone**): the bench and the
+**Hajun's ask of later that night** (APK 89, deployed, **not seen on a
+phone**): the bench and the
 planter in the bag's shop, Rare, and two sitting side by side on the
 bench (`docs/bag.md`, `docs/town.md`). Before them, **Hajun's ask of
 2026-12-11** (APK 88, deployed, **not seen on a
