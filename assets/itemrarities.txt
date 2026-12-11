@@ -18,6 +18,8 @@ Soft Couch - Rare
 End Table - Common
 Cabinet - Uncommon
 Bathtub - Rare
+Bench - Rare
+Planter - Rare
 Classic Door - Common
 Classic Window Door - Common
 Classic Double Door - Common

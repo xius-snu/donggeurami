@@ -37,8 +37,8 @@ use crate::bridge_wars::{
 };
 use crate::nav::{BODY, Gap, Grid, Nav, Region, Span};
 use crate::{
-    AMETHYST_PADS, ANCHOR_RADIUS, ARENA_ANCHORS, ARENA_ISLANDS, ARENA_PADS, ARENA_SEATS, ARENA_SHOPS, ARENA_TEAMS,
-    ARENA_UPGRADE_SHOPS, Item, Kit, MIDDLE_PAD, Purse, SAPPHIRE_PADS, Upgrades, Utility, Ware, arena_team,
+    ANCHOR_RADIUS, ARENA_SEATS, ARENA_TEAMS, ArenaMap, Item, Kit, Layout, MIDDLE_PAD, Purse, Upgrades, Utility, Ware,
+    arena_team,
 };
 
 /// Whether a bot takes note of another team's trap it sees come down, and
@@ -1152,6 +1152,68 @@ impl Plan {
 /// first of them a little before the second amethyst tier (4:00).
 pub const CORE_FROM: (f32, f32) = (100.0, 260.0);
 
+/// How the computer's players play each map of Bridge Wars (since later
+/// on 2026-12-11; Hajun, giving Bridge Wars a second map,
+/// `pvptownmap2.glb`: "make the bots work for this map too - u might need
+/// map specific/map dependent bot gameplay specs cuz the 2 map is
+/// different in what is good strategy and what is good playstyle etc").
+/// Every number a leaning, thrown with as a persona's are; the town's are
+/// all one, which leaves everything on that map as it was.
+///
+/// Mine, all of Mars's: its smaller islands are 39 m of void from a
+/// team's island (75 on the town's), two buys of bridge and not four, so
+/// a team goes straight there more often, and always from its own island,
+/// the middle being as far from them and further from home; its landing's
+/// amethyst, 34 m out, is as good as a team's own, so that sitting at
+/// home first is worth less; a side door, from a smaller island onto the
+/// next team's, is 39 m (76), and likelier; a second way in comes ashore
+/// nearer the first, Mars's islands and landings being smaller; and
+/// straight across, from a team's island to the next, runs over the
+/// smaller island between them, which is a side door in two, and is left
+/// to that.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Tactics {
+    /// How much likelier than its persona's own odds each opening is
+    /// ([`Persona::opening`]: to the middle, to a smaller island, late).
+    pub openings: [f32; 3],
+    /// Whether a team's bridge to a smaller island leaves from its own
+    /// island whatever it opened with: on the town's, from the middle,
+    /// having opened there.
+    pub sapphire_from_home: bool,
+    /// How much likelier than they would be each of the schemes is
+    /// ([`Squad::scheme`]: a side door, a second way in, straight
+    /// across); nothing for none.
+    pub schemes: [f32; 3],
+    /// How far to one side of a team's own way a second way in onto their
+    /// island comes ashore, at the least and at the most, in metres.
+    pub flank: (f32, f32),
+}
+
+impl Tactics {
+    /// The town's, as they all played until there was another map.
+    pub const TOWN: Tactics = Tactics {
+        openings: [1.0; 3],
+        sapphire_from_home: false,
+        schemes: [1.0; 3],
+        flank: (6.5, 8.5),
+    };
+    /// Mars's ([`ArenaMap::Mars`]).
+    pub const MARS: Tactics = Tactics {
+        openings: [1.0, 1.8, 0.5],
+        sapphire_from_home: true,
+        schemes: [1.6, 1.0, 0.0],
+        flank: (4.0, 5.5),
+    };
+
+    /// How they play `map`.
+    pub fn of(map: ArenaMap) -> Tactics {
+        match map {
+            ArenaMap::Town => Self::TOWN,
+            ArenaMap::Mars => Self::MARS,
+        }
+    }
+}
+
 /// A way of playing: who a bot is. Each of the computer's players takes
 /// one by chance as it is seated, two of a game the same one as likely as
 /// not, and plays the whole game by it (since 2026-11-12; Hajun: "at game
@@ -1351,10 +1413,12 @@ impl Persona {
 
     /// How `team` opens, by its odds, if it is the one that goes out: a
     /// rush first of all, as likely as it is one for them, at a team thrown
-    /// of the other three; or one of the rest, by their odds.
-    fn plan(&self, dice: &mut Dice, team: usize) -> Plan {
+    /// of the other three; or one of the rest, by their odds as the map
+    /// has them ([`Tactics::openings`]).
+    fn plan(&self, dice: &mut Dice, team: usize, tactics: Tactics) -> Plan {
         let rush = dice.roll() < self.rushes;
-        let opening = if rush { Opening::Rush } else { [Opening::Middle, Opening::Sapphire, Opening::Late][pick(dice, &self.opening)] };
+        let odds: [f32; 3] = std::array::from_fn(|which| self.opening[which] * tactics.openings[which]);
+        let opening = if rush { Opening::Rush } else { [Opening::Middle, Opening::Sapphire, Opening::Late][pick(dice, &odds)] };
         let bridge_from = if opening == Opening::Late { dice.around(45.0, 120.0) } else { 0.0 };
         // Which side is the whole of this roll, and from when it bridges
         // to the island in the void its fraction (since 2026-12-11): a
@@ -2867,6 +2931,13 @@ struct Spots {
     /// looking about stands to see who comes and goes.
     lookout: Vec2,
     rim: Vec2,
+    /// Where another team's bot cuts this team's way out with a stick of
+    /// dynamite ([`Squad::way_to_cut`]): the rim, on the town's map; on
+    /// Mars (since later on 2026-12-11) where the way from its island
+    /// comes ashore on its landing, which takes the long bridge and
+    /// leaves them the island, where at the rim it would take the 7 m
+    /// from the landing to the middle (mine).
+    cut: Vec2,
 }
 
 /// Every one of the computer's players in a game.
@@ -2906,6 +2977,9 @@ pub struct Squad {
     /// nobody the computer's players fight, only what they run from.
     undead: Vec<Vec3>,
     dice: Dice,
+    /// The map the game is played on (since later on 2026-12-11), and
+    /// how they play it ([`Tactics`]).
+    map: ArenaMap,
 }
 
 /// The other seat of `seat`'s team.
@@ -2914,7 +2988,10 @@ fn mate_of(seat: usize) -> usize {
 }
 
 impl Squad {
-    pub fn new(seed: u64, skill: Skill) -> Self {
+    /// The computer's players of a game on `map`, thrown by `seed`, as
+    /// good as `skill` has them unless each is seated at a level of its
+    /// own.
+    pub fn new(seed: u64, skill: Skill, map: ArenaMap) -> Self {
         let mut dice = Dice::new(seed);
         Self {
             skill,
@@ -2933,7 +3010,18 @@ impl Squad {
             flat_since: Vec::new(),
             undead: Vec::new(),
             dice,
+            map,
         }
+    }
+
+    /// The map the game is played on.
+    pub fn map(&self) -> ArenaMap {
+        self.map
+    }
+
+    /// Where everything is on it.
+    fn layout(&self) -> &'static Layout {
+        self.map.layout()
     }
 
     /// How `team` means to open.
@@ -2978,7 +3066,7 @@ impl Squad {
             .filter_map(|seat| self.bots.get(seat).and_then(Option::as_ref).map(|bot| (bot.persona, seat)))
             .max_by(|a, b| a.0.drive.total_cmp(&b.0.drive).then(a.1.cmp(&b.1)));
         if let Some((persona, _)) = lead {
-            self.plans[team % ARENA_TEAMS] = persona.plan(&mut self.dice, team % ARENA_TEAMS);
+            self.plans[team % ARENA_TEAMS] = persona.plan(&mut self.dice, team % ARENA_TEAMS, Tactics::of(self.map));
         }
     }
 
@@ -3254,8 +3342,9 @@ impl Squad {
         let Some(bot) = self.bot(seat) else {
             return false;
         };
-        let home = ARENA_PADS[usize::from(arena_team(seat)) % ARENA_TEAMS];
-        !(bot.yields && crate::bridge_wars::generator(usize::from(piece.generator)).1 == home)
+        let layout = self.layout();
+        let home = layout.pads[usize::from(arena_team(seat)) % ARENA_TEAMS];
+        !(bot.yields && crate::bridge_wars::generator(layout, usize::from(piece.generator)).1 == home)
     }
 
     /// Where each team's bots stand on their island, worked out once.
@@ -3264,17 +3353,18 @@ impl Squad {
             return spots;
         }
         let grid = nav.grid();
+        let layout = nav.layout();
         let mut spots = [Spots::default(); ARENA_TEAMS];
         for (team, spot) in spots.iter_mut().enumerate() {
-            let island = ARENA_ISLANDS[team];
+            let island = layout.islands[team];
             let near = |at: Vec2| grid.nearest_clear(at, 4.0).unwrap_or(at);
             spot.heart = nav.heart(Region::Team(team as u8));
-            spot.pad = near(ARENA_PADS[team]);
-            spot.items = near(ARENA_SHOPS[team]);
-            spot.upgrades = near(ARENA_UPGRADE_SHOPS[team]);
+            spot.pad = near(layout.pads[team]);
+            spot.items = near(layout.shops[team]);
+            spot.upgrades = near(layout.upgrade_shops[team]);
             // Between the anchor and the island's middle, a little to one
             // side: by the anchor, and clear of where its team arrives.
-            let anchor = ARENA_ANCHORS[team];
+            let anchor = layout.anchors[team];
             let inward = (island - anchor).normalize_or_zero();
             spot.guard = near(anchor + inward * 2.4 + Vec2::new(-inward.y, inward.x) * 1.6);
             spot.strike = near(anchor - inward * 1.9);
@@ -3285,15 +3375,28 @@ impl Squad {
             let toward = (-island).normalize_or_zero();
             let own = |at: Vec2| grid.region(at) == Some(Region::Team(team as u8));
             spot.lookout = (0..24)
-                .map(|step| island + toward * (crate::ARENA_ISLAND_RADIUS - 1.5 - step as f32 * 0.5))
+                .map(|step| island + toward * (layout.island_radius - 1.5 - step as f32 * 0.5))
                 .find_map(|at| grid.nearest_clear(at, 1.5).filter(|at| own(*at)))
                 .unwrap_or(spot.heart);
             let middle = nav.heart(Region::Middle);
             spot.rim = (0..80)
-                .map(|step| island + toward * (crate::ARENA_ISLAND_RADIUS + 20.0 + step as f32))
+                .map(|step| island + toward * (layout.island_radius + 20.0 + step as f32))
                 .find(|at| grid.region(*at) == Some(Region::Middle))
                 .and_then(|shore| grid.nearest_clear(shore + toward * 4.0, 4.0))
                 .unwrap_or(middle);
+            spot.cut = match layout.landings {
+                Some(_) => {
+                    let landing = layout.amethyst_pads[team];
+                    let out = (island - landing).normalize_or_zero();
+                    (0..40)
+                        .map(|step| landing + out * (step as f32 * 0.5))
+                        .take_while(|at| grid.region(*at) == Some(Region::Landing(team as u8)))
+                        .last()
+                        .and_then(|shore| grid.nearest_clear(shore - out * 1.5, 2.0))
+                        .unwrap_or(landing)
+                }
+                None => spot.rim,
+            };
         }
         self.spots = Some(spots);
         spots
@@ -3375,7 +3478,7 @@ impl Squad {
         }
         // What its pad makes is a person's while they are at it.
         let mate = view.seats.get(mate_of(seat)).copied().unwrap_or_default();
-        let pad = ARENA_PADS[usize::from(arena_team(seat)) % ARENA_TEAMS];
+        let pad = self.layout().pads[usize::from(arena_team(seat)) % ARENA_TEAMS];
         bot.yields = mate.person && mate.alive && mate.at.xz().distance(pad) < 3.5;
         // A knock that has landed since its last frame carries it for a
         // moment before it answers.
@@ -3848,10 +3951,13 @@ impl Squad {
         let fair = |other: usize| other != team && of(other).any(|(_, seen)| seen.in_play) && !of(other).any(|(_, seen)| seen.person && seen.in_play);
         let ashore = |end: Vec2| grid.height(end).is_some();
         let mut ways: Vec<(u8, Vec2, Vec2)> = Vec::new();
+        let landings = nav.layout().landings.is_some();
         for other in (0..ARENA_TEAMS).filter(|&other| fair(other)) {
-            let rim = spots[other].rim;
+            let rim = spots[other].cut;
+            let shore = if landings { grid.region(rim) } else { Some(Region::Middle) };
             // The plank that leaves the middle nearest where their way
-            // comes ashore: its end on the land, and its end out.
+            // comes ashore (on Mars, their landing): its end on the land,
+            // and its end out.
             let found = nav
                 .planks()
                 .filter_map(|(a, b)| {
@@ -3862,7 +3968,7 @@ impl Squad {
                     } else {
                         return None;
                     };
-                    (grid.region(root) == Some(Region::Middle) && root.distance(rim) <= 9.0).then_some((root.distance(rim), root, out))
+                    (grid.region(root) == shore && root.distance(rim) <= 9.0).then_some((root.distance(rim), root, out))
                 })
                 .min_by(|a, b| a.0.total_cmp(&b.0));
             let Some((_, root, out)) = found else {
@@ -4283,7 +4389,7 @@ impl Squad {
         }
         let wits = 0.4 + 0.6 * bot.temper.wits;
         // At its anchor, while it stands.
-        let anchor = ARENA_ANCHORS[usize::from(team) % ARENA_TEAMS];
+        let anchor = view.nav.layout().anchors[usize::from(team) % ARENA_TEAMS];
         if view.anchors[usize::from(team) % ARENA_TEAMS] > 0.0 {
             let at_it = foes
                 .iter()
@@ -4789,7 +4895,7 @@ impl Squad {
                 return;
             }
         };
-        let anchor = ARENA_ANCHORS[victim];
+        let anchor = view.nav.layout().anchors[victim];
         let sight = if view.outfits.kit(seat).blind { BLIND_SIGHT } else { HUNT_RADIUS };
         // After whoever it turned on, until it has had them, they are
         // gone, or it has been after them long enough, or far from the
@@ -5002,7 +5108,9 @@ impl Squad {
                 let victim = usize::from(victim) % ARENA_TEAMS;
                 let blow = crate::bridge_wars::punch_damage(crate::bridge_wars::DAMAGE, &kit, &upgrades);
                 let left = view.anchors[victim];
-                left > 0.0 && left <= blow * (1.0 + 2.0 * wits.max(bot.temper.zeal)) && here.distance(ARENA_ANCHORS[victim]) < 4.0
+                left > 0.0
+                    && left <= blow * (1.0 + 2.0 * wits.max(bot.temper.zeal))
+                    && here.distance(view.nav.layout().anchors[victim]) < 4.0
             }
             _ => false,
         };
@@ -5164,7 +5272,7 @@ impl Squad {
         let plan = self.plans[team];
         let unbridged = !nav.joined(home, Region::Middle)
             && !(plan.opening == Opening::Sapphire
-                && beside(team as u8).iter().any(|&island| nav.joined(home, Region::Sapphire(island))));
+                && beside(nav.layout(), team as u8).iter().any(|&island| nav.joined(home, Region::Sapphire(island))));
         let bridging = unbridged && now >= plan.bridge_from && now < plan.bridge_from + 100.0;
         if keeper && !alone && !with_person && bridging {
             wants[Item::Silver.index()] = 0;
@@ -5276,15 +5384,16 @@ impl Squad {
         let late = now >= bot.keeper_from;
         if runner || (with_person && quiet && now > 45.0) || (bot.out && quiet) {
             let base = 0.5;
-            for (pad, &at) in AMETHYST_PADS.iter().enumerate() {
+            let layout = nav.layout();
+            for (pad, &at) in layout.amethyst_pads.iter().enumerate() {
                 let stock = view.mint.held(FIRST_AMETHYST + pad);
                 if stock > 0 && (pad == team || pad == MIDDLE_PAD || late) && reach(here, at) {
                     let score = base + 0.06 + 0.08 * stock.min(2) as f32 - here.distance(at) / 300.0;
                     offers.push((score, Goal::Fetch(at, Item::Amethyst)));
                 }
             }
-            let beside = beside(team as u8);
-            for (pad, &at) in SAPPHIRE_PADS.iter().enumerate() {
+            let beside = beside(layout, team as u8);
+            for (pad, &at) in layout.sapphire_pads.iter().enumerate() {
                 let stock = view.mint.held(8 + pad);
                 if stock > 0 && (beside.contains(&(pad as u8)) || late) && reach(here, at) {
                     let score = base + 0.07 * stock.min(4) as f32 - here.distance(at) / 300.0;
@@ -5752,16 +5861,17 @@ impl Squad {
         // and on a map that has none.)
         let core = nav.heart(Region::Core);
         let middle = if nav.grid().region(core) == Some(Region::Core) && Self::reachable(nav, here, core) { core } else { nav.heart(Region::Middle) };
+        let layout = nav.layout();
         let mut places: Vec<(f32, Vec2)> = vec![
             (2.0, spots[usize::from(team) % ARENA_TEAMS].rim),
-            (1.4, AMETHYST_PADS[usize::from(team) % ARENA_TEAMS]),
+            (1.4, layout.amethyst_pads[usize::from(team) % ARENA_TEAMS]),
             (0.8, middle),
         ];
         for other in (0..ARENA_TEAMS).filter(|&other| other != usize::from(team) && in_play(other)) {
             places.push((0.9 * bot.temper.bold, spots[other].rim));
         }
-        for island in beside(team) {
-            places.push((1.4, SAPPHIRE_PADS[usize::from(island) % SAPPHIRE_PADS.len()]));
+        for island in beside(layout, team) {
+            places.push((1.4, layout.sapphire_pads[usize::from(island) % 4]));
         }
         places.retain(|(_, at)| here.distance(*at) > 8.0 && Self::reachable(nav, here, *at));
         if places.is_empty() {
@@ -5883,15 +5993,25 @@ impl Squad {
             return self.span_for(bot, view, (land, Region::Middle));
         }
         let plan = self.plans[usize::from(team) % ARENA_TEAMS];
-        let beside = beside(team);
+        let layout = nav.layout();
+        let tactics = Tactics::of(layout.map);
+        let beside = beside(layout, team);
         let own = Region::Sapphire(beside[usize::from(plan.side) % 2]);
         let to_middle = nav.joined(home, Region::Middle);
         let to_sapphire = beside.iter().any(|&island| nav.joined(home, Region::Sapphire(island)));
+        // (On Mars, from its own island whatever it opened with.)
+        let sapphire_from = if tactics.sapphire_from_home { home } else { Region::Middle };
         // The island in the void (since Hajun's map of 2026-12-11), from
         // when its team means to, once it has its sapphire, and nobody
-        // has bridged there yet: anyone's bridge to it is a way in.
-        let core = (to_middle && to_sapphire && now >= plan.core_from && !nav.joined(Region::Middle, Region::Core))
-            .then_some((Region::Middle, Region::Core));
+        // has bridged there yet: anyone's bridge to it is a way in. (The
+        // town's alone: Mars's middle is an island itself, and on the
+        // way.)
+        let core = (layout.landings.is_none()
+            && to_middle
+            && to_sapphire
+            && now >= plan.core_from
+            && !nav.joined(Region::Middle, Region::Core))
+        .then_some((Region::Middle, Region::Core));
         // A hole blown in its team's way to the middle is either of the
         // team's to mend, whichever of them goes out and whoever is
         // beside it, from whichever side of it they stand on: a few
@@ -5911,7 +6031,7 @@ impl Squad {
             if !to_middle && now > 30.0 && !theirs {
                 (home, Region::Middle)
             } else if to_middle && !to_sapphire && now > 75.0 {
-                (Region::Middle, own)
+                (sapphire_from, own)
             } else if let Some(core) = core {
                 core
             } else {
@@ -5930,7 +6050,7 @@ impl Squad {
             let in_play = |other: u8| (0..ARENA_SEATS).any(|seat| arena_team(seat) == other && view.seats.get(seat).is_some_and(|seen| seen.in_play));
             let rush = (plan.opening == Opening::Rush && bot.rushing && to_middle && !nav.joined(rushed, Region::Middle) && in_play(plan.target % ARENA_TEAMS as u8))
                 .then_some((Region::Middle, rushed));
-            let sapphire = (to_middle && !to_sapphire).then_some((Region::Middle, own));
+            let sapphire = (to_middle && !to_sapphire).then_some((sapphire_from, own));
             // Or, once the raids are on, to the island of a team that has
             // built no way to it: nobody sits a game out behind the void.
             let stranger = (to_middle && now >= bot.skill.raid_from + 90.0)
@@ -5956,6 +6076,7 @@ impl Squad {
     /// one side of it or the other, by the bot and by the bridge.
     fn span_for(&mut self, bot: &Bot, view: &View, wanted: (Region, Region)) -> Option<(Region, Region, Span)> {
         let nav = view.nav;
+        let wanted = way_on(nav, wanted);
         if self.claims.iter().any(|&(from, to, by)| (from, to) == wanted && by != bot.seat) {
             return None;
         }
@@ -5994,6 +6115,7 @@ impl Squad {
     /// of it, or if a teammate is at it already.
     fn mend_for(&mut self, bot: &Bot, view: &View, wanted: (Region, Region)) -> Option<(Region, Region, Span)> {
         let nav = view.nav;
+        let wanted = way_on(nav, wanted);
         if nav.gaps().is_empty() || self.claims.iter().any(|&(from, to, by)| (from, to) == wanted && by != bot.seat) {
             return None;
         }
@@ -6065,34 +6187,45 @@ impl Squad {
                 .sum::<u32>()
         };
         // What there is to think of: how likely, from where, to where, and
-        // how far to one side of the line between the two.
+        // how far to one side of the line between the two. (As the map
+        // has each, [`Tactics::schemes`]: none it has nothing for. On
+        // Mars a second way in leaves from their landing, which is where
+        // their way to the middle comes ashore.)
+        let layout = nav.layout();
+        let tactics = Tactics::of(layout.map);
         let mut plans: Vec<(f32, Region, Region, f32)> = Vec::new();
-        for island in beside(team) {
+        for island in beside(layout, team) {
             let from = Region::Sapphire(island);
             if !nav.joined(home, from) {
                 continue;
             }
-            for other in (0..ARENA_TEAMS as u8).filter(|&other| other != team && in_play(other) && beside(other).contains(&island)) {
+            for other in (0..ARENA_TEAMS as u8).filter(|&other| other != team && in_play(other) && beside(layout, other).contains(&island)) {
                 if begun(from, Region::Team(other)) == 0 {
-                    plans.push((1.0, from, Region::Team(other), 0.0));
+                    plans.push((tactics.schemes[0], from, Region::Team(other), 0.0));
                 }
             }
         }
         if nav.joined(home, Region::Middle) {
             for other in (0..ARENA_TEAMS as u8).filter(|&other| other != team && in_play(other)) {
                 let theirs = Region::Team(other);
+                let from = if layout.landings.is_some() { Region::Landing(other) } else { Region::Middle };
                 // (None where one of the computer's has laid a way from
                 // the middle onto it already, a second or their first.)
-                let laid = self.begun.iter().any(|begun| (begun.0, begun.1) == (Region::Middle, theirs));
+                let laid = self.begun.iter().any(|begun| (begun.0, begun.1) == (from, theirs));
                 if nav.joined(theirs, Region::Middle) && !laid {
                     let side = if self.dice.roll() < 0.5 { 1.0 } else { -1.0 };
-                    plans.push((0.8, Region::Middle, theirs, side * self.dice.around(6.5, 8.5)));
+                    plans.push((0.8 * tactics.schemes[1], from, theirs, side * self.dice.around(tactics.flank.0, tactics.flank.1)));
                 }
             }
         }
+        // (Straight across, where the map has it at all: on Mars it runs
+        // over the smaller island between, which a side door is. Left out
+        // there rather than given no odds, so that the town's games roll
+        // as they did: one given to no schemes there whose only one is
+        // straight across takes it, rarely.)
         for other in [(team + 1) % ARENA_TEAMS as u8, (team + 3) % ARENA_TEAMS as u8] {
-            if in_play(other) && begun(home, Region::Team(other)) == 0 {
-                plans.push((0.45 * bot.persona.schemes, home, Region::Team(other), 0.0));
+            if tactics.schemes[2] > 0.0 && in_play(other) && begun(home, Region::Team(other)) == 0 {
+                plans.push((0.45 * bot.persona.schemes * tactics.schemes[2], home, Region::Team(other), 0.0));
             }
         }
         plans.retain(|&(_, from, to, _)| !claimed((from, to)));
@@ -6130,16 +6263,18 @@ impl Squad {
         let (nav, now) = (view.nav, view.elapsed);
         let team = arena_team(bot.seat);
         let home = Region::Team(team);
-        let own = beside(team);
+        let layout = nav.layout();
+        let own = beside(layout, team);
         let reached = |island: u8| nav.joined(home, Region::Sapphire(island));
         let in_play = |other: u8| {
             (0..ARENA_SEATS).any(|seat| arena_team(seat) == other && view.seats.get(seat).is_some_and(|seen| seen.in_play))
         };
-        let second = nav
-            .joined(home, Region::Middle)
+        // (On Mars from its own island, as its first is.)
+        let from_home = Tactics::of(layout.map).sapphire_from_home;
+        let second = (from_home || nav.joined(home, Region::Middle))
             .then(|| own.into_iter().find(|&island| !reached(island)))
             .flatten()
-            .map(|island| (Region::Middle, Region::Sapphire(island)));
+            .map(|island| (if from_home { home } else { Region::Middle }, Region::Sapphire(island)));
         let side_door = (now >= bot.skill.raid_from)
             .then(|| {
                 own.into_iter().filter(|&island| reached(island)).find_map(|island| {
@@ -6148,7 +6283,7 @@ impl Squad {
                         .find(|&other| {
                             other != team
                                 && in_play(other)
-                                && beside(other).contains(&island)
+                                && beside(layout, other).contains(&island)
                                 && !self.begun.iter().any(|begun| (begun.0, begun.1) == (from, Region::Team(other)))
                         })
                         .map(|other| (from, Region::Team(other)))
@@ -6338,11 +6473,12 @@ impl Squad {
             // a good deal, out and about with nothing much to do, now and
             // then, for the fun of it.
             let leap = kit.held(Utility::Leap) > 0 && !kit.leaping(now);
-            let to_their = |victim: u8| here.distance(ARENA_ISLANDS[usize::from(victim) % ARENA_ISLANDS.len()]);
+            let layout = nav.layout();
+            let to_their = |victim: u8| here.distance(layout.islands[usize::from(victim) % ARENA_TEAMS]);
             let potion = match bot.goal {
                 _ if health < 0.55 && kit.held(Utility::Healing) > 0 => Some(Utility::Healing),
                 Goal::Raid(victim) if unseen && to_their(victim) < 62.0 => Some(Utility::Invisibility),
-                Goal::Raid(victim) if leap && to_their(victim) < bot.leap_near + crate::ARENA_ISLAND_RADIUS => Some(Utility::Leap),
+                Goal::Raid(victim) if leap && to_their(victim) < bot.leap_near + layout.island_radius => Some(Utility::Leap),
                 Goal::Raid(_) | Goal::Hunt if speed => Some(Utility::Speed),
                 Goal::Hunt if leap && nearest < 30.0 => Some(Utility::Leap),
                 Goal::Defend if speed && here.distance(spots.heart) > 30.0 => Some(Utility::Speed),
@@ -6539,7 +6675,7 @@ impl Squad {
             // edge. (Nowhere else: a fight is as it was.)
             if let Goal::Raid(victim) = bot.goal
                 && bot.aim == Aim::Anchor
-                && here.distance(ARENA_ANCHORS[usize::from(victim) % ARENA_TEAMS]) < 10.0
+                && here.distance(view.nav.layout().anchors[usize::from(victim) % ARENA_TEAMS]) < 10.0
             {
                 let toward = view.seats[foe].at.xz() - here;
                 bot.leans = walk.dot(toward) >= 0.0;
@@ -6590,7 +6726,7 @@ impl Squad {
                 // at, out from the middle of its island, or, at the
                 // shore, to the middle of the map.
                 if here.distance(to) <= ARRIVED + 0.2 {
-                    let island = ARENA_ISLANDS[team % ARENA_ISLANDS.len()];
+                    let island = view.nav.layout().islands[team % ARENA_TEAMS];
                     let stand = [spots.items, spots.upgrades].into_iter().find(|stand| stand.distance(to) < 0.8);
                     let toward = match stand {
                         Some(stand) => stand - island,
@@ -6668,10 +6804,17 @@ impl Squad {
                 // lay until it next thinks (a generator's pad is where it
                 // stands, to wait; the one on the island in the void, since
                 // Hajun's map of 2026-12-11, where the map has that island:
-                // a made-up map for a test has other land there).
-                let core = AMETHYST_PADS[MIDDLE_PAD];
-                let a_pad = ARENA_PADS.iter().chain(SAPPHIRE_PADS.iter()).chain(AMETHYST_PADS[..MIDDLE_PAD].iter()).any(|at| at.distance(pad) < 3.0)
-                    || (core.distance(pad) < 3.0 && view.nav.grid().region(core) == Some(Region::Core));
+                // a made-up map for a test has other land there; and the
+                // one under Mars's dome, its middle).
+                let layout = view.nav.layout();
+                let core = layout.amethyst_pads[MIDDLE_PAD];
+                let a_pad = layout
+                    .pads
+                    .iter()
+                    .chain(layout.sapphire_pads.iter())
+                    .chain(layout.amethyst_pads[..MIDDLE_PAD].iter())
+                    .any(|at| at.distance(pad) < 3.0)
+                    || (core.distance(pad) < 3.0 && view.nav.grid().region(core) == Some(core_land(layout)));
                 if !a_pad && !view.mint.pieces().iter().any(|piece| piece.dropped() && piece.at.distance(pad) < 4.0) {
                     bot.think_at = bot.think_at.min(now);
                     return Vec2::ZERO;
@@ -6834,7 +6977,7 @@ impl Squad {
                 // quicker for one that is there for nothing else.
                 if bot.aim == Aim::Anchor && !broken && !taken {
                     self.strikers[victim] = Some(seat);
-                    let anchor = ARENA_ANCHORS[victim];
+                    let anchor = view.nav.layout().anchors[victim];
                     // At it, or a step or two from it, coming back to it:
                     // its stick held toward it ([`LEAN_ODDS`]).
                     bot.leans = here.distance(anchor) <= REACH + ANCHOR_RADIUS + 2.0;
@@ -8069,16 +8212,48 @@ fn lair(nav: &Nav, here: Vec2, there: Vec2, side: f32) -> Option<Vec2> {
         .find(|&at| nav.walkable_at(at) && nav.grid().height(at).is_some())
 }
 
-/// The two smaller islands beside `team`'s own, by their pads' numbers.
-fn beside(team: u8) -> [u8; 2] {
-    let island = ARENA_ISLANDS[usize::from(team) % ARENA_ISLANDS.len()];
-    let mut nearest: Vec<u8> = (0..SAPPHIRE_PADS.len() as u8).collect();
-    nearest.sort_by(|&a, &b| {
-        SAPPHIRE_PADS[usize::from(a)]
-            .distance_squared(island)
-            .total_cmp(&SAPPHIRE_PADS[usize::from(b)].distance_squared(island))
-    });
+/// The two smaller islands beside `team`'s own, by their pads' numbers,
+/// on the map `layout` is.
+fn beside(layout: &Layout, team: u8) -> [u8; 2] {
+    let island = layout.islands[usize::from(team) % ARENA_TEAMS];
+    let pads = &layout.sapphire_pads;
+    let mut nearest: Vec<u8> = (0..pads.len() as u8).collect();
+    nearest.sort_by(|&a, &b| pads[usize::from(a)].distance_squared(island).total_cmp(&pads[usize::from(b)].distance_squared(island)));
     [nearest[0], nearest[1]]
+}
+
+/// The water to bridge next on a way between the two lands of `wanted`
+/// ([`Squad::span_for`], [`Squad::mend_for`]): on a map whose teams'
+/// islands each look at the middle over a landing of their own (Mars,
+/// since later on 2026-12-11, [`Region::Landing`]), a team's island and
+/// the middle are joined over it, the island to the landing and the
+/// landing to the middle, whichever has not been, from whichever end;
+/// any other two, and on the town's map all, as they are.
+fn way_on(nav: &Nav, wanted: (Region, Region)) -> (Region, Region) {
+    if nav.layout().landings.is_none() {
+        return wanted;
+    }
+    match wanted {
+        (Region::Team(team), Region::Middle) => {
+            let landing = Region::Landing(team);
+            if nav.joined(wanted.0, landing) { (landing, Region::Middle) } else { (wanted.0, landing) }
+        }
+        (Region::Middle, Region::Team(team)) => {
+            let landing = Region::Landing(team);
+            if nav.joined(Region::Middle, landing) { (landing, wanted.1) } else { (Region::Middle, landing) }
+        }
+        _ => wanted,
+    }
+}
+
+/// The land the amethyst pad in the very middle of the map stands on: the
+/// island in the void, on the town's; the middle itself, under its dome,
+/// on Mars.
+fn core_land(layout: &Layout) -> Region {
+    match layout.landings {
+        Some(_) => Region::Middle,
+        None => Region::Core,
+    }
 }
 
 /// The straight bridge a bot of `team` would lay from the land `from` to
@@ -8089,7 +8264,7 @@ fn beside(team: u8) -> [u8; 2] {
 /// where its amethyst pad and its way to the middle are, or out off the
 /// island toward them (mine).
 fn span_between(grid: &Grid, team: u8, from: Region, to: Region, aside: f32) -> Option<Span> {
-    let side = ARENA_ISLANDS[usize::from(team) % ARENA_ISLANDS.len()];
+    let side = grid.layout().islands[usize::from(team) % ARENA_TEAMS];
     match (from, to) {
         (Region::Middle, Region::Core) => grid.span_on(from, to, side, Vec2::ZERO, aside),
         (Region::Core, Region::Middle) => grid.span_on(from, to, Vec2::ZERO, side, aside),
@@ -8258,6 +8433,7 @@ mod tests {
     use super::*;
     use crate::bridge_wars::BUILDER_SPEED;
     use crate::nav::Grid;
+    use crate::{TOWN_ANCHORS, TOWN_ISLANDS, TOWN_PADS, TOWN_SHOPS, TOWN_UPGRADE_SHOPS};
 
     /// An island 12 m across at the origin, its top 0.25 m up, `Team(0)`.
     fn island() -> Nav {
@@ -8321,7 +8497,7 @@ mod tests {
 
     fn cross_to_someone_waiting(seed: u64, who: Option<&str>, waits_at: Vec2, secs: f32) -> Crossing {
         let nav = bridged();
-        let mut squad = Squad::new(seed, Skill::MODERATE);
+        let mut squad = Squad::new(seed, Skill::MODERATE, ArenaMap::Town);
         let seat = 5;
         squad.seat(seat, Vec3::new(4.0, 0.25, 0.0), 0.0);
         if let Some(who) = who {
@@ -8329,7 +8505,7 @@ mod tests {
         }
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
-        let mint = Mint::new(0.0, &mut || 0.5);
+        let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
         let purses = [[0u16; 4]; ARENA_SEATS];
         let mut seen = vec![Seen::default(); ARENA_SEATS];
         seen[0] = Seen {
@@ -8797,9 +8973,9 @@ mod tests {
         // Hajun's map, with the island at the bottom joined to the middle
         // and to the smaller island on its one side, as a team has them
         // a minute or two in.
-        let mut nav = Nav::arena();
+        let mut nav = Nav::arena(ArenaMap::Town);
         let (home, middle) = (Region::Team(0), Region::Middle);
-        let [first, other] = beside(0);
+        let [first, other] = beside(&Layout::TOWN, 0);
         let mut chain = 0;
         let mut lay = |nav: &mut Nav, from: Region, to: Region| {
             let span = nav.grid().span(from, to, 0.0).expect("a span between them");
@@ -8817,12 +8993,12 @@ mod tests {
             outfits.seat(ARENA_SEATS);
             outfits
         };
-        let mint = Mint::new(0.0, &mut || 0.5);
+        let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
         let purses = [[0u16; 4]; ARENA_SEATS];
         let mut seen = vec![Seen::default(); ARENA_SEATS];
         for (seat, one) in seen.iter_mut().enumerate() {
             *one = Seen {
-                at: Vec3::new(ARENA_ISLANDS[seat % ARENA_TEAMS].x, 0.25, ARENA_ISLANDS[seat % ARENA_TEAMS].y),
+                at: Vec3::new(TOWN_ISLANDS[seat % ARENA_TEAMS].x, 0.25, TOWN_ISLANDS[seat % ARENA_TEAMS].y),
                 alive: true,
                 in_play: true,
                 unseen: false,
@@ -8833,7 +9009,7 @@ mod tests {
             };
         }
         let spare = |nav: &Nav, name: &str, elapsed: f32| {
-            let mut squad = Squad::new(3, Skill::MODERATE);
+            let mut squad = Squad::new(3, Skill::MODERATE, ArenaMap::Town);
             squad.seat(4, Vec3::new(0.0, 0.25, 130.0), 0.0);
             assert!(squad.cast(4, name));
             let bot = squad.bot(4).expect("seated").clone();
@@ -8869,12 +9045,12 @@ mod tests {
             panic!("not onto a team's island: {to:?}");
         };
         assert_eq!(from, Region::Sapphire(first));
-        assert!(theirs != 0 && beside(theirs).contains(&first));
+        assert!(theirs != 0 && beside(&Layout::TOWN, theirs).contains(&first));
         assert!(door.length() <= BUILDER_METRES - 2.0, "{} m", door.length());
         assert_eq!(spare(&nav, "ISFJ", raids_on).map(|(from, to, _)| (from, to)), Some((middle, Region::Sapphire(other))));
         // A builder's bridge over that water is one a body walks: laid
         // rung by rung it joins the two lands, though nothing else did.
-        let mut alone = Nav::arena();
+        let mut alone = Nav::arena(ArenaMap::Town);
         for index in 0..=door.planks() {
             alone.hear(4, 0, index as u16, door.rung(index));
         }
@@ -8902,7 +9078,7 @@ mod tests {
         secs: f32,
         mut each: impl FnMut(f32, &Order, &Nav, &Bot) -> bool,
     ) {
-        let mint = Mint::new(0.0, &mut || 0.5);
+        let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
         let purses = [[0u16; 4]; ARENA_SEATS];
         let mut seen = vec![Seen::default(); ARENA_SEATS];
         if let Some(at) = foe {
@@ -8966,7 +9142,7 @@ mod tests {
     #[test]
     fn a_bridge_builder_sent_off_lays_its_bridge_while_the_bot_stays_ashore() {
         let (mut nav, span) = two_islands();
-        let mut squad = Squad::new(5, Skill::MODERATE);
+        let mut squad = Squad::new(5, Skill::MODERATE, ArenaMap::Town);
         let seat = 5;
         squad.seat(seat, Vec3::new(0.0, 0.25, 0.0), 0.0);
         assert!(squad.cast(seat, "ISTJ"));
@@ -9039,7 +9215,7 @@ mod tests {
         // and an invisibility potion on its buttons.
         let drunk = |health: f32| {
             let mut nav = bridged();
-            let mut squad = Squad::new(9, Skill::MODERATE);
+            let mut squad = Squad::new(9, Skill::MODERATE, ArenaMap::Town);
             let seat = 5;
             squad.seat(seat, Vec3::new(0.0, 0.25, 0.0), 0.0);
             assert!(squad.cast(seat, "ISTJ"));
@@ -9137,7 +9313,7 @@ mod tests {
 
         /// `who` standing `at` on `nav`, `now` seconds into a fight.
         fn new(nav: Nav, seed: u64, who: &str, at: Vec2, now: f32) -> Self {
-            let mut squad = Squad::new(seed, Skill::MODERATE);
+            let mut squad = Squad::new(seed, Skill::MODERATE, ArenaMap::Town);
             let seat = 5;
             squad.seat(seat, Vec3::new(at.x, 0.25, at.y), 0.0);
             assert!(squad.cast(seat, who), "nobody is called {who}");
@@ -9147,7 +9323,7 @@ mod tests {
                 nav,
                 squad,
                 outfits,
-                mint: Mint::new(0.0, &mut || 0.5),
+                mint: Mint::new(ArenaMap::Town, 0.0, &mut || 0.5),
                 seat,
                 now,
                 sticks: Vec::new(),
@@ -9283,13 +9459,13 @@ mod tests {
         use crate::bridge_wars::SnareState::{Armed, Arming, Flying};
         let nav = bridged();
         let span = two_islands().1;
-        let mut squad = Squad::new(3, Skill::MODERATE);
+        let mut squad = Squad::new(3, Skill::MODERATE, ArenaMap::Town);
         squad.seat(5, Vec3::new(-3.0, 0.25, 0.5), 0.0);
         assert!(squad.cast(5, "ISTP"));
         let mut bot = squad.bots[5].take().expect("seated");
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
-        let mint = Mint::new(0.0, &mut || 0.5);
+        let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
         let purses = [[0u16; 4]; ARENA_SEATS];
         let seats = vec![Seen::default(); ARENA_SEATS];
         let looks = |squad: &mut Squad, bot: &mut Bot, snares: &[Laid]| {
@@ -9370,7 +9546,7 @@ mod tests {
         // stand by and the rest do not, not all as soon.
         let (mut jumps, mut minds, mut soonest, mut latest) = (0, 0, f32::MAX, 0.0f32);
         for seed in 0..100 {
-            let mut squad = Squad::new(seed, Skill::MODERATE);
+            let mut squad = Squad::new(seed, Skill::MODERATE, ArenaMap::Town);
             squad.seat(5, Vec3::new(-3.0, 0.25, 0.5), 0.0);
             assert!(squad.cast(5, "ISTP"));
             let mut bot = squad.bots[5].take().expect("seated");
@@ -9419,12 +9595,12 @@ mod tests {
         use crate::bridge_wars::SnareState::{Arming, Flying};
         assert!(!SEES_SNARES);
         let nav = bridged();
-        let mut squad = Squad::new(3, Skill::MODERATE);
+        let mut squad = Squad::new(3, Skill::MODERATE, ArenaMap::Town);
         squad.seat(5, Vec3::new(-3.0, 0.25, 0.5), 0.0);
         assert!(squad.cast(5, "ISTP"));
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
-        let mint = Mint::new(0.0, &mut || 0.5);
+        let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
         let purses = [[0u16; 4]; ARENA_SEATS];
         let snares = [
             snare_of_theirs(1, Vec3::new(-1.0, 0.25, 0.5), Flying),
@@ -10131,10 +10307,10 @@ mod tests {
         // for a sword and a shield and nothing in its hand: how long it
         // stands there before each thing is asked for.
         let seat = 5;
-        let stand = Nav::arena().grid().nearest_clear(ARENA_SHOPS[usize::from(arena_team(seat))], 4.0).expect("room at the stand");
+        let stand = Nav::arena(ArenaMap::Town).grid().nearest_clear(TOWN_SHOPS[usize::from(arena_team(seat))], 4.0).expect("room at the stand");
         let mut waits = Vec::new();
         for seed in 0..10 {
-            let mut rig = Rig::new(Nav::arena(), seed, "ESTJ", stand, 30.0);
+            let mut rig = Rig::new(Nav::arena(ArenaMap::Town), seed, "ESTJ", stand, 30.0);
             let mut purses = [[0u16; 4]; ARENA_SEATS];
             purses[seat] = [40, 20, 0, 0];
             let mut seen = vec![Seen::default(); ARENA_SEATS];
@@ -10548,7 +10724,7 @@ mod tests {
     fn everyone_at_home() -> Vec<Seen> {
         (0..ARENA_SEATS)
             .map(|seat| Seen {
-                at: Vec3::new(ARENA_ISLANDS[seat % ARENA_TEAMS].x, 0.25, ARENA_ISLANDS[seat % ARENA_TEAMS].y),
+                at: Vec3::new(TOWN_ISLANDS[seat % ARENA_TEAMS].x, 0.25, TOWN_ISLANDS[seat % ARENA_TEAMS].y),
                 alive: true,
                 in_play: true,
                 unseen: false,
@@ -10562,18 +10738,18 @@ mod tests {
 
     #[test]
     fn what_one_is_on_an_island_it_raids_for_goes_by_who_it_is_and_how_things_stand() {
-        let nav = Nav::arena();
+        let nav = Nav::arena(ArenaMap::Town);
         let outfits = {
             let mut outfits = Outfits::default();
             outfits.seat(ARENA_SEATS);
             outfits
         };
-        let mint = Mint::new(0.0, &mut || 0.5);
+        let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
         let purses = [[0u16; 4]; ARENA_SEATS];
         // How often one of team 1's, stepping onto team 0's island, is
         // there for their anchor, for whoever is home, and for their pad.
         let shares = |name: &str, anchors: [f32; ARENA_TEAMS], home: bool, now: f32, taken: bool| {
-            let mut squad = Squad::new(7, Skill::MODERATE);
+            let mut squad = Squad::new(7, Skill::MODERATE, ArenaMap::Town);
             squad.seat(5, Vec3::new(-130.0, 0.25, 0.0), 0.0);
             assert!(squad.cast(5, name));
             if taken {
@@ -10643,10 +10819,10 @@ mod tests {
         // Hajun's map. One of team 1's on team 0's island, on a raid, by
         // the shore; someone of team 0's standing a step from where their
         // anchor is hit from, all the while.
-        let anchor = ARENA_ANCHORS[0];
+        let anchor = TOWN_ANCHORS[0];
         let by = anchor + Vec2::new(1.5, -1.7);
         let raid = |name: &str, zeal: f32, seed: u64| {
-            let nav = Nav::arena();
+            let nav = Nav::arena(ArenaMap::Town);
             let from = nav.nearest_walkable(Vec2::new(3.0, 121.5)).expect("the shore of their island");
             let mut rig = Rig::new(nav, seed, name, from, 400.0);
             {
@@ -10694,17 +10870,17 @@ mod tests {
         // build; one of the computer's alone on it for two minutes, with
         // nothing in its purse and nothing lying on its pad.
         let seat = 5;
-        let home = ARENA_ISLANDS[1];
+        let home = TOWN_ISLANDS[1];
         let watch = |name: &str, out: bool| {
-            let mut nav = Nav::arena();
-            let chains = [(Region::Team(1), Region::Middle), (Region::Middle, Region::Sapphire(beside(1)[0])), (Region::Middle, Region::Core)];
+            let mut nav = Nav::arena(ArenaMap::Town);
+            let chains = [(Region::Team(1), Region::Middle), (Region::Middle, Region::Sapphire(beside(&Layout::TOWN, 1)[0])), (Region::Middle, Region::Core)];
             for (chain, (from, to)) in chains.into_iter().enumerate() {
                 let span = span_between(nav.grid(), 1, from, to, 0.0).expect("a span between them");
                 for index in 0..=span.planks() {
                     nav.hear(1, chain as u16, index as u16, span.rung(index));
                 }
             }
-            let mut squad = Squad::new(4, Skill::MODERATE);
+            let mut squad = Squad::new(4, Skill::MODERATE, ArenaMap::Town);
             squad.seat(seat, Vec3::new(home.x, 0.25, home.y), 0.0);
             assert!(squad.cast(seat, name));
             {
@@ -10725,8 +10901,8 @@ mod tests {
                 let still = at.distance(was) < 0.3 * dt;
                 was = at;
                 let off = nav.grid().height(at).is_none() || nav.grid().region(at) != Some(Region::Team(1));
-                let at_a_stand = [ARENA_SHOPS[1], ARENA_UPGRADE_SHOPS[1]].iter().any(|stand| stand.distance(at) < 1.6);
-                for (which, so) in [matches!(bot.goal(), Goal::Scout(_)), off, off && still, at_a_stand && still, at.distance(ARENA_PADS[1]) < 2.0]
+                let at_a_stand = [TOWN_SHOPS[1], TOWN_UPGRADE_SHOPS[1]].iter().any(|stand| stand.distance(at) < 1.6);
+                for (which, so) in [matches!(bot.goal(), Goal::Scout(_)), off, off && still, at_a_stand && still, at.distance(TOWN_PADS[1]) < 2.0]
                     .into_iter()
                     .enumerate()
                 {
@@ -10759,8 +10935,8 @@ mod tests {
         // Hajun's map, a few minutes in: team 0's island joined to the
         // middle and to the first of the two smaller islands beside it,
         // and team 1's to the middle by a bridge of its own.
-        let mut nav = Nav::arena();
-        let [first, _] = beside(0);
+        let mut nav = Nav::arena(ArenaMap::Town);
+        let [first, _] = beside(&Layout::TOWN, 0);
         for (chain, (from, to)) in [(Region::Team(0), Region::Middle), (Region::Middle, Region::Sapphire(first)), (Region::Team(1), Region::Middle)]
             .into_iter()
             .enumerate()
@@ -10775,13 +10951,13 @@ mod tests {
             outfits.seat(ARENA_SEATS);
             outfits
         };
-        let mint = Mint::new(0.0, &mut || 0.5);
+        let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
         let purses = [[0u16; 4]; ARENA_SEATS];
         let seen = everyone_at_home();
         // What the one of team 0's that goes out settles on, thinking of
         // it now and then from four minutes in to ten.
         let settled = |name: &str, seed: u64, free: bool| {
-            let mut squad = Squad::new(seed, Skill::MODERATE);
+            let mut squad = Squad::new(seed, Skill::MODERATE, ArenaMap::Town);
             squad.seat(4, Vec3::new(0.0, 0.25, 130.0), 0.0);
             assert!(squad.cast(4, name));
             let mut bot = squad.bot(4).expect("seated").clone();
@@ -10821,7 +10997,7 @@ mod tests {
             assert_ne!(theirs, 0);
             match from {
                 Region::Sapphire(island) => {
-                    assert!(island == first && beside(theirs).contains(&island), "from {island} to team {theirs}'s");
+                    assert!(island == first && beside(&Layout::TOWN, theirs).contains(&island), "from {island} to team {theirs}'s");
                     assert!((70.0..90.0).contains(&span.length()), "{} m", span.length());
                     doors += 1;
                 }
@@ -11001,7 +11177,7 @@ mod tests {
         // bridge; whoever throws, and whoever stands where, case by case.
         let span = two_islands().1;
         let nav = bridged();
-        let mint = Mint::new(0.0, &mut || 0.5);
+        let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
         let purses = [[0u16; 4]; ARENA_SEATS];
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
@@ -11023,7 +11199,7 @@ mod tests {
             let mut yes = 0;
             for who in ["ENTP", "ESFP", "ISTJ", "INTP", "ESTP"] {
                 for seed in 0..8 {
-                    let mut squad = Squad::new(seed, Skill::MODERATE);
+                    let mut squad = Squad::new(seed, Skill::MODERATE, ArenaMap::Town);
                     squad.seat(seat, Vec3::new(at.x, 0.25, at.y), 0.0);
                     assert!(squad.cast(seat, who));
                     let bot = squad.bot(seat).expect("seated").clone();
@@ -11095,15 +11271,15 @@ mod tests {
     /// whether it fell.
     #[allow(clippy::type_complexity)]
     fn cut_off_on_another_island(silver: u16, secs: f32) -> (Vec<(Ware, Vec2)>, Option<(Region, Region)>, Option<f32>, bool, Nav) {
-        let mut nav = Nav::arena();
+        let mut nav = Nav::arena(ArenaMap::Town);
         let seat = 4;
         let at = nav.heart(Region::Team(1));
-        let mut squad = Squad::new(11, Skill::MODERATE);
+        let mut squad = Squad::new(11, Skill::MODERATE, ArenaMap::Town);
         squad.seat(seat, Vec3::new(at.x, nav.ground(at).expect("land"), at.y), 0.0);
         assert!(squad.cast(seat, "ISTJ"));
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
-        let mint = Mint::new(0.0, &mut || 0.5);
+        let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
         let mut purses = [[0u16; 4]; ARENA_SEATS];
         purses[seat][Item::Silver.index()] = silver;
         // Everyone else at home, but the two whose island it is on: down,
@@ -11135,7 +11311,7 @@ mod tests {
             };
             let here = squad.bot(seat).expect("seated").body.at;
             if let Some(ware) = order.buy
-                && crate::bridge_wars::at_a_shop(here.xz(), crate::bridge_wars::sold_at(ware))
+                && crate::bridge_wars::at_a_shop(&Layout::TOWN, here.xz(), crate::bridge_wars::sold_at(ware))
                 && outfits.buy(seat, ware, &mut purses[seat])
             {
                 squad.bought(seat, ware, now);
@@ -11411,11 +11587,11 @@ mod tests {
         // there is nowhere to go but round. Whoever it is, it never
         // throws a blow at it, is seen running from it, stays on the map,
         // and is in its reach for next to none of the time.
-        let nav = Nav::arena();
+        let nav = Nav::arena(ArenaMap::Town);
         for (place, from, rises, most) in [
             ("the middle", Vec2::new(40.0, 8.0), Vec2::new(46.0, 8.0), 0),
-            ("its island", ARENA_ISLANDS[1] + Vec2::new(2.5, 2.0), zombie_spot(9), 30),
-            ("its island's far side", ARENA_ISLANDS[1] + Vec2::new(-6.5, -1.0), zombie_spot(9), 90),
+            ("its island", TOWN_ISLANDS[1] + Vec2::new(2.5, 2.0), zombie_spot(&Layout::TOWN, 9), 30),
+            ("its island's far side", TOWN_ISLANDS[1] + Vec2::new(-6.5, -1.0), zombie_spot(&Layout::TOWN, 9), 90),
         ] {
             assert!(nav.walkable_at(from) && nav.walkable_at(rises), "{place}: {from} {rises}");
             for (seed, who) in [(3, "ESTP"), (7, "ISFJ"), (11, "ENTJ"), (19, "INFP"), (23, "ISTP")] {
@@ -11685,7 +11861,7 @@ mod tests {
     /// Hajun's map, there for the anchor and hitting it from where a bot
     /// hits it from, a second in.
     fn at_their_anchor(name: &str, seed: u64, competence: f32) -> Rig {
-        let mut rig = Rig::new(Nav::arena(), seed, name, Vec2::new(0.16, 121.0), 400.0);
+        let mut rig = Rig::new(Nav::arena(ArenaMap::Town), seed, name, Vec2::new(0.16, 121.0), 400.0);
         rig.squad.seat_at(rig.seat, Vec3::new(0.16, 0.25, 121.0), 0.0, competence);
         assert!(rig.squad.cast(rig.seat, name));
         let strike = rig.squad.spots(&rig.nav)[0].strike;
@@ -11715,7 +11891,7 @@ mod tests {
         // punch thrown on the run from beside the anchor, the places either
         // side of it from which the knock goes out over the near edge
         // (until then they went off from there nearly every time).
-        let anchor = ARENA_ANCHORS[0];
+        let anchor = TOWN_ANCHORS[0];
         let (mut fell, mut all) = (0, 0);
         for name in ["ENTJ", "INTJ", "INFP"] {
             for seed in 0..4 {
@@ -11763,7 +11939,7 @@ mod tests {
     /// seconds; each punch of its knocking them three metres back and
     /// holding them a moment, off the island if that is over the void.
     fn run_at_it(name: &str, seed: u64, competence: f32, start: Vec2, zeal: Option<f32>) -> Ran {
-        let anchor = ARENA_ANCHORS[0];
+        let anchor = TOWN_ANCHORS[0];
         let mut rig = at_their_anchor(name, seed, competence);
         if let Some(zeal) = zeal {
             rig.squad.bots[rig.seat].as_mut().expect("seated").temper.zeal = zeal;
@@ -11881,7 +12057,7 @@ mod tests {
     #[test]
     #[ignore]
     fn at_an_anchor_by_level() {
-        let anchor = ARENA_ANCHORS[0];
+        let anchor = TOWN_ANCHORS[0];
         for competence in [0.0, 1.0 / 6.0, 1.0 / 3.0, 0.5, 2.0 / 3.0, 5.0 / 6.0, 1.0] {
             for name in ["ENTJ", "ESTJ", "INTJ", "ENFJ", "ISTP", "INFP", "ESFP"] {
                 let (mut fell, mut all) = (0, 0);

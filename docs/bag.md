@@ -10,6 +10,7 @@ first.
 
 ## Contents
 
+0000. 2026-12-12: Hajun's bench and planter in the shop, Rare, and two sit on the bench
 000. 2026-12-08: edit mode begins anywhere within 10 m of your plot, on every side, and goes on to 13 m
 00. Later on 2026-12-06: the whole card of a house pressed to choose it
 0. 2026-12-06: the house of your plot is a setting of it, Square or Flat, chosen out of a window you cannot close, changed and its floors unlocked in its settings behind a gear; every house that lay in a bag paid back; no houses in the shop, and its doors and windows among the furniture; no deploy, no APK
@@ -29,6 +30,62 @@ first.
 14. 2026-11-22, afternoon: the coins' number the gems' size and the gem the coin's; a price you cannot afford in red; the box on the bag's button; APK 47
 15. 2026-11-22, later: the shop after Hajun had looked at it (both buttons always, over the picture and see-through; the price under the name; All first shown; six categories with no scrolling); APK 46
 16. 2026-11-22: the bag, its window, gems, and buildings on your plot that everyone sees; APK 45
+
+## 2026-12-12: Hajun's bench and planter in the shop, Rare, and two sit on the bench
+
+Hajun, a little before midnight on 2026-12-11, the two models saved a few
+minutes before: "add bench and planter as new furnitures in the main lobby
+house editor shop (no need to add it in house builder minigame). bench
+should be 2 seat sittable. i think both bench and planter could be rare
+tier, so add those in the txt."
+
+- **Two things more, 120** (`roundtown_net::bag::THINGS`, 97 buildings
+  and the 23 cars): `bench` and `planter`, Rare, 400 coins each and sold
+  back for 200, after the bathtub. In Hajun's list (`assets/itemrarities.txt`)
+  they are "Bench - Rare" and "Planter - Rare", after "Bathtub - Rare",
+  and their names are "Bench" and "Planter" (`words.bag.names`). Both are
+  furniture that stands on the floor (`build::PIECES`, `town_floor`).
+  As with the things of 2026-11-25, House Builder's hammer never sells
+  them and no made-up lot has them. The tests that count the things,
+  the buildings, what a game's shop sells, and the triangles each piece
+  is drawn with (`premade_check`: 288 and 622) count the two.
+- **Hajun's models, as saved that evening** (`assets/mybuilds/
+  bench.glb` and `planter.glb` with their `.blend`s: the props Hajun put
+  about Bridge Wars' path on 2026-12-11, `docs/bridge-wars-map.md`). Their
+  pictures in the bag were rendered from them, as every other's is
+  (`blender/render_pictures.py`). **The bench was turned in its `.blend`**
+  (mine). It faced Blender's -X, its seat's front toward the game's +X,
+  with its middle 0.22 m in front of its origin and its feet 9 mm under
+  it. It was turned a quarter about its upright, so that it faces
+  Blender's -Y as every model does, and moved so that its origin is its
+  middle on the ground. It was then exported again with the export's
+  defaults, which give back Hajun's own two files byte for byte from the
+  `.blend`s as they were left. Nothing else of it changed: 3.04 m long,
+  1.34 deep, its seat 0.87 to 0.88 m up, its back up to 1.99 m. The planter is as Hajun saved it: 3.80 m long, 1.23
+  deep and 1.79 high, its origin already its middle on the ground.
+- **Two sit on the bench** (`rest::BENCH`; `docs/town.md`, at the top).
+- **House Builder** (mine): since 2026-11-29 its game's shop is the bag's
+  window (Hajun then: "use all the assets same as when ur editing a house
+  in the lobby ... all same"). That window shows everything that stands,
+  each at its worth, so a game sells the bench and the planter too, out
+  of its purse. I read "no need to add it in house builder minigame" as
+  nothing to be done there. Keeping them out of the game would take a
+  switch in a game that is stalled; it is Hajun's to ask for.
+- **The server** prices them (`THINGS`): deployed with this.
+
+Checked: the unit tests (the game's 780, `roundtown_net`'s 406 and the
+server's 206, on the tree with the other session's work of that night), the
+list of rarities against `THINGS`, the pieces' files and pictures, and the
+triangles each is drawn with among them. Hidden on the desktop, offline,
+by day: the bench and the planter put on your plot stood on the ground
+in front of the house, as in their pictures; the bag showed each "x1",
+its name in Rare's blue, and the shop's Owned showed each at 400, as
+affordable from 1,000. Not checked: buying them online (the server's
+prices are the rules' and their tests'), a game of House Builder, a phone.
+
+Mine: the bench turned in its `.blend`, and how; their place in Hajun's list
+and among the things, after the bathtub; their names; House Builder
+selling them as it sells everything.
 
 ## 2026-12-08: edit mode begins anywhere within 10 m of your plot, on every side, and goes on to 13 m
 

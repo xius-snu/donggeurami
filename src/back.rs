@@ -566,7 +566,7 @@ mod tests {
         // rooms: a game too.
         let mut world = at_a_table();
         world.insert_resource(AtTable(None));
-        world.resource_mut::<Fighting>().venue = Some(crate::island::Venue::Arena);
+        world.resource_mut::<Fighting>().venue = Some(crate::island::Venue::Arena(roundtown_net::ArenaMap::Town));
         frame(&mut world, Some(KeyCode::BrowserBack));
         assert_eq!((boxes(&mut world), world.resource::<DialogUp>().0), (1, true));
         // The game over and gone with the box up: the box goes with it,

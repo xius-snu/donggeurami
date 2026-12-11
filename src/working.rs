@@ -922,7 +922,7 @@ mod tests {
         let carries = belt_under(&belts, Vec3::new(10.0, 0.35, 5.0), Venue::Town).unwrap();
         assert!(carries.distance(Vec3::new(-5.0, 0.0, 0.0)) < 1e-4, "{carries}");
         assert!(belt_under(&belts, Vec3::new(12.0, 0.0, 5.0), Venue::Town).is_none());
-        assert!(belt_under(&belts, Vec3::new(10.0, 0.35, 5.0), Venue::Arena).is_none());
+        assert!(belt_under(&belts, Vec3::new(10.0, 0.35, 5.0), Venue::Arena(roundtown_net::ArenaMap::Town)).is_none());
     }
 
     #[test]

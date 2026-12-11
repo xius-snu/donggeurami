@@ -1,5 +1,7 @@
 //! Bridge Wars: the game played on the PvP map ([`Venue::Arena`], Hajun's
-//! `pvptownmap.glb`), chosen from the game selector (`games`; Hajun,
+//! `pvptownmap.glb`, or since later on 2026-12-11 the second,
+//! `pvptownmap2.glb`, Mars, thrown for each game: [`ArenaMap`]), chosen
+//! from the game selector (`games`; Hajun,
 //! the night of 2026-11-07: "the player is teleported to ... the pvp map's (waitingroom
 //! box above the map until 4 ppl is queued, which at that point it will
 //! count down from 5 and then teleport each player to each of the 4
@@ -68,7 +70,7 @@
 //! respawn anchor is still alive. and after u die after the respawn anchor
 //! is dead, you dont respawn, you get a play again button and a exit
 //! button"): the purple pillar in the material [`SPAWN_MATERIAL`] on each
-//! island (`roundtown_net::ARENA_ANCHORS`), with a bar over it
+//! island (`roundtown_net::Layout::anchors`), with a bar over it
 //! ([`AnchorBar`]), which a punch of another team's lands on as on a body
 //! ([`hit_anchors`]), `arena.anchor_health` of it, twenty punches; broken,
 //! it is gone from the map ([`break_anchors`]), and its team's dead stay
@@ -179,7 +181,7 @@ use roundtown_net::bridge_wars::{
 };
 use roundtown_net::nav::Nav;
 use roundtown_net::{
-    ANCHOR_RADIUS, ARENA_ANCHORS, ARENA_SEATS, ARENA_TEAMS, ArenaRound, ArenaStage, Ask as NetAsk, Item, Kit, Kits,
+    ANCHOR_RADIUS, ARENA_SEATS, ARENA_TEAMS, ArenaMap, ArenaRound, ArenaStage, Ask as NetAsk, Item, Kit, Kits, Layout,
     Member, PAD_HALF, PAD_TOP, Purse, Purses, Seats, Tell, Upgraded, Upgrades, Use, Utility, Ware, arena_team,
 };
 
@@ -449,10 +451,12 @@ struct Brains {
 }
 
 impl Brains {
-    fn new() -> Self {
+    /// The computer's minds for a game on `map`, each going by its grid
+    /// and its ways of playing (`bots::Tactics`).
+    fn new(map: ArenaMap) -> Self {
         Self {
-            nav: Nav::arena(),
-            squad: Squad::new(fastrand::u64(..), bots::Skill::MODERATE),
+            nav: Nav::arena(map),
+            squad: Squad::new(fastrand::u64(..), bots::Skill::MODERATE, map),
             mingle: Mingle::new(fastrand::u64(..)),
             purses: [Purse::default(); ARENA_SEATS],
             dead: [false; ARENA_SEATS],
@@ -653,6 +657,10 @@ struct Game {
     me: usize,
     /// The server is running it, rather than this device.
     online: bool,
+    /// Which of Bridge Wars' maps it is played on (since later on
+    /// 2026-12-11, Hajun's second, Mars): thrown for each game, online by
+    /// the server, which says it as it seats you (`Tell::Seated`).
+    map: ArenaMap,
     /// Online, how long the connection has been gone, if it has.
     cut_off: Option<f32>,
     stage: Stage,
@@ -783,6 +791,16 @@ enum Stage {
 impl Game {
     fn playing(&self) -> bool {
         matches!(self.stage, Stage::Playing { .. })
+    }
+
+    /// Where everything of its map is that the rules go by.
+    fn layout(&self) -> &'static Layout {
+        self.map.layout()
+    }
+
+    /// The island it is played on: its map's.
+    fn venue(&self) -> Venue {
+        Venue::Arena(self.map)
     }
 
     fn over(&self) -> bool {
@@ -1128,7 +1146,7 @@ impl Fighting {
     /// is moved onto the fight's venue as soon as it is said
     /// ([`Fighting::settle_later`], [`settle`]).
     pub(crate) fn served_on(&self, here: Option<Venue>) -> Venue {
-        self.venue.or(here.filter(|&here| island::fights(here))).unwrap_or(Venue::Arena)
+        self.venue.or(here.filter(|&here| island::fights(here))).unwrap_or(Venue::Arena(ArenaMap::Town))
     }
 
     /// Marks `thing`, made just now from the server's word of the fight
@@ -1205,10 +1223,23 @@ impl Begun {
 /// The waiting room, as the map has it: the middle of the box across the
 /// ground, and the top of it, under which its floor is found
 /// ([`WaitingRoom::floor`]).
-#[derive(bevy::prelude::Resource, Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct WaitingRoom {
     centre: Vec2,
     top: f32,
+}
+
+/// Each map's waiting room, by map ([`ArenaMap::index`]), once the map is
+/// read ([`read_map`]): both maps are loaded as the app opens (since
+/// later on 2026-12-11), and a game is played on one.
+#[derive(bevy::prelude::Resource, Clone, Copy, Debug, Default)]
+pub(crate) struct WaitingRooms([Option<WaitingRoom>; ArenaMap::ALL.len()]);
+
+impl WaitingRooms {
+    /// `map`'s, if it has been read.
+    fn of(&self, map: ArenaMap) -> Option<WaitingRoom> {
+        self.0[map.index()]
+    }
 }
 
 impl WaitingRoom {
@@ -1225,11 +1256,18 @@ impl WaitingRoom {
     }
 }
 
-/// The respawn anchors as the map has them: the meshes of each team's
-/// pillar, to hide when it breaks; the map's triangles as they were, to
-/// stand them back up at the end; and which are broken.
+/// The respawn anchors as each map has them, by map
+/// ([`ArenaMap::index`]; both maps loaded since later on 2026-12-11).
 #[derive(bevy::prelude::Resource, Default)]
 struct Anchors {
+    maps: [Pillars; ArenaMap::ALL.len()],
+}
+
+/// The respawn anchors as one map has them: the meshes of each team's
+/// pillar, to hide when it breaks; the map's triangles as they were, to
+/// stand them back up at the end; and which are broken.
+#[derive(Default)]
+struct Pillars {
     pillars: [Vec<Entity>; ARENA_TEAMS],
     original: Option<Vec<[Vec3; 3]>>,
     broken: [bool; ARENA_TEAMS],
@@ -1427,6 +1465,8 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<OfflineArena>()
         .init_resource::<Begun>()
         .init_resource::<LeftAway>()
+        .init_resource::<Anchors>()
+        .init_resource::<WaitingRooms>()
         .add_observer(ask)
         .add_observer(read_map)
         // What the server sent of a fight before this device knew where it
@@ -1615,7 +1655,9 @@ fn fade_prize(
 /// reaches (its floor is read off the map's shape when it is needed, the
 /// box being open to the sky and its walls' tops the highest of it); and
 /// the respawn anchors' pillars, every mesh in [`SPAWN_MATERIAL`], each
-/// the team's whose anchor it stands at.
+/// the team's whose anchor it stands at. Of each of the maps, by its own
+/// layout, as it spawns.
+#[allow(clippy::too_many_arguments)]
 fn read_map(
     ready: On<WorldInstanceReady>,
     lands: Query<&Venue, With<Land>>,
@@ -1624,13 +1666,15 @@ fn read_map(
     materials: Query<&GltfMaterialName>,
     boxes: Query<&Aabb>,
     placement: TransformHelper,
-    mut commands: Commands,
+    mut all_anchors: ResMut<Anchors>,
+    mut rooms: ResMut<WaitingRooms>,
 ) {
     // The map's own model, not a body's on it.
-    if lands.get(ready.entity).ok() != Some(&Venue::Arena) {
+    let Ok(&Venue::Arena(map)) = lands.get(ready.entity) else {
         return;
-    }
-    let mut anchors = Anchors::default();
+    };
+    let layout = map.layout();
+    let mut anchors = Pillars::default();
     for entity in children.iter_descendants(ready.entity) {
         let Ok(material) = materials.get(entity) else {
             continue;
@@ -1644,21 +1688,21 @@ fn read_map(
         let middle = boxes.get(entity).map_or(Vec3::ZERO, |aabb| Vec3::from(aabb.center));
         let at = place.transform_point(middle).xz();
         let team = (0..ARENA_TEAMS)
-            .min_by(|&a, &b| ARENA_ANCHORS[a].distance_squared(at).total_cmp(&ARENA_ANCHORS[b].distance_squared(at)))
+            .min_by(|&a, &b| layout.anchors[a].distance_squared(at).total_cmp(&layout.anchors[b].distance_squared(at)))
             .expect("four teams");
         anchors.pillars[team].push(entity);
     }
     info!(
-        "Bridge Wars' anchors: {:?} meshes a team",
+        "Bridge Wars' anchors on {map:?}: {:?} meshes a team",
         anchors.pillars.iter().map(Vec::len).collect::<Vec<_>>()
     );
-    commands.insert_resource(anchors);
+    all_anchors.maps[map.index()] = anchors;
 
     let Some(room) = children
         .iter_descendants(ready.entity)
         .find(|&entity| names.get(entity).is_ok_and(|name| name.as_str() == WAITING_ROOM))
     else {
-        warn!("{WAITING_ROOM:?} is not in the map: Bridge Wars' players will wait on their islands");
+        warn!("{WAITING_ROOM:?} is not in {map:?}: Bridge Wars' players will wait on their islands");
         return;
     };
     let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
@@ -1679,15 +1723,15 @@ fn read_map(
         }
     }
     if low.x > high.x {
-        warn!("{WAITING_ROOM:?} has no mesh to stand on");
+        warn!("{WAITING_ROOM:?} of {map:?} has no mesh to stand on");
         return;
     }
     let room = WaitingRoom {
         centre: ((low + high) * 0.5).xz(),
         top: high.y,
     };
-    info!("Bridge Wars' waiting room: {} to {} across, {:.1} to {:.1} m up", low.xz(), high.xz(), low.y, high.y);
-    commands.insert_resource(room);
+    info!("Bridge Wars' waiting room on {map:?}: {} to {} across, {:.1} to {:.1} m up", low.xz(), high.xz(), low.y, high.y);
+    rooms.0[map.index()] = Some(room);
 }
 
 /// Where whoever comes into the waiting room next stands, offline: on its
@@ -1701,6 +1745,7 @@ fn read_map(
 /// (`roundtown_net::bridge_wars::waiting_spot`). With no room in the map,
 /// on their island, where they arrive for the game anyway.
 fn come_in(
+    venue: Venue,
     room: Option<&WaitingRoom>,
     map: &Island,
     mingle: &mut Mingle,
@@ -1712,7 +1757,7 @@ fn come_in(
             let stood = mingle.arrive(everyone);
             (room.place(floor, &stood), Some(stood))
         }
-        None => (island::arrival(Venue::Arena, seat), None),
+        None => (island::arrival(venue, seat), None),
     }
 }
 
@@ -1817,9 +1862,11 @@ fn hear(
                 // was in when its connection went (since 2026-11-15):
                 // with what only it knew of the game, as the server kept
                 // it, the metres of bridge left and the compass.
-                let (mine, back) = match tell {
-                    Tell::Back { seat, metres, compass } => (*seat, Some((*metres, *compass))),
-                    Tell::Seated { seat } => (*seat, None),
+                // On the map the server threw for the game (since later on
+                // 2026-12-11).
+                let (mine, back, map) = match tell {
+                    Tell::Back { seat, metres, compass, map } => (*seat, Some((*metres, *compass)), *map),
+                    Tell::Seated { seat, map } => (*seat, None, *map),
                     _ => continue,
                 };
                 let metres = back.map(|(metres, _)| if metres.is_finite() { metres.clamp(0.0, MOST_METRES) } else { 0.0 });
@@ -1830,6 +1877,7 @@ fn hear(
                 if let (Some((_, compass)), Some(metres), Some(here)) = (back, metres, game.as_deref_mut())
                     && here.online
                     && here.me == usize::from(mine)
+                    && here.map == map
                 {
                     stock.bridge_metres = metres;
                     here.compass = compass;
@@ -1859,6 +1907,7 @@ fn hear(
                     usize::from(mine),
                     seat.0,
                     true,
+                    map,
                     &mut begun,
                     &lobby,
                     &mut orbit,
@@ -1879,13 +1928,13 @@ fn hear(
                         }
                         info!("Bridge Wars: back in the game, in seat {mine}, with {metres:.1} m of bridge");
                     }
-                    _ => info!("Bridge Wars: seated online, seat {mine}"),
+                    _ => info!("Bridge Wars: seated online, seat {mine}, on {map:?}"),
                 }
                 commands.insert_resource(opened);
                 game = None;
             }
             Tell::Arrive {
-                venue: Venue::Arena, ..
+                venue: Venue::Arena(_), ..
             } => {
                 if let Some(game) = game.as_deref() {
                     if game.online {
@@ -1955,7 +2004,7 @@ fn taken_elsewhere(
 ) {
     let elsewhere = tells
         .read()
-        .filter(|tell| matches!(tell, Tell::Arrive { venue, .. } if !matches!(venue, Venue::Arena | Venue::Town | Venue::Home)))
+        .filter(|tell| matches!(tell, Tell::Arrive { venue, .. } if !matches!(venue, Venue::Arena(_) | Venue::Town | Venue::Home)))
         .count()
         > 0;
     let Some(game) = game.as_deref().filter(|game| game.online) else {
@@ -2265,7 +2314,7 @@ fn play(
     game: Option<ResMut<Game>>,
     online: Res<Online>,
     lobby: Res<Lobby>,
-    room: Option<Res<WaitingRoom>>,
+    rooms: Res<WaitingRooms>,
     mut me: Query<(Entity, &Seat, &mut Balance), With<Player>>,
     in_arena: Query<Entity, With<InArena>>,
     (anchors, mut islands, mut visibilities): (Option<ResMut<Anchors>>, ResMut<Islands>, Query<&mut Visibility>),
@@ -2299,9 +2348,11 @@ fn play(
             Ask::Leave => leave = true,
         }
     }
-    let room = room.as_deref().copied();
     let Some(mut game) = game else {
-        if *asked_in && let Some(map) = islands.get(Venue::Arena) {
+        // On either map, thrown for the game as the server throws it
+        // online (since later on 2026-12-11).
+        let arena = thrown_map();
+        if *asked_in && let Some(map) = islands.get(Venue::Arena(arena)) {
             *asked_in = false;
             // The fee, off your balance as you go in (since 2026-11-18;
             // Hajun: "make the cost of bridgewars to be 50 coins as
@@ -2315,18 +2366,20 @@ fn play(
             // Which team is yours is thrown for each game, and where you
             // stand in the waiting room says nothing of it.
             let me = thrown_seat();
-            let mut game = open(&mut commands, you, me, seat.0, false, &mut begun, &lobby, &mut orbit, &mut driving);
+            let mut game = open(&mut commands, you, me, seat.0, false, arena, &mut begun, &lobby, &mut orbit, &mut driving);
+            let venue = game.venue();
             let spot = match game.brains.as_deref_mut() {
-                Some(brains) => come_in(room.as_ref(), map, &mut brains.mingle, &[], me).0,
-                None => island::arrival(Venue::Arena, me),
+                Some(brains) => come_in(venue, rooms.of(arena).as_ref(), map, &mut brains.mingle, &[], me).0,
+                None => island::arrival(venue, me),
             };
-            lobby::put(&mut bodies, &mut orbit, you, Venue::Arena, spot);
+            lobby::put(&mut bodies, &mut orbit, you, venue, spot);
             commands.insert_resource(game);
         }
         return;
     };
     *asked_in = false;
     let game = &mut *game;
+    let (venue, room) = (game.venue(), rooms.of(game.map));
     let free_to_leave = game.over() || game.out.get(game.me).copied().unwrap_or(false);
     // Out before your teammate, and asked to look on at them (`out`): this
     // device's own to do, online too, the server having nothing to say of
@@ -2381,7 +2434,7 @@ fn play(
             // the wait skipped, all at once, as they all did until then.
             let since_join = if skip { BOT_WAIT } else { since_join + dt };
             if since_join >= BOT_WAIT && !game.full() {
-                let Some(map) = islands.get(Venue::Arena) else {
+                let Some(map) = islands.get(venue) else {
                     return;
                 };
                 if game.coming.is_none() {
@@ -2428,14 +2481,14 @@ fn play(
                             if let Some(place) = everyone.get_mut(me) {
                                 *place = yours;
                             }
-                            come_in(room.as_ref(), map, &mut brains.mingle, &everyone, seat)
+                            come_in(venue, room.as_ref(), map, &mut brains.mingle, &everyone, seat)
                         }
-                        None => (island::arrival(Venue::Arena, seat), None),
+                        None => (island::arrival(venue, seat), None),
                     };
                     // A body the game's brain places, as the server's
                     // bots are placed online ([`mill_bots`] here, and
                     // [`drive_bots`] in the fight).
-                    let body = lobby::spawn_bot_at(&mut commands, &assets, &game.seats[seat], seat, Venue::Arena, spot);
+                    let body = lobby::spawn_bot_at(&mut commands, &assets, &game.seats[seat], seat, venue, spot);
                     commands.entity(body).insert((
                         InArena,
                         Health::of(ui().arena.health),
@@ -2463,7 +2516,7 @@ fn play(
         Stage::Countdown { .. } => {
             for (seat, body) in game.bodies.iter().enumerate() {
                 if let Some(body) = body {
-                    lobby::send(&mut bodies, &mut orbit, *body, Venue::Arena, seat);
+                    lobby::send(&mut bodies, &mut orbit, *body, venue, seat);
                 }
             }
             // The computer's players, each where its seat arrives: who
@@ -2474,7 +2527,7 @@ fn play(
                 brains.mingle.clear();
                 // (Watched, your own seat's player is the brain's too.)
                 for seat in (0..game.seats.len().min(ARENA_SEATS)).filter(|&seat| seat != yours || watched) {
-                    let arrival = island::arrival(Venue::Arena, seat);
+                    let arrival = island::arrival(venue, seat);
                     let (at, turn) = (arrival.translation, yaw_of(arrival.rotation));
                     if brains.squad.bot(seat).is_some() {
                         brains.squad.stand(seat, at, turn, 0.0);
@@ -2491,7 +2544,7 @@ fn play(
             // the fight begins ([`timetable`], which looks from 0).
             game.elapsed = fight_from();
             game.said = 0.0;
-            game.mint = Mint::new(game.elapsed, &mut || fastrand::f32());
+            game.mint = Mint::new(game.map, game.elapsed, &mut || fastrand::f32());
             let left = PLAY_SECS - game.elapsed;
             info!("Bridge Wars: everyone to their islands, {left} s to play");
             game.stage = Stage::Playing { left };
@@ -2569,6 +2622,7 @@ fn open(
     me: usize,
     town_seat: usize,
     online: bool,
+    map: ArenaMap,
     begun: &mut Begun,
     lobby: &Lobby,
     orbit: &mut OrbitCamera,
@@ -2592,7 +2646,7 @@ fn open(
     spawn_anchor_bars(commands, arena_team(me));
     hud::announce(commands, None, &ui().words.arena.name, hud::HEADLINE, NAME_SECS).insert(InArena);
     let id = begun.next();
-    info!("Bridge Wars: into the waiting room, in seat {me}{}", if online { " (online)" } else { "" });
+    info!("Bridge Wars: into the waiting room, in seat {me}, on {map:?}{}", if online { " (online)" } else { "" });
     let mut bodies = vec![None; ARENA_SEATS.max(me + 1)];
     bodies[me] = Some(you);
     // Offline, you alone are in it until the computer takes the rest
@@ -2610,6 +2664,7 @@ fn open(
         town_seat,
         me,
         online,
+        map,
         cut_off: None,
         stage: Stage::Waiting { since_join: 0.0 },
         coming: None,
@@ -2623,14 +2678,14 @@ fn open(
         eliminated: None,
         elapsed: 0.0,
         said: 0.0,
-        mint: Mint::new(0.0, &mut || fastrand::f32()),
+        mint: Mint::new(map, 0.0, &mut || fastrand::f32()),
         outfits: {
             let mut outfits = Outfits::default();
             outfits.seat(ARENA_SEATS);
             outfits
         },
         brains: (!online).then(|| {
-            let mut brains = Box::new(Brains::new());
+            let mut brains = Box::new(Brains::new(map));
             // Watched, the computer's players begin with what you would
             // (`RT_ARENA_PURSE`): a game begun late is not begun bare.
             if watch::on() {
@@ -2695,6 +2750,18 @@ fn thrown_seat() -> usize {
             .or_else(|| team.parse().ok().filter(|team| *team < ARENA_TEAMS))
     });
     asked.unwrap_or_else(|| fastrand::usize(..ARENA_TEAMS))
+}
+
+/// Which map a game played offline is on: either, thrown, as the server
+/// throws its own (since later on 2026-12-11, Hajun: "make it so that
+/// each bridgewar game, it will choose random between pvptownmap or
+/// pvptownmap2"). For trying one out on desktop, `RT_ARENA_MAP=town` or
+/// `mars` (or 1, 2) makes it that one (the server has the same).
+fn thrown_map() -> ArenaMap {
+    std::env::var("RT_ARENA_MAP")
+        .ok()
+        .and_then(|name| ArenaMap::named(&name))
+        .unwrap_or_else(|| ArenaMap::thrown(fastrand::f32()))
 }
 
 /// How many of each thing you begin a game played offline with: none, but
@@ -2787,15 +2854,15 @@ fn roman(tier: u8) -> &'static str {
     }
 }
 
-/// Where the zombie numbered `zombie` rises, and rises again, on `map`:
-/// its spot (`rules::zombie_spot`) on whatever ground is there, facing the
-/// middle of the ground it keeps to.
-fn zombie_place(map: Option<&Island>, zombie: usize) -> Transform {
-    let at = rules::zombie_spot(zombie);
+/// Where the zombie numbered `zombie` rises, and rises again, on `map`,
+/// laid out as `layout`: its spot (`rules::zombie_spot`) on whatever ground
+/// is there, facing the middle of the ground it keeps to.
+fn zombie_place(layout: &Layout, map: Option<&Island>, zombie: usize) -> Transform {
+    let at = rules::zombie_spot(layout, zombie);
     let ground = map
         .and_then(|map| map.floor(at, 3.0))
         .unwrap_or(island::LAND_TOP_OF_THE_ISLANDS);
-    let (home, _) = rules::zombie_home(zombie);
+    let (home, _) = rules::zombie_home(layout, zombie);
     let toward = (home - at).normalize_or(Vec2::NEG_Y);
     Transform::from_xyz(at.x, ground, at.y).with_rotation(Quat::from_rotation_y((-toward.x).atan2(-toward.y)))
 }
@@ -2820,7 +2887,7 @@ fn raise_zombie(commands: &mut Commands, assets: &AssetServer, game: &mut Game) 
         ai: true,
     };
     let place = Transform::from_translation(stood.at).with_rotation(Quat::from_rotation_y(stood.yaw));
-    let body = lobby::spawn_bot_at(commands, assets, &member, seat, Venue::Arena, place);
+    let body = lobby::spawn_bot_at(commands, assets, &member, seat, game.venue(), place);
     commands
         .entity(body)
         .insert((InArena, Zombie, NoBar, Health::of(ui().arena.health), Team(rules::ZOMBIE_TEAM)));
@@ -2871,15 +2938,16 @@ fn gather(
     // upgrade shop: yours, offline, the computer buying nothing.
     let forge = game.outfits.teams.map(|team| team.forge);
     let now = time.elapsed_secs();
+    let venue = game.venue();
     for piece in game.mint.run(elapsed, &forge, &mut || fastrand::f32()) {
         let loot = roundtown_net::Loot::of(&piece);
-        loot::lay(&mut commands, &look, now, loot::Key::Own(piece.id), loot, Venue::Arena, PAD_TOP);
+        loot::lay(&mut commands, &look, now, loot::Key::Own(piece.id), loot, venue, PAD_TOP);
     }
     // What the dead have dropped since the last frame flies out from
     // them ([`Game::slain`], [`lose_on_death`]).
     for piece in std::mem::take(&mut game.spilt) {
         let loot = roundtown_net::Loot::of(&piece);
-        loot::lay(&mut commands, &look, now, loot::Key::Own(piece.id), loot, Venue::Arena, PAD_TOP);
+        loot::lay(&mut commands, &look, now, loot::Key::Own(piece.id), loot, venue, PAD_TOP);
     }
     // And what was dropped onto planks that have gone since goes with
     // them, nobody's (`Mint::shed`): looked over when a plank has been
@@ -2989,7 +3057,7 @@ fn use_things(
         if !game.playing() {
             continue;
         }
-        let (seat, elapsed) = (game.me, game.elapsed);
+        let (seat, elapsed, venue) = (game.me, game.elapsed, game.venue());
         if game.online {
             requests.write(NetAsk::Use(match used {
                 Used::Fireball { heading } => Use::Fireball { heading },
@@ -3003,7 +3071,7 @@ fn use_things(
             if let Used::Builder { heading } = used
                 && let (Ok((at, _)), Some(member)) = (me.single(), game.seats.get(seat))
             {
-                bridge::send_builder(&mut commands, &assets, member, seat as u8, at.translation, heading, Venue::Arena);
+                bridge::send_builder(&mut commands, &assets, member, seat as u8, at.translation, heading, venue);
             }
             continue;
         }
@@ -3012,14 +3080,14 @@ fn use_things(
                 if game.outfits.spend(seat, Utility::Fireball)
                     && let Ok((at, _)) = me.single()
                 {
-                    fire::throw(&mut commands, &look, Flight::thrown(at.translation, heading), seat, None, Venue::Arena);
+                    fire::throw(&mut commands, &look, Flight::thrown(at.translation, heading), seat, None, venue);
                 }
             }
             Used::Builder { heading } => {
                 if game.outfits.spend(seat, Utility::Builder)
                     && let (Ok((at, _)), Some(member)) = (me.single(), game.seats.get(seat))
                 {
-                    bridge::send_builder(&mut commands, &assets, member, seat as u8, at.translation, heading, Venue::Arena);
+                    bridge::send_builder(&mut commands, &assets, member, seat as u8, at.translation, heading, venue);
                 }
             }
             // A stick of dynamite, offline: `dynamite` lobs it on, and
@@ -3028,8 +3096,8 @@ fn use_things(
                 if game.outfits.spend(seat, Utility::Dynamite)
                     && let Ok((at, _)) = me.single()
                 {
-                    let lob = dynamite::lobbed(&islands, Venue::Arena, at.translation, heading, far);
-                    dynamite::throw(&mut commands, lob, seat, None, Venue::Arena);
+                    let lob = dynamite::lobbed(&islands, venue, at.translation, heading, far);
+                    dynamite::throw(&mut commands, lob, seat, None, venue);
                 }
             }
             // A trap, offline: on its way, to be armed and to shut by the
@@ -3040,7 +3108,7 @@ fn use_things(
                 {
                     let lob = snare_lob(game.brains.as_deref().map(|brains| &brains.nav), at.translation, heading, far);
                     let id = game.snares.throw(seat, lob);
-                    snare::throw(&mut commands, lob, seat, snare::Source::Own(id), Venue::Arena);
+                    snare::throw(&mut commands, lob, seat, snare::Source::Own(id), venue);
                 }
             }
             Used::Potion(potion) => {
@@ -3072,11 +3140,11 @@ fn outfit_offline(
     let mut game = game.expect("checked");
     let standing: Vec<(usize, Vec2)> = bodies
         .iter()
-        .filter(|(_, venue, ..)| **venue == Venue::Arena)
+        .filter(|(_, venue, ..)| venue.is_arena())
         .map(|(at, _, seat, _)| (seat.0, at.translation.xz()))
         .collect();
-    let elapsed = game.elapsed;
-    let ticked = game.outfits.tick(time.delta_secs(), elapsed, &standing);
+    let (elapsed, layout) = (game.elapsed, game.layout());
+    let ticked = game.outfits.tick(layout, time.delta_secs(), elapsed, &standing);
     for (at, _, seat, mut health) in &mut bodies {
         if ticked.healed.contains(&seat.0) && health.mend(rules::HEAL_POOL) {
             spawn_healed(&mut commands, at.translation, rules::HEAL_POOL);
@@ -3115,7 +3183,7 @@ fn fireballs_offline(
         let team = arena_team(flying.seat);
         let met = bodies
             .iter()
-            .any(|(_, at, venue, _, seat, ..)| *venue == Venue::Arena && arena_team(seat.0) != team && flight.meets(at.translation));
+            .any(|(_, at, venue, _, seat, ..)| venue.is_arena() && arena_team(seat.0) != team && flight.meets(at.translation));
         if !flying.spent() && !met {
             continue;
         }
@@ -3133,7 +3201,7 @@ fn fireballs_offline(
         game.snares.blast(burst - Vec3::Y * rules::FIREBALL_HEIGHT, rules::FIREBALL_PLANKS);
         let mut hurt = false;
         for (body, at, venue, mut health, seat, mut shove, mut jump, zombie) in &mut bodies {
-            if *venue != Venue::Arena || arena_team(seat.0) == team || !rules::in_blast(burst, at.translation) {
+            if !venue.is_arena() || arena_team(seat.0) == team || !rules::in_blast(burst, at.translation) {
                 continue;
             }
             // Nothing hurts a zombie: it is knocked, by the share its mind
@@ -3165,7 +3233,7 @@ fn fireballs_offline(
         if hurt {
             game.outfits.reveal(flying.seat);
         }
-        fire::burst(&mut commands, burst, Venue::Arena);
+        fire::burst(&mut commands, burst, game.venue());
         commands.entity(ball).despawn();
     }
 }
@@ -3216,7 +3284,7 @@ fn dynamites_offline(
         // thrower's, not dropped onto planks that are going,
         // `Game::slain`.)
         for (body, place, venue, mut health, seat) in &mut bodies {
-            if *venue != Venue::Arena || arena_team(seat.0) == team || !rules::in_dynamite(at, place.translation) {
+            if !venue.is_arena() || arena_team(seat.0) == team || !rules::in_dynamite(at, place.translation) {
                 continue;
             }
             // (Nothing hurts a zombie.)
@@ -3243,7 +3311,7 @@ fn dynamites_offline(
             blown.taken.len(),
             blown.later.len()
         );
-        fire::burst(&mut commands, at + Vec3::Y * 0.3, Venue::Arena);
+        fire::burst(&mut commands, at + Vec3::Y * 0.3, game.venue());
         commands.entity(stick).despawn();
     }
 }
@@ -3301,7 +3369,7 @@ fn snares_offline(
     let mut feet: Vec<Option<Vec3>> = vec![None; seats];
     for (_, at, venue, seat, _, dead, flat, riding) in &bodies {
         let aboard = riding.is_some_and(|riding| riding.0.is_some());
-        if *venue == Venue::Arena && seat.0 < seats && !dead && !flat && !aboard {
+        if venue.is_arena() && seat.0 < seats && !dead && !flat && !aboard {
             feet[seat.0] = Some(at.translation);
         }
     }
@@ -3331,7 +3399,7 @@ fn snares_offline(
     }
     for (body, _, venue, seat, snared, ..) in &mut bodies {
         let hold = Some(seat.0)
-            .filter(|seat| *seat < seats && *venue == Venue::Arena)
+            .filter(|seat| *seat < seats && venue.is_arena())
             .and_then(|seat| game.snares.hold(seat))
             .map(|hold| crate::Snared {
                 at: hold.at,
@@ -3367,7 +3435,7 @@ fn blame_falls(
     let mut game = game.expect("checked");
     let elapsed = game.elapsed;
     for (place, venue, seat) in &bodies {
-        if *venue != Venue::Arena || seat.0 >= ARENA_SEATS {
+        if !venue.is_arena() || seat.0 >= ARENA_SEATS {
             continue;
         }
         let Some(by) = bridges.fell_under(place.translation.xz()).map(usize::from) else {
@@ -3709,11 +3777,12 @@ fn write_over_generators(
     let Some(game) = game else {
         return;
     };
-    let fighting = game.playing() && me.single().ok() == Some(&Venue::Arena);
+    let fighting = game.playing() && me.single().ok() == Some(&game.venue());
+    let layout = game.layout();
     if words.is_empty() {
         if fighting {
             let ink = ui().colours.arena.generator;
-            for generator in (0..rules::GENERATORS).filter(|index| rules::steady(rules::generator(*index).0)) {
+            for generator in (0..rules::GENERATORS).filter(|index| rules::steady(rules::generator_item(*index))) {
                 for under in [false, true] {
                     commands.spawn((
                         InArena,
@@ -3749,8 +3818,12 @@ fn write_over_generators(
     // The file's words and colours, taken again as it is saved.
     let again = changed.is_changed() && !changed.is_added();
     for (mut label, mut text, mut colour, mut shown, mut place, node) in &mut words {
-        let (item, pad) = rules::generator(label.generator);
-        let off = if label.under { PAD_HALF + GENERATOR_GAP } else { -(PAD_HALF + GENERATOR_GAP) };
+        let (item, pad) = rules::generator(layout, label.generator);
+        // How far the pad reaches up and down the screen: a pad turned
+        // 45°, as Mars's teams' are, by its corner.
+        let turn = rules::pad_turn(layout, label.generator);
+        let reach = PAD_HALF * (turn.x.abs() + turn.y.abs());
+        let off = if label.under { reach + GENERATOR_GAP } else { -(reach + GENERATOR_GAP) };
         let point = fighting
             .then(|| camera.world_to_viewport(&eye, Vec3::new(pad.x, PAD_TOP, pad.y + off)).ok())
             .flatten()
@@ -3858,22 +3931,23 @@ fn paint_anchors(
     children: Query<&Children>,
     mut lights: Query<&mut PointLight>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut paints: Local<[Option<Handle<StandardMaterial>>; ARENA_TEAMS]>,
+    mut paints: Local<[[Option<Handle<StandardMaterial>>; ARENA_TEAMS]; ArenaMap::ALL.len()]>,
     mut painted: Local<bool>,
     mut commands: Commands,
 ) {
     let Some(anchors) = anchors else {
         return;
     };
-    // As the map is read; until every pillar's light has been found, which
-    // is there a moment after the pillar; and as the file changes.
+    // As each map is read; until every pillar's light has been found,
+    // which is there a moment after the pillar; and as the file changes.
     let again = changed.is_changed() && !changed.is_added();
-    if *painted && !anchors.is_added() && !again {
+    if *painted && !anchors.is_changed() && !again {
         return;
     }
     let colours = ui().colours.arena;
     let mut lit = true;
-    for team in 0..ARENA_TEAMS {
+    for (map, team) in ArenaMap::ALL.into_iter().flat_map(|map| (0..ARENA_TEAMS).map(move |team| (map, team))) {
+        let (paints, anchors) = (&mut paints[map.index()], &anchors.maps[map.index()]);
         let colour = colours.anchor(team);
         let Some(&first) = anchors.pillars[team].first() else {
             continue;
@@ -4015,7 +4089,7 @@ fn publish(game: Option<Res<Game>>, mut had: Local<bool>, mut fighting: ResMut<F
     // (Who is in it is taken again only when that has changed, so that
     // nothing is made every frame to say the same.)
     let (playing, teams_out, seat, online, id) = (game.playing(), game.teams_out(), Some(game.me as u8), game.online, game.id);
-    let (watched, venue) = (game.watched, Some(Venue::Arena));
+    let (watched, venue) = (game.watched, Some(game.venue()));
     let seats = game.seats.as_slice();
     let same_members =
         fighting.members.len() == seats.len() && fighting.members.iter().zip(seats).all(|(id, member)| *id == member.id);
@@ -4121,7 +4195,7 @@ fn drive_zombies(
     let mut body_of: Vec<Option<Entity>> = vec![None; ARENA_SEATS];
     let mut zombies = Vec::new();
     for (body, at, venue, seat, _, _, dead, zombie, _) in &bodies {
-        if *venue != Venue::Arena {
+        if !venue.is_arena() {
             continue;
         }
         match seat.0.checked_sub(ARENA_SEATS) {
@@ -4215,7 +4289,7 @@ fn yaw_of(rotation: Quat) -> f32 {
 fn mill_bots(
     time: Res<Time>,
     game: Option<ResMut<Game>>,
-    room: Option<Res<WaitingRoom>>,
+    rooms: Res<WaitingRooms>,
     islands: Res<Islands>,
     me: Query<&Transform, With<Player>>,
     mut bodies: Query<(&mut Transform, &Seat, &mut Shove, &mut PlayerJump), (With<Brained>, Without<Player>)>,
@@ -4226,7 +4300,7 @@ fn mill_bots(
     if game.online || !matches!(game.stage, Stage::Waiting { .. } | Stage::Countdown { .. }) {
         return;
     }
-    let (Some(room), Some(map)) = (room, islands.get(Venue::Arena)) else {
+    let (Some(room), Some(map)) = (rooms.of(game.map), islands.get(game.venue())) else {
         return;
     };
     let Some(floor) = room.floor(map) else {
@@ -4320,10 +4394,14 @@ fn drive_bots(
     // The clock the buses stand by this frame, for the brains to mind them
     // by the very same (`car::Lapping`); none before the buses are on the
     // road.
-    let bus_clock = buses.iter().next().map(|bus| bus.clock).filter(|clock| *clock > 0.0);
+    // (No buses go on Mars, which has no roads: what the last game on the
+    // town's map left of them is nothing to mind there.)
+    let roads = game.as_deref().is_some_and(|game| game.layout().buses);
+    let bus_clock = buses.iter().next().map(|bus| bus.clock).filter(|clock| *clock > 0.0 && roads);
     let traffic = bus_clock.and_then(|clock| Some(rules::Traffic { buses: arena_buses.0.now()?, clock }));
     let mut game = game.expect("checked");
     let game = &mut *game;
+    let (layout, venue) = (game.layout(), game.venue());
     let Some(brains) = game.brains.as_deref_mut() else {
         return;
     };
@@ -4374,7 +4452,7 @@ fn drive_bots(
     let mut seen = vec![Seen::default(); seats];
     let mut body_of: Vec<Option<Entity>> = vec![None; seats];
     for (body, at, venue, seat, health, _, _, fallen, ..) in &bodies {
-        if *venue != Venue::Arena || seat.0 >= seats {
+        if !venue.is_arena() || seat.0 >= seats {
             continue;
         }
         body_of[seat.0] = Some(body);
@@ -4464,7 +4542,7 @@ fn drive_bots(
                 && team != usize::from(arena_team(seat))
                 && game.anchors[team] > 0.0
                 && game.anchor_hurt[team] <= 0.0
-                && rules::anchor_in_reach(here, ARENA_ANCHORS[team], rules::REACH)
+                && rules::anchor_in_reach(here, layout.anchors[team], rules::REACH)
             {
                 // A sword breaks an anchor sooner, as it does a body.
                 let damage = rules::punch_damage(file.arena.damage, &game.outfits.kit(seat), &game.outfits.team(seat));
@@ -4472,7 +4550,7 @@ fn drive_bots(
                 game.outfits.reveal(seat);
                 game.anchors[team] = (game.anchors[team] - damage).max(0.0);
                 game.wards.struck(team);
-                let anchor = ARENA_ANCHORS[team];
+                let anchor = layout.anchors[team];
                 spawn_number(&mut commands, Vec3::new(anchor.x, 1.2, anchor.y), damage);
                 commands.entity(entity).insert(Punching::next());
                 if game.anchors[team] <= 0.0 {
@@ -4484,7 +4562,7 @@ fn drive_bots(
                 }
             }
             if let Some(ware) = order.buy
-                && rules::at_a_shop(here, rules::sold_at(ware))
+                && rules::at_a_shop(layout, here, rules::sold_at(ware))
                 && !(rules::for_the_anchor(ware) && game.anchors[usize::from(arena_team(seat))] <= 0.0)
                 && game.outfits.buy(seat, ware, &mut purses[seat])
             {
@@ -4539,13 +4617,13 @@ fn drive_bots(
             if let Some(heading) = order.throw
                 && game.outfits.spend(seat, Utility::Fireball)
             {
-                fire::throw(&mut commands, &look, Flight::thrown(at, heading), seat, None, Venue::Arena);
+                fire::throw(&mut commands, &look, Flight::thrown(at, heading), seat, None, venue);
             }
             if let Some((heading, far)) = order.blast
                 && game.outfits.spend(seat, Utility::Dynamite)
             {
-                let lob = dynamite::lobbed(&islands, Venue::Arena, at, heading, far);
-                dynamite::throw(&mut commands, lob, seat, None, Venue::Arena);
+                let lob = dynamite::lobbed(&islands, venue, at, heading, far);
+                dynamite::throw(&mut commands, lob, seat, None, venue);
                 debug!("seat {seat} threw a stick of dynamite");
             }
             if let Some((heading, far)) = order.snare
@@ -4553,7 +4631,7 @@ fn drive_bots(
             {
                 let lob = snare_lob(Some(&*nav), at, heading, far);
                 let id = game.snares.throw(seat, lob);
-                snare::throw(&mut commands, lob, seat, snare::Source::Own(id), Venue::Arena);
+                snare::throw(&mut commands, lob, seat, snare::Source::Own(id), venue);
                 debug!("seat {seat} threw a trap");
             }
             if let Some(potion) = order.drink
@@ -4663,7 +4741,7 @@ fn show_bot_builders(
             continue;
         };
         let place = Transform::from_translation(at).with_rotation(Quat::from_rotation_y(yaw));
-        let puppet = lobby::puppet(&mut commands, &assets, member, Venue::Arena, place);
+        let puppet = lobby::puppet(&mut commands, &assets, member, game.venue(), place);
         commands
             .entity(puppet)
             .insert((BotBuilder(seat), InArena, Carrying, Name::new("A bot's bridge builder")));
@@ -4837,7 +4915,7 @@ fn reap(
     }
     let void = void_y();
     for (body, transform, &venue, seat, mine, remote) in &fallen {
-        if venue != Venue::Arena || transform.translation.y >= void {
+        if !venue.is_arena() || transform.translation.y >= void {
             continue;
         }
         if game.online {
@@ -4956,7 +5034,7 @@ fn hit_anchors(
             if team as u8 == my_team || game.anchors[team] <= 0.0 || game.anchor_hurt[team] > 0.0 {
                 continue;
             }
-            let anchor = ARENA_ANCHORS[team];
+            let anchor = game.layout().anchors[team];
             if !sector.holds(swing.facing, anchor - swing.at, ANCHOR_RADIUS) {
                 continue;
             }
@@ -5014,13 +5092,14 @@ fn ward_offline(
     let elapsed = game.elapsed;
     let standing: Vec<(usize, Vec3)> = bodies
         .iter()
-        .filter(|(_, _, venue, _, seat, zombie)| **venue == Venue::Arena && !*zombie && seat.0 < ARENA_SEATS)
+        .filter(|(_, _, venue, _, seat, zombie)| venue.is_arena() && !*zombie && seat.0 < ARENA_SEATS)
         .filter(|(_, _, _, _, seat, _)| !game.outfits.kit(seat.0).unseen(elapsed))
         .map(|(_, at, _, _, seat, _)| (seat.0, at.translation))
         .collect();
-    for zap in game.wards.shoot(dt, &game.anchors, &game.outfits.teams, &standing) {
+    let layout = game.layout();
+    for zap in game.wards.shoot(layout, dt, &game.anchors, &game.outfits.teams, &standing) {
         let Some((body, at, _, mut health, seat, _)) =
-            bodies.iter_mut().find(|(_, _, venue, _, seat, _)| **venue == Venue::Arena && seat.0 == zap.seat)
+            bodies.iter_mut().find(|(_, _, venue, _, seat, _)| venue.is_arena() && seat.0 == zap.seat)
         else {
             continue;
         };
@@ -5093,11 +5172,11 @@ fn respawn(
         // arrives.
         match seat.checked_sub(ARENA_SEATS) {
             Some(zombie) => {
-                let place = zombie_place(islands.get(Venue::Arena), zombie);
-                lobby::put(&mut bodies, &mut orbit, body, Venue::Arena, place);
+                let place = zombie_place(game.layout(), islands.get(game.venue()), zombie);
+                lobby::put(&mut bodies, &mut orbit, body, game.venue(), place);
             }
             None => {
-                lobby::send(&mut bodies, &mut orbit, body, Venue::Arena, seat);
+                lobby::send(&mut bodies, &mut orbit, body, game.venue(), seat);
                 // Put there, they walked over no trap on the way.
                 game.snares.moved(seat);
                 info!("{body} stands again on island {}", roundtown_net::arena_island(seat));
@@ -5209,9 +5288,10 @@ fn break_anchors(
     mut visibilities: Query<&mut Visibility>,
     mut notices: MessageWriter<Notice>,
 ) {
-    let (Some(game), Some(mut anchors)) = (game, anchors) else {
+    let (Some(game), Some(mut all)) = (game, anchors) else {
         return;
     };
+    let anchors = &mut all.maps[game.map.index()];
     // More than one at once is the timetable's doing, every anchor left
     // broken at ten minutes, which its own line says ([`timetable`]): a
     // headline for each would be four on top of each other.
@@ -5248,7 +5328,7 @@ fn break_anchors(
     let original = match &anchors.original {
         Some(original) => original.clone(),
         None => {
-            let Some(corners) = islands.corners(Venue::Arena) else {
+            let Some(corners) = islands.corners(game.venue()) else {
                 return;
             };
             let corners = corners.to_vec();
@@ -5258,13 +5338,13 @@ fn break_anchors(
     };
     let broken: Vec<Vec2> = (0..ARENA_TEAMS)
         .filter(|&team| anchors.broken[team])
-        .map(|team| ARENA_ANCHORS[team])
+        .map(|team| game.layout().anchors[team])
         .collect();
     let remaining: Vec<[Vec3; 3]> = original
         .into_iter()
         .filter(|triangle| !is_pillar(triangle, &broken))
         .collect();
-    islands.reshape(Venue::Arena, remaining, &[]);
+    islands.reshape(game.venue(), remaining, &[]);
 }
 
 /// Whether `triangle` is of one of the pillars at `anchors`: every corner of
@@ -5287,19 +5367,22 @@ fn is_pillar(triangle: &[Vec3; 3], anchors: &[Vec2]) -> bool {
 const PILLAR_OVER: f32 = 1.0;
 
 /// Stands every anchor back up, as the game ends: the pillars shown, and
-/// the map as it was to stand on.
+/// the map as it was to stand on; of either map.
 fn stand_anchors_up(anchors: &mut Anchors, islands: &mut Islands, visibilities: &mut Query<&mut Visibility>) {
-    if !anchors.broken.iter().any(|&broken| broken) {
-        return;
-    }
-    anchors.broken = [false; ARENA_TEAMS];
-    for pillar in anchors.pillars.iter().flatten() {
-        if let Ok(mut visibility) = visibilities.get_mut(*pillar) {
-            visibility.set_if_neq(Visibility::Inherited);
+    for map in ArenaMap::ALL {
+        let anchors = &mut anchors.maps[map.index()];
+        if !anchors.broken.iter().any(|&broken| broken) {
+            continue;
         }
-    }
-    if let Some(original) = anchors.original.clone() {
-        islands.reshape(Venue::Arena, original, &[]);
+        anchors.broken = [false; ARENA_TEAMS];
+        for pillar in anchors.pillars.iter().flatten() {
+            if let Ok(mut visibility) = visibilities.get_mut(*pillar) {
+                visibility.set_if_neq(Visibility::Inherited);
+            }
+        }
+        if let Some(original) = anchors.original.clone() {
+            islands.reshape(Venue::Arena(map), original, &[]);
+        }
     }
 }
 
@@ -5647,12 +5730,12 @@ fn place_anchor_bars(
     let (Some(game), Ok((camera, eye)), Ok(window)) = (game, cameras.single(), windows.single()) else {
         return;
     };
-    let in_arena = me.single().ok() == Some(&Venue::Arena) && game.playing();
+    let in_arena = me.single().ok() == Some(&game.venue()) && game.playing();
     let base = if game.online { rules::ANCHOR_HEALTH } else { ui().arena.anchor_health };
     let eye = GlobalTransform::from(*eye);
     for (bar, mut shown, mut place, node, children) in &mut bars {
         let team = usize::from(bar.0);
-        let anchor = ARENA_ANCHORS[team];
+        let anchor = game.layout().anchors[team];
         // As much as it can have, fortified or not (since 2026-11-30).
         let full = rules::anchor_most(base, &game.outfits.teams[team]);
         let point = (in_arena && game.anchors[team] > 0.0)
@@ -5890,10 +5973,11 @@ pub(crate) fn clock(left: f32) -> String {
 mod tests {
     use super::*;
 
-    /// The waiting room as Hajun's map has it: the box round its object,
-    /// and the map's shape made of it alone.
-    fn hajuns_room() -> (WaitingRoom, Island) {
-        let parts = crate::island::glb::read("pvptownmap.glb");
+    /// The waiting room as Hajun's map `arena` has it: the box round its
+    /// object, and the map's shape made of it alone, stood as high as the
+    /// game stands the map.
+    fn hajuns_room(arena: ArenaMap) -> (WaitingRoom, Island) {
+        let parts = crate::island::glb::read_venue(Venue::Arena(arena));
         let corners: Vec<[Vec3; 3]> = parts
             .iter()
             .filter(|part| part.node == WAITING_ROOM)
@@ -5911,9 +5995,10 @@ mod tests {
         (room, Island::new(&corners))
     }
 
-    /// The whole map, every mesh of it but the bodies'.
-    fn hajuns_map() -> Island {
-        let parts = crate::island::glb::read("pvptownmap.glb");
+    /// The whole map `arena`, every mesh of it but the bodies', stood as
+    /// high as the game stands it.
+    fn hajuns_map(arena: ArenaMap) -> Island {
+        let parts = crate::island::glb::read_venue(Venue::Arena(arena));
         let corners: Vec<[Vec3; 3]> = parts
             .iter()
             .filter(|part| !part.skinned)
@@ -5924,7 +6009,11 @@ mod tests {
 
     #[test]
     fn the_map_s_waiting_room_has_a_floor_and_walls_too_thick_to_slip_through_and_too_high_to_jump() {
-        let (room, shape) = hajuns_room();
+        ArenaMap::ALL.into_iter().for_each(the_map_s_waiting_room_has_a_floor_and_walls_too_thick_to_slip_through_and_too_high_to_jump_on);
+    }
+
+    fn the_map_s_waiting_room_has_a_floor_and_walls_too_thick_to_slip_through_and_too_high_to_jump_on(arena: ArenaMap) {
+        let (room, shape) = hajuns_room(arena);
         let floor = room.floor(&shape).expect("a floor under the middle of the room");
         // Over the map, well clear of the islands, and the walls over the
         // floor by more than a jump reaches (1.64 m); and where the server
@@ -5956,8 +6045,12 @@ mod tests {
 
     #[test]
     fn everyone_waits_inside_the_room_facing_its_middle() {
+        ArenaMap::ALL.into_iter().for_each(everyone_waits_inside_the_room_facing_its_middle_on);
+    }
+
+    fn everyone_waits_inside_the_room_facing_its_middle_on(arena: ArenaMap) {
         use roundtown_net::bots::mingle::HALF;
-        let (room, shape) = hajuns_room();
+        let (room, shape) = hajuns_room(arena);
         let floor = room.floor(&shape).unwrap();
         // Whoever comes in is stood somewhere about the middle, thrown,
         // by nothing of their seat (since 2026-11-16), on the floor,
@@ -5966,7 +6059,7 @@ mod tests {
         let mut everyone: Vec<Option<Vec2>> = vec![None; ARENA_SEATS];
         let mut spots = Vec::new();
         for seat in 0..ARENA_SEATS {
-            let (spot, stood) = come_in(Some(&room), &shape, &mut mingle, &everyone, seat);
+            let (spot, stood) = come_in(Venue::Arena(arena), Some(&room), &shape, &mut mingle, &everyone, seat);
             let stood = stood.expect("there is a room");
             let at = spot.translation;
             let off = at.xz() - room.centre;
@@ -5986,8 +6079,8 @@ mod tests {
             }
         }
         // With no room in the map, everyone waits on their island.
-        let (on_island, stood) = come_in(None, &shape, &mut mingle, &everyone, 1);
-        assert_eq!(on_island.translation, island::arrival(Venue::Arena, 1).translation);
+        let (on_island, stood) = come_in(Venue::Arena(arena), None, &shape, &mut mingle, &everyone, 1);
+        assert_eq!(on_island.translation, island::arrival(Venue::Arena(arena), 1).translation);
         assert!(stood.is_none());
         // As far as the computer's players go about the room
         // (`mingle::HALF` from its middle, along each side), there is the
@@ -6011,6 +6104,10 @@ mod tests {
 
     #[test]
     fn every_arrival_is_dry_land_in_the_map_with_the_void_beyond_the_islands() {
+        ArenaMap::ALL.into_iter().for_each(every_arrival_is_dry_land_in_the_map_with_the_void_beyond_the_islands_on);
+    }
+
+    fn every_arrival_is_dry_land_in_the_map_with_the_void_beyond_the_islands_on(arena: ArenaMap) {
         // Everyone arrives on their island (Hajun, the night of 2026-11-07:
         // "make the spawnpoint in the center of the island"): under each of
         // the eight is the island's own top, 0.25 m up, and nothing that
@@ -6020,9 +6117,9 @@ mod tests {
         // lay across the middle, and whoever arrived was shoved off it);
         // and the void is beside the islands, where the bridges were until
         // 2026-11-08.
-        let map = hajuns_map();
+        let map = hajuns_map(arena);
         for seat in 0..ARENA_SEATS {
-            let at = island::arrival(Venue::Arena, seat).translation;
+            let at = island::arrival(Venue::Arena(arena), seat).translation;
             let ground = map.floor(at.xz(), 3.0).unwrap_or_else(|| panic!("seat {seat}: nothing under {at}"));
             assert!((ground - island::LAND_TOP_OF_THE_ISLANDS).abs() < 0.03, "seat {seat}: ground at {ground}");
             let body = [(PLAYER_RADIUS, ground + crate::LAND_STEP_UP, ground + PLAYER_HEIGHT)];
@@ -6030,24 +6127,29 @@ mod tests {
             assert!(walls.is_empty(), "seat {seat}: {} squares of something in the way at {at}", walls.len());
         }
         for team in 0..ARENA_TEAMS {
-            let island = roundtown_net::ARENA_ISLANDS[team];
+            let island = arena.layout().islands[team];
             let out = island.normalize() * 12.0;
             assert!(map.floor(island + out, 3.0).is_none(), "team {team}: land 12 m past the island's middle");
         }
         // No bridge: between an island and the town there is nothing to
         // stand on.
         for team in 0..ARENA_TEAMS {
-            let island = roundtown_net::ARENA_ISLANDS[team];
-            let between = island * (100.0 / 130.0);
+            let island = arena.layout().islands[team];
+            // (On Mars, short of the landing before its island.)
+            let between = island * if arena == ArenaMap::Town { 100.0 / 130.0 } else { 0.6 };
             assert!(map.floor(between, 3.0).is_none(), "team {team}: ground between its island and the town at {between}");
         }
     }
 
     #[test]
     fn the_anchors_stand_where_the_map_s_pillars_do() {
-        // Each team's anchor (`roundtown_net::ARENA_ANCHORS`) is the
+        ArenaMap::ALL.into_iter().for_each(the_anchors_stand_where_the_map_s_pillars_do_on);
+    }
+
+    fn the_anchors_stand_where_the_map_s_pillars_do_on(arena: ArenaMap) {
+        // Each team's anchor (`roundtown_net::Layout::anchors`) is the
         // middle of the purple pillar on its island, read off the map.
-        let parts = crate::island::glb::read("pvptownmap.glb");
+        let parts = crate::island::glb::read_venue(Venue::Arena(arena));
         let pillars: Vec<Vec2> = parts
             .iter()
             .filter(|part| part.material.as_deref().is_some_and(|name| is_material(name, SPAWN_MATERIAL)))
@@ -6060,22 +6162,20 @@ mod tests {
             .collect();
         assert_eq!(pillars.len(), ARENA_TEAMS, "{pillars:?}");
         for team in 0..ARENA_TEAMS {
-            let anchor = ARENA_ANCHORS[team];
+            let anchor = arena.layout().anchors[team];
             let nearest = pillars.iter().map(|pillar| pillar.distance(anchor)).fold(f32::MAX, f32::min);
             assert!(nearest < 0.1, "team {team}: anchor {anchor} is {nearest} m from the nearest pillar");
             // On its own team's island.
-            assert!(anchor.distance(roundtown_net::ARENA_ISLANDS[team]) < roundtown_net::ARENA_ISLAND_RADIUS);
-            // And its pillar's triangles, and no others, are taken for it.
-            let map = hajuns_map();
-            let _ = map;
+            assert!(anchor.distance(arena.layout().islands[team]) < arena.layout().island_radius);
         }
         let all: Vec<[Vec3; 3]> = parts.iter().filter(|part| !part.skinned).flat_map(|part| part.triangles.iter().copied()).collect();
-        let taken = all.iter().filter(|triangle| is_pillar(triangle, &ARENA_ANCHORS)).count();
+        let taken = all.iter().filter(|triangle| is_pillar(triangle, &arena.layout().anchors)).count();
         let pillar_triangles: usize = parts
             .iter()
             .filter(|part| part.material.as_deref().is_some_and(|name| is_material(name, SPAWN_MATERIAL)))
             .map(|part| part.triangles.len())
             .sum();
+        // Its pillar's triangles, and no others, are taken for it.
         assert_eq!(taken, pillar_triangles, "the pillars' triangles alone are taken out when they break");
     }
 
@@ -6187,6 +6287,7 @@ mod tests {
         town_seat: 0,
         me: 0,
         online: false,
+        map: ArenaMap::Town,
         cut_off: None,
         stage: Stage::Playing { left: 100.0 },
         coming: None,
@@ -6200,7 +6301,7 @@ mod tests {
         eliminated: None,
         elapsed: 0.0,
         said: 0.0,
-        mint: Mint::new(0.0, &mut || 0.5),
+        mint: Mint::new(ArenaMap::Town, 0.0, &mut || 0.5),
         outfits: Outfits::default(),
         brains: None,
         watched: false,
@@ -6227,14 +6328,14 @@ mod tests {
     fn offline_whoever_kills_someone_has_what_they_held_where_there_is_no_land_and_on_land_they_drop_it() {
         use roundtown_net::nav::Region;
         let mut game = a_game();
-        game.brains = Some(Box::new(Brains::new()));
+        game.brains = Some(Box::new(Brains::new(ArenaMap::Town)));
         fn purses(game: &mut Game) -> &mut [Purse; ARENA_SEATS] {
             &mut game.brains.as_deref_mut().expect("the computer's players").purses
         }
         // Out over the void, between an island and the middle, on
         // nothing: where a body is that has been knocked off a bridge and
         // is killed on its way down.
-        let map = Nav::arena();
+        let map = Nav::arena(ArenaMap::Town);
         let void = Vec3::new(0.0, 0.24, 100.0);
         assert!(map.ground(void.xz()).is_none());
         // One of the computer's players kills another there, of another
@@ -6409,28 +6510,41 @@ mod tests {
 
     #[test]
     fn the_generators_pads_are_where_the_map_has_them() {
-        use roundtown_net::{AMETHYST_PADS, ARENA_PADS, PAD_HALF, SAPPHIRE_PADS};
+        ArenaMap::ALL.into_iter().for_each(the_generators_pads_are_where_the_map_has_them_on);
+    }
+
+    fn the_generators_pads_are_where_the_map_has_them_on(arena: ArenaMap) {
+        use roundtown_net::PAD_HALF;
+        let layout = arena.layout();
         // The pads by what Hajun calls them in Blender: `gen1` to `gen4`
         // on the teams' islands, `sapphiregen` to `sapphiregen4` on the
         // smaller ones, `amethystgen` to `.003` in the middle; each the
-        // box round its mesh, across the ground and up.
-        let parts = crate::island::glb::read("pvptownmap.glb");
-        let pads = |called: &str| -> Vec<(Vec3, Vec3)> {
-            parts
-                .iter()
-                .filter(|part| part.node.starts_with(called))
-                .map(|part| {
-                    part.triangles
-                        .iter()
-                        .flatten()
-                        .fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(low, high), corner| (low.min(*corner), high.max(*corner)))
-                })
-                .collect()
-        };
-        let map = hajuns_map();
+        // box round its mesh along its own sides, across the ground, and
+        // up.
+        let parts = crate::island::glb::read_venue(Venue::Arena(arena));
+        let map = hajuns_map(arena);
         // (Five amethyst pads since Hajun's map of 2026-12-11: the fifth on
         // the island in the void.)
-        for (called, wanted) in [("gen", &ARENA_PADS[..]), ("sapphiregen", &SAPPHIRE_PADS[..]), ("amethystgen", &AMETHYST_PADS[..])] {
+        // (Mars's teams' pads lie at 45°, square to their islands on the
+        // diagonals, and are measured along their own sides.)
+        for (called, wanted, turn) in [
+            ("gen", &layout.pads[..], layout.pad_turn),
+            ("sapphiregen", &layout.sapphire_pads[..], Vec2::X),
+            ("amethystgen", &layout.amethyst_pads[..], Vec2::X),
+        ] {
+            let pads = |called: &str| -> Vec<(Vec3, Vec3)> {
+                parts
+                    .iter()
+                    .filter(|part| part.node.starts_with(called))
+                    .map(|part| {
+                        part.triangles.iter().flatten().fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(low, high), corner| {
+                            let along = Vec3::new(corner.xz().dot(turn), corner.y, corner.xz().dot(turn.perp()));
+                            (low.min(along), high.max(along))
+                        })
+                    })
+                    .collect()
+            };
+            let own = |at: Vec2| Vec2::new(at.dot(turn), at.dot(turn.perp()));
             let found = pads(called);
             assert_eq!(found.len(), wanted.len(), "{called}: {found:?}");
             for pad in wanted {
@@ -6438,7 +6552,7 @@ mod tests {
                 // a slab 2 m square with its top where things are laid.
                 let (low, high) = found
                     .iter()
-                    .find(|(low, high)| ((*low + *high) * 0.5).xz().distance(*pad) < 0.05)
+                    .find(|(low, high)| ((*low + *high) * 0.5).xz().distance(own(*pad)) < 0.05)
                     .unwrap_or_else(|| panic!("{called}: no pad at {pad}, of {found:?}"));
                 assert!((high.y - PAD_TOP).abs() < 1e-3, "{called} at {pad}: its top is {} up", high.y);
                 let half = (*high - *low).xz() * 0.5;
@@ -6447,7 +6561,7 @@ mod tests {
                 // what is under it, and nothing stands over it to hide it
                 // or keep anyone off it.
                 for (dx, dz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (0.0, 0.0)] {
-                    let at = *pad + Vec2::new(dx, dz) * rules::PAD_SPREAD;
+                    let at = *pad + (turn * dx + turn.perp() * dz) * rules::PAD_SPREAD;
                     let ground = map.floor(at, 3.0).unwrap_or_else(|| panic!("{called}: nothing under {at}"));
                     assert!((ground - PAD_TOP).abs() < 1e-3, "{called}: {ground} up at {at}");
                 }
@@ -6460,20 +6574,24 @@ mod tests {
         assert!(PAD_TOP - island::LAND_TOP_OF_THE_ISLANDS < crate::LAND_STEP_UP);
         // Every generator is on one of them.
         for index in 0..rules::GENERATORS {
-            let (_, pad) = rules::generator(index);
-            assert!(ARENA_PADS.contains(&pad) || SAPPHIRE_PADS.contains(&pad) || AMETHYST_PADS.contains(&pad));
+            let (_, pad) = rules::generator(layout, index);
+            assert!(layout.pads.contains(&pad) || layout.sapphire_pads.contains(&pad) || layout.amethyst_pads.contains(&pad));
         }
     }
 
     #[test]
     fn the_zombies_rise_on_open_ground_in_the_map() {
+        ArenaMap::ALL.into_iter().for_each(the_zombies_rise_on_open_ground_in_the_map_on);
+    }
+
+    fn the_zombies_rise_on_open_ground_in_the_map_on(arena: ArenaMap) {
         // Each on ground, about the islands' top or the town's paving,
         // with nothing reaching into a body standing there, and inside
         // the ground the server keeps it to.
-        let map = hajuns_map();
+        let map = hajuns_map(arena);
         for zombie in 0..rules::ZOMBIES {
-            let place = zombie_place(Some(&map), zombie).translation;
-            let at = rules::zombie_spot(zombie);
+            let place = zombie_place(arena.layout(), Some(&map), zombie).translation;
+            let at = rules::zombie_spot(arena.layout(), zombie);
             assert_eq!(place.xz(), at);
             let ground = map.floor(at, 3.0).unwrap_or_else(|| panic!("zombie {zombie}: nothing under {at}"));
             assert_eq!(place.y, ground);
@@ -6581,7 +6699,7 @@ mod tests {
         // nine of the seventeen (eight of sixteen until Hajun's map of
         // 2026-12-11, which has a fifth amethyst one on the island in the
         // void).
-        let written = (0..rules::GENERATORS).filter(|index| rules::steady(rules::generator(*index).0)).count();
+        let written = (0..rules::GENERATORS).filter(|index| rules::steady(rules::generator_item(*index))).count();
         assert_eq!(written, 9);
     }
 
@@ -6735,7 +6853,7 @@ mod tests {
         world.insert_resource(a_game());
         frame(&mut world);
         let fighting = world.resource::<Fighting>();
-        assert_eq!((fighting.playing, fighting.game, fighting.seat, fighting.venue), (true, 1, Some(0), Some(Venue::Arena)));
+        assert_eq!((fighting.playing, fighting.game, fighting.seat, fighting.venue), (true, 1, Some(0), Some(Venue::Arena(ArenaMap::Town))));
         assert_eq!(fighting.members.len(), ARENA_SEATS);
         // Each seat's team its seat modulo four, as the chat's names went
         // by until 2026-11-18: whoever is in seat 5 is blue.
@@ -6779,7 +6897,7 @@ mod tests {
         let before = orbit.view();
         let kept = orbit.top_down();
         world.insert_resource(orbit);
-        let you = world.spawn((Player, Transform::default(), Venue::Arena, PlayerJump::default(), Team(1))).id();
+        let you = world.spawn((Player, Transform::default(), Venue::Arena(ArenaMap::Town), PlayerJump::default(), Team(1))).id();
         let board = world.spawn(InArena).id();
         let over = |online: bool| Game {
             online,
@@ -6800,7 +6918,7 @@ mod tests {
         // Stood up again on its own map, or sent to the town or home, whose
         // ending of it is `hear`'s: nothing here.
         world.insert_resource(over(true));
-        for venue in [Venue::Arena, Venue::Town, Venue::Home] {
+        for venue in [Venue::Arena(ArenaMap::Town), Venue::Town, Venue::Home] {
             told(&mut world, venue);
             assert!(world.contains_resource::<Game>(), "{venue:?}");
         }
@@ -6876,7 +6994,7 @@ mod tests {
             [parts(healthy), parts(marked), parts(neither)]
         };
         assert_eq!(tags_over(Venue::BridgeRace), [Some(2), Some(1), None]);
-        assert_eq!(tags_over(Venue::Arena), [Some(2), Some(1), None]);
+        assert_eq!(tags_over(Venue::Arena(ArenaMap::Town)), [Some(2), Some(1), None]);
         // Where no fight is played, none: Blend In's town, the town.
         assert_eq!(tags_over(Venue::BlendIn), [None, None, None]);
         assert_eq!(tags_over(Venue::Town), [None, None, None]);
@@ -6892,6 +7010,7 @@ mod tests {
             seat: 2,
             metres: 0.0,
             compass: false,
+            map: ArenaMap::Town,
         };
         let town = Tell::Arrive {
             venue: Venue::Town,
@@ -6922,7 +7041,7 @@ mod tests {
         // The server had given the seat up itself (in the town by its
         // word), or seats you in another game: forgotten, and a game you
         // are put back in later is one you never left.
-        for first in [town, Tell::Seated { seat: 0 }] {
+        for first in [town, Tell::Seated { seat: 0, map: ArenaMap::Mars }] {
             world.insert_resource(LeftAway(true));
             assert_eq!(hears(&mut world, &[first]), 0);
             assert_eq!(hears(&mut world, &[back.clone()]), 0);
@@ -6937,8 +7056,8 @@ mod tests {
         // until 2026-11-18, or on the venue you stand on if a fight is
         // played there; never in the town, nor on Blend In's town.
         let unsaid = Fighting::default();
-        for here in [None, Some(Venue::Town), Some(Venue::BlendIn), Some(Venue::KnockOff), Some(Venue::Arena)] {
-            assert_eq!(unsaid.served_on(here), Venue::Arena, "{here:?}");
+        for here in [None, Some(Venue::Town), Some(Venue::BlendIn), Some(Venue::KnockOff), Some(Venue::Arena(ArenaMap::Town))] {
+            assert_eq!(unsaid.served_on(here), Venue::Arena(ArenaMap::Town), "{here:?}");
         }
         assert_eq!(unsaid.served_on(Some(Venue::LastStand)), Venue::LastStand);
         // Once said, on the fight's venue, wherever you stand.
@@ -6953,7 +7072,7 @@ mod tests {
         let mut world = World::new();
         world.insert_resource(unsaid);
         let put = |world: &mut World, fighting: &Fighting| {
-            let thing = world.spawn(Venue::Arena).id();
+            let thing = world.spawn(Venue::Arena(ArenaMap::Town)).id();
             {
                 let mut commands = world.commands();
                 fighting.settle_later(&mut commands, thing);
@@ -6962,7 +7081,7 @@ mod tests {
             thing
         };
         let guessed = put(&mut world, &Fighting::default());
-        let known = put(&mut world, &said(Venue::Arena));
+        let known = put(&mut world, &said(Venue::Arena(ArenaMap::Town)));
         assert!(world.get::<Unsettled>(guessed).is_some() && world.get::<Unsettled>(known).is_none());
         let settle = world.register_system(settle);
         world.run_system(settle).expect("it runs");
@@ -6971,13 +7090,13 @@ mod tests {
         world.run_system(settle).expect("it runs");
         assert_eq!(world.get::<Venue>(guessed), Some(&Venue::LastStand));
         assert!(world.get::<Unsettled>(guessed).is_none());
-        assert_eq!(world.get::<Venue>(known), Some(&Venue::Arena));
+        assert_eq!(world.get::<Venue>(known), Some(&Venue::Arena(ArenaMap::Town)));
         // Bridge Wars' own, guessed on its map: left there, as ever.
         world.insert_resource(Fighting::default());
         let bridge_wars = put(&mut world, &Fighting::default());
-        world.insert_resource(said(Venue::Arena));
+        world.insert_resource(said(Venue::Arena(ArenaMap::Town)));
         world.run_system(settle).expect("it runs");
-        assert_eq!(world.get::<Venue>(bridge_wars), Some(&Venue::Arena));
+        assert_eq!(world.get::<Venue>(bridge_wars), Some(&Venue::Arena(ArenaMap::Town)));
         assert!(world.get::<Unsettled>(bridge_wars).is_none());
     }
 
@@ -7066,24 +7185,33 @@ mod tests {
 
     #[test]
     fn the_computer_s_players_of_a_game_played_offline_stand_where_their_map_can_be_walked() {
+        ArenaMap::ALL.into_iter().for_each(the_computer_s_players_of_a_game_played_offline_stand_where_their_map_can_be_walked_on);
+    }
+
+    fn the_computer_s_players_of_a_game_played_offline_stand_where_their_map_can_be_walked_on(arena: ArenaMap) {
         // A turn about the upright is read back as a plank heads.
         for yaw in [0.0f32, 0.7, -1.2, 3.0] {
             assert!((yaw_of(Quat::from_rotation_y(yaw)) - yaw).abs() < 1e-4, "{yaw}");
         }
-        // Whoever arrives on the island at +Z faces the middle of the map.
-        assert!(yaw_of(island::arrival(Venue::Arena, 0).rotation).abs() < 1e-3);
+        // Whoever arrives on their island faces the middle of the map:
+        // on the town's, the island at +Z, turned no way at all.
+        let first = island::arrival(Venue::Arena(arena), 0);
+        assert!(first.forward().xz().dot(-first.translation.xz().normalize()) > 0.999, "{first:?}");
+        if arena == ArenaMap::Town {
+            assert!(yaw_of(first.rotation).abs() < 1e-3);
+        }
         // Every arrival is somewhere a body walks on the map the brains
         // have (`roundtown_net::nav`, baked from the map itself), and the
         // brain stands a body put there, a quarter of a metre under the
         // island's top as the game's arrivals are, onto it.
-        let mut brains = Brains::new();
+        let mut brains = Brains::new(arena);
         for seat in 0..ARENA_SEATS {
-            let at = island::arrival(Venue::Arena, seat).translation;
+            let at = island::arrival(Venue::Arena(arena), seat).translation;
             assert!(brains.nav.walkable_at(at.xz()), "seat {seat} at {at}");
         }
         let seen: Vec<Seen> = (0..ARENA_SEATS)
             .map(|seat| Seen {
-                at: island::arrival(Venue::Arena, seat).translation,
+                at: island::arrival(Venue::Arena(arena), seat).translation,
                 alive: true,
                 in_play: true,
                 unseen: false,
@@ -7095,7 +7223,7 @@ mod tests {
             .collect();
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
-        let mint = Mint::new(0.0, &mut || 0.5);
+        let mint = Mint::new(arena, 0.0, &mut || 0.5);
         // Whoever each of them is and whichever way it sets off, by dice
         // seeded here (a game's own are not, and for a night this test
         // went by those). With nothing to do a bot wanders its island
@@ -7106,9 +7234,9 @@ mod tests {
         // times in six (found by the session adding the item slots,
         // 2026-11-13).
         for seed in 0..16 {
-            brains.squad = Squad::new(seed, bots::Skill::MODERATE);
+            brains.squad = Squad::new(seed, bots::Skill::MODERATE, arena);
             for seat in 0..ARENA_SEATS {
-                let arrival = island::arrival(Venue::Arena, seat);
+                let arrival = island::arrival(Venue::Arena(arena), seat);
                 brains.squad.seat(seat, arrival.translation, yaw_of(arrival.rotation));
             }
             for seat in 0..ARENA_SEATS {

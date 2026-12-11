@@ -26,7 +26,9 @@
 //! [`LIE_IN_THE_BATH`]). **And the toilet one to sit on** (since
 //! 2026-11-27; Hajun: "toilet = sit on toilet like a chair"), on its lid,
 //! which is down; nobody of the computer's sits there
-//! ([`residents_sit_on`]).
+//! ([`residents_sit_on`]). **And the bench two to sit on** (since
+//! 2026-12-12; Hajun: "bench should be 2 seat sittable"), side by side, as
+//! on a chair, the computer's people too.
 //!
 //! **The bubbles** ([`offer`]): come within [`REACH`] of such a thing, on
 //! its floor, and a bubble stands over each of its places that is free and
@@ -203,6 +205,17 @@ const BATHTUB: [Spot; 1] = [Spot {
     turn: -FRAC_PI_2,
 }];
 
+/// Hajun's bench (since 2026-12-12; Hajun: "bench should be 2 seat
+/// sittable"): three slats 0.87 to 0.88 m high and 3 m long, on legs at
+/// its two ends 2.7 m apart, from 0.57 m in front of its origin to 0.36
+/// behind it, where its back rises, leaning back: two sat on it, each about
+/// the middle of its half, 0.35 m in from its front as on a chair, the
+/// knees over its edge.
+const BENCH: [Spot; 2] = [
+    spot(Pose::Sit, Vec3::new(-0.7, 0.875, -0.22), Vec3::new(-0.7, 2.1, -0.22)),
+    spot(Pose::Sit, Vec3::new(0.7, 0.875, -0.22), Vec3::new(0.7, 2.1, -0.22)),
+];
+
 /// Where one can rest on a piece of this kind (`build::PieceDef::kind`):
 /// nowhere, on most.
 pub(crate) fn spots(kind: &str) -> &'static [Spot] {
@@ -219,6 +232,7 @@ pub(crate) fn spots(kind: &str) -> &'static [Spot] {
         "bed" => &BIG_BED,
         "bathtub" if LIE_IN_THE_BATH => &BATHTUB,
         "toilet" => &TOILET,
+        "bench" => &BENCH,
         _ => &[],
     }
 }
@@ -727,7 +741,7 @@ mod tests {
     /// Every piece with somewhere to rest, how many places each, and how
     /// one rests there. (The bathtub, while it is lain in:
     /// [`LIE_IN_THE_BATH`].)
-    const RESTED_ON: [(&str, usize, Pose); 11] = [
+    const RESTED_ON: [(&str, usize, Pose); 12] = [
         ("cafechair", 1, Pose::Sit),
         ("softcouch", 2, Pose::Lounge),
         ("singlebed", 1, Pose::Lie),
@@ -739,6 +753,7 @@ mod tests {
         ("couch", 3, Pose::Lounge),
         ("bed", 2, Pose::Lie),
         ("toilet", 1, Pose::Sit),
+        ("bench", 2, Pose::Sit),
     ];
 
     #[test]
@@ -965,6 +980,6 @@ mod tests {
         assert_eq!(pose_of(&theirs, 7, Venue::Town), Some(Pose::Lie));
         assert_eq!(pose_of(&theirs, 9, Venue::Town), Some(Pose::Sit));
         assert_eq!(pose_of(&theirs, 8, Venue::Town), None);
-        assert_eq!(pose_of(&theirs, 7, Venue::Arena), None);
+        assert_eq!(pose_of(&theirs, 7, Venue::Arena(roundtown_net::ArenaMap::Town)), None);
     }
 }

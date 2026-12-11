@@ -148,18 +148,33 @@ const CLOSE_IN: f32 = PAD + HEADER * 0.5;
 /// 2026-11-18, each outline by its own height; every outline was taken to
 /// lie on the islands' top, Bridge Wars' 0.25 m, until then, which is
 /// what each of Bridge Wars' still comes to).
+///
+/// The box is turned as its outline is (since later on 2026-12-11): Mars's
+/// outlines lie at 45° with their islands, on the diagonals, and a box
+/// square to the world round one would open its shop half a metre off its
+/// outline. `low` and `high` are its corners in its own frame, whose first
+/// side runs along `turn`; every outline of the town's map and Last
+/// Stand's is square to the world, `turn` [`Vec2::X`], and its box what it
+/// always was.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Zone {
     pub(crate) low: Vec2,
     pub(crate) high: Vec2,
     pub(crate) floor: f32,
+    pub(crate) turn: Vec2,
 }
 
 impl Zone {
     /// Its middle, across the ground.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn middle(&self) -> Vec2 {
-        (self.low + self.high) * 0.5
+        let middle = (self.low + self.high) * 0.5;
+        self.turn * middle.x + self.turn.perp() * middle.y
+    }
+
+    /// Where `at`, across the ground, is in its own frame.
+    fn own(&self, at: Vec2) -> Vec2 {
+        own(self.turn, at)
     }
 
     /// Whether someone whose feet are at `at` stands in it: within its box
@@ -172,10 +187,37 @@ impl Zone {
     /// Whether someone whose feet are at `at` stands in it, or within
     /// `margin` of it across the ground ([`margin`]).
     pub(crate) fn holds_within(&self, at: Vec3, margin: f32) -> bool {
+        let across = self.own(at.xz());
         (at.y - self.floor).abs() <= ON_THE_GROUND
-            && at.xz().cmpge(self.low - Vec2::splat(margin)).all()
-            && at.xz().cmple(self.high + Vec2::splat(margin)).all()
+            && across.cmpge(self.low - Vec2::splat(margin)).all()
+            && across.cmple(self.high + Vec2::splat(margin)).all()
     }
+}
+
+/// Where `at`, across the ground, is in a frame whose first side runs
+/// along `turn`.
+fn own(turn: Vec2, at: Vec2) -> Vec2 {
+    Vec2::new(at.dot(turn), at.dot(turn.perp()))
+}
+
+/// The turn of the box that fits `corners` tightest, from square to the
+/// world to a right angle, a quarter of a degree at a time, and the box
+/// in it: an outline is a rectangle, its corners cut, turned as its island
+/// is. Square to the world wins a tie, and is exactly [`Vec2::X`].
+fn tightest(corners: &[Vec2]) -> (Vec2, Vec2, Vec2) {
+    let mut best: Option<(f32, Vec2, Vec2, Vec2)> = None;
+    for step in 0..360 {
+        let turn = if step == 0 { Vec2::X } else { Vec2::from_angle((step as f32 * 0.25).to_radians()) };
+        let (low, high) = corners
+            .iter()
+            .map(|corner| own(turn, *corner))
+            .fold((Vec2::INFINITY, Vec2::NEG_INFINITY), |(low, high), corner| (low.min(corner), high.max(corner)));
+        let area = (high - low).element_product();
+        if best.is_none_or(|(least, ..)| area < least - 1e-4) {
+            best = Some((area, turn, low, high));
+        }
+    }
+    best.map_or((Vec2::X, Vec2::ZERO, Vec2::ZERO), |(_, turn, low, high)| (turn, low, high))
 }
 
 /// How far round a shop's outline someone may stand and be in it, on
@@ -379,14 +421,14 @@ fn read_map(
     };
     if stands.items.is_empty() && stands.upgrades.is_empty() {
         // Bridge Wars' map has to have them; any other may not.
-        if venue == Venue::Arena {
+        if venue.is_arena() {
             warn!(
                 "Bridge Wars' map has no outlines in {ACTIVATION_MATERIAL:?} at stands roofed in {RED_ROOF_MATERIAL:?} or {BLUE_ROOF_MATERIAL:?}"
             );
         }
         return;
     }
-    if venue == Venue::Arena && (stands.items.is_empty() || stands.upgrades.is_empty()) {
+    if venue.is_arena() && (stands.items.is_empty() || stands.upgrades.is_empty()) {
         warn!(
             "Bridge Wars' map has {} outlines in {ACTIVATION_MATERIAL:?} at stands roofed in {RED_ROOF_MATERIAL:?} and {} at stands in {BLUE_ROOF_MATERIAL:?}",
             stands.items.len(),
@@ -400,8 +442,8 @@ fn read_map(
 /// The shops at the stands with these `roofs`, given every corner of every
 /// outline on the ground and of every such roof, across the ground: the
 /// box round each outline whose middle is at the middle of one of them,
-/// on the ground the outline marks (the highest of its corners, less
-/// [`OUTLINE_OVER`]).
+/// turned as the outline is ([`tightest`]), on the ground the outline
+/// marks (the highest of its corners, less [`OUTLINE_OVER`]).
 pub(crate) fn shop_zones(outlines: &[Vec3], roofs: &[Vec2]) -> Vec<Zone> {
     let middle = |(low, high): &(Vec2, Vec2)| (*low + *high) * 0.5;
     let roofs: Vec<Vec2> = boxes(roofs).iter().map(middle).collect();
@@ -409,15 +451,16 @@ pub(crate) fn shop_zones(outlines: &[Vec3], roofs: &[Vec2]) -> Vec<Zone> {
     boxes(&across)
         .into_iter()
         .filter(|outline| roofs.iter().any(|roof| roof.distance(middle(outline)) <= AT_ITS_STAND))
-        .map(|(low, high)| Zone {
-            low,
-            high,
-            floor: outlines
-                .iter()
-                .filter(|corner| corner.xz().cmpge(low).all() && corner.xz().cmple(high).all())
-                .map(|corner| corner.y)
-                .fold(f32::NEG_INFINITY, f32::max)
-                - OUTLINE_OVER,
+        .map(|(low, high)| {
+            let in_it = |corner: &&Vec3| corner.xz().cmpge(low).all() && corner.xz().cmple(high).all();
+            let corners: Vec<Vec2> = outlines.iter().filter(in_it).map(|corner| corner.xz()).collect();
+            let (turn, low, high) = tightest(&corners);
+            Zone {
+                low,
+                high,
+                floor: outlines.iter().filter(in_it).map(|corner| corner.y).fold(f32::NEG_INFINITY, f32::max) - OUTLINE_OVER,
+                turn,
+            }
         })
         .collect()
 }
@@ -548,7 +591,7 @@ fn shop_open(fighting: &Fighting, dialog: bool, you: Option<(Vec3, Venue, bool)>
 /// Bridge Wars' map, what Bridge Wars sells; on any other, whatever the
 /// fight's game hands over for it ([`Stalls`]), if anything.
 fn sells(venue: Venue, shop: Shop, stalls: &Stalls) -> bool {
-    venue == Venue::Arena || (stalls.venue == Some(venue) && !stalls.of(shop).shelves.is_empty())
+    venue.is_arena() || (stalls.venue == Some(venue) && !stalls.of(shop).shelves.is_empty())
 }
 
 /// What the window of the `shop` of `venue`'s map shows, for someone with
@@ -556,7 +599,7 @@ fn sells(venue: Venue, shop: Shop, stalls: &Stalls) -> bool {
 /// ([`bridge_wars_stall`]); elsewhere, what the fight's game hands over
 /// ([`Stalls`]).
 fn stall_of(venue: Venue, shop: Shop, outfit: &Outfit, held: &Purse, stalls: &Stalls) -> Stall {
-    if venue == Venue::Arena {
+    if venue.is_arena() {
         bridge_wars_stall(shop, outfit, held)
     } else {
         stalls.of(shop).clone()
@@ -1201,6 +1244,7 @@ mod tests {
             low: Vec2::new(-1.11, -5.74),
             high: Vec2::new(1.38, -4.24),
             floor: 0.25,
+            turn: Vec2::X,
         };
         // A third of a metre short of it, coming from the anchor: open on
         // Last Stand's map, where a body's half width is over it; not on
@@ -1208,13 +1252,13 @@ mod tests {
         let short = Vec3::new(0.1, 0.25, -3.9);
         assert!(!zone.holds(short));
         assert!(zone.holds_within(short, margin(Venue::LastStand)));
-        assert!(!zone.holds_within(short, margin(Venue::Arena)));
+        assert!(!zone.holds_within(short, margin(Venue::Arena(roundtown_net::ArenaMap::Town))));
         // A metre short of it, no; nor jumping over it.
         assert!(!zone.holds_within(Vec3::new(0.1, 0.25, -3.2), margin(Venue::LastStand)));
         assert!(!zone.holds_within(Vec3::new(0.1, 1.5, -4.5), margin(Venue::LastStand)));
     }
     use crate::island;
-    use roundtown_net::{ARENA_ISLAND_RADIUS, ARENA_ISLANDS, ARENA_SHOPS, ARENA_TEAMS, ARENA_UPGRADE_SHOPS};
+    use roundtown_net::{ARENA_TEAMS, ArenaMap};
 
     /// Every corner of the map's parts in `material`, where they are.
     fn corners_up(parts: &[island::glb::Part], material: &str) -> Vec<Vec3> {
@@ -1232,7 +1276,12 @@ mod tests {
 
     #[test]
     fn the_shops_are_the_outlines_at_the_red_and_the_blue_stands_where_the_server_has_them() {
-        let parts = island::glb::read("pvptownmap.glb");
+        ArenaMap::ALL.into_iter().for_each(the_shops_are_the_outlines_at_the_red_and_the_blue_stands_where_the_server_has_them_on);
+    }
+
+    fn the_shops_are_the_outlines_at_the_red_and_the_blue_stands_where_the_server_has_them_on(arena: ArenaMap) {
+        let layout = arena.layout();
+        let parts = island::glb::read_venue(Venue::Arena(arena));
         let outlines = corners_up(&parts, ACTIVATION_MATERIAL);
         let roofs = corners_of(&parts, RED_ROOF_MATERIAL);
         let blue = corners_of(&parts, BLUE_ROOF_MATERIAL);
@@ -1257,19 +1306,19 @@ mod tests {
         for team in 0..ARENA_TEAMS {
             // Where the server takes each team's shop to be is the middle
             // of an outline, 1.5 m by 2.5, on that team's island.
-            let shop = ARENA_SHOPS[team];
+            let shop = layout.shops[team];
             let zone = zones
                 .iter()
                 .find(|zone| zone.middle().distance(shop) < 0.1)
                 .unwrap_or_else(|| panic!("team {team}: no outline at {shop}, of {zones:?}"));
             let size = zone.high - zone.low;
             assert!((size.min_element() - 1.5).abs() < 0.1 && (size.max_element() - 2.49).abs() < 0.1, "{size}");
-            assert!(shop.distance(ARENA_ISLANDS[team]) < ARENA_ISLAND_RADIUS - 2.0);
+            assert!(shop.distance(layout.islands[team]) < layout.island_radius - 2.0);
             // Someone can stand in it: there is ground under its nearer
             // half, which the stand's counter leaves clear, and standing
             // there is standing in the shop; and nobody arrives in one,
             // nor comes back up in one, nor is one where a zombie rises.
-            let nearer = shop + (ARENA_ISLANDS[team] - shop).normalize() * 0.45;
+            let nearer = shop + (layout.islands[team] - shop).normalize() * 0.45;
             let ground = map.floor(nearer, 1.0).expect("ground in the outline");
             assert!((ground - island::LAND_TOP_OF_THE_ISLANDS).abs() < 0.03, "{ground}");
             let body = [(crate::PLAYER_RADIUS, ground + crate::LAND_STEP_UP, ground + crate::PLAYER_HEIGHT)];
@@ -1279,24 +1328,24 @@ mod tests {
             assert_eq!(shops.at(Vec3::new(nearer.x, ground, nearer.y), 0.0), Some(Shop::Items));
             // And its upgrade shop the same, at the blue stand across the
             // island's middle: an outline of its own, with room to stand.
-            let shop = ARENA_UPGRADE_SHOPS[team];
+            let shop = layout.upgrade_shops[team];
             assert!(
                 upgrades.iter().any(|zone| zone.middle().distance(shop) < 0.1),
                 "team {team}: no outline at {shop}, of {upgrades:?}"
             );
-            let nearer = shop + (ARENA_ISLANDS[team] - shop).normalize() * 0.45;
+            let nearer = shop + (layout.islands[team] - shop).normalize() * 0.45;
             let ground = map.floor(nearer, 1.0).expect("ground in the outline");
             let body = [(crate::PLAYER_RADIUS, ground + crate::LAND_STEP_UP, ground + crate::PLAYER_HEIGHT)];
             assert!(map.walls_round(nearer, &body).is_empty(), "team {team}: the blue stand fills its own outline");
             assert_eq!(shops.at(Vec3::new(nearer.x, ground, nearer.y), 0.0), Some(Shop::Upgrades));
-            assert_eq!(shops.at(Vec3::new(ARENA_ISLANDS[team].x, ground, ARENA_ISLANDS[team].y), 0.0), None);
+            assert_eq!(shops.at(Vec3::new(layout.islands[team].x, ground, layout.islands[team].y), 0.0), None);
         }
         for seat in 0..roundtown_net::ARENA_SEATS {
-            let at = island::arrival(Venue::Arena, seat).translation;
+            let at = island::arrival(Venue::Arena(arena), seat).translation;
             assert!(!in_a_shop(&zones, at.with_y(island::LAND_TOP_OF_THE_ISLANDS)), "seat {seat} arrives in a shop");
         }
         for zombie in 0..roundtown_net::bridge_wars::ZOMBIES {
-            let at = roundtown_net::bridge_wars::zombie_spot(zombie);
+            let at = roundtown_net::bridge_wars::zombie_spot(layout, zombie);
             assert!(!in_a_shop(&zones, Vec3::new(at.x, island::LAND_TOP_OF_THE_ISLANDS, at.y)), "zombie {zombie}");
         }
     }
@@ -1320,9 +1369,32 @@ mod tests {
             low: Vec2::new(4.25, -1.25),
             high: Vec2::new(5.75, 1.25),
             floor: 0.25,
+            turn: Vec2::X,
         }]);
         assert!(shop_zones(&outlines, &[]).is_empty());
         assert!(shop_zones(&[], &roof).is_empty());
+        // One turned 45°, as Mars's are, its corners cut: a box turned with
+        // it, its own size, holding what is in the outline and not what is
+        // in the corner of a box square to the world round it.
+        let turn = Vec2::from_angle(45f32.to_radians());
+        let middle = Vec2::new(40.0, 40.0);
+        let mut turned = Vec::new();
+        for (u, v) in [(-0.75, -1.1), (-0.6, -1.25), (0.6, -1.25), (0.75, -1.1), (0.75, 1.1), (0.6, 1.25), (-0.6, 1.25), (-0.75, 1.1)] {
+            let at = middle + turn * u + turn.perp() * v;
+            turned.push(Vec3::new(at.x, 0.27, at.y));
+        }
+        let zones = shop_zones(&turned, &[middle + turn * 1.0, middle + turn * 1.6]);
+        assert_eq!(zones.len(), 1, "{zones:?}");
+        let zone = zones[0];
+        assert!(zone.turn.distance(turn) < 1e-4 || zone.turn.distance(-turn.perp()) < 1e-4, "{}", zone.turn);
+        let size = zone.high - zone.low;
+        assert!((size.min_element() - 1.5).abs() < 1e-3 && (size.max_element() - 2.5).abs() < 1e-3, "{size}");
+        assert!(zone.middle().distance(middle) < 1e-3, "{}", zone.middle());
+        assert!(zone.holds(Vec3::new(middle.x, 0.25, middle.y)));
+        let inside = middle + turn * 0.7 + turn.perp() * 1.0;
+        assert!(zone.holds(Vec3::new(inside.x, 0.25, inside.y)));
+        let cornered = middle + Vec2::new(1.25, 0.0);
+        assert!(!zone.holds(Vec3::new(cornered.x, 0.25, cornered.y)), "a corner of a box square to the world");
     }
 
     #[test]
@@ -1569,7 +1641,7 @@ mod tests {
             let feet = Vec3::new(nearer.x, ground, nearer.y);
             assert_eq!(shops.at(Venue::LastStand, feet), Some(shop));
             assert_eq!(shops.at(Venue::LastStand, feet + Vec3::Y * 1.5), None, "jumping over it");
-            assert_eq!(shops.at(Venue::Arena, feet), None);
+            assert_eq!(shops.at(Venue::Arena(roundtown_net::ArenaMap::Town), feet), None);
         }
         // Either side of the anchor; and nobody arrives in either.
         assert!((items[0].middle() - ANCHOR).dot(upgrades[0].middle() - ANCHOR) < 0.0);
@@ -1587,9 +1659,10 @@ mod tests {
             low: Vec2::new(x - 0.75, -1.25),
             high: Vec2::new(x + 0.75, 1.25),
             floor: 0.27,
+            turn: Vec2::X,
         };
         let mut shops = Shops::default();
-        for venue in [Venue::LastStand, Venue::Arena] {
+        for venue in [Venue::LastStand, Venue::Arena(roundtown_net::ArenaMap::Town)] {
             shops.set(
                 venue,
                 Stands {
@@ -1634,7 +1707,7 @@ mod tests {
         // Not where the fight is not, nor dead, nor with a dialog up, nor
         // watched, nor before or after the fight; nor for another venue's
         // game.
-        assert_eq!(open(&fight(Venue::Arena), false, on(items_at, Venue::LastStand), &stalls), None);
+        assert_eq!(open(&fight(Venue::Arena(roundtown_net::ArenaMap::Town)), false, on(items_at, Venue::LastStand), &stalls), None);
         assert_eq!(open(&Fighting::default(), false, on(items_at, Venue::LastStand), &stalls), None);
         assert_eq!(open(&last_stand, false, Some((items_at, Venue::LastStand, true)), &stalls), None);
         assert_eq!(open(&last_stand, true, on(items_at, Venue::LastStand), &stalls), None);
@@ -1651,11 +1724,11 @@ mod tests {
         // On Bridge Wars' map, Bridge Wars' own shop, whatever another
         // game handed over: its own title, and every card as `offer` makes
         // it, shelf by shelf, as they were before there were stalls.
-        let arena = fight(Venue::Arena);
-        assert_eq!(open(&arena, false, on(items_at, Venue::Arena), &nothing), Some((Venue::Arena, Shop::Items)));
+        let arena = fight(Venue::Arena(roundtown_net::ArenaMap::Town));
+        assert_eq!(open(&arena, false, on(items_at, Venue::Arena(roundtown_net::ArenaMap::Town)), &nothing), Some((Venue::Arena(roundtown_net::ArenaMap::Town), Shop::Items)));
         for shop in [Shop::Items, Shop::Upgrades] {
             let held = [3, 2, 1, 0];
-            let own = stall_of(Venue::Arena, shop, &bare, &held, &stalls);
+            let own = stall_of(Venue::Arena(roundtown_net::ArenaMap::Town), shop, &bare, &held, &stalls);
             assert_eq!(own, bridge_wars_stall(shop, &bare, &held));
             let words = &ui().words.market;
             assert_eq!(&own.title, if shop == Shop::Items { &words.items } else { &words.upgrades });
@@ -1671,11 +1744,15 @@ mod tests {
 
     #[test]
     fn bridge_wars_shops_open_for_feet_exactly_as_high_as_they_always_did() {
+        ArenaMap::ALL.into_iter().for_each(bridge_wars_shops_open_for_feet_exactly_as_high_as_they_always_did_on);
+    }
+
+    fn bridge_wars_shops_open_for_feet_exactly_as_high_as_they_always_did_on(arena: ArenaMap) {
         // Until 2026-11-18 every outline was taken to lie on the islands'
         // top, 0.25 m, and a shop opened for feet within 0.6 m of it. Read
         // off each outline since, Bridge Wars' come to that same ground:
         // drawn at 0.27, two centimetres over it.
-        let parts = island::glb::read("pvptownmap.glb");
+        let parts = island::glb::read_venue(Venue::Arena(arena));
         let outlines = corners_up(&parts, ACTIVATION_MATERIAL);
         assert!(outlines.iter().all(|corner| (corner.y - (island::LAND_TOP_OF_THE_ISLANDS + OUTLINE_OVER)).abs() < 1e-5));
         let mut zones = shop_zones(&outlines, &corners_of(&parts, RED_ROOF_MATERIAL));
@@ -1709,7 +1786,7 @@ mod tests {
         };
         // Bridge Wars' own: what it sells, wherever it is pressed while the
         // fight is on, as every card asked until 2026-11-18.
-        assert_eq!(asked(&sword, &fight(Venue::Arena)), (Some(Want(Ware::Sword(2))), None));
+        assert_eq!(asked(&sword, &fight(Venue::Arena(roundtown_net::ArenaMap::Town))), (Some(Want(Ware::Sword(2))), None));
         assert_eq!(asked(&sword, &fight(Venue::LastStand)), (Some(Want(Ware::Sword(2))), None));
         // Another game's own, Last Stand's fifth upgrade, say: its number,
         // on its venue, at its shop, for it to make its own ware of again;

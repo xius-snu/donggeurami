@@ -2120,7 +2120,7 @@ mod tests {
         let mut world = a_world();
         told(&mut world, Tell::Entered { game: Minigame::LastStand, seat: 1 });
         assert!(world.resource::<OrbitCamera>().locked);
-        told(&mut world, Tell::Arrive { venue: Venue::Arena, seat: 6, spot: None, arrival: 2 });
+        told(&mut world, Tell::Arrive { venue: Venue::Arena(roundtown_net::ArenaMap::Town), seat: 6, spot: None, arrival: 2 });
         assert_eq!(world.resource::<AtTable>().0, None);
         let gone: Vec<Gone> = world.resource_mut::<Messages<Gone>>().drain().collect();
         assert_eq!(gone, [Gone { game: Minigame::LastStand }]);

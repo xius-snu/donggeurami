@@ -207,6 +207,12 @@ pub(crate) const PIECES: &[PieceDef] = &[
     // Hung from a ceiling, and lit at night (`lamps::BY_KIND`; Hajun:
     // "chandelier should emit light").
     new_ceiling("chandelier", "Chandelier", "Chandelier"),
+    // Hajun's bench and planter, as they stand about Bridge Wars' path,
+    // for the town's plots (since 2026-12-12; Hajun: "add bench and planter
+    // as new furnitures in the main lobby house editor shop ... bench
+    // should be 2 seat sittable"): two sit on the bench (`rest`).
+    town_floor("bench", "Bench"),
+    town_floor("planter", "Planter"),
 ];
 
 /// How far up its storey a window's hole starts, as a share of the storey's
@@ -449,6 +455,17 @@ const fn my_floor(kind: &'static str, name: &'static str, tab: Tab) -> PieceDef 
     PieceDef {
         dir: MINE,
         ..floor(kind, name, tab)
+    }
+}
+
+/// Furniture Hajun modelled for the town's plots (since 2026-12-12), in
+/// `assets/mybuilds/`: as the things of 2026-11-25 are, never sold by
+/// House Builder's hammer (off since 2026-11-29, its game's shop being the
+/// bag's), and on no made-up lot.
+const fn town_floor(kind: &'static str, name: &'static str) -> PieceDef {
+    PieceDef {
+        house_builder: false,
+        ..my_floor(kind, name, Tab::Furniture)
     }
 }
 

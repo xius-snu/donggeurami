@@ -179,9 +179,9 @@ use roundtown_net::queue::Restarts;
 use roundtown_net::search::{FOUND_SECS, Search};
 use roundtown_net::social::{Minigame, XP_PLAYED, XP_WON};
 use roundtown_net::{
-    ARENA_ANCHORS, ARENA_ISLAND_RADIUS, ARENA_ISLANDS, ARENA_SEATS, ARENA_TEAMS, ArenaRound,
-    ArenaStage, Ask, Fireball, Kit, Kits, Loot, Member, Plank, Purse, Purses, Refusal, Seats, Spot,
-    Tell, Upgraded, Upgrades, Use, Utility, Venue, Ware, arena_island, arena_team, arrival,
+    ARENA_SEATS, ARENA_TEAMS, ArenaMap, ArenaRound, ArenaStage, Ask, Fireball, Kit, Kits, Layout, Loot, Member, Plank,
+    Purse, Purses, Refusal, Seats, Spot, Tell, Upgraded, Upgrades, Use, Utility, Venue, Ware, arena_island, arena_team,
+    arrival,
 };
 
 use crate::Config;
@@ -382,6 +382,9 @@ enum Waited {
 /// One game of Bridge Wars.
 struct Game {
     id: u32,
+    /// The map it is played on (since later on 2026-12-11), thrown for it
+    /// as it opens ([`thrown_map`]).
+    map: ArenaMap,
     /// The entity its room is sent, with its [`ArenaRound`] and [`Seats`].
     shown: Entity,
     /// Everyone's body, in seat order.
@@ -708,6 +711,19 @@ fn thrown_order() -> [usize; ARENA_SEATS] {
     seat_order(fastrand::usize(..ARENA_TEAMS), fastrand::bool())
 }
 
+/// The map of a game being opened (since later on 2026-12-11; Hajun:
+/// "make it so that each bridgewar game, it will choose random between
+/// pvptownmap or pvptownmap2"): either as likely as the other
+/// ([`ArenaMap::thrown`]), apart from the game's own dice. `RT_ARENA_MAP`
+/// in the server's env (`town` or `mars`) has every game on the one, for
+/// trying a map out; never on the VM.
+fn thrown_map() -> ArenaMap {
+    match std::env::var("RT_ARENA_MAP").ok().and_then(|name| ArenaMap::named(&name)) {
+        Some(map) => map,
+        None => ArenaMap::thrown(fastrand::f32()),
+    }
+}
+
 /// Something a step of the fight has done ([`Game::step`], and what
 /// players ask, [`hear`]) that takes the world to carry out: an entity for
 /// the room to be sent, or no longer, or a word to someone's device. The
@@ -819,16 +835,17 @@ struct Mind {
 const RISE_GRAVITY: f32 = 22.0;
 
 impl Game {
-    /// A game numbered `id`, its waiting room empty, whose room is sent
-    /// the entity `shown`; its dice thrown from `seed`. Its people begin
-    /// on the first team until whoever opens it throws for that
+    /// A game numbered `id` on `map`, its waiting room empty, whose room
+    /// is sent the entity `shown`; its dice thrown from `seed`. Its people
+    /// begin on the first team until whoever opens it throws for that
     /// ([`Arenas::filling`]): not by `seed`, so that a game played out
     /// from a seed by the computer alone, as the tests play them, is the
     /// game that seed always was.
-    fn new(id: u32, shown: Entity, seed: u64) -> Self {
+    fn new(id: u32, shown: Entity, seed: u64, map: ArenaMap) -> Self {
         let mut dice = fastrand::Rng::with_seed(seed);
         Self {
             id,
+            map,
             shown,
             order: SEAT_ORDER,
             seats: Vec::new(),
@@ -863,7 +880,7 @@ impl Game {
             rungs: Vec::new(),
             elapsed: 0.0,
             clock: 0.0,
-            mint: Mint::new(0.0, &mut || dice.f32()),
+            mint: Mint::new(map, 0.0, &mut || dice.f32()),
             loot: HashMap::new(),
             purses: Vec::new(),
             outfits: Outfits::default(),
@@ -897,9 +914,9 @@ impl Game {
             bus_log: BusLog::default(),
             aboard: Vec::new(),
             events: Vec::new(),
-            nav: Nav::arena(),
+            nav: Nav::arena(map),
             horde: Horde::new(seed ^ 0x5a5a_5a5a),
-            squad: Squad::new(seed, Skill::MODERATE),
+            squad: Squad::new(seed, Skill::MODERATE, map),
             old_bots: false,
             dice,
             last_hit: Vec::new(),
@@ -1045,12 +1062,23 @@ impl Game {
         seat.checked_sub(ARENA_SEATS)
     }
 
+    /// Where everything is on its map.
+    fn layout(&self) -> &'static Layout {
+        self.map.layout()
+    }
+
+    /// Its venue: its map.
+    fn venue(&self) -> Venue {
+        Venue::Arena(self.map)
+    }
+
     /// The ground the computer's player in `seat` keeps to, as the middle
     /// of a disc and how far it reaches: its island, or a zombie's home.
     fn home(&self, seat: usize) -> (Vec2, f32) {
+        let layout = self.layout();
         match self.zombie(seat) {
-            Some(zombie) => zombie_home(zombie),
-            None => (ARENA_ISLANDS[arena_island(seat)], ARENA_ISLAND_RADIUS),
+            Some(zombie) => zombie_home(layout, zombie),
+            None => (layout.islands[arena_island(seat)], layout.island_radius),
         }
     }
 
@@ -1063,7 +1091,7 @@ impl Game {
                 Spot::of(body.at, Quat::from_rotation_y(body.yaw))
             }
             None => {
-                let (at, turn) = arrival(Venue::Arena, seat);
+                let (at, turn) = arrival(self.venue(), seat);
                 Spot::of(at.with_y(ISLAND_TOP), turn)
             }
         }
@@ -1071,13 +1099,17 @@ impl Game {
 
     /// Who the computer's player in `seat` is: a boy or a girl by the toss
     /// of a coin, in any of that side's colours, under one of that side's
-    /// names that nobody in the game has.
+    /// names that nobody in the game has: a word of nobody's name, which
+    /// has their rank in front since 2026-11-30 ("Silver Bbori"), and a
+    /// person's a number after ("Podo 536"). (Until later on 2026-12-11
+    /// it was the start of anybody's, which a rank in front never is, and
+    /// two of the computer's could be called the same.)
     fn bot_member(&self, seat: usize) -> Member {
         let boy = fastrand::bool();
         let names: Vec<&str> = roundtown_net::ai_names(boy)
             .iter()
             .copied()
-            .filter(|name| self.members.iter().all(|member| !member.name.starts_with(name)))
+            .filter(|name| self.members.iter().all(|member| !member.name.split(' ').any(|word| word == *name)))
             .collect();
         Member {
             id: bot_id(self.id, seat),
@@ -1166,7 +1198,7 @@ impl Game {
     /// by them, and they hold its price, which comes out of their purse
     /// ([`Outfits::buy`]): whether it is theirs.
     fn buy(&mut self, seat: usize, ware: Ware, at: Vec2) -> bool {
-        if !self.playing() || !self.alive(seat) || !at_a_shop(at, sold_at(ware)) {
+        if !self.playing() || !self.alive(seat) || !at_a_shop(self.layout(), at, sold_at(ware)) {
             return false;
         }
         // Nothing for an anchor that is broken: there is nothing left of it
@@ -1827,7 +1859,7 @@ impl Game {
         // frame, and someone whose device had gone, fallen into the void,
         // was found over the void again the moment they stood, and fell
         // a second time ([`Game::fight`]).
-        let (at, turn) = arrival(Venue::Arena, seat);
+        let (at, turn) = arrival(self.venue(), seat);
         self.at[seat] = at;
         self.yaw[seat] = yaw_of(turn);
         self.events.push(Event::Land(seat));
@@ -1976,7 +2008,7 @@ impl Game {
         if !self.playing() || !self.alive(hitter) || team >= ARENA_TEAMS || team == usize::from(arena_team(hitter)) {
             return false;
         }
-        if self.anchors[team] <= 0.0 || !anchor_in_reach(from, ARENA_ANCHORS[team], reach) {
+        if self.anchors[team] <= 0.0 || !anchor_in_reach(from, self.layout().anchors[team], reach) {
             return false;
         }
         self.outfits.reveal(hitter);
@@ -2260,7 +2292,8 @@ impl Game {
             .filter(|&seat| !self.outfits.kit(seat).unseen(self.elapsed))
             .map(|seat| (seat, self.at[seat]))
             .collect();
-        for zap in self.wards.shoot(dt, &self.anchors, &self.outfits.teams, &standing) {
+        let layout = self.layout();
+        for zap in self.wards.shoot(layout, dt, &self.anchors, &self.outfits.teams, &standing) {
             self.zap(zap);
         }
     }
@@ -2450,7 +2483,11 @@ impl Game {
     /// standing in the fight, and not riding a bus. Not a zombie (mine:
     /// "person", "player"). In every stage of the game, so that they are
     /// going round as the room looks down on them.
+    /// None on a map with no buses (Mars, since later on 2026-12-11).
     fn drive_buses(&mut self, now: f64) {
+        if !self.layout().buses {
+            return;
+        }
         let dice = &mut self.dice;
         let buses = self.buses.get_or_insert_with(|| Buses::new(now, &mut || dice.f32()));
         let mut crowded = [false; 4];
@@ -2834,7 +2871,7 @@ impl Game {
             .filter(|&seat| self.alive(seat) && self.present[seat])
             .map(|seat| (seat, self.at[seat].xz()))
             .collect();
-        let ticked = self.outfits.tick(dt, self.elapsed, &standing);
+        let ticked = self.outfits.tick(self.layout(), dt, self.elapsed, &standing);
         for seat in ticked.healed {
             self.health[seat] = (self.health[seat] + HEAL_POOL).min(HEALTH);
         }
@@ -2860,11 +2897,15 @@ impl Arenas {
             let shown = commands
                 .spawn((Replicated, InRoom(Room::Arena(id)), Seats::default()))
                 .id();
-            let mut game = Game::new(id, shown, fastrand::u64(..));
+            let mut game = Game::new(id, shown, fastrand::u64(..), thrown_map());
             game.old_bots = old_bots;
             // Which team its people begin on is this game's own.
             game.order = thrown_order();
-            info!("Bridge Wars game {id} opened, its people on team {} first", arena_team(game.order[0]));
+            info!(
+                "Bridge Wars game {id} opened on {:?}, its people on team {} first",
+                game.map,
+                arena_team(game.order[0])
+            );
             self.games.insert(id, game);
             self.filling = Some(id);
             id
@@ -2880,6 +2921,14 @@ impl Arenas {
             return None;
         };
         self.games.get(&id).map(|game| game.members.as_slice())
+    }
+
+    /// The map the game in `room` is played on, if there is one.
+    pub(crate) fn map_of(&self, room: Room) -> Option<ArenaMap> {
+        let Room::Arena(id) = room else {
+            return None;
+        };
+        self.games.get(&id).map(|game| game.map)
     }
 
     /// The game in `room`, and `body`'s seat in it.
@@ -3095,7 +3144,7 @@ fn bring_in(
         body_of.searching = None;
         towns.away(body);
         if let Some(client) = body_of.client {
-            tell(tells, client, Tell::Seated { seat: seat as u8 });
+            tell(tells, client, Tell::Seated { seat: seat as u8, map: game.map });
         }
         let everyone = game.in_the_room(Some(seat));
         let stood = game.mingle.arrive(&everyone);
@@ -3109,7 +3158,7 @@ fn bring_in(
             body,
             (body_of, spot, venue),
             room,
-            Venue::Arena,
+            game.venue(),
             seat as u8,
             Some(Spot::of(at, Quat::from_rotation_y(stood.yaw))),
             now,
@@ -3638,7 +3687,7 @@ pub(crate) fn hear(
                                 Replicated,
                                 member,
                                 *spot,
-                                Venue::Arena,
+                                game.venue(),
                                 InRoom(game.room()),
                                 NotFor(client),
                                 BuilderOf(seat as u8),
@@ -3937,7 +3986,7 @@ pub(crate) fn run(
                     game.elapsed = config.arena_from.clamp(0.0, PLAY_SECS - 1.0);
                     game.left = PLAY_SECS - game.elapsed;
                     let dice = &mut game.dice;
-                    game.mint = Mint::new(game.elapsed, &mut || dice.f32());
+                    game.mint = Mint::new(game.map, game.elapsed, &mut || dice.f32());
                     // Nothing in anyone's purse, but for trying the shops
                     // out (`RT_ARENA_PURSE`).
                     if config.arena_purse > 0 {
@@ -4196,7 +4245,7 @@ fn flush(
                         Replicated,
                         game.members[seat].clone(),
                         Spot::of(game.at[seat], Quat::from_rotation_y(game.yaw[seat])),
-                        Venue::Arena,
+                        game.venue(),
                         InRoom(room),
                         Body::bot(room, seat as u8, now),
                     ))
@@ -4313,7 +4362,7 @@ fn flush(
                             ..game.members[seat].clone()
                         };
                         let entity = commands
-                            .spawn((Replicated, member, next, Venue::Arena, InRoom(room), BuilderOf(seat as u8)))
+                            .spawn((Replicated, member, next, game.venue(), InRoom(room), BuilderOf(seat as u8)))
                             .id();
                         game.shown_bot_builders.insert(seat, (entity, next));
                     }
@@ -4513,7 +4562,7 @@ fn land(
     if body_of.room != room {
         return;
     }
-    move_to(commands, tells, game.seats[seat], (body_of, spot, venue), room, Venue::Arena, seat as u8, now);
+    move_to(commands, tells, game.seats[seat], (body_of, spot, venue), room, game.venue(), seat as u8, now);
 }
 
 /// The computer, in the next free seat of `game` ([`Game::free_seat`]),
@@ -4551,7 +4600,7 @@ fn seat_bot(commands: &mut Commands, game: &mut Game, now: f64, landed: bool) {
         Replicated,
         member,
         spot,
-        Venue::Arena,
+        game.venue(),
         InRoom(game.room()),
         Body::bot(game.room(), seat as u8, now),
     ));
@@ -4585,7 +4634,7 @@ fn stand_in(commands: &mut Commands, game: &mut Game, seat: usize, spot: Spot, n
             Replicated,
             game.members[seat].clone(),
             spot,
-            Venue::Arena,
+            game.venue(),
             InRoom(game.room()),
             Body::bot(game.room(), seat as u8, now),
         ))
@@ -4759,10 +4808,10 @@ mod tests {
     use super::*;
 
     fn full_game() -> Game {
-        let mut game = Game::new(0, Entity::PLACEHOLDER, 7);
+        let mut game = Game::new(0, Entity::PLACEHOLDER, 7, ArenaMap::Town);
         game.stage = ArenaStage::Playing;
         game.left = PLAY_SECS;
-        game.mint = Mint::new(0.0, &mut || 0.5);
+        game.mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
         for seat in 0..ARENA_SEATS {
             let member = Member {
                 id: seat as u64 + 1,
@@ -4840,7 +4889,7 @@ mod tests {
         // team too, and so on").
         assert_eq!(arena_team(SEAT_ORDER[0]), arena_team(SEAT_ORDER[1]));
         assert_eq!(arena_team(SEAT_ORDER[2]), arena_team(SEAT_ORDER[3]));
-        assert_eq!(ARENA_ISLANDS[arena_island(SEAT_ORDER[0])], -ARENA_ISLANDS[arena_island(SEAT_ORDER[2])]);
+        assert_eq!(Layout::TOWN.islands[arena_island(SEAT_ORDER[0])], -Layout::TOWN.islands[arena_island(SEAT_ORDER[2])]);
         let mut order = SEAT_ORDER;
         order.sort_unstable();
         assert_eq!(order, [0, 1, 2, 3, 4, 5, 6, 7], "every seat is taken once");
@@ -4914,8 +4963,8 @@ mod tests {
                     assert_eq!(pair[1], pair[0] + ARENA_TEAMS, "{what}");
                 }
                 assert_eq!(usize::from(arena_team(order[0])), first, "{what}");
-                assert_eq!(ARENA_ISLANDS[arena_island(order[0])], -ARENA_ISLANDS[arena_island(order[2])], "{what}");
-                assert_eq!(ARENA_ISLANDS[arena_island(order[4])], -ARENA_ISLANDS[arena_island(order[6])], "{what}");
+                assert_eq!(Layout::TOWN.islands[arena_island(order[0])], -Layout::TOWN.islands[arena_island(order[2])], "{what}");
+                assert_eq!(Layout::TOWN.islands[arena_island(order[4])], -Layout::TOWN.islands[arena_island(order[6])], "{what}");
                 assert_ne!(seat_order(first, !flip)[4], order[4], "{what}");
                 // A game seated by it: whoever comes is given its seats in
                 // that order, so the first two are a team, on that team's
@@ -4936,7 +4985,7 @@ mod tests {
                     if people >= 2 {
                         let second = game.seat_of(Entity::from_bits(21)).unwrap();
                         assert_eq!(usize::from(arena_team(second)), first, "{what}");
-                        assert_eq!(ARENA_ISLANDS[arena_island(second)], ARENA_ISLANDS[first], "{what}");
+                        assert_eq!(Layout::TOWN.islands[arena_island(second)], Layout::TOWN.islands[first], "{what}");
                     }
                     fill_with_bots(&mut game);
                     assert_eq!((game.seats.len(), game.people(), game.free_seat()), (ARENA_SEATS, people, None), "{what}");
@@ -5004,7 +5053,7 @@ mod tests {
         assert_eq!(room.seats_for(3), Some(vec![0, 4, 2]));
         assert_eq!(room.seats_for(4), Some(vec![0, 4, 2, 6]));
         assert_eq!(teams(&room.seats_for(4).unwrap()), vec![0, 0, 2, 2]);
-        assert_eq!(ARENA_ISLANDS[arena_island(0)], -ARENA_ISLANDS[arena_island(2)]);
+        assert_eq!(Layout::TOWN.islands[arena_island(0)], -Layout::TOWN.islands[arena_island(2)]);
         // With one person in it already, alone on their team: two go onto
         // the next team whole, and never beside the stranger; three, two
         // onto a team of their own and the third beside the stranger.
@@ -5498,7 +5547,7 @@ mod tests {
         }
         game.seats[0] = body;
         let room = game.room();
-        let home = arrival(Venue::Arena, 0).0.with_y(ISLAND_TOP);
+        let home = arrival(Venue::Arena(ArenaMap::Town), 0).0.with_y(ISLAND_TOP);
         stand_in(&mut world.commands(), &mut game, 0, Spot::of(home, Quat::IDENTITY), 0.0);
         world.flush();
         // In their seat a body of nobody's, with their name and look, in
@@ -5510,7 +5559,7 @@ mod tests {
         let stood = world.get::<Body>(standing).expect("a body stands in their place");
         assert!(stood.client.is_none() && stood.room == room);
         assert_eq!(world.get::<Member>(standing).map(|member| member.id), Some(1));
-        assert_eq!(world.get::<Venue>(standing), Some(&Venue::Arena));
+        assert_eq!(world.get::<Venue>(standing), Some(&Venue::Arena(ArenaMap::Town)));
         world.resource_mut::<Arenas>().games.insert(5, game);
         // Coming back online puts them back in nothing: they left.
         assert!(!world.resource::<Arenas>().keeps(room, body));
@@ -5852,7 +5901,7 @@ mod tests {
         // phone: "suddenly she disconnected and went back to the main
         // lobby for some reason while i still stay in the bridge wars
         // game").
-        let home = |seat: usize| arrival(Venue::Arena, seat).0.with_y(ISLAND_TOP);
+        let home = |seat: usize| arrival(Venue::Arena(ArenaMap::Town), seat).0.with_y(ISLAND_TOP);
         let room = Room::Arena(4);
         let (leader, partner) = (Entity::from_bits(1), Entity::from_bits(5));
         let mut arenas = Arenas::default();
@@ -5931,11 +5980,11 @@ mod tests {
 
     #[test]
     fn whoever_s_device_has_gone_falls_with_the_ground_gone_from_under_them_and_stands_otherwise() {
-        let home = |seat: usize| arrival(Venue::Arena, seat).0.with_y(ISLAND_TOP);
+        let home = |seat: usize| arrival(Venue::Arena(ArenaMap::Town), seat).0.with_y(ISLAND_TOP);
         // Gone in mid-air over the void, between her island and the
         // middle: with nobody to say she fell, the game says so.
         let mut game = with_people(7, &[0, 4], home);
-        let over_the_void = ARENA_ISLANDS[arena_island(4)] * 0.75;
+        let over_the_void = Layout::TOWN.islands[arena_island(4)] * 0.75;
         assert!(game.nav.ground(over_the_void).is_none(), "{over_the_void} is over the void");
         game.away[4] = true;
         game.at[4] = Vec3::new(over_the_void.x, ISLAND_TOP, over_the_void.y);
@@ -6064,7 +6113,7 @@ mod tests {
         let mut game = full_game();
         game.old_bots = true;
         let seat = 5;
-        let island = ARENA_ISLANDS[arena_island(seat)];
+        let island = Layout::TOWN.islands[arena_island(seat)];
         game.stand(seat);
         assert_eq!(game.at[seat].y, ISLAND_TOP);
         // Alone, it strolls, and never off the island.
@@ -6072,7 +6121,7 @@ mod tests {
             let here = game.at[seat].xz();
             let punch = think(&mut game, seat, &[(seat, here)], 1.0 / 60.0);
             assert_eq!(punch, None);
-            assert!(game.at[seat].xz().distance(island) <= ARENA_ISLAND_RADIUS - BODY_RADIUS + 1e-3);
+            assert!(game.at[seat].xz().distance(island) <= Layout::TOWN.island_radius - BODY_RADIUS + 1e-3);
             assert_eq!(game.at[seat].y, ISLAND_TOP);
         }
         // An enemy 6 m off on its island: it runs at them and, in reach,
@@ -6147,7 +6196,7 @@ mod tests {
 
     #[test]
     fn what_a_generator_makes_is_whoever_comes_near_its_and_nobody_else_s() {
-        use roundtown_net::{ARENA_PADS, ARENA_SHOPS, Item, PAD_TOP};
+        use roundtown_net::{Item, PAD_TOP};
         let mut game = full_game();
         // Twenty seconds and a bit of every generator: ten silver and two
         // gold on each team's pad.
@@ -6161,7 +6210,7 @@ mod tests {
         // head of someone standing on the pad, who has the other eleven;
         // someone at the top of a jump a moment later has it too, in the
         // air, with what lies under their feet.
-        let pad = ARENA_PADS[0];
+        let pad = Layout::TOWN.pads[0];
         let on_pad = Vec3::new(pad.x, PAD_TOP, pad.y);
         let last = game.mint.pieces().iter().map(|piece| piece.born).fold(0.0, f32::max);
         assert!(game.elapsed - last < DROP_SECS + 0.1, "the tenth silver was made {last} s in");
@@ -6190,7 +6239,7 @@ mod tests {
         assert_eq!(game.purses[4], [0; 4]);
         // The shop sells a bridge for 4 silver to someone standing at it,
         // as often as they can pay, and not from the pad.
-        let shop = ARENA_SHOPS[0];
+        let shop = Layout::TOWN.shops[0];
         assert!(!game.buy(0, Ware::Bridge, pad));
         assert!(game.buy(0, Ware::Bridge, shop));
         assert!(game.buy(0, Ware::Bridge, shop));
@@ -6198,7 +6247,7 @@ mod tests {
         assert!(!game.buy(0, Ware::Bridge, shop), "with 2 silver");
         assert_eq!(game.purses[0], [2, 2, 0, 0]);
         // Nor to the dead, nor to someone with nothing.
-        assert!(!game.buy(4, Ware::Bridge, ARENA_SHOPS[0]));
+        assert!(!game.buy(4, Ware::Bridge, Layout::TOWN.shops[0]));
         game.purses[0][0] = 4;
         game.health[0] = 0.0;
         assert!(!game.buy(0, Ware::Bridge, shop));
@@ -6206,10 +6255,9 @@ mod tests {
 
     #[test]
     fn the_two_shops_sell_their_own_wares_and_dying_loses_the_sword() {
-        use roundtown_net::{ARENA_SHOPS, ARENA_UPGRADE_SHOPS};
-        let mut game = full_game();
+                let mut game = full_game();
         game.purses[0] = [60, 20, 20, 10];
-        let (items, upgrades) = (ARENA_SHOPS[0], ARENA_UPGRADE_SHOPS[0]);
+        let (items, upgrades) = (Layout::TOWN.shops[0], Layout::TOWN.upgrade_shops[0]);
         // A sword at the item shop, not at the upgrade shop; an upgrade
         // the other way round.
         assert!(!game.buy(0, Ware::Sword(1), upgrades));
@@ -6314,8 +6362,7 @@ mod tests {
 
     #[test]
     fn the_chat_is_told_who_killed_whom_with_what_who_fell_and_what_a_team_bought() {
-        use roundtown_net::{ARENA_SHOPS, ARENA_UPGRADE_SHOPS};
-        let mut game = full_game();
+                let mut game = full_game();
         let from = Spot::of(game.at[0], Quat::IDENTITY);
         // Killed by a punch: with a bare hand, and with the sword in hand.
         game.health[1] = 5.0;
@@ -6357,7 +6404,7 @@ mod tests {
         assert_eq!(said(&mut game), vec![Feed::Fell { seat: 3 }]);
         // What is the whole team's, the team is told of, with how far it
         // has it now; what is one's own is nobody's to be told.
-        let (items, upgrades) = (ARENA_SHOPS[0], ARENA_UPGRADE_SHOPS[0]);
+        let (items, upgrades) = (Layout::TOWN.shops[0], Layout::TOWN.upgrade_shops[0]);
         game.purses[0] = [60, 20, 40, 10];
         assert!(game.buy(0, Ware::Sword(3), items) && game.buy(0, Ware::Utility(Utility::Leap), items));
         assert_eq!(said(&mut game), vec![]);
@@ -6380,7 +6427,7 @@ mod tests {
         // An anchor broken by someone's punches is said, to everyone.
         for _ in 0..20 {
             game.anchor_hurt = [0.0; ARENA_TEAMS];
-            game.strike_anchor(0, 1, ARENA_ANCHORS[1], REACH);
+            game.strike_anchor(0, 1, Layout::TOWN.anchors[1], REACH);
         }
         assert_eq!(game.anchors[1], 0.0);
         assert_eq!(said(&mut game), vec![Feed::AnchorBroken { team: 1, by: 0 }]);
@@ -6471,7 +6518,7 @@ mod tests {
         use roundtown_net::{Item, Loot};
         let mut game = full_game();
         let home = |seat: usize| {
-            let (at, _) = arrival(Venue::Arena, seat);
+            let (at, _) = arrival(Venue::Arena(ArenaMap::Town), seat);
             at.with_y(ISLAND_TOP)
         };
         for seat in 0..ARENA_SEATS {
@@ -6669,8 +6716,8 @@ mod tests {
             let seat = ARENA_SEATS + zombie;
             assert_eq!(game.zombie(seat), Some(zombie));
             assert_eq!(arena_team(seat), ZOMBIE_TEAM);
-            assert!(game.at[seat].xz().distance(zombie_spot(zombie)) < 0.01);
-            assert_eq!(Some(game.at[seat].y), game.nav.ground(zombie_spot(zombie)));
+            assert!(game.at[seat].xz().distance(zombie_spot(&Layout::TOWN, zombie)) < 0.01);
+            assert_eq!(Some(game.at[seat].y), game.nav.ground(zombie_spot(&Layout::TOWN, zombie)));
             assert!(game.bot[seat] && !game.brained(seat) && game.alive(seat) && game.members[seat].name == ZOMBIE_NAME);
             assert_eq!(game.members[seat].id, bot_id(game.id, seat));
         }
@@ -6725,9 +6772,9 @@ mod tests {
         let mut game = full_game();
         risen(&mut game, 9);
         let seat = ARENA_SEATS + 8;
-        assert_eq!(zombie_home(8).0, ARENA_ISLANDS[0]);
+        assert_eq!(zombie_home(&Layout::TOWN, 8).0, Layout::TOWN.islands[0]);
         let from = game.at[seat].xz();
-        let prey = ARENA_ISLANDS[0] + (ARENA_ISLANDS[0] - from).normalize() * 3.5;
+        let prey = Layout::TOWN.islands[0] + (Layout::TOWN.islands[0] - from).normalize() * 3.5;
         assert!(game.nav.walkable_at(prey));
         for other in 0..ARENA_SEATS {
             game.at[other] = Vec3::new(500.0, ISLAND_TOP, 500.0 + other as f32 * 50.0);
@@ -6774,7 +6821,7 @@ mod tests {
     fn an_anchor_takes_a_punch_from_another_team_within_reach_and_no_oftener_than_a_body() {
         use roundtown_net::ANCHOR_RADIUS;
         let mut game = full_game();
-        let anchor = ARENA_ANCHORS[1];
+        let anchor = Layout::TOWN.anchors[1];
         let beside = anchor + Vec2::new(1.5, 0.0);
         // Not one's own, nor from out of reach, nor a team there is none
         // of, nor by the dead.
@@ -6811,8 +6858,8 @@ mod tests {
     fn an_anchor_left_alone_mends_its_laser_shoots_whoever_of_another_team_comes_near_and_a_broken_one_has_neither() {
         let mut game = full_game();
         let dt = 1.0 / 30.0;
-        let anchor = ARENA_ANCHORS[1];
-        let toward = (ARENA_ISLANDS[1] - anchor).normalize();
+        let anchor = Layout::TOWN.anchors[1];
+        let toward = (Layout::TOWN.islands[1] - anchor).normalize();
         // Seat 0, a person of team 0, by team 1's anchor; team 1 with its
         // laser two steps on.
         game.present[0] = true;
@@ -6863,7 +6910,7 @@ mod tests {
         // nothing is taken. Had (as it was bought until then), it raises
         // what the anchor can have and gives nothing of it back: it mends
         // into it.
-        let shop = roundtown_net::ARENA_UPGRADE_SHOPS[1];
+        let shop = Layout::TOWN.upgrade_shops[1];
         game.purses[1] = [0, 0, 20, 0];
         game.anchors[1] = 100.0;
         game.wards.struck(1);
@@ -7096,11 +7143,17 @@ mod tests {
         }
     }
 
-    /// A game of eight of the computer's players, on their islands, the
-    /// fight just begun: those that play the game, or, `old`, those kept
-    /// to their islands.
-    fn bots_alone(seed: u64, old: bool) -> Game {
-        let mut game = Game::new(3, Entity::PLACEHOLDER, seed);
+    /// The map the games played out for looking at are on: the town's,
+    /// or the one `RT_MAP` names (`mars`).
+    fn test_map() -> ArenaMap {
+        std::env::var("RT_MAP").ok().and_then(|name| ArenaMap::named(&name)).unwrap_or_default()
+    }
+
+    /// A game of eight of the computer's players on `map`, on their
+    /// islands, the fight just begun: those that play the game, or,
+    /// `old`, those kept to their islands.
+    fn bots_alone(seed: u64, old: bool, map: ArenaMap) -> Game {
+        let mut game = Game::new(3, Entity::PLACEHOLDER, seed, map);
         game.old_bots = old;
         fill_with_bots(&mut game);
         for seat in 0..ARENA_SEATS {
@@ -7115,7 +7168,7 @@ mod tests {
     /// level, `levels[team]` (since 2026-11-30, `rank::Tier`), played out:
     /// how each team came (from 0).
     fn levels_played(seed: u64, levels: [Tier; ARENA_TEAMS]) -> [u8; ARENA_TEAMS] {
-        let mut game = Game::new(3, Entity::PLACEHOLDER, seed);
+        let mut game = Game::new(3, Entity::PLACEHOLDER, seed, ArenaMap::Town);
         while let Some(seat) = game.free_seat() {
             while game.seats.len() <= seat {
                 game.push_vacant();
@@ -7134,12 +7187,39 @@ mod tests {
         places(&game.out_at)
     }
 
+    #[test]
+    fn nobody_of_the_computer_s_in_a_game_is_called_as_another_is() {
+        // Called by their rank first, as `seat_bot` calls them: a name of
+        // its own each, game after game (two Bbori and two Jelly in one
+        // game against a server on this PC, later on 2026-12-11).
+        for game_id in 0..300 {
+            let mut game = Game::new(game_id, Entity::PLACEHOLDER, u64::from(game_id), ArenaMap::Town);
+            // One person, with a name of the computer's and a number after.
+            game.push_vacant();
+            game.put(0, Entity::from_bits(99), Member { id: 1, name: "Bronze Podo 536".into(), look: "girl".into(), ai: false }, false);
+            while let Some(seat) = game.free_seat() {
+                while game.seats.len() <= seat {
+                    game.push_vacant();
+                }
+                let tier = rank::pick_tier(game.standing, fastrand::f32());
+                let mut member = game.bot_member(seat);
+                member.name = rank::computer_name(tier, &member.name);
+                game.put(seat, Entity::from_bits(100 + seat as u64), member, true);
+            }
+            let mut names: Vec<&str> = game.members.iter().map(|member| member.name.split(' ').nth(1).expect("a rank and a name")).collect();
+            names.sort_unstable();
+            let count = names.len();
+            names.dedup();
+            assert_eq!(names.len(), count, "{:?}", game.members.iter().map(|member| &member.name).collect::<Vec<_>>());
+        }
+    }
+
     /// Two of the computer's players alone, one at each of two levels, at
     /// each other with their anchors gone, as armed as each other (`kit`),
     /// from `a` and `b`: which of them is left, if either is after
     /// `secs` seconds (0 the first, 1 the second).
     fn duel(seed: u64, levels: [Tier; 2], kit: Kit, a: Vec2, b: Vec2, secs: f32) -> Option<usize> {
-        let mut game = Game::new(3, Entity::PLACEHOLDER, seed);
+        let mut game = Game::new(3, Entity::PLACEHOLDER, seed, ArenaMap::Town);
         while let Some(seat) = game.free_seat() {
             while game.seats.len() <= seat {
                 game.push_vacant();
@@ -7195,7 +7275,7 @@ mod tests {
     fn duels_by_level() {
         let count: u64 = std::env::var("RT_GAMES").ok().and_then(|count| count.parse().ok()).unwrap_or(40);
         let sword = Kit { sword: 1, shield: 1, ..Kit::default() };
-        let island = roundtown_net::SAPPHIRE_PADS[0];
+        let island = Layout::TOWN.sapphire_pads[0];
         let inward = (Vec2::ZERO - island).normalize() * 2.0;
         let places = [
             ("the middle", Vec2::new(40.0, 8.0), Vec2::new(45.0, 8.0)),
@@ -7270,7 +7350,7 @@ mod tests {
 
     #[test]
     fn a_whole_game_of_the_bots_as_they_were_plays_itself_out() {
-        let mut game = bots_alone(11, true);
+        let mut game = bots_alone(11, true, ArenaMap::Town);
         assert_eq!((game.people(), game.seats.len()), (0, ARENA_SEATS));
         // Just short of fourteen minutes: every anchor stands, and
         // everyone is where they can be.
@@ -7293,7 +7373,7 @@ mod tests {
         assert!(game.elapsed <= PLAY_SECS + 0.1);
         assert!(game.at.iter().all(|at| at.is_finite()));
         // The same dice, the same game.
-        let (mut one, mut other) = (bots_alone(5, true), bots_alone(5, true));
+        let (mut one, mut other) = (bots_alone(5, true, ArenaMap::Town), bots_alone(5, true, ArenaMap::Town));
         play(&mut one, 60.0);
         play(&mut other, 60.0);
         assert_eq!(one.at, other.at);
@@ -7367,7 +7447,7 @@ mod tests {
     fn watch_a_game_of_bots() {
         let seed = std::env::var("RT_SEED").ok().and_then(|seed| seed.parse().ok()).unwrap_or(1);
         let brief = std::env::var_os("RT_BRIEF").is_some();
-        let mut game = bots_alone(seed, false);
+        let mut game = bots_alone(seed, false, test_map());
         let mut next = 0.0;
         let mut alive = [true; ARENA_SEATS];
         let mut anchors = game.anchors;
@@ -7717,12 +7797,12 @@ mod tests {
         drawn
     }
 
-    /// Plays a game of eight of the computer's players to its end, and
-    /// says what happened in it.
-    fn chronicle(seed: u64) -> Chronicle {
+    /// Plays a game of eight of the computer's players on `map` to its
+    /// end, and says what happened in it.
+    fn chronicle_on(seed: u64, map: ArenaMap) -> Chronicle {
         use roundtown_net::bots::{Goal, Role};
         use roundtown_net::nav::Region;
-        let mut game = bots_alone(seed, false);
+        let mut game = bots_alone(seed, false, map);
         // (`RT_BEGIN=<seconds>`: the fight begun that far into the
         // timetable, everything before then having happened, as the
         // server begins one late with `RT_ARENA_FROM`: for looking at
@@ -7732,7 +7812,7 @@ mod tests {
             game.elapsed = from.clamp(0.0, PLAY_SECS - 1.0);
             game.left = PLAY_SECS - game.elapsed;
             let dice = &mut game.dice;
-            game.mint = Mint::new(game.elapsed, &mut || dice.f32());
+            game.mint = Mint::new(game.map, game.elapsed, &mut || dice.f32());
             let before: Vec<Happening> = happening_between(-1.0, game.elapsed).collect();
             for event in before {
                 game.happen(event);
@@ -7858,7 +7938,7 @@ mod tests {
                     let hitter = (0..ARENA_SEATS)
                         .filter(|&seat| usize::from(arena_team(seat)) != team && game.alive(seat))
                         .min_by(|&a, &b| {
-                            let far = |seat: usize| game.at[seat].xz().distance(ARENA_ANCHORS[team]);
+                            let far = |seat: usize| game.at[seat].xz().distance(game.layout().anchors[team]);
                             far(a).total_cmp(&far(b))
                         });
                     if hitter.is_some_and(|seat| unseen_was[seat]) {
@@ -7905,7 +7985,8 @@ mod tests {
             }
             for seat in 0..ARENA_SEATS {
                 let at = game.at[seat];
-                let lane = Bus::sweeps(at.xz(), BODY_RADIUS).filter(|_| game.alive(seat) && at.y.abs() < 1.5 && crossing_at(at).is_none());
+                // (Where the map has buses at all: Mars has none.)
+                let lane = Bus::sweeps(at.xz(), BODY_RADIUS).filter(|_| game.map.layout().buses && game.alive(seat) && at.y.abs() < 1.5 && crossing_at(at).is_none());
                 let inside = lane.is_some();
                 if inside {
                     told.lane.2 += dt;
@@ -8013,7 +8094,7 @@ mod tests {
                     let hitter = (0..ARENA_SEATS)
                         .filter(|&seat| usize::from(arena_team(seat)) != team && game.alive(seat))
                         .min_by(|&a, &b| {
-                            let far = |seat: usize| game.at[seat].xz().distance(ARENA_ANCHORS[team]);
+                            let far = |seat: usize| game.at[seat].xz().distance(game.layout().anchors[team]);
                             far(a).total_cmp(&far(b))
                         });
                     first_hit[team].get_or_insert(now);
@@ -8061,7 +8142,12 @@ mod tests {
             if told.sapphire.is_none() && (0..4).any(|island| game.nav.joined(Region::Sapphire(island), Region::Middle)) {
                 told.sapphire = Some(now);
             }
-            if told.core.is_none() && game.nav.joined(Region::Core, Region::Middle) {
+            // (On Mars, its middle, joined to any landing.)
+            let cored = match game.map {
+                ArenaMap::Town => game.nav.joined(Region::Core, Region::Middle),
+                ArenaMap::Mars => (0..4).any(|landing| game.nav.joined(Region::Landing(landing), Region::Middle)),
+            };
+            if told.core.is_none() && cored {
                 told.core = Some(now);
             }
             // (A generator's pile goes down only as what lies on it is
@@ -8192,16 +8278,21 @@ mod tests {
                 let habits = &mut told.habits;
                 if standing && early {
                     habits.alive[role] += dt;
+                    // (On Mars, its landings are what the ring round the
+                    // void is on the town's, and its middle, under the
+                    // dome, the island in the void.)
+                    let mars = game.map == ArenaMap::Mars;
                     match land {
                         Some(region) if region == own => habits.home[role] += dt,
                         Some(Region::Team(_)) => habits.enemy[role] += dt,
-                        Some(Region::Middle | Region::Pocket) => habits.middle[role] += dt,
+                        Some(Region::Middle) if mars => habits.core[role] += dt,
+                        Some(Region::Middle | Region::Pocket | Region::Landing(_)) => habits.middle[role] += dt,
                         Some(Region::Core) => habits.core[role] += dt,
                         Some(Region::Sapphire(_)) => habits.sapphire[role] += dt,
                         None => habits.bridge[role] += dt,
                     }
                     let still = went < 0.3 * dt;
-                    if at.distance(roundtown_net::ARENA_PADS[team]) < 2.5 {
+                    if at.distance(game.layout().pads[team]) < 2.5 {
                         habits.pad[role] += dt;
                     }
                     if goal == Goal::Idle {
@@ -8218,7 +8309,7 @@ mod tests {
                     }
                     // (In a stand's outline, which reaches a metre and a
                     // half from its middle.)
-                    let stands = [roundtown_net::ARENA_SHOPS[team], roundtown_net::ARENA_UPGRADE_SHOPS[team]];
+                    let stands = [game.layout().shops[team], game.layout().upgrade_shops[team]];
                     if still && stands.iter().any(|stand| stand.distance(at) < 1.6) {
                         habits.browsing[role] += dt;
                     }
@@ -8250,8 +8341,8 @@ mod tests {
                 match there {
                     Some(victim) => {
                         let hit_anchor = struck.contains(&victim)
-                            && at.distance(ARENA_ANCHORS[victim]) <= REACH + roundtown_net::ANCHOR_RADIUS + 0.3;
-                        let on_pad = at.distance(roundtown_net::ARENA_PADS[victim]) < 1.6;
+                            && at.distance(game.layout().anchors[victim]) <= REACH + roundtown_net::ANCHOR_RADIUS + 0.3;
+                        let on_pad = at.distance(game.layout().pads[victim]) < 1.6;
                         let (padded, anchored) = &mut raid_did[seat];
                         if hit_anchor && *padded && !*anchored {
                             told.asked.pad_then_anchor += 1;
@@ -8270,8 +8361,8 @@ mod tests {
                             && game.last_hit[other].is_some_and(|(hitter, when, _)| hitter == seat && (now - when).abs() < 1.5 * dt)
                     });
                     let hit_anchor = struck.contains(&victim)
-                        && at.distance(ARENA_ANCHORS[victim]) <= REACH + roundtown_net::ANCHOR_RADIUS + 0.3;
-                    let on_pad = at.distance(roundtown_net::ARENA_PADS[victim]) < 1.6;
+                        && at.distance(game.layout().anchors[victim]) <= REACH + roundtown_net::ANCHOR_RADIUS + 0.3;
+                    let on_pad = at.distance(game.layout().pads[victim]) < 1.6;
                     let did = if hit_someone {
                         Some(0)
                     } else if hit_anchor {
@@ -8311,7 +8402,7 @@ mod tests {
                         let at = game.at[seat].xz();
                         grid.height(at).and_then(|_| grid.region(at)) == own
                     };
-                    let by_pad = |seat: usize| game.at[seat].xz().distance(roundtown_net::ARENA_PADS[team]) < 2.5;
+                    let by_pad = |seat: usize| game.at[seat].xz().distance(game.layout().pads[team]) < 2.5;
                     told.habits.pair += dt;
                     if by_pad(one) && by_pad(other) {
                         told.habits.pair_pad += dt;
@@ -8341,13 +8432,15 @@ mod tests {
         // quickened their building.
         for &(from, to, times) in game.squad.begun() {
             let kind = match (from, to) {
-                (Region::Team(_), Region::Middle) => 0,
+                // (On Mars a team's way to the middle goes over its
+                // landing, and a way onto another's from theirs.)
+                (Region::Team(_), Region::Middle | Region::Landing(_)) => 0,
                 (Region::Team(_), Region::Sapphire(_)) => 1,
                 (Region::Middle, Region::Sapphire(_)) => 2,
-                (Region::Middle, Region::Team(_)) => 3,
+                (Region::Middle | Region::Landing(_), Region::Team(_)) => 3,
                 (Region::Sapphire(_), Region::Team(_)) => 4,
                 (Region::Team(_), Region::Team(_)) => 5,
-                (Region::Middle, Region::Core) | (Region::Core, Region::Middle) => 6,
+                (Region::Middle, Region::Core | Region::Landing(_)) | (Region::Core | Region::Landing(_), Region::Middle) => 6,
                 _ => 7,
             };
             told.habits.bridges[kind] += u32::from(times);
@@ -8367,7 +8460,12 @@ mod tests {
 
     /// The games of `seeds`, each told in a line.
     fn told(seeds: std::ops::Range<u64>) -> Vec<Chronicle> {
-        let games: Vec<Chronicle> = seeds.map(chronicle).collect();
+        told_on(seeds, test_map())
+    }
+
+    /// [`told`], on `map`.
+    fn told_on(seeds: std::ops::Range<u64>, map: ArenaMap) -> Vec<Chronicle> {
+        let games: Vec<Chronicle> = seeds.map(|seed| chronicle_on(seed, map)).collect();
         let time = |at: Option<f32>| at.map_or(String::from("   -"), |at| format!("{at:>4.0}"));
         println!("seed | joined to the middle | sapph | sword | upgr | anchors gone        | out                 | killed fell (early) (late) | off | idle | over winner");
         for game in &games {
@@ -8407,7 +8505,7 @@ mod tests {
 
     #[test]
     fn the_computer_s_players_play_whole_games_sensibly() {
-        let games = told(1..9);
+        let games = told_on(1..9, ArenaMap::Town);
         tell_habits(&games);
         let mut winners = [0u32; ARENA_TEAMS];
         for game in &games {
@@ -8476,12 +8574,15 @@ mod tests {
         // What one is on an island it raids for is not the same every
         // time: whoever is home, their anchor, what lies on their pad.
         // (The anchor first one time in sixteen until then, and the pad
-        // one in twenty.)
+        // one in twenty. The pad one in thirty at the least until the
+        // map's ring of later on 2026-12-11, whose dice give these eight
+        // games four in 144, where 32 games give one in twelve: one in
+        // forty since.)
         let count = |pick: &dyn Fn(&Habits) -> u32| games.iter().map(|game| pick(&game.habits)).sum::<u32>();
         let landings = count(&|habits| habits.landings);
         let [hit, anchor, pad, _] = [0, 1, 2, 3].map(|which| count(&|habits| habits.first[which]));
         assert!(landings >= 80, "{landings} islands stepped onto");
-        assert!(5 * hit >= landings && 20 * anchor >= landings && 30 * pad >= landings, "of {landings}: someone hit {hit}, the anchor {anchor}, on the pad {pad}");
+        assert!(5 * hit >= landings && 20 * anchor >= landings && 40 * pad >= landings, "of {landings}: someone hit {hit}, the anchor {anchor}, on the pad {pad}");
         // Anchors go to punches before they all break, a couple a game
         // (one game in two saw one go, until then), and not all of them
         // in every game: [`Skill::anchor_keen`] is what to turn.
@@ -8494,7 +8595,88 @@ mod tests {
         assert!(count(&|habits| habits.build_speed) >= 2, "their building quickened {} steps", count(&|habits| habits.build_speed));
         assert!(count(&|habits| habits.leaps.1) >= 4, "{} leap potions drunk", count(&|habits| habits.leaps.1));
         // The same dice, the same game.
-        let (one, other) = (chronicle(5), chronicle(5));
+        let (one, other) = (chronicle_on(5, ArenaMap::Town), chronicle_on(5, ArenaMap::Town));
+        assert_eq!((one.over, one.winner, one.killed, one.fell), (other.over, other.winner, other.killed, other.fell));
+    }
+
+    #[test]
+    fn the_computer_s_players_play_whole_games_on_mars_sensibly() {
+        // Hajun's second map (since later on 2026-12-11), held as the
+        // town's is, to its own numbers: what is good there is not what is
+        // good on the town's ([`roundtown_net::bots::Tactics::MARS`]). Over
+        // 64 games (seeds 100 to 163) as this was written: over at 741 s on
+        // average, none drawn, won by island 13, 15, 19 and 17; every team
+        // joined to the middle under the dome at 28 s on average, over its
+        // landing, and 15.5 amethyst a game taken off the middle's pad.
+        let games = told_on(1..9, ArenaMap::Mars);
+        tell_habits(&games);
+        let mut winners = [0u32; ARENA_TEAMS];
+        for game in &games {
+            let seed = game.seed;
+            // Every team's island is joined to the middle before long, over
+            // its landing, by its own bridges or someone else's; a smaller
+            // island is reached, arms bought and the teams' upgrades begun.
+            for team in 0..ARENA_TEAMS {
+                assert!(game.joined[team].is_some_and(|at| at < 330.0), "seed {seed}: team {team} joined at {:?}", game.joined[team]);
+            }
+            assert!(game.joined.iter().flatten().any(|at| *at < 60.0), "seed {seed}: nobody across in the first minute");
+            assert!(game.sapphire.is_some_and(|at| at < 240.0), "seed {seed}: a smaller island at {:?}", game.sapphire);
+            assert!(game.sword.is_some_and(|at| at < 120.0), "seed {seed}: a sword at {:?}", game.sword);
+            assert!(game.upgrade.is_some_and(|at| at < 300.0), "seed {seed}: an upgrade at {:?}", game.upgrade);
+            // Nobody walks off an edge, and nothing holds anybody fast: the
+            // walls round the middle and its five ways in, the landings,
+            // the stands turned with their islands.
+            assert_eq!(game.walked_off, 0, "seed {seed}");
+            assert_eq!(game.pinned, 0, "seed {seed}: one of them was held fast");
+            assert!(game.stalls <= 1, "seed {seed}: they got nowhere {} times", game.stalls);
+            for team in 0..ARENA_TEAMS {
+                assert!(game.anchor[team].is_none_or(|at| at >= 60.0), "seed {seed}: team {team}'s anchor at {:?}", game.anchor[team]);
+                assert!(game.out[team].is_none_or(|at| at >= 60.0), "seed {seed}: team {team} out at {:?}", game.out[team]);
+            }
+            assert!(game.over < 1200.0, "seed {seed}: over at {}", game.over);
+            if let Some(winner) = game.winner {
+                winners[usize::from(winner)] += 1;
+            }
+        }
+        // The middle is reached in every game, and its amethyst taken.
+        let cored = games.iter().filter(|game| game.core.is_some_and(|at| at < 600.0)).count();
+        let taken: u32 = games.iter().map(|game| game.core_taken).sum();
+        assert!(cored >= 7 && taken >= 48, "the middle joined to a landing in {cored} games of eight, {taken} amethyst taken off its pad");
+        println!("wins by team: {winners:?}");
+        assert!(winners.iter().filter(|wins| **wins > 0).count() >= 3, "{winners:?}");
+        // Out and about, as on the town's.
+        let sum = |pick: &dyn Fn(&Habits) -> [f32; 2]| games.iter().map(|game| pick(&game.habits)).fold(0.0, |sum, spent| sum + spent[0] + spent[1]);
+        let alive = sum(&|habits| habits.alive);
+        let pair = games.iter().map(|game| game.habits.pair).sum::<f32>();
+        let pair_pad = games.iter().map(|game| game.habits.pair_pad).sum::<f32>();
+        assert!(sum(&|habits| habits.pad) < 0.12 * alive, "by their pads {:.0}% of the time", 100.0 * sum(&|habits| habits.pad) / alive);
+        assert!(pair_pad < 0.03 * pair, "a team's two both by their pad {:.0}% of the time", 100.0 * pair_pad / pair);
+        let (home, bridged) = (sum(&|habits| habits.bridged_home), sum(&|habits| habits.bridged));
+        assert!(home < 0.6 * bridged, "on their islands {:.0}% of the time, with a way off them", 100.0 * home / bridged);
+        assert!(sum(&|habits| habits.browsing) > 0.06 * alive, "at their stands {:.0}% of the time", 100.0 * sum(&|habits| habits.browsing) / alive);
+        assert!(sum(&|habits| habits.scouting) > 0.02 * alive, "out looking about {:.0}% of the time", 100.0 * sum(&|habits| habits.scouting) / alive);
+        // What one goes for on an island it raids varies (over the 64:
+        // someone hit first 41% of the time, the anchor 33%, the pad 4%).
+        let count = |pick: &dyn Fn(&Habits) -> u32| games.iter().map(|game| pick(&game.habits)).sum::<u32>();
+        let landings = count(&|habits| habits.landings);
+        let [hit, anchor, pad, _] = [0, 1, 2, 3].map(|which| count(&|habits| habits.first[which]));
+        assert!(landings >= 80, "{landings} islands stepped onto");
+        assert!(5 * hit >= landings && 20 * anchor >= landings && 40 * pad >= landings, "of {landings}: someone hit {hit}, the anchor {anchor}, on the pad {pad}");
+        let broken = games.iter().map(|game| game.anchor.iter().filter(|at| at.is_some_and(|at| at < ANCHORS_BREAK - 1.0)).count()).sum::<usize>();
+        assert!((6..=26).contains(&broken), "{broken} anchors broken by punches in eight games");
+        // Their schemes as Mars has them: side doors off the smaller
+        // islands and second ways in off the landings, never straight
+        // across, which runs over a smaller island there (2.75 a game
+        // over the 64).
+        assert_eq!(count(&|habits| habits.bridges[5]), 0, "bridges straight across from one team's island to another's");
+        let schemes = count(&|habits| habits.bridges[3] + habits.bridges[4]);
+        assert!(schemes >= 8, "{schemes} bridges onto other teams' islands begun");
+        assert!(count(&|habits| habits.build_speed) >= 2, "their building quickened {} steps", count(&|habits| habits.build_speed));
+        assert!(count(&|habits| habits.leaps.1) >= 4, "{} leap potions drunk", count(&|habits| habits.leaps.1));
+        // No buses on Mars, and nobody run over.
+        assert!(games.iter().all(|game| game.squashes[0] == 0), "run over on a map with no buses");
+        // The same dice, the same game.
+        let (one, other) = (chronicle_on(5, ArenaMap::Mars), chronicle_on(5, ArenaMap::Mars));
         assert_eq!((one.over, one.winner, one.killed, one.fell), (other.over, other.winner, other.killed, other.fell));
     }
 
@@ -8841,7 +9023,7 @@ mod tests {
     /// `stands` puts each, and the computer in the rest: the fight just
     /// begun.
     fn with_people(seed: u64, people: &[usize], stands: impl Fn(usize) -> Vec3) -> Game {
-        let mut game = Game::new(4, Entity::PLACEHOLDER, seed);
+        let mut game = Game::new(4, Entity::PLACEHOLDER, seed, ArenaMap::Town);
         for &seat in people {
             game.put(seat, Entity::from_bits(seat as u64 + 1), person(seat as u64 + 1), false);
         }
@@ -8875,7 +9057,7 @@ mod tests {
         // Two people on team 0 who only stand in the middle of their
         // island: the worst defenders there could be.
         let home = |seat: usize| {
-            let (at, _) = arrival(Venue::Arena, seat);
+            let (at, _) = arrival(Venue::Arena(ArenaMap::Town), seat);
             at.with_y(ISLAND_TOP)
         };
         let (mut on_people, mut on_bots) = (0u32, 0u32);
@@ -8936,12 +9118,12 @@ mod tests {
     fn a_person_s_bot_teammate_comes_to_the_pad_for_what_lies_there_and_is_off_again() {
         use roundtown_net::bots::{Goal, Role};
         use roundtown_net::nav::Region;
-        use roundtown_net::{ARENA_PADS, PAD_TOP};
+        use roundtown_net::PAD_TOP;
         // A person in seat 0 who stands on their pad for the first twenty
         // seconds and in the middle of their island after, never going
         // near the pad again; the computer in seat 4 beside them. Seven
         // minutes of it, three times over.
-        let (pad, island) = (ARENA_PADS[0], ARENA_ISLANDS[0]);
+        let (pad, island) = (Layout::TOWN.pads[0], Layout::TOWN.islands[0]);
         let dt = 1.0 / 30.0;
         let (mut went_out, mut went_raiding, mut fetched) = (0, 0, 0);
         for seed in [9, 2, 5] {
@@ -9002,7 +9184,7 @@ mod tests {
                 } else {
                     stay = 0.0;
                 }
-                if at.distance(island) > ARENA_ISLAND_RADIUS + 1.0 {
+                if at.distance(island) > Layout::TOWN.island_radius + 1.0 {
                     away += dt;
                 }
             }
@@ -9527,7 +9709,7 @@ mod tests {
             world.entity_mut(game.seats[seat]).insert((
                 person(who),
                 Spot::of(stands(seat), Quat::IDENTITY),
-                Venue::Arena,
+                game.venue(),
                 Body::person(device, Who(who), room, seat as u8, None, 1_000, 0.0),
             ));
         }

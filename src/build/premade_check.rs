@@ -79,9 +79,9 @@ use crate::{LAND_STEP_UP, PLAYER_HEIGHT, PLAYER_RADIUS, rest};
 /// the dear ones. [`the_pieces_are_drawn_with_as_many_triangles_as_counted`]
 /// holds these to the models. The houses of three floors and more, and the
 /// furniture and things that came on 2026-11-25, are the town's plots'
-/// alone: nothing made-up stands any of them (an eight-floor house is
-/// 3,400 triangles).
-const TRIANGLES: [(&str, usize); 95] = [
+/// alone, and so are the bench and the planter since 2026-12-12: nothing
+/// made-up stands any of them (an eight-floor house is 3,400 triangles).
+const TRIANGLES: [(&str, usize); 97] = [
     ("square_house", 144),
     ("square_house_roofless", 72),
     ("square_house_two_floor", 544),
@@ -177,6 +177,8 @@ const TRIANGLES: [(&str, usize); 95] = [
     ("safe", 222),
     ("telescope", 734),
     ("chandelier", 1204),
+    ("bench", 288),
+    ("planter", 622),
 ];
 /// The most triangles one made-up plot is drawn with, and all 48 together:
 /// 5,000 and 190,000 until 2026-11-25, when the floors over the ground

@@ -1454,13 +1454,13 @@ mod tests {
         assert_eq!(kinds(shown(Tab::Inventory, Sort::Of(Group::Buildings), &bag)), [(LAMP, 1)]);
         assert_eq!(kinds(shown(Tab::Inventory, Sort::Of(Group::Vehicles), &bag)), [(CAR, 1)]);
         assert!(shown(Tab::Inventory, Sort::Of(Group::Cosmetics), &bag).is_empty());
-        // The shop: everything there is, 118 things since 2026-11-25, but
-        // the 21 houses since 2026-12-06 ([`HOUSES`], off), and what is
-        // owned.
+        // The shop: everything there is, 120 things since 2026-12-12 (118
+        // from 2026-11-25 until Hajun's bench and planter), but the 21
+        // houses since 2026-12-06 ([`HOUSES`], off), and what is owned.
         let houses = THINGS.iter().filter(|thing| roundtown_net::bag::is_house(thing.kind)).count();
         assert_eq!(houses, 21);
         assert_eq!(shown(Tab::Shop, Sort::All, &bag).len(), THINGS.len() - houses);
-        assert_eq!(shown(Tab::Shop, Sort::Of(Group::Buildings), &bag).len(), 95 - houses);
+        assert_eq!(shown(Tab::Shop, Sort::Of(Group::Buildings), &bag).len(), 97 - houses);
         assert_eq!(shown(Tab::Shop, Sort::Of(Group::Vehicles), &bag).len(), 23);
         assert_eq!(kinds(shown(Tab::Shop, Sort::Owned, &bag)), [(LAMP, 1), (CAR, 1)]);
         assert!(shown(Tab::Shop, Sort::Of(Group::Utilities), &bag).is_empty());

@@ -1425,7 +1425,7 @@ mod tests {
         assert_eq!(named(&world, body), "Hajun");
         // In a rated game with their own name on them, however they came
         // into it (a device back in its seat): by their rank.
-        *world.get_mut::<Venue>(body).unwrap() = Venue::Arena;
+        *world.get_mut::<Venue>(body).unwrap() = Venue::Arena(roundtown_net::ArenaMap::Town);
         world.run_system(system).expect("it runs");
         assert_eq!(named(&world, body), called.name);
         // Nothing is written while nothing changes.

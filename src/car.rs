@@ -40,7 +40,8 @@
 //! in front of it (`arena::squash`), and the server has no map to read a
 //! road off. They are numbered on from the town's
 //! (`roundtown_net::bridge_wars::FIRST_BUS`), stood on and ridden as the
-//! town's are, and stand on [`Venue::Arena`].
+//! town's are, and stand on Bridge Wars' first map, the one with roads
+//! ([`ROAD`]; Hajun's second, Mars, has none).
 
 use std::f32::consts::TAU;
 
@@ -107,6 +108,11 @@ impl Car {
 /// the rest), since the server has no model to read: the tests hold them
 /// to this file.
 pub(crate) const ARENA_BUS: &str = "mybuilds/bus.glb";
+
+/// The island Bridge Wars' buses go round, the one map of its two with a
+/// road round its middle (`roundtown_net::Layout::buses`): Hajun's first,
+/// `pvptownmap.glb`.
+pub(crate) const ROAD: Venue = Venue::Arena(roundtown_net::ArenaMap::Town);
 
 /// How Bridge Wars' buses are going in the game you are in, and how they
 /// have gone the last few seconds (since 2026-11-17,
@@ -688,7 +694,7 @@ pub(crate) fn drive(
     // Bridge Wars' buses are moved only while you are on their map: with
     // nobody there to see or meet them they are where the clock has them
     // all the same, the moment anyone is.
-    let in_the_arena = me.single().is_ok_and(|venue| *venue == Venue::Arena);
+    let in_the_arena = me.single().is_ok_and(|venue| *venue == ROAD);
     for (entity, car, hull, mut transform, mut driven, lapping, on) in &mut cars {
         let (place, distance, seconds, venue) = match lapping {
             Some(_) if !in_the_arena && on.is_some() => {
@@ -710,7 +716,7 @@ pub(crate) fn drive(
                     then,
                     clock: seconds,
                 };
-                (Lapping::place(&now), round, seconds, Venue::Arena)
+                (Lapping::place(&now), round, seconds, ROAD)
             }
             None => {
                 let Some(route) = route.as_ref() else {

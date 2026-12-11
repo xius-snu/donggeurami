@@ -371,8 +371,10 @@ mod tests {
 
     #[test]
     fn everything_that_stands_is_sold_for_what_it_is_worth_and_bought_back_for_all_of_it() {
+        // Every one of them, the bench and the planter too since 2026-12-12
+        // (95 until then): a game's shop is the town's.
         let things = bag::THINGS.iter().filter(|thing| thing.stands());
-        assert_eq!(things.clone().count(), 95);
+        assert_eq!(things.clone().count(), 97);
         for thing in things {
             assert_eq!(price(thing.kind), Some(thing.worth()));
         }

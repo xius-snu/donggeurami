@@ -115,15 +115,19 @@ pub(crate) fn is_material(name: &str, wanted: &str) -> bool {
 /// or one builder's plot in a game of it, by their seat. It is the same type
 /// the server sends, so that where it says someone is, is where they are drawn.
 pub(crate) use roundtown_net::Venue;
+use roundtown_net::ArenaMap;
 
 /// The islands there from the moment the app opens. A game's plots come and
 /// go with it. Not Blend In's, which is the town's own model, loaded once
 /// for the town, and is drawn with the town's own scenery ([`scenery`]).
-pub(crate) const LOADED: [Venue; 7] = [
+/// Both of Bridge Wars' maps (since later on 2026-12-11, [`ArenaMap`]), each
+/// game on one, kept apart as every island is, by its venue.
+pub(crate) const LOADED: [Venue; 8] = [
     Venue::Town,
     Venue::Home,
     Venue::Lobby,
-    Venue::Arena,
+    Venue::Arena(ArenaMap::Town),
+    Venue::Arena(ArenaMap::Mars),
     Venue::KnockOff,
     Venue::BridgeRace,
     Venue::LastStand,
@@ -132,16 +136,19 @@ pub(crate) const LOADED: [Venue; 7] = [
 /// The model of `venue`, under `assets/`: the town, `testhomemap.glb` for your
 /// home — the plain home with a room and a tall wall in it, to try the camera
 /// against — for every plot a copy of the plain home, without the room
-/// yours has, Bridge Wars' map (`arena`), and each of the four games' of
-/// 2026-11-18. Blend In's is the town's: [`Islands`] keeps the shape of
-/// each model, so that Blend In's is the town's, with nothing more to it.
+/// yours has, Bridge Wars' two maps (`arena`; Hajun's second,
+/// `pvptownmap2.glb`, Mars, since later on 2026-12-11), and each of the four
+/// games' of 2026-11-18. Blend In's is the town's: [`Islands`] keeps the
+/// shape of each model, so that Blend In's is the town's, with nothing more
+/// to it.
 pub(crate) fn model(venue: Venue) -> &'static str {
     match venue {
         Venue::Town | Venue::BlendIn => "roundtownmap.glb",
         Venue::Home => "testhomemap.glb",
         Venue::Plot(_) => "homemap.glb",
         Venue::Lobby => "lobbymap.glb",
-        Venue::Arena => "pvptownmap.glb",
+        Venue::Arena(ArenaMap::Town) => "pvptownmap.glb",
+        Venue::Arena(ArenaMap::Mars) => "pvptownmap2.glb",
         Venue::KnockOff => "iceisland.glb",
         Venue::BridgeRace => "bridgeracemap.glb",
         Venue::LastStand => "laststandmap.glb",
@@ -166,7 +173,7 @@ pub(crate) const LAND_TOP_OF_THE_ISLANDS: f32 = 0.25;
 /// border so u can still go in the ocean but not too far"; over the void
 /// for its first day), its ring the game's (`last_stand`).
 pub(crate) fn bottomless(venue: Venue) -> bool {
-    matches!(venue, Venue::Arena | Venue::BridgeRace)
+    matches!(venue, Venue::Arena(_) | Venue::BridgeRace)
 }
 
 /// How far up `venue`'s model is stood as it loads, in metres (Bridge Race's and Last
@@ -175,11 +182,14 @@ pub(crate) fn bottomless(venue: Venue) -> bool {
 /// that (a plank's top, a pad's, how far a body falls before it is dead), so they are stood
 /// as high, model and shape alike ([`spawn_island`]). A sea is the sky's to raise and
 /// lower (`sky::sea`), and stays where it is: Last Stand's sand stands 0.55 m out of it.
+/// So too Hajun's second map of Bridge Wars, Mars (since later on 2026-12-11), whose
+/// land is at 0 ([`ArenaMap::lift`]).
 pub(crate) fn lift(venue: Venue) -> f32 {
     match venue {
         Venue::BridgeRace => roundtown_net::bridge_race::LIFT,
         Venue::LastStand => roundtown_net::last_stand::LIFT,
-        Venue::Town | Venue::Home | Venue::Lobby | Venue::Plot(_) | Venue::Arena | Venue::BlendIn | Venue::KnockOff => 0.0,
+        Venue::Arena(map) => map.lift(),
+        Venue::Town | Venue::Home | Venue::Lobby | Venue::Plot(_) | Venue::BlendIn | Venue::KnockOff => 0.0,
     }
 }
 
@@ -188,14 +198,14 @@ pub(crate) fn lift(venue: Venue) -> f32 {
 /// 2026-11-18 on them were asked for so (Hajun: "similar controls and cam with bridge
 /// wars", "similar cam and controls with bridgewars").
 pub(crate) fn fights(venue: Venue) -> bool {
-    matches!(venue, Venue::Arena | Venue::BridgeRace | Venue::LastStand)
+    matches!(venue, Venue::Arena(_) | Venue::BridgeRace | Venue::LastStand)
 }
 
 /// Whether bridges are built by walking on `venue` (Arena, BridgeRace): Bridge Wars, and
 /// Bridge Race, which builds them as Bridge Wars does (Hajun: "Like King of the Ladder but
 /// with bridge building").
 pub(crate) fn bridged(venue: Venue) -> bool {
-    matches!(venue, Venue::Arena | Venue::BridgeRace)
+    matches!(venue, Venue::Arena(_) | Venue::BridgeRace)
 }
 
 /// Whose scenery is drawn on `venue`: the town's on BlendIn; its own elsewhere. A game of
@@ -1349,7 +1359,10 @@ mod venue_tests {
             assert_eq!(
                 (bottomless(venue), lifted, fights(venue), bridged(venue)),
                 match venue {
-                    Venue::Arena => (true, false, true, true),
+                    Venue::Arena(ArenaMap::Town) => (true, false, true, true),
+                    // Mars, lifted as Bridge Race's is (since later on
+                    // 2026-12-11).
+                    Venue::Arena(ArenaMap::Mars) => (true, true, true, true),
                     Venue::BridgeRace => (true, true, true, true),
                     // In the sea since the evening of 2026-11-18.
                     Venue::LastStand => (false, true, true, false),
@@ -1363,6 +1376,7 @@ mod venue_tests {
         // Lifted to where Bridge Wars' islands are.
         assert_eq!(bridge_race::LIFT, LAND_TOP_OF_THE_ISLANDS);
         assert_eq!(last_stand::LIFT, LAND_TOP_OF_THE_ISLANDS);
+        assert_eq!(lift(Venue::Arena(ArenaMap::Mars)), LAND_TOP_OF_THE_ISLANDS);
     }
 
     #[test]
@@ -1377,7 +1391,7 @@ mod venue_tests {
         let townsfolk = world.spawn((Venue::Town, Visibility::Inherited)).id();
         let bus = world.spawn((Venue::Town, Visibility::Inherited)).id();
         let player = world.spawn((Venue::BlendIn, Visibility::Hidden)).id();
-        let elsewhere = world.spawn((Venue::Arena, Scenery, Visibility::Inherited)).id();
+        let elsewhere = world.spawn((Venue::Arena(ArenaMap::Town), Scenery, Visibility::Inherited)).id();
         let shown = |world: &mut World| -> Vec<bool> {
             world.run_system_once(show_where_i_am).expect("it runs");
             [land, house, townsfolk, bus, player, elsewhere]

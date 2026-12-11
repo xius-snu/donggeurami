@@ -1619,7 +1619,7 @@ pub(crate) mod tests {
         // anywhere but the town where they always were.
         assert!(island::arrival(Venue::Town, 0).translation.xz().length() < 40.0);
         assert_eq!(roundtown_net::land::plot_at(island::arrival(Venue::Town, 0).translation.xz()), None);
-        assert_eq!(island::arrival_of_a_person(Venue::Arena, 3), island::arrival(Venue::Arena, 3));
+        assert_eq!(island::arrival_of_a_person(Venue::Arena(roundtown_net::ArenaMap::Town), 3), island::arrival(Venue::Arena(roundtown_net::ArenaMap::Town), 3));
         assert_eq!(island::arrival_of_a_person(Venue::Town, 60), island::arrival(Venue::Town, 60));
     }
 

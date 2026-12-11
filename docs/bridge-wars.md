@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+0000000000. Later on 2026-12-11 the minimap draws the island in the void; the map's dark ring round the void is in; and every game is played on one of two maps, thrown for each, the town's or Hajun's Mars, which the computer's players play as it wants
 000000000. On 2026-12-11 Bridge Wars is on Hajun's new map, the pond a void with an island in it whose amethyst generator is a fifth, which the computer's players bridge to; Fortify Anchor is not sold; and the builder's steps cost 3, 6 and 10 sapphire
 00000000. On 2026-12-08 the end of a game is a scoreboard of everyone, by their team's place and then their kills, with Exit and Play again and the town after 15 s; kills are counted; the places pay 1,000, 500, 250 and nothing
 0000000. On 2026-12-07 the trap's two models are in git, being Hajun's own; and the computer's players keep no further off a trap they cannot see
@@ -84,6 +85,148 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **Later on 2026-12-11 the minimap draws the island in the void round its
+  amethyst's mark; the map's dark ring round the void is in; and every game
+  of Bridge Wars is played on one of two maps, thrown for each game: the
+  town's, or Hajun's second, Mars, which the computer's players play as
+  its own map wants** (Hajun, the same evening: "on the minimap the 5th
+  amethyst purple dot, it seems like its floating in the air but there is
+  an isalnd so also put the small island on the minimap for the 5th
+  ameythst"; "also i just added a small change to the pvpmap so it has a
+  dark inner outline near the center void"; and "i also added pvptownmap2
+  for bridgewars. make every gen/spawnpoint work similar to pvptownmap.
+  and make it so that each bridgewar game, it will choose random between
+  pvptownmap or pvptownmap2, and also make the bots work for this map too
+  - u might need map specific/map dependent bot gameplay specs cuz the 2
+  map is different in what is good strategy and what is good playstyle
+  etc."). Protocol 33, built into APK 89 with the bench and the planter
+  of 2026-12-12 and pushed before the server took it, Hajun's order;
+  when it did, `docs/online.md` says.
+  - **The minimap's island in the void** (`minimap::CORE_DRAWN`): it is
+    12 m across, and its amethyst's mark 16.5 m on the minimap's scale,
+    which covered it whole, so that the mark hung over the void: it is
+    drawn as big as a smaller island, 24 m across, round its mark, where
+    the map has land there (`grow_the_core`; the town's map alone).
+  - **The ring** (Hajun's export of 23:07): the path's inner edge 0.29 m
+    further out, 27.74 m from the middle where it was 27.46, and on it a
+    dark ring 0.22 m wide, 3 cm over the path (`Circle.009`, the `road`
+    material). The bots' grid baked again from it: the edge they walk to
+    moved out with it (50 m² less of the middle walked), the spans the
+    same (44.6 m to the middle, 22.6 m in to the island).
+  - **Two maps** (`docs/bridge-wars-map.md`, the top entry):
+    `roundtown_net::ArenaMap`, `Town` and `Mars`; `Venue::Arena` carries
+    which (`Venue::Arena(ArenaMap)`), so that each map is an island of its
+    own as it loads, both at the origin and kept apart as every venue is
+    (`assets/pvptownmap2.glb` and its `.blend`, as Hajun left
+    them). Everything the game and the server went by that was the
+    town's map's (the islands, anchors, pads, shops, arrivals, the
+    zombies' places, the generators, the grid) is a `Layout` of each
+    map's (`Layout::TOWN`, `Layout::MARS`), and every rule that used them
+    takes the game's (`bridge_wars::generator(layout, ..)`,
+    `Mint::new(map, ..)`, `Wards::shoot`, `Outfits::tick`, `at_a_shop`,
+    `zombie_spot`...).
+    - **Thrown for each game**, half and half, as it is opened: online by
+      the server (`arena::thrown_map`), which says which as it seats
+      everyone and puts anyone back (`Tell::Seated { seat, map }`,
+      `Tell::Back { .., map }`), offline by the device; `RT_ARENA_MAP=
+      town|mars` in either's env says which (never on the VM unasked; the
+      server's tests go by `RT_MAP`).
+    - **Mars has no buses**: the town's map's ring of roads alone has
+      them (`Layout::buses`; `car::ROAD`); the computer's players mind
+      none there.
+    - **The minimap** has a picture of each map, Mars's drawn twice as big
+      (`minimap::half`, 72 m each way against 150), its own islands lined
+      and its own nine generators marked.
+    - **Mars's teams' pads lie at 45°** with their islands: what comes up
+      on one comes up square to it (`Layout::pad_turn`,
+      `bridge_wars::pad_turn`), its words over and under it clear of its
+      corner; **its shops' outlines too**, and a shop opens as you step
+      into the outline itself, not into the box square to the world round
+      it, half a metre bigger each way (`market::Zone::turn`, found from
+      the outline's corners).
+    - **The bots' map of each** (`shared/src/arena.nav`,
+      `shared/src/mars.nav`, the format `RTNAV3`, a byte for the map):
+      Mars's thirteen lands, a landing of its own before each team's
+      island (`Region::Landing`) and no island in a void, baked by the same
+      test (`RT_BAKE_NAV=1 cargo test --lib nav_bake`), which holds the
+      walls round its middle and their five ways in to be walls and the
+      dome over them no floor. A thrown thing looks for its ground from 2
+      m over its thrower's feet, so that none comes down on the dome.
+    - **The search's bar and the black screen** went by where Bridge
+      Wars is played being the town's map: on Mars the bar ("Game Found!
+      (8/8)", Cancel) stood over the waiting room's countdown and the
+      fight, and the black screen lifted only as it gives up waiting, as
+      one copy against a server on this PC showed; both go by
+      `Venue::plays` now, either map (`search::tick`, `games::landed`,
+      a test each).
+  - **The computer's players on Mars** (`shared/src/bots.rs`, `Tactics`,
+    `Tactics::of(map)`): the same brain, its leanings by map, every one of
+    the town's one, which leaves that map's games as they were (its eight
+    games of the whole-games test came out to the number as before them).
+    Mars's, all mine: an opening to a smaller island 1.8 times as likely
+    and a late one half as likely (`openings`), its smaller islands being
+    39 m of void from a team's island (75 on the town's), two buys of
+    bridge; the bridge to a smaller island always from the team's own
+    island (`sapphire_from_home`), the middle as far from those and
+    further from home; the way to the middle over the team's landing
+    (`way_on`), whose amethyst is theirs to take as their pad's is; a side
+    door, from a smaller island onto the next team's, 1.6 times as likely,
+    and straight across never (`schemes`; `Squad::scheme` gives it no
+    place on Mars rather than no odds, so that the town's games roll as
+    they did), it running over the smaller island between; a second way
+    in coming ashore 4 to 5.5 m to one side of the first, not 6.5 to 8.5
+    (`flank`), the islands and landings being smaller. Over 64 games
+    (seeds 100 to 163): over at 741 s on average, none drawn, won by
+    island 13, 15, 19 and 17; every team joined to the middle at 28 s on
+    average, over its landing, and 15.5 amethyst a game taken off the
+    middle's pad; nobody got nowhere, was held fast or walked off an
+    edge; 1.70 anchors a game broken by punches before ten minutes; 30.2
+    killed and 32.6 fallen a game before ten minutes, where the town's
+    has 22.8 and 15.4, its islands being small with the void all round;
+    openings to the middle won 25% of their games, to a smaller island
+    26%, late ones 22% (the first 32 games had a smaller island winning
+    39%, which I nearly followed and which 64 showed to be chance: the
+    openings were left as they were).
+    - The whole-games test holds them to it on Mars as on the town's
+      (`the_computer_s_players_play_whole_games_on_mars_sensibly`, eight
+      games, its bars from the 64): every team joined by 330 s, the middle
+      joined in seven games of eight at the least and 48 amethyst taken off
+      it, never straight across, eight bridges onto other teams' islands
+      begun at the least, nobody run over.
+    - **The town's test** after the map's ring: the eight games' dice
+      moved with the grid, and the pad came first in 4 of 144 landings,
+      under the bar of one in thirty; 32 games give one in twelve, and the
+      bar is one in forty since, on both maps (Mars: one in 25 over the
+      64).
+  - **The computer's players called alike** (found by the copy against a
+    server here, two Bbori and two Jelly in one game): a name was kept
+    from two of them by its being the start of nobody's, which a rank in
+    front has never been since 2026-11-30 ("Silver Bbori"); it is a word
+    of nobody's now (`bot_member`, a test of 300 games).
+  - **Protocol 33** (`PROTOCOL_VERSION`): `Tell::Seated` and `Tell::Back`
+    say which map, a field more: APK 88 and older are told to update.
+  - **Checked**: 780, 406 and 206 unit tests (the game, `shared/`, the
+    server), and the iPhone's type-check; whole games, 32 and 64 on Mars,
+    32 on the town's; both grids baked, Mars's drawn and looked at, the
+    town's compared with APK 88's square by square; run hidden on the
+    desktop by day: a game of the computer's watched offline on Mars from
+    the waiting room to a landing and the middle under the dome, a death
+    there and its player back on its island, the turned stands, pads and
+    outlines, what comes up lying on the pads; and one copy against a
+    server on this PC throwing Mars, seated on it, the fight and its chat,
+    twice, the second after the search's and the names' fixes, with the
+    bar gone and every name its own. **None of it seen on a phone.**
+  - **Mine**: team 0, red, on the island of Hajun's `gen1`, at the top
+    left, the rest clockwise on the screen (red is `gen3`'s on the
+    town's, at the bottom); Mars stood 0.25 m up as it loads, to the
+    town's heights; half and half; the name Mars; the zombies' places on
+    the landings, 3 m off their pads; the minimap's 72 m and no island
+    grown on Mars's; the smaller islands' 7.4 m; the grid's reach, 72 m;
+    the protocol bumped, and `RT_ARENA_MAP` and `RT_MAP`; every number of
+    `Tactics::MARS`; buses on the town's map alone; the laser going by the
+    town's map with no game; a shop's turn found from its outline's
+    corners; a pad's spread turned with it and its words kept off its
+    corner; the bars of both tests; the names' fix; the sheet's line.
 - **On 2026-12-11 Bridge Wars is on Hajun's new map, the pond a void
   with an island in it whose amethyst generator is a fifth, which the
   computer's players bridge to; Fortify Anchor is not sold; and the

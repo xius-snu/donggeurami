@@ -30,13 +30,27 @@
 //! so that none of the island is covered. The four smaller islands and
 //! the middle are no team's and have none (mine). With [`BRIDGES`] on, a
 //! bridge built off an island is drawn over its line where it leaves.
+//!
+//! **The island in the void is drawn as big as a smaller island**
+//! ([`CORE_DRAWN`], since later on 2026-12-11; Hajun: "on the minimap the
+//! 5th amethyst purple dot, it seems like its floating in the air but
+//! there is an isalnd so also put the small island on the minimap for the
+//! 5th ameythst"): it is 12 m across and its amethyst's mark 16.5, which
+//! covered it whole, so that the mark looked to hang over the void.
+//!
+//! **Each of the two maps has a picture of its own** (since later on
+//! 2026-12-11, Hajun's second map, Mars, a game being played on either):
+//! each drawn once as it is read, at a scale of its own ([`half`]: Mars
+//! is half as wide, and drawn twice as big), with its own islands lined
+//! and its own generators marked; the one up is the map you are on
+//! ([`draw_land`]).
 
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use roundtown_net::bridge_wars::{GENERATORS, generator, steady};
-use roundtown_net::{ARENA_ISLAND_RADIUS, ARENA_ISLANDS};
+use roundtown_net::{ArenaMap, Layout, MIDDLE_PAD};
 
 use crate::arena::Fighting;
 use crate::bridge::Bridges;
@@ -47,9 +61,16 @@ use crate::{Dead, Player, Team, WalkCycle};
 
 /// How many pixels across the picture is.
 const SIZE: u32 = 256;
-/// How far from the middle of the map the picture reaches, in metres, each
-/// way: the islands' far edges are 140.4 m out.
-const HALF: f32 = 150.0;
+/// How far from the middle of `map` its picture reaches, in metres, each
+/// way: on the town's, the islands' far edges are 140.4 m out; on Mars,
+/// the smaller islands' 67.1 and the teams' 66.6, and its picture has as
+/// much room round them (mine).
+fn half(map: ArenaMap) -> f32 {
+    match map {
+        ArenaMap::Town => 150.0,
+        ArenaMap::Mars => 72.0,
+    }
+}
 /// How high over the ground a triangle may be and still be drawn as land,
 /// in metres: the islands' tops are 0.25 m up, the barrels on them 1.43
 /// (their desks 1.15, until the map of 2026-11-11); the market stands'
@@ -73,9 +94,23 @@ const MARK: f32 = 5.5;
 /// 3, 3.5 and 4, looked at as a phone draws them, at three quarters size,
 /// the thinnest whose yellow still reads against the land's sand.
 const OUTLINE: f32 = 3.5;
-/// How far past its island's own reach (`ARENA_ISLAND_RADIUS`) land is
+/// How far past its island's own reach (`Layout::island_radius`) land is
 /// still that island's, in metres: its edge is where the map has it.
 const ISLAND_SLACK: f32 = 4.0;
+/// How far out from the middle of the map the island in the void is drawn,
+/// in metres, as a disc in the land's colour over whatever of it the map
+/// has ([`land_picture`]; since later on 2026-12-11): as far as a smaller
+/// island reaches, so that its amethyst's mark ([`MARK`]) sits on land
+/// with as much of it showing round the mark as a sapphire mark has round
+/// it. Drawn as it is, 6 m out, it was all under the mark. Mine: as big as
+/// a smaller island, where it is half as big; the void round it, out to
+/// the path 27.5 m out, still shows. The town's map's alone: Mars's middle
+/// island is bigger than its mark already.
+const CORE_DRAWN: f32 = Layout::TOWN.sapphire_radius;
+/// How far from the island in the void's middle land of the map is that
+/// island's, in metres, for drawing it bigger only where a map has it: it
+/// reaches 6 m out, and the path round the void begins 27.5 m out.
+const CORE_REACH: f32 = 9.0;
 /// Whether the bridges are drawn on the map, in the planks' colour, over
 /// the land ([`draw_bridges`]). They were from 2026-11-09 (Hajun: "the
 /// full map in top down view including the live bridges") until
@@ -89,8 +124,11 @@ const BRIDGES: bool = false;
 #[derive(Resource)]
 pub(crate) struct Minimap {
     pub(crate) image: Handle<Image>,
-    /// The land alone, to draw the bridges over again.
-    land: Option<Vec<u8>>,
+    /// Each map's land alone, by map (`ArenaMap::index`), to put up as you
+    /// go onto it and to draw the bridges over again.
+    lands: [Option<Vec<u8>>; ArenaMap::ALL.len()],
+    /// Which map's is up, if any has been.
+    shown: Option<ArenaMap>,
     /// Which bridges were last drawn (`Bridges::version`).
     drawn: u32,
 }
@@ -126,7 +164,8 @@ pub(crate) fn plugin(app: &mut App) {
     let handle = app.world_mut().resource_mut::<Assets<Image>>().add(image);
     app.insert_resource(Minimap {
         image: handle,
-        land: None,
+        lands: Default::default(),
+        shown: None,
         drawn: u32::MAX,
     })
     .add_systems(
@@ -135,16 +174,26 @@ pub(crate) fn plugin(app: &mut App) {
     );
 }
 
-/// Where a point `at` on the ground is in the picture, in pixels from its
-/// top left, which is the map's north-west: the picture's top is north,
-/// the game's -Z.
-fn pixel(at: Vec2) -> Vec2 {
-    (at + Vec2::splat(HALF)) / (2.0 * HALF) * SIZE as f32
+/// Where a point `at` on the ground of `map` is in its picture, in pixels
+/// from its top left, which is the map's north-west: the picture's top is
+/// north, the game's -Z.
+fn pixel(map: ArenaMap, at: Vec2) -> Vec2 {
+    (at + Vec2::splat(half(map))) / (2.0 * half(map)) * SIZE as f32
 }
 
 /// The same, as a share of the picture, for a node over it.
-fn share(at: Vec2) -> Vec2 {
-    (at + Vec2::splat(HALF)) / (2.0 * HALF) * 100.0
+fn share(map: ArenaMap, at: Vec2) -> Vec2 {
+    (at + Vec2::splat(half(map))) / (2.0 * half(map)) * 100.0
+}
+
+/// Which map the picture is of: the one you are on, `here`, in a game of
+/// Bridge Wars; and otherwise the one it was of, `was` (the town's at
+/// first).
+fn map_of(here: Option<&Venue>, was: Option<ArenaMap>) -> ArenaMap {
+    match here {
+        Some(Venue::Arena(map)) => *map,
+        _ => was.unwrap_or_default(),
+    }
 }
 
 /// A colour as the picture's bytes.
@@ -178,11 +227,11 @@ fn fill(data: &mut [u8], corners: &[Vec2], colour: [u8; 4]) {
     }
 }
 
-/// The picture of the land, from every triangle of the map, `corners`:
+/// The picture of the land of `map`, from every triangle of it, `corners`:
 /// each that faces up and lies low filled in `land`, the rest left clear
 /// for the background behind the picture (`hud`); and round each team's
 /// island a line in its team's colour (`team`, [`outline_islands`]).
-fn land_picture(corners: &[[Vec3; 3]], land: [u8; 4], team: impl Fn(usize) -> [u8; 4]) -> Vec<u8> {
+fn land_picture(map: ArenaMap, corners: &[[Vec3; 3]], land: [u8; 4], team: impl Fn(usize) -> [u8; 4]) -> Vec<u8> {
     // Clear, in the land's own colour, so that the land's edge, drawn
     // between a pixel of it and a clear one, shades to nothing rather
     // than to black.
@@ -192,10 +241,33 @@ fn land_picture(corners: &[[Vec3; 3]], land: [u8; 4], team: impl Fn(usize) -> [u
         if normal.y <= 0.0 || a.y.max(b.y).max(c.y) > LAND_TOP {
             continue;
         }
-        fill(&mut data, &[pixel(a.xz()), pixel(b.xz()), pixel(c.xz())], land);
+        fill(&mut data, &[pixel(map, a.xz()), pixel(map, b.xz()), pixel(map, c.xz())], land);
     }
-    outline_islands(&mut data, OUTLINE, team);
+    if map == ArenaMap::Town {
+        grow_the_core(&mut data, land);
+    }
+    outline_islands(map, &mut data, OUTLINE, team);
     data
+}
+
+/// Draws the island in the void of the town's map as big as a smaller
+/// island ([`CORE_DRAWN`]), over a picture of its land, if the map has
+/// land there ([`CORE_REACH`]): as it is, its amethyst's mark covered it.
+fn grow_the_core(data: &mut [u8], land: [u8; 4]) {
+    let map = ArenaMap::Town;
+    let core = map.layout().amethyst_pads[MIDDLE_PAD];
+    let (middle, reach) = (pixel(map, core), CORE_REACH / (2.0 * half(map)) * SIZE as f32);
+    let there = data.chunks_exact(4).enumerate().any(|(k, colour)| {
+        let at = Vec2::new((k as u32 % SIZE) as f32 + 0.5, (k as u32 / SIZE) as f32 + 0.5);
+        colour[3] != 0 && at.distance(middle) <= reach
+    });
+    if !there {
+        return;
+    }
+    let round: Vec<Vec2> = (0..64)
+        .map(|k| pixel(map, core + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 64.0) * CORE_DRAWN))
+        .collect();
+    fill(data, &round, land);
 }
 
 /// Draws a line round each team's island in its team's colour (`team`, by
@@ -204,9 +276,10 @@ fn land_picture(corners: &[[Vec3; 3]], land: [u8; 4], team: impl Fn(usize) -> [u
 /// of that island's land. Outside the land is what can be come to from the
 /// picture's edge without crossing any, so that a gap in an island, under
 /// something tall that is not drawn as land, is left as it is; and an
-/// island's land is what lies within its reach of its middle
-/// (`ARENA_ISLANDS`, `ARENA_ISLAND_RADIUS`, and [`ISLAND_SLACK`]).
-fn outline_islands(data: &mut [u8], thick: f32, team: impl Fn(usize) -> [u8; 4]) {
+/// island's land is what lies within its reach of its middle, on `map`
+/// (`Layout::islands`, `Layout::island_radius`, and [`ISLAND_SLACK`]).
+fn outline_islands(map: ArenaMap, data: &mut [u8], thick: f32, team: impl Fn(usize) -> [u8; 4]) {
+    let layout = map.layout();
     let size = SIZE as i32;
     let at = |x: i32, y: i32| (y * size + x) as usize;
     let land: Vec<bool> = data.chunks_exact(4).map(|pixel| pixel[3] != 0).collect();
@@ -222,9 +295,9 @@ fn outline_islands(data: &mut [u8], thick: f32, team: impl Fn(usize) -> [u8; 4])
     let reach = thick.ceil() as i32;
     // (All of them found before any is drawn: a line is not land.)
     let mut lines = Vec::new();
-    for (number, middle) in ARENA_ISLANDS.iter().enumerate() {
-        let middle = pixel(*middle);
-        let far = (ARENA_ISLAND_RADIUS + ISLAND_SLACK) / (2.0 * HALF) * SIZE as f32;
+    for (number, middle) in layout.islands.iter().enumerate() {
+        let middle = pixel(map, *middle);
+        let far = (layout.island_radius + ISLAND_SLACK) / (2.0 * half(map)) * SIZE as f32;
         let its = |x: i32, y: i32| {
             x >= 0
                 && y >= 0
@@ -254,22 +327,40 @@ fn outline_islands(data: &mut [u8], thick: f32, team: impl Fn(usize) -> [u8; 4])
     }
 }
 
-/// Draws the land once the map has been read ([`land_picture`]).
-fn draw_land(islands: Res<Islands>, mut minimap: ResMut<Minimap>, mut images: ResMut<Assets<Image>>) {
-    if minimap.land.is_some() {
+/// Draws each map's land once it has been read ([`land_picture`]), and
+/// puts up the picture of the one you are on ([`map_of`]) as you go onto
+/// it.
+fn draw_land(
+    islands: Res<Islands>,
+    me: Query<&Venue, With<Player>>,
+    mut minimap: ResMut<Minimap>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    for map in ArenaMap::ALL {
+        if minimap.lands[map.index()].is_some() {
+            continue;
+        }
+        let Some(corners) = islands.corners(Venue::Arena(map)) else {
+            continue;
+        };
+        let colours = ui().colours.arena;
+        minimap.lands[map.index()] = Some(land_picture(map, corners, bytes(colours.map_land), |team| {
+            bytes(colours.team(team as u8))
+        }));
+        info!("the minimap of {map:?} is drawn from {} triangles", corners.len());
+    }
+    let map = map_of(me.single().ok(), minimap.shown);
+    if minimap.shown == Some(map) {
         return;
     }
-    let Some(corners) = islands.corners(Venue::Arena) else {
+    let Some(data) = minimap.lands[map.index()].clone() else {
         return;
     };
-    let colours = ui().colours.arena;
-    let data = land_picture(corners, bytes(colours.map_land), |team| bytes(colours.team(team as u8)));
     if let Some(mut image) = images.get_mut(&minimap.image) {
-        image.data = Some(data.clone());
+        image.data = Some(data);
     }
-    minimap.land = Some(data);
+    minimap.shown = Some(map);
     minimap.drawn = u32::MAX;
-    info!("the minimap is drawn from {} triangles", corners.len());
 }
 
 /// Draws the bridges over the land again whenever they change, or the
@@ -282,19 +373,20 @@ fn draw_bridges(
     mut images: ResMut<Assets<Image>>,
 ) {
     if changed.is_changed() && !changed.is_added() {
-        minimap.land = None;
+        minimap.lands = Default::default();
+        minimap.shown = None;
         return;
     }
     if !BRIDGES || minimap.drawn == bridges.version {
         return;
     }
-    let Some(land) = minimap.land.clone() else {
+    let Some((map, Some(land))) = minimap.shown.map(|map| (map, minimap.lands[map.index()].clone())) else {
         return;
     };
     let mut data = land;
     let plank = bytes(ui().colours.arena.plank);
     for quad in bridges.quads() {
-        fill(&mut data, &quad.map(pixel), plank);
+        fill(&mut data, &quad.map(|corner| pixel(map, corner)), plank);
     }
     if let Some(mut image) = images.get_mut(&minimap.image) {
         image.data = Some(data);
@@ -304,20 +396,33 @@ fn draw_bridges(
 
 /// Marks each sapphire and each amethyst generator on the map as the map
 /// is put on the screen (`hud` puts it up afresh with the bar, as the
-/// file's colours change too): the picture of what it makes, in the
-/// item's colour, small enough to sit inside the smaller islands
-/// ([`MARK`]), with its middle on the generator's pad.
+/// file's colours change too), and again as the picture is of another map
+/// ([`Minimap::shown`]): the picture of what it makes, in the item's
+/// colour, small enough to sit inside the smaller islands ([`MARK`]), with
+/// its middle on the generator's pad.
 fn mark_generators(
-    nodes: Query<Entity, Added<MinimapNode>>,
+    minimap: Res<Minimap>,
+    nodes: Query<Entity, With<MinimapNode>>,
+    added: Query<(), Added<MinimapNode>>,
+    marks: Query<Entity, With<GeneratorMark>>,
+    mut marked: Local<Option<ArenaMap>>,
     mut images: ResMut<Assets<Image>>,
     mut commands: Commands,
 ) {
+    let map = minimap.shown.unwrap_or_default();
+    if added.is_empty() && *marked == Some(map) {
+        return;
+    }
+    *marked = Some(map);
+    for mark in &marks {
+        commands.entity(mark).despawn();
+    }
     let colours = ui().colours.arena;
     for node in &nodes {
         // One picture to an item, shared by its four generators.
         let mut pictures = Vec::new();
         for index in 0..GENERATORS {
-            let (item, pad) = generator(index);
+            let (item, pad) = generator(map.layout(), index);
             if !steady(item) {
                 continue;
             }
@@ -329,7 +434,7 @@ fn mark_generators(
                     picture
                 }
             };
-            let place = share(pad);
+            let place = share(map, pad);
             commands.entity(node).with_child((
                 GeneratorMark,
                 ImageNode::new(picture).with_color(colours.item(item)),
@@ -355,6 +460,7 @@ fn mark_generators(
 /// who was with you.
 fn place_dots(
     fighting: Res<Fighting>,
+    minimap: Res<Minimap>,
     me: Query<(Entity, &Transform, &Venue, Option<&Team>, Has<Dead>), With<Player>>,
     others: Query<(Entity, &Transform, &Team, Has<Dead>), (With<WalkCycle>, Without<Player>)>,
     nodes: Query<Entity, With<MinimapNode>>,
@@ -367,7 +473,8 @@ fn place_dots(
     let Ok((you, at, &here, team, dead)) = me.single() else {
         return;
     };
-    let in_arena = here == Venue::Arena;
+    let in_arena = here.is_arena();
+    let map = map_of(Some(&here), minimap.shown);
     // Everyone a dot is for, and where they stand.
     let mut bodies: Vec<(Entity, Vec2, bool, bool)> = vec![(you, at.translation.xz(), true, dead || !in_arena)];
     if in_arena && fighting.teams_out && let Some(mine) = team {
@@ -380,7 +487,7 @@ fn place_dots(
     }
     let colours = ui().colours.arena;
     for &(body, at, mine, hidden) in &bodies {
-        let place = share(at);
+        let place = share(map, at);
         let shown = if hidden { Visibility::Hidden } else { Visibility::Inherited };
         match dots.iter_mut().find(|(_, dot, ..)| dot.of == body) {
             Some((_, _, mut node, mut visibility)) => {
@@ -426,12 +533,18 @@ mod tests {
     fn the_picture_has_north_at_the_top_and_the_islands_on_it() {
         // The island at the game's -Z, the north one, is near the top of
         // the picture; the one at +X at its right.
-        let north = pixel(Vec2::new(0.0, -130.0));
+        let north = pixel(ArenaMap::Town, Vec2::new(0.0, -130.0));
         assert!(north.y < SIZE as f32 * 0.1 && (north.x - SIZE as f32 * 0.5).abs() < 1.0, "{north}");
-        let east = pixel(Vec2::new(130.0, 0.0));
+        let east = pixel(ArenaMap::Town, Vec2::new(130.0, 0.0));
         assert!(east.x > SIZE as f32 * 0.9, "{east}");
-        let middle = share(Vec2::ZERO);
-        assert!((middle - Vec2::splat(50.0)).length() < 1e-4);
+        // Mars's, half as wide, twice as big: its island to the north-west
+        // in the top left quarter, toward the corner.
+        let north_west = pixel(ArenaMap::Mars, Vec2::splat(-56.569));
+        assert!(north_west.max_element() < SIZE as f32 * 0.15, "{north_west}");
+        for map in ArenaMap::ALL {
+            let middle = share(map, Vec2::ZERO);
+            assert!((middle - Vec2::splat(50.0)).length() < 1e-4);
+        }
         // A triangle fills the pixels inside it and no others.
         let mut data = vec![0u8; (SIZE * SIZE * 4) as usize];
         fill(&mut data, &[Vec2::new(10.0, 10.0), Vec2::new(30.0, 10.0), Vec2::new(10.0, 30.0)], [255, 255, 255, 255]);
@@ -447,26 +560,31 @@ mod tests {
 
     #[test]
     fn each_team_s_island_has_a_thin_line_round_it_in_its_team_s_colour() {
+        ArenaMap::ALL.into_iter().for_each(each_team_s_island_has_a_thin_line_round_it_in_its_team_s_colour_on);
+    }
+
+    fn each_team_s_island_has_a_thin_line_round_it_in_its_team_s_colour_on(arena: ArenaMap) {
         // The map as it is, drawn as the game draws it, the land white
         // and each team's line a colour of its own.
-        let parts = crate::island::glb::read("pvptownmap.glb");
+        let parts = crate::island::glb::read_venue(Venue::Arena(arena));
+        let layout = arena.layout();
         let corners: Vec<[Vec3; 3]> = parts.iter().filter(|part| !part.skinned).flat_map(|part| part.triangles.iter().copied()).collect();
         let (land, lines) = ([255u8, 255, 255, 255], [[255u8, 0, 0, 255], [0, 0, 255, 255], [0, 255, 0, 255], [255, 255, 0, 255]]);
-        let data = land_picture(&corners, land, |team| lines[team]);
+        let data = land_picture(arena, &corners, land, |team| lines[team]);
         let pixels: Vec<[u8; 4]> = data.chunks_exact(4).map(|pixel| [pixel[0], pixel[1], pixel[2], pixel[3]]).collect();
         let middle_of = |k: usize| Vec2::new((k as u32 % SIZE) as f32 + 0.5, (k as u32 / SIZE) as f32 + 0.5);
-        let metres = 2.0 * HALF / SIZE as f32;
+        let metres = 2.0 * half(arena) / SIZE as f32;
         for (team, line) in lines.iter().enumerate() {
-            let island = pixel(ARENA_ISLANDS[team]);
+            let island = pixel(arena, layout.islands[team]);
             let drawn: Vec<Vec2> = (0..pixels.len()).filter(|&k| pixels[k] == *line).map(middle_of).collect();
             // A ring of it: about as many pixels as a line that thick
             // round a disc that big comes to, all of them just outside
             // the island's edge, and all the way round it.
-            let round = std::f32::consts::TAU * (ARENA_ISLAND_RADIUS / metres + OUTLINE * 0.5) * OUTLINE;
+            let round = std::f32::consts::TAU * (layout.island_radius / metres + OUTLINE * 0.5) * OUTLINE;
             assert!((drawn.len() as f32) > round * 0.6 && (drawn.len() as f32) < round * 1.6, "team {team}: {} pixels, about {round} looked for", drawn.len());
             for at in &drawn {
                 let out = at.distance(island) * metres;
-                assert!(out > ARENA_ISLAND_RADIUS - 2.5 && out < ARENA_ISLAND_RADIUS + ISLAND_SLACK + (OUTLINE + 1.0) * metres, "team {team}: a pixel of its line {out} m from its middle");
+                assert!(out > layout.island_radius - 2.5 && out < layout.island_radius + ISLAND_SLACK + (OUTLINE + 1.0) * metres, "team {team}: a pixel of its line {out} m from its middle");
             }
             for eighth in 0..8 {
                 let way = Vec2::from_angle(eighth as f32 * std::f32::consts::FRAC_PI_4);
@@ -482,13 +600,13 @@ mod tests {
         for (k, pixel_) in pixels.iter().enumerate() {
             assert!(*pixel_ == land || pixel_[3] == 0 || lines.contains(pixel_), "{pixel_:?}");
             if lines.contains(pixel_) {
-                let at = (middle_of(k) / SIZE as f32 - Vec2::splat(0.5)) * 2.0 * HALF;
-                assert!(ARENA_ISLANDS.iter().any(|island| island.distance(at) < ARENA_ISLAND_RADIUS + ISLAND_SLACK + 6.0), "a line at {at}");
+                let at = (middle_of(k) / SIZE as f32 - Vec2::splat(0.5)) * 2.0 * half(arena);
+                assert!(layout.islands.iter().any(|island| island.distance(at) < layout.island_radius + ISLAND_SLACK + 6.0), "a line at {at}");
             }
         }
         // A gap inside an island is not lined, only its outside.
         let mut data = [255u8, 255, 255, 0].repeat((SIZE * SIZE) as usize);
-        let island = pixel(ARENA_ISLANDS[0]);
+        let island = pixel(arena, layout.islands[0]);
         for y in 0..SIZE {
             for x in 0..SIZE {
                 let from = Vec2::new(x as f32 + 0.5, y as f32 + 0.5).distance(island);
@@ -497,7 +615,7 @@ mod tests {
                 }
             }
         }
-        outline_islands(&mut data, OUTLINE, |team| lines[team]);
+        outline_islands(arena, &mut data, OUTLINE, |team| lines[team]);
         let k = ((island.y as u32 * SIZE + island.x as u32) * 4) as usize;
         assert_eq!(data[k + 3], 0, "the gap in the middle is still clear");
         let lined = data.chunks_exact(4).filter(|pixel| *pixel == lines[0].as_slice()).count();
@@ -506,31 +624,78 @@ mod tests {
 
     #[test]
     fn a_generator_s_mark_sits_inside_the_island_its_pad_is_on() {
-        use roundtown_net::{AMETHYST_PADS, Item, SAPPHIRE_ISLAND_RADIUS, SAPPHIRE_PADS};
+        ArenaMap::ALL.into_iter().for_each(a_generator_s_mark_sits_inside_the_island_its_pad_is_on_on);
+    }
+
+    fn a_generator_s_mark_sits_inside_the_island_its_pad_is_on_on(arena: ArenaMap) {
+        use roundtown_net::Item;
+        let layout = arena.layout();
         // Nine marks: the four sapphire generators and the five amethyst
         // ones, each on the map, the sapphire ones out on the diagonals
         // and the amethyst ones round the middle and, since Hajun's map
         // of 2026-12-11, in it, on the island in the void (eight until
         // then).
-        let marked: Vec<(Item, Vec2)> = (0..GENERATORS).map(generator).filter(|(item, _)| steady(*item)).collect();
+        let marked: Vec<(Item, Vec2)> = (0..GENERATORS).map(|index| generator(layout, index)).filter(|(item, _)| steady(*item)).collect();
         assert_eq!(marked.len(), 9);
         for (item, pad) in &marked {
             assert!(matches!(item, Item::Sapphire | Item::Amethyst));
-            let place = share(*pad);
+            let place = share(arena, *pad);
             assert!(place.min_element() > MARK && place.max_element() < 100.0 - MARK, "{item:?} at {place}");
         }
-        assert!(SAPPHIRE_PADS.iter().chain(&AMETHYST_PADS).all(|pad| marked.iter().any(|(_, at)| at == pad)));
+        assert!(layout.sapphire_pads.iter().chain(&layout.amethyst_pads).all(|pad| marked.iter().any(|(_, at)| at == pad)));
         // A mark is smaller than the smaller islands are on the map, with
         // some of the island showing all round it, and no bigger than a
         // player's dot.
-        let island = 2.0 * SAPPHIRE_ISLAND_RADIUS / (2.0 * HALF) * 100.0;
+        let island = 2.0 * layout.sapphire_radius / (2.0 * half(arena)) * 100.0;
         assert!(MARK < island * 0.75 && MARK > island * 0.5, "a mark {MARK} on an island {island} across");
         assert!(MARK <= DOT);
         // The amethyst generators' marks stand clear of each other.
-        for (k, a) in AMETHYST_PADS.iter().enumerate() {
-            for b in &AMETHYST_PADS[k + 1..] {
-                assert!(share(*a).distance(share(*b)) > 2.0 * MARK);
+        for (k, a) in layout.amethyst_pads.iter().enumerate() {
+            for b in &layout.amethyst_pads[k + 1..] {
+                assert!(share(arena, *a).distance(share(arena, *b)) > 2.0 * MARK);
             }
         }
+    }
+
+    #[test]
+    fn the_island_in_the_void_shows_round_its_mark_as_a_smaller_island_does() {
+        // The town's map's: Mars's middle island is bigger than its mark.
+        let (map, layout) = (ArenaMap::Town, &Layout::TOWN);
+        // The map as it is, drawn as the game draws it.
+        let parts = crate::island::glb::read("pvptownmap.glb");
+        let corners: Vec<[Vec3; 3]> = parts.iter().filter(|part| !part.skinned).flat_map(|part| part.triangles.iter().copied()).collect();
+        let land = [255u8, 255, 255, 255];
+        let data = land_picture(map, &corners, land, |_| [255, 0, 0, 255]);
+        let at = |point: Vec2| {
+            let place = pixel(map, point);
+            let k = ((place.y as u32 * SIZE + place.x as u32) * 4) as usize;
+            [data[k], data[k + 1], data[k + 2], data[k + 3]]
+        };
+        // Just past the edge of its mark, all the way round it, land, as
+        // round each sapphire generator's (Hajun, 2026-12-11: "it seems
+        // like its floating in the air but there is an isalnd"). (The four
+        // amethyst pads on the path are by its inner edge, their marks to
+        // it, and the void past it.)
+        let past = (MARK * 0.5 + 0.4) / 100.0 * 2.0 * half(map);
+        let core = layout.amethyst_pads[MIDDLE_PAD];
+        for pad in layout.sapphire_pads.iter().chain([&core]) {
+            for k in 0..32 {
+                let point = *pad + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 32.0) * past;
+                assert_eq!(at(point), land, "the mark at {pad}: no land {past} m out toward {k}/32");
+            }
+        }
+        // And it stands in the void: nothing between it and the path, all
+        // the way round.
+        for k in 0..16 {
+            let way = Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0);
+            assert_eq!(at(core + way * (CORE_DRAWN - 1.0)), land, "the island toward {k}/16");
+            for out in [CORE_DRAWN + 3.0, 20.0, 25.0] {
+                assert_eq!(at(core + way * out)[3], 0, "{out} m out toward {k}/16");
+            }
+        }
+        // On a map with no island there, none is drawn.
+        let mut bare = [255u8, 255, 255, 0].repeat((SIZE * SIZE) as usize);
+        grow_the_core(&mut bare, land);
+        assert!(bare.chunks_exact(4).all(|colour| colour[3] == 0));
     }
 }

@@ -251,8 +251,9 @@ fn tick(
     let Some(hunt) = searching.0.as_mut() else {
         return;
     };
+    // (Bridge Wars on either of its maps, since later on 2026-12-11.)
     let here = me.single().ok().copied();
-    if !online.is() || here == Some(hunt.game.venue()) {
+    if !online.is() || here.is_some_and(|here| here.plays(hunt.game)) {
         searching.0 = None;
         return;
     }
@@ -480,6 +481,35 @@ fn spawn(commands: &mut Commands, hunt: &Hunt) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_search_is_over_once_you_stand_in_its_game_on_either_map() {
+        // Bridge Wars on whichever of its maps the server threw (since
+        // later on 2026-12-11): on Mars the bar stood over the fight, a
+        // copy against a server on this PC showed, until it went by
+        // `Venue::plays`.
+        use bevy::ecs::system::RunSystemOnce;
+        for map in roundtown_net::ArenaMap::ALL {
+            let mut world = World::new();
+            world.insert_resource(Time::<()>::default());
+            world.insert_resource(Online::for_tests(roundtown_net::Member {
+                id: 7,
+                name: "me".into(),
+                look: "boy".into(),
+                ai: false,
+            }));
+            world.insert_resource(DialogUp::default());
+            let mut hunt = Hunt::new(Minigame::BridgeWars);
+            hunt.found = Some(0.0);
+            world.insert_resource(Searching(Some(hunt)));
+            let me = world.spawn((Player, Venue::Town)).id();
+            world.run_system_once(tick).expect("it runs");
+            assert!(world.resource::<Searching>().0.is_some(), "in the town still, on {map:?}");
+            world.entity_mut(me).insert(Venue::Arena(map));
+            world.run_system_once(tick).expect("it runs");
+            assert!(world.resource::<Searching>().0.is_none(), "stood on {map:?}");
+        }
+    }
 
     #[test]
     fn house_builder_found_of_people_alone_is_not_given_up_and_the_others_are() {

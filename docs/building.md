@@ -7,6 +7,77 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 89: Bridge Wars on two maps, and the bench and the planter; built from a clean copy, pushed before the deploy
+
+2026-12-12, 01:57 here (16:57 UTC on 2026-12-11), at Hajun's "build and
+push when the other session done", and pushed before the server took it
+at Hajun's later word to the other session ("just build apk and puush to
+git first", 01:55 here). What is in it: the entry of that night at the
+top of `docs/bridge-wars.md` (every game of Bridge Wars thrown half and
+half between the town's map and Mars, the minimap's island in the void,
+the ring round the void) and those at the tops of `docs/bag.md` and
+`docs/town.md` (the bench and the planter in the shop, Rare, and two
+sitting on the bench); protocol 33.
+
+- **Two sessions, one commit**: the map session's work and this one's,
+  as the two agreed, with one APK and one deploy; one build at a time,
+  the map session's runs over before this one's builds began.
+- **Another session's work is still in the tree, not committed and not
+  asked to be** (Knock Off's computer players of 2026-12-10), as for APKs
+  87 and 88; so the library was built **from a clean copy**: the index as
+  it was to be committed, written out by `git checkout-index` with the
+  index's line endings, its 803 files checked against the index by hash,
+  each the same. The commit differs from the copy only in words: the
+  wording of four entries (`docs/bag.md`, `docs/town.md`,
+  `docs/bridge-wars.md`, `docs/bridge-wars-map.md`: Hajun named where
+  they had "he", and a sentence saying the deploy came after the push),
+  this entry, `docs/online.md`'s and `CLAUDE.md`'s lines of it, and a
+  comment line or two in six source files (`shared/src/lib.rs`, `nav.rs`,
+  `bots.rs`, `src/arena.rs`, `build.rs`, `rest.rs`), every line where it
+  was: nothing a library is built from. `cargo ndk` run there
+  with `CARGO_TARGET_DIR` the repository's `target/`, the library
+  stripped and put into `jniLibs` by hand, the file there removed first,
+  and Gradle run in the repository. The copy's Knock Off is the last
+  commit's: offline, the computer's players there are the old ones, as in
+  APKs 87 and 88; online they are the server's.
+- **The commit's own files tested** in that copy, the Knock Off session's
+  work left out as the commit leaves it: `roundtown_net`'s 403 pass (the
+  tree's 406 but that session's three, left out with it) and the
+  server's 206, and the game's tests compile (`cargo test --lib
+  --no-run`; run in the tree, 780 pass).
+- **Not deployed when pushed**: two people were playing Knock Off on the
+  VM, and the server waits for nobody to be connected (`docs/online.md`).
+  Until it is, the VM's protocol 32 tells APK 89 to update, and APK 89
+  plays offline; from then APK 88 and older are told to update.
+- `versionCode` 89, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before (`signingConfigs.debug`).
+  cargo ndk 3 m 29 s (`release-android`), stripped from 208,911,288
+  bytes to 113,084,144 (14,208 more than APK 88's),
+  `GameActivity_onCreate` in it and all eleven `MainActivity` natives the
+  Java declares; none of the throwaway code the runs were driven with.
+- Gradle 18 s (its first try stopped at once: Windows' `cmd`, asked for
+  `gradlew.bat`, did not look in the folder it was in, the environment
+  having `NoDefaultCurrentDirectoryInExePath` set; `.\gradlew.bat` ran it).
+  **144,255,657 bytes**, 1,215 entries; the library equal to the stripped
+  one; 323 of the game's files under `assets/` (and Gradle's two
+  `dexopt` profiles), each equal byte for byte to the one on disk; new
+  since APK 88, and nothing gone: `pvptownmap2.glb`, and the bench's and
+  the planter's models and pictures (`assets/mybuilds/bench.glb`,
+  `.png`, `planter.glb`, `.png`); no `.blend`; `assets/`, 650 files,
+  hashed the same before Gradle and after.
+- **For whoever builds in the tree next**: the copy's Android library
+  and its test builds were written into the repository's `target/` under
+  the names the tree's own have; `src/lib.rs`, `shared/src/lib.rs` and
+  `server/src/main.rs` were touched after, so that the next build there
+  compiles the tree's own.
+- Committed and pushed in one commit with this entry: both sessions'
+  work (`docs/bridge-wars.md` and `docs/bag.md` have the files), Hajun's
+  `pvptownmap.blend` and `.glb`, `pvptownmap2.blend` and `.glb`, and
+  `bench` and `planter` `.blend`, `.glb` and pictures, `build.gradle`,
+  and of `CLAUDE.md` and `docs/online.md` only their lines of this.
+  Nothing of the Knock Off session's.
+- **Not installed on a phone from here**: none was attached.
+
 ## APK 88: Bridge Wars on Hajun's new map; built from a clean copy
 
 2026-12-11, 22:06 here (13:06 UTC), at Hajun's "then

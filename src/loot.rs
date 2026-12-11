@@ -207,7 +207,7 @@ impl PadTop {
     /// nothing another game leaves here moves its things; this anywhere
     /// else.
     pub(crate) fn on(self, venue: Venue) -> f32 {
-        if venue == Venue::Arena { PAD_TOP } else { self.0 }
+        if venue.is_arena() { PAD_TOP } else { self.0 }
     }
 }
 
@@ -492,7 +492,8 @@ mod tests {
         // over its own, whatever another game has left said.
         assert_eq!(PadTop::default(), PadTop(PAD_TOP));
         assert_eq!(PadTop::default().on(Venue::LastStand), PAD_TOP);
-        assert_eq!((PadTop(0.9).on(Venue::LastStand), PadTop(0.9).on(Venue::Arena)), (0.9, PAD_TOP));
+        assert_eq!((PadTop(0.9).on(Venue::LastStand), PadTop(0.9).on(Venue::Arena(roundtown_net::ArenaMap::Town))), (0.9, PAD_TOP));
+        assert_eq!(PadTop(0.9).on(Venue::Arena(roundtown_net::ArenaMap::Mars)), PAD_TOP);
     }
 
     #[test]

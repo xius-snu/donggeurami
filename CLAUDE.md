@@ -19,11 +19,15 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-11: `PROTOCOL_VERSION` 32 (since 2026-12-11: Hajun's new
-Bridge Wars map, below; so **APK 87 and older are told to update**),
-**APK 88** (`versionCode`, built 22:06 on 2026-12-11 here, not put on a
-phone from here, `docs/building.md`), the server deployed at 12:56:00
-UTC on 2026-12-11 (21:56 here, two hours before season 2 closes at 15:00
+As of 2026-12-12: `PROTOCOL_VERSION` 33 (since 2026-12-12: Bridge Wars
+on two maps, below), **APK 89** (`versionCode`, built 01:57 on
+2026-12-12 here, not put on a phone from here, `docs/building.md`),
+**pushed before the server took it**, as Hajun asked at 01:55 here, the
+deploy waiting for nobody to be connected (two people were playing on
+the VM; `docs/online.md`): until it is deployed the VM runs 32, so APK
+89 is told to update and APK 88 plays on, and from then **APK 88 and
+older are told to update**. The server was deployed last at
+12:56:00 UTC on 2026-12-11 (21:56 here, before season 2 closed at 15:00
 UTC) with everything in `server/` and `shared/`, another session's
 uncommitted Knock Off work among it (`docs/online.md`; the binary before
 kept as `.prev-2026-12-11-31`, the database dumped to
@@ -32,11 +36,22 @@ kept as `.prev-2026-12-11-31`, the database dumped to
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-08-30` and the database dumped before it
 (`/var/backups/roundtown/before-31-2026-12-08.dump`). **All of it
-committed and pushed, up to APK 88**, but
+committed and pushed, up to APK 89**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's ask of 2026-12-11** (APK 88, deployed, **not seen on a
+**Hajun's asks of the evening of 2026-12-11** (protocol 33, APK 89, the
+server not yet deployed when pushed, **not seen on a phone**): the
+minimap's island in the void drawn round its amethyst, the town's map
+with Hajun's dark ring round the void, and every game of Bridge Wars
+thrown half and half between that map and Hajun's second, Mars
+(`pvptownmap2.glb`), which the computer's players play by leanings of
+its own (`docs/bridge-wars.md`, `docs/bridge-wars-map.md`); and
+**Hajun's ask of later that night** (APK 89, the server not yet
+deployed when pushed, **not seen on a phone**): the bench and the
+planter in the bag's shop, Rare, and two sitting side by side on the
+bench (`docs/bag.md`, `docs/town.md`). Before them, **Hajun's ask of
+2026-12-11** (APK 88, deployed, **not seen on a
 phone**): Bridge Wars on his new map, the waiting room 200 m up, the pond
 a void with an island in it whose amethyst pad is a fifth generator,
 bridged to (by the computer's players too), benches and planters about
@@ -554,11 +569,13 @@ to try again.
 ## Maps and models
 
 - Maps are Blender models (`assets/*.glb`, `island::Venue` names them):
-  `roundtownmap.glb` the town, `pvptownmap.glb` Bridge Wars, `lobbymap.glb`
+  `roundtownmap.glb` the town, `pvptownmap.glb` and `pvptownmap2.glb`
+  Bridge Wars' two (`Venue::Arena(ArenaMap)`), `lobbymap.glb`
   and `homemap.glb` House Builder's, `testhomemap.glb` home, `iceisland.glb`
   Knock Off, `bridgeracemap.glb` Bridge Race, `laststandmap.glb` Last Stand
-  (these two stood 0.25 m up as they load, to Bridge Wars' heights:
-  `island::lift`); Blend In is played on the town's (`island::Scenery`).
+  (these two, and Mars, stood 0.25 m up as they load, to Bridge Wars'
+  heights: `island::lift`); Blend In is played on the town's
+  (`island::Scenery`).
   `src/island.rs`
   reads every triangle of each; nothing is kept by hand. All are loaded at
   startup and stand at the origin: **`Venue` keeps them apart**, and
@@ -579,11 +596,12 @@ to try again.
 - Export with Apply Modifiers (arrays and mirrors come out as one piece
   otherwise). A texture in a `.glb` needs Bevy's feature for its format
   (`jpeg` is on).
-- After a new export of Bridge Wars' map: the constants in `shared/` have
-  to agree with it (tests read the map), the bots' map has to be baked
-  again (`RT_BAKE_NAV=1 cargo test --lib nav_bake`), and the server
-  deployed. So too Bridge Race's (`race_bake`) and the town's, whose grid
-  is Blend In's crowd's (`blend_in_bake`), and the middles of whose plots
+- After a new export of either of Bridge Wars' maps: its `Layout` in
+  `shared/` has to agree with it (tests read both maps), the bots' maps
+  have to be baked again (`RT_BAKE_NAV=1 cargo test --lib nav_bake`:
+  `arena.nav` and `mars.nav`), and the server deployed. So too Bridge
+  Race's (`race_bake`) and the town's, whose grid is Blend In's crowd's
+  (`blend_in_bake`), and the middles of whose plots
   are written for the server (`roundtown_net::land::HOMES`; a test of
   `land`'s says when they no longer agree).
 - Every body is Hajun's `playercharacter.glb` or `playercharactergirl.glb`
@@ -749,10 +767,11 @@ to try again.
   later that day, APK 46). Its lists are scrolled as a phone's are: a
   flick goes on and slows to a stop, by Android's own arithmetic
   (`src/flick.rs`; the bag's lists alone so far), and a swipe across the
-  window changes its tab (Hajun's, APK 48). **118 things** (since
+  window changes its tab (Hajun's, APK 48). **120 things** (since
+  2026-12-12, APK 89, Hajun's bench and planter, Rare; 118 since
   2026-11-25, APK 55): every line of Hajun's `assets/itemrarities.txt` in
-  its order, 95 buildings (House Builder's hammer sold only their
-  nineteen, `PieceDef::house_builder`; it sells all 95 out of the bag's
+  its order, 97 buildings (House Builder's hammer sold only nineteen,
+  `PieceDef::house_builder`; it sells all of them out of the bag's
   window since 2026-11-29) and 23 cars, each at its rarity's price, of
   seven rarities, Transcendent the highest, sold back for half; the six
   houses his list marks "(gem)" are bought with gems and sold back for half
@@ -927,7 +946,8 @@ to try again.
   phone and in another on the next.
   Where the land is going is Hajun's to say (`docs/land.md`).
 - **You can sit and lie down** on a chair, a sofa or a bed on anyone's
-  plot, and sit on the toilet (`src/rest.rs`, since APK 51, Hajun's; the
+  plot, two side by side on a bench (since 2026-12-12, `rest::BENCH`),
+  and sit on the toilet (`src/rest.rs`, since APK 51, Hajun's; the
   bath no longer, `rest::LIE_IN_THE_BATH`; the
   things of 2026-11-25 since APK 56; not seen on a phone): a
   bubble over each place of one you stand within 1.5 m of, a tap, and you
@@ -1078,6 +1098,16 @@ and the game is as that file has it. The rules both sides play by are
   is void**, with a small island in it, 6 m out, whose amethyst pad is a
   fifth, to be bridged to (`MIDDLE_PAD`, `Region::Core`), and benches and
   planters stand about the path (`docs/bridge-wars-map.md`).
+- **Since later on 2026-12-11 every game is on one of two maps, thrown
+  half and half** (Hajun's; `ArenaMap`, the server's or offline the device's
+  `thrown_map`, said in `Tell::Seated`; `RT_ARENA_MAP=town|mars`): that
+  one, or **Mars** (Hajun's `pvptownmap2.glb`): the teams' islands 80 m out on
+  the diagonals, a landing with an amethyst pad before each, the
+  sapphire islands on the axes, the middle's amethyst under a
+  see-through dome behind walls with five ways in, no buses. What each map
+  has where is its `roundtown_net::Layout` (`TOWN`, `MARS`), and how the
+  computer's players play each its `bots::Tactics`
+  (`docs/bridge-wars-map.md`, `docs/bridge-wars.md`).
 - **Winning**: each island has its team's anchor. With it standing, the dead
   come back in 4 s; with it broken, they are out. Left alone 10 s it mends
   to whole over 5 s (`bridge_wars::Wards`, since later on 2026-11-30). The last team with anyone

@@ -314,7 +314,7 @@ struct Over<'w> {
 impl Over<'_> {
     fn now(&self) -> bool {
         let fighting = &*self.fighting;
-        let arena = fighting.venue == Some(Venue::Arena) && fighting.teams_out && !fighting.playing && !fighting.watched;
+        let arena = fighting.venue.is_some_and(|venue| venue.is_arena()) && fighting.teams_out && !fighting.playing && !fighting.watched;
         arena || self.table.over() || self.builder.as_deref().is_some_and(crate::builder::Game::over)
     }
 }

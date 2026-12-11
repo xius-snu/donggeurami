@@ -672,7 +672,7 @@ fn spawn(mut commands: Commands, mut images: ResMut<Assets<Image>>, mut pictures
 /// Wars, its waiting room too; and at the tables of the four games of
 /// 2026-11-18, on each one's venue.
 pub(crate) fn shown_on(here: Venue) -> bool {
-    matches!(here, Venue::Town | Venue::Arena) || here.game().is_some()
+    matches!(here, Venue::Town | Venue::Arena(_)) || here.game().is_some()
 }
 
 /// Where the chat begins down the screen `here`, and how tall its box of
@@ -681,7 +681,7 @@ pub(crate) fn shown_on(here: Venue) -> bool {
 /// in the town; in the other three games of 2026-11-18, whose bars are as
 /// Bridge Wars' is, or shorter, as in Bridge Wars.
 fn place(here: Venue) -> (f32, f32) {
-    let as_in_bridge_wars = matches!(here, Venue::Arena | Venue::KnockOff | Venue::BridgeRace | Venue::LastStand);
+    let as_in_bridge_wars = matches!(here, Venue::Arena(_) | Venue::KnockOff | Venue::BridgeRace | Venue::LastStand);
     (if as_in_bridge_wars { ARENA_TOP } else { TOP }, LOG_HEIGHT)
 }
 
@@ -765,7 +765,7 @@ fn hear(
             // its game gives one.
             let team = if fighting.venue.is_some() && fighting.venue == here {
                 fighting.team_of_member(*who)
-            } else if here == Some(Venue::Arena) {
+            } else if here.is_some_and(|here| here.is_arena()) {
                 fighting.members.iter().position(|member| *member == *who && *who != 0).map(arena_team)
             } else if online.me().is_some_and(|me| me.id == *who) {
                 mine
@@ -807,7 +807,7 @@ fn begin_afresh(
     // A game by its number, Bridge Wars' and each table's; the town, and
     // anywhere else, as one room each.
     let table = at.0.filter(|table| table.game.venue() == here).map(|table| table.id);
-    let room = (here, if here == Venue::Arena { fighting.game } else { table.unwrap_or(0) });
+    let room = (here, if here.is_arena() { fighting.game } else { table.unwrap_or(0) });
     if drawn.room == Some(room) {
         return;
     }
@@ -1350,6 +1350,7 @@ fn write_input(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use roundtown_net::ArenaMap;
 
     #[test]
     fn a_line_is_its_words_with_each_name_in_its_own_colour() {
@@ -1525,7 +1526,7 @@ mod tests {
         // town, which end 20 shares down; your name, your health and the
         // four things you hold in Bridge Wars, which end 38 down (411 of
         // 1,080 pixels in the desktop build).
-        for (here, top_left_ends) in [(Venue::Town, 20.0), (Venue::Arena, 38.1)] {
+        for (here, top_left_ends) in [(Venue::Town, 20.0), (Venue::Arena(ArenaMap::Town), 38.1)] {
             let (top, height) = place(here);
             assert!(top > top_left_ends + 0.5, "{here:?}: {top}");
             let ends = top + height + GAP + INPUT_HEIGHT;
@@ -1539,19 +1540,19 @@ mod tests {
         // game well over a share under the last of the four counts top
         // left, which is more than the one it was when Hajun asked for
         // more.
-        assert!((place(Venue::Town).0 + LOG_HEIGHT - 48.6).abs() < 1e-4 && (place(Venue::Arena).0 + LOG_HEIGHT - 49.6).abs() < 1e-4);
-        assert!(place(Venue::Arena).0 - 38.1 > 1.3);
+        assert!((place(Venue::Town).0 + LOG_HEIGHT - 48.6).abs() < 1e-4 && (place(Venue::Arena(ArenaMap::Town)).0 + LOG_HEIGHT - 49.6).abs() < 1e-4);
+        assert!(place(Venue::Arena(ArenaMap::Town)).0 - 38.1 > 1.3);
         // The chat is in the town and in Bridge Wars, and at the four
         // games' tables, and nowhere else: in Blend In, played in the town
         // with the town's buttons, where it is in the town, and in the
         // others, whose top left is Bridge Wars' or less, where it is in
         // Bridge Wars.
-        assert!(shown_on(Venue::Town) && shown_on(Venue::Arena));
+        assert!(shown_on(Venue::Town) && ArenaMap::ALL.into_iter().all(|map| shown_on(Venue::Arena(map))));
         assert!(!shown_on(Venue::Home) && !shown_on(Venue::Lobby) && !shown_on(Venue::Plot(3)));
         for game in roundtown_net::Minigame::TABLES {
             let venue = game.venue();
             assert!(shown_on(venue), "{game:?}");
-            let like = if venue == Venue::BlendIn { Venue::Town } else { Venue::Arena };
+            let like = if venue == Venue::BlendIn { Venue::Town } else { Venue::Arena(ArenaMap::Town) };
             assert_eq!(place(venue), place(like), "{game:?}");
         }
     }

@@ -677,7 +677,7 @@ mod tests {
         // far off, nothing of it here.
         let mut islands = Islands::default();
         islands.reshape(Venue::LastStand, disc(Vec2::ZERO, 25.0, 0.25), &[]);
-        islands.reshape(Venue::Arena, disc(Vec2::splat(300.0), 10.0, 0.25), &[]);
+        islands.reshape(Venue::Arena(roundtown_net::ArenaMap::Town), disc(Vec2::splat(300.0), 10.0, 0.25), &[]);
         // Thrown 8 m on from 2 m off the middle, the way a plank heads at
         // no turn: lobbed onto Last Stand's ground there.
         let feet = Vec3::new(0.0, 0.25, 2.0);
@@ -689,7 +689,7 @@ mod tests {
         world.init_resource::<Assets<StandardMaterial>>();
         let (mine, theirs) = {
             let mut commands = world.commands();
-            (throw(&mut commands, lob, 0, None, Venue::LastStand), throw(&mut commands, lob, 0, None, Venue::Arena))
+            (throw(&mut commands, lob, 0, None, Venue::LastStand), throw(&mut commands, lob, 0, None, Venue::Arena(roundtown_net::ArenaMap::Town)))
         };
         world.flush();
         for _ in 0..240 {
@@ -713,7 +713,7 @@ mod tests {
         // a span of the map the computer's players keep, laid as one of
         // theirs is, rung by rung.
         let build = || {
-            let mut nav = Nav::arena();
+            let mut nav = Nav::arena(roundtown_net::ArenaMap::Town);
             let span = nav.grid().span(Region::Team(0), Region::Middle, 0.0).expect("a span");
             let mut bridges = Bridges::default();
             for index in 0..=span.planks() {

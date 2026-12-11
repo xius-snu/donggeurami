@@ -611,7 +611,7 @@ mod tests {
         // Not the computer's, not offline, and in no game: theirs or yours.
         assert_eq!(title_of(&computer, Venue::Town, Venue::Town, true, &wearers), None);
         assert_eq!(title_of(&person, Venue::Town, Venue::Town, false, &wearers), None);
-        for game in [Venue::Arena, Venue::KnockOff, Venue::Lobby, Venue::Plot(2), Venue::BlendIn, Venue::Home] {
+        for game in [Venue::Arena(roundtown_net::ArenaMap::Town), Venue::Arena(roundtown_net::ArenaMap::Mars), Venue::KnockOff, Venue::Lobby, Venue::Plot(2), Venue::BlendIn, Venue::Home] {
             assert_eq!(title_of(&person, game, game, true, &wearers), None, "{game:?}");
             assert_eq!(title_of(&person, Venue::Town, game, true, &wearers), None, "{game:?}");
         }

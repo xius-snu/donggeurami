@@ -55,7 +55,7 @@ use roundtown_net::Flattened;
 use roundtown_net::bridge_wars::{BUS_ROAD, Buses, SQUASH_DAMAGE, SQUASH_SECS, crossing_at};
 
 use super::*;
-use crate::car::{ArenaBuses, Lapping};
+use crate::car::{ArenaBuses, Lapping, ROAD};
 use crate::clock::TownClock;
 use crate::{Drinking, FLAT_BACK, FLAT_LIFT, FLAT_SQUASH, ForShow, Riding, Squashed, WalkBone};
 
@@ -133,7 +133,9 @@ fn steer_buses(
     bodies: Query<(&Transform, &Venue, &Seat, Option<&Riding>), (With<WalkCycle>, Without<Dead>, Without<ForShow>)>,
     mut log: ResMut<ArenaBuses>,
 ) {
-    let Some(mut game) = game else {
+    // Only the town's map has roads (Mars, since later on 2026-12-11, has
+    // none): with no buses there, none is driven.
+    let Some(mut game) = game.filter(|game| game.layout().buses) else {
         return;
     };
     if game.online {
@@ -145,7 +147,7 @@ fn steer_buses(
     let clock = town.now();
     let mut crowded = [false; 4];
     for (place, &venue, seat, riding) in &bodies {
-        if venue != Venue::Arena || seat.0 >= ARENA_SEATS || riding.is_some_and(|riding| riding.0.is_some()) {
+        if venue != ROAD || seat.0 >= ARENA_SEATS || riding.is_some_and(|riding| riding.0.is_some()) {
             continue;
         }
         if let Some(crossing) = crossing_at(place.translation) {
@@ -195,7 +197,7 @@ fn run_over(
     let buses: Vec<Lapping> = buses.iter().copied().collect();
     let mut here: HashMap<Entity, (Vec3, bool)> = HashMap::with_capacity(stood.len());
     for (body, mut transform, &venue, seat, health, mut jump, mut shove, riding, mine, remote) in &mut bodies {
-        if venue != Venue::Arena {
+        if venue != ROAD {
             continue;
         }
         let now = transform.translation;
@@ -221,7 +223,7 @@ fn run_over(
         // Down on the road where they are, whatever they were at: out of
         // the air, and off whatever a knock was carrying them by.
         let ground = islands
-            .get(Venue::Arena)
+            .get(ROAD)
             .and_then(|map| map.floor(now.xz(), now.y + 1.0))
             .unwrap_or(BUS_ROAD);
         if transform.translation.y != ground {
@@ -359,7 +361,7 @@ fn lie(
         None => return,
     };
     for (body, mut squashed, &venue, shove, jump, dead, remote, walked) in &mut bodies {
-        let mut up = !playing || venue != Venue::Arena || dead;
+        let mut up = !playing || !venue.is_arena() || dead;
         if !remote {
             squashed.left -= dt;
             up |= squashed.left <= 0.0;
@@ -491,7 +493,7 @@ fn count_down(
     };
     let turned = eye.rotation;
     let eye = GlobalTransform::from(*eye);
-    let in_arena = here.single().is_ok_and(|venue| *venue == Venue::Arena);
+    let in_arena = here.single().is_ok_and(|venue| venue.is_arena());
     let vmin = window.width().min(window.height()) / 100.0;
     for (clock, of, mut text, mut shown, mut place, node) in &mut clocks {
         let Ok((_, body, squashed, &venue, mine, dead)) = flat.get(of.0) else {
@@ -501,7 +503,7 @@ fn count_down(
         // Over the end of them that is furthest up the screen, as they
         // lie; and over the name and bar of anyone who has those, which
         // stand there too.
-        let point = (in_arena && venue == Venue::Arena && !dead)
+        let point = (in_arena && venue.is_arena() && !dead)
             .then(|| camera.world_to_viewport(&eye, far_end(body, turned)).ok())
             .flatten()
             .filter(|point| on_screen(window, *point));

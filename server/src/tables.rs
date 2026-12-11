@@ -3560,7 +3560,7 @@ mod tests {
         for body in [body_a, body_b] {
             assert_eq!(server.body(body).room, Room::Arena(0));
             assert_eq!(server.body(body).searching, None);
-            assert_eq!(server.world.get::<Venue>(body), Some(&Venue::Arena));
+            assert!(server.world.get::<Venue>(body).is_some_and(|venue| venue.is_arena()));
         }
         let bots = server.world.query::<&Body>().iter(&server.world).filter(|body| body.client.is_none() && body.room == Room::Arena(0)).count();
         assert_eq!(bots, roundtown_net::ARENA_SEATS - 2);

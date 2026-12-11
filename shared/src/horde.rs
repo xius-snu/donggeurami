@@ -117,8 +117,8 @@ impl Horde {
     /// it faces: its place ([`zombie_spot`]) on whatever ground is there,
     /// toward the middle of the ground it comes up on.
     pub fn spot(nav: &Nav, index: usize) -> Body {
-        let at = zombie_spot(index);
-        let (home, _) = zombie_home(index);
+        let at = zombie_spot(nav.layout(), index);
+        let (home, _) = zombie_home(nav.layout(), index);
         let toward = (home - at).normalize_or(Vec2::NEG_Y);
         let height = nav.ground(at).unwrap_or(LAND_TOP);
         Body::standing(Vec3::new(at.x, height, at.y), (-toward.x).atan2(-toward.y))
@@ -292,6 +292,7 @@ impl Horde {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{ArenaMap, Layout};
     use crate::bridge_wars::{ZOMBIES, zombies_at};
 
     fn someone(seat: usize, at: Vec2) -> Prey {
@@ -303,7 +304,7 @@ mod tests {
 
     #[test]
     fn every_zombie_comes_up_on_ground_a_body_walks_and_no_two_in_one_place() {
-        let nav = Nav::arena();
+        let nav = Nav::arena(ArenaMap::Town);
         let mut horde = Horde::new(7);
         let mut stood: Vec<Vec2> = Vec::new();
         for index in 0..ZOMBIES {
@@ -323,7 +324,7 @@ mod tests {
 
     #[test]
     fn a_zombie_goes_for_whoever_is_nearest_in_sight_at_its_own_pace_and_hits_them_in_reach() {
-        let nav = Nav::arena();
+        let nav = Nav::arena(ArenaMap::Town);
         let mut horde = Horde::new(3);
         // The ninth rises on a team's island.
         for _ in 0..9 {
@@ -331,7 +332,7 @@ mod tests {
         }
         let index = 8;
         let from = horde.body(index).expect("risen").at.xz();
-        let (island, _) = zombie_home(index);
+        let (island, _) = zombie_home(&Layout::TOWN, index);
         let there = island + (island - from).normalize() * 3.5;
         assert!(nav.walkable_at(there) && from.distance(there) > 5.0);
         let dt = 1.0 / 60.0;
@@ -376,13 +377,13 @@ mod tests {
 
     #[test]
     fn a_zombie_never_walks_off_an_edge_after_someone_and_tries_round_what_stops_it() {
-        let nav = Nav::arena();
+        let nav = Nav::arena(ArenaMap::Town);
         let mut horde = Horde::new(11);
         for _ in 0..9 {
             horde.rise(&nav);
         }
         let index = 8;
-        let (island, _) = zombie_home(index);
+        let (island, _) = zombie_home(&Layout::TOWN, index);
         // Someone out over the void beside its island, in its sight: it
         // comes to the edge and no further, for as long as they are there.
         let out = island + island.normalize() * 16.0;

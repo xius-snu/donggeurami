@@ -1212,7 +1212,7 @@ fn room_for(
         Venue::Town
         | Venue::Lobby
         | Venue::Plot(_)
-        | Venue::Arena
+        | Venue::Arena(_)
         | Venue::BlendIn
         | Venue::KnockOff
         | Venue::BridgeRace
@@ -1329,7 +1329,10 @@ fn admit(
             // A game of Bridge Wars kept the body in its seat, and says
             // what becomes of whoever is back for it (`Arenas::returns`).
             if let Room::Arena(_) = kept.room {
-                match arenas.returns(kept.room, body, hello.venue == Venue::Arena) {
+                // (On the map its game is played on, since later on
+                // 2026-12-11.)
+                let map = arenas.map_of(kept.room).unwrap_or_default();
+                match arenas.returns(kept.room, body, hello.venue == Venue::Arena(map)) {
                     // The app was only put away: it carries on, where it
                     // says it stands if that is where the server had it or
                     // a step from there, and otherwise where the server
@@ -1347,7 +1350,7 @@ fn admit(
                             &mut tells,
                             client,
                             Tell::Arrive {
-                                venue: Venue::Arena,
+                                venue: Venue::Arena(map),
                                 seat: kept.seat,
                                 spot: Some(*spot),
                                 arrival: kept.arrival,
@@ -1370,14 +1373,14 @@ fn admit(
                     // died while it was away: the game begun afresh on
                     // it, standing where the body stands.
                     Return::Back { seat, metres, compass } => {
-                        tell(&mut tells, client, Tell::Back { seat, metres, compass });
+                        tell(&mut tells, client, Tell::Back { seat, metres, compass, map });
                         kept.arrival = kept.arrival.wrapping_add(1);
                         kept.pace = Pace::new(now);
                         tell(
                             &mut tells,
                             client,
                             Tell::Arrive {
-                                venue: Venue::Arena,
+                                venue: Venue::Arena(map),
                                 seat: kept.seat,
                                 spot: Some(*spot),
                                 arrival: kept.arrival,
@@ -2283,7 +2286,7 @@ mod tests {
         assert!(!stays(Venue::Town, None, seating(4, true)));
         assert!(!stays(Venue::Town, None, seating(4, false)));
         // Brought to the town from a game it played offline.
-        for said in [Venue::Arena, Venue::Lobby, Venue::Plot(2), Venue::KnockOff, Venue::BlendIn, Venue::BridgeRace, Venue::LastStand] {
+        for said in [Venue::Arena(roundtown_net::ArenaMap::Town), Venue::Arena(roundtown_net::ArenaMap::Mars), Venue::Lobby, Venue::Plot(2), Venue::KnockOff, Venue::BlendIn, Venue::BridgeRace, Venue::LastStand] {
             assert!(!stays(said, Some(4), seating(4, true)), "{said:?}");
         }
     }

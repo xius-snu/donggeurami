@@ -36,6 +36,8 @@ Sapphire spawn in the 4 corner islands’s square pad.
 
 Amethyst spawn in the center map’s 4 square pads, and in a 5th on the small island in the middle of the void, which you have to bridge to (since 2026-12-11).
 
+Since later on 2026-12-11 each game is played on one of two maps, thrown for each game: pvptownmap (above) or pvptownmap2 (Mars). On Mars, silver and gold spawn on each team's own pad as above; sapphire on the 4 smaller islands between the teams' islands; amethyst on the landing island in front of each team's island and in a 5th in the middle under the dome. Mars has no buses.
+
 
 
 ###### Item Shop (Red) (all items are lost upon death):

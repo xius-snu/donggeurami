@@ -8,7 +8,7 @@
 //! takes comes as health does: the number off them is the game's.
 
 use bevy::prelude::*;
-use roundtown_net::{ARENA_ANCHORS, ARENA_SEATS, Member, Tell, Venue};
+use roundtown_net::{ARENA_SEATS, ARENA_TEAMS, ArenaMap, Member, Tell, Venue};
 
 use bevy_replicon::prelude::Remote;
 
@@ -101,10 +101,11 @@ fn hear(
 }
 
 /// Each shot, drawn: the line from the anchor to them and the spark on
-/// them, both in the anchor's team's colour.
+/// them, both in the anchor's team's colour, on the game's map.
 fn draw(
     mut shots: MessageReader<Shot>,
     shapes: Option<Res<Shapes>>,
+    game: Option<Res<Game>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
 ) {
@@ -112,8 +113,9 @@ fn draw(
         shots.clear();
         return;
     };
+    let map = game.as_deref().map_or(ArenaMap::Town, |game| game.map);
     for shot in shots.read() {
-        let anchor = ARENA_ANCHORS[usize::from(shot.team) % ARENA_ANCHORS.len()];
+        let anchor = map.layout().anchors[usize::from(shot.team) % ARENA_TEAMS];
         let from = Vec3::new(anchor.x, FROM, anchor.y);
         let to = shot.at + Vec3::Y * AT;
         let along = to - from;
@@ -131,7 +133,7 @@ fn draw(
         commands.spawn((
             Fading { age: 0.0, colour },
             InArena,
-            Venue::Arena,
+            Venue::Arena(map),
             Mesh3d(shapes.spark.clone()),
             MeshMaterial3d(look.clone()),
             Transform::from_translation(to).with_scale(Vec3::splat(SPARK)),
@@ -142,7 +144,7 @@ fn draw(
         commands.spawn((
             Fading { age: 0.0, colour },
             InArena,
-            Venue::Arena,
+            Venue::Arena(map),
             Mesh3d(shapes.line.clone()),
             MeshMaterial3d(look),
             Transform::from_translation(from + along * 0.5)

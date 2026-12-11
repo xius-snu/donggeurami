@@ -2809,7 +2809,7 @@ mod tests {
         let land = |at: Vec2| map.floor_base(at, TOP + LAND_STEP_UP).is_some();
         // Every span of the star, the islands' to either side of the
         // middle line as well.
-        let grid = Grid::arena();
+        let grid = Grid::arena(roundtown_net::ArenaMap::Town);
         let mut spans = Vec::new();
         for land in 0..4u8 {
             for aside in [0.0, -2.5, 2.5] {
@@ -4213,7 +4213,7 @@ mod tests {
         let mut world = World::new();
         let mut islands = Islands::default();
         islands.reshape(Venue::BridgeRace, disc(Vec2::ZERO, 10.0), &[]);
-        islands.reshape(Venue::Arena, disc(Vec2::splat(300.0), 10.0), &[]);
+        islands.reshape(Venue::Arena(roundtown_net::ArenaMap::Town), disc(Vec2::splat(300.0), 10.0), &[]);
         world.insert_resource(islands);
         world.insert_resource(Time::<()>::default());
         world.insert_resource(Online::default());
@@ -4284,7 +4284,7 @@ mod tests {
         let race = islands.get(Venue::BridgeRace).expect("the race's island");
         let out = Vec2::new(0.0, 14.0);
         assert!(race.floor(out, 1.0).is_some_and(|top| (top - TOP).abs() < 0.01), "no plank under {out}");
-        assert!(islands.get(Venue::Arena).expect("Bridge Wars' island").floor(out, 1.0).is_none());
+        assert!(islands.get(Venue::Arena(roundtown_net::ArenaMap::Town)).expect("Bridge Wars' island").floor(out, 1.0).is_none());
         // Leaving for the town, they are cleared, and taken off the island
         // they were on.
         world.entity_mut(you).insert(Venue::Town);
@@ -4302,7 +4302,7 @@ mod tests {
     fn no_plank_is_laid_where_the_fight_is_not() {
         // The fight on Bridge Wars' map while you stand on Bridge Race's,
         // or none at all: nothing is built, and the plank leaves your arms.
-        for fight in [Some(Venue::Arena), None] {
+        for fight in [Some(Venue::Arena(roundtown_net::ArenaMap::Town)), None] {
             let (mut world, you) = a_fight_on(fight);
             walk_out(&mut world, you, 30);
             assert_eq!(world.resource::<Bridges>().laid().count(), 0, "{fight:?}");

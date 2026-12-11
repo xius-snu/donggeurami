@@ -4,6 +4,8 @@
 //! lying about with what they make: on Bridge Wars' own [`Pile`], by the
 //! same rules for coming up, lying there and being picked up.
 
+use bevy::math::Vec2;
+
 use super::map::{PAD_HALF, PAD_TOP, PADS};
 use crate::Item;
 use crate::bridge_wars::{Pile, Piece};
@@ -108,7 +110,7 @@ impl Forges {
                 if self.pile.held(generator) as f32 >= (CAPS[index] as f32 * shared).round() {
                     continue;
                 }
-                made.push(self.pile.make(generator, item, *at, PAD_HALF, PAD_TOP, elapsed, dice));
+                made.push(self.pile.make(generator, item, *at, Vec2::X, PAD_HALF, PAD_TOP, elapsed, dice));
             }
         }
         made

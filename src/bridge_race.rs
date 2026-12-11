@@ -1257,13 +1257,13 @@ mod tests {
         assert_eq!(world.resource::<Fighting>().venue, Some(Venue::BridgeRace));
         world.resource_mut::<AtTable>().0 = None;
         *world.resource_mut::<Fighting>() = Fighting {
-            venue: Some(Venue::Arena),
+            venue: Some(Venue::Arena(roundtown_net::ArenaMap::Town)),
             ..Fighting::none(number + 9)
         };
         world.resource_mut::<Resources>().bridge_metres = 25.0;
         world.run_system(enter).expect("out");
         assert!(world.resource::<Racing>().0.is_none());
-        assert_eq!(world.resource::<Fighting>().venue, Some(Venue::Arena));
+        assert_eq!(world.resource::<Fighting>().venue, Some(Venue::Arena(roundtown_net::ArenaMap::Town)));
         assert_eq!(world.resource::<Resources>().bridge_metres, 25.0);
     }
 

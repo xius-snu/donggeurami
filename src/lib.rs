@@ -4757,7 +4757,7 @@ mod camera_tests {
         assert!(view.forward().dot(Vec3::NEG_Y) > 1.0 - 1e-6);
         let over = view.translation.y - player.translation.y;
         let seen = 2.0 * over * (CAMERA_FOV * 0.5).tan();
-        let share = 2.0 * roundtown_net::ARENA_ISLAND_RADIUS / seen;
+        let share = 2.0 * roundtown_net::Layout::TOWN.island_radius / seen;
         assert!(share > 0.95 && share < 0.97, "the island is {share} of the screen's height");
     }
 
@@ -5541,7 +5541,7 @@ mod ground_tests {
             let mut ran_out = bridge::RanOut::default();
             ran_out.halted = true;
             world.insert_resource(ran_out);
-            let you = world.spawn((Player, Transform::default(), Venue::Arena, Intent::default(), WalkCycle::default())).id();
+            let you = world.spawn((Player, Transform::default(), Venue::Arena(roundtown_net::ArenaMap::Town), Intent::default(), WalkCycle::default())).id();
             let push = |world: &mut World, on: bool| {
                 if keys {
                     let mut keyboard = world.resource_mut::<ButtonInput<KeyCode>>();

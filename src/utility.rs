@@ -1221,7 +1221,7 @@ mod tests {
         let thrown = |utility: Utility| {
             move |islands: Res<Islands>, mut used: MessageWriter<Used>| {
                 let mut body = Transform::default();
-                throw(utility, 1.0, 6.0, &mut body, Venue::Arena, &islands, &mut used)
+                throw(utility, 1.0, 6.0, &mut body, Venue::Arena(roundtown_net::ArenaMap::Town), &islands, &mut used)
             }
         };
         // Thrown, and heard in the very call that throws it.

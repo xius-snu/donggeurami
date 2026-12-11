@@ -811,7 +811,7 @@ mod tests {
             world.run_system_once(follow).expect("it runs");
             world.get::<Visibility>(range) == Some(&Visibility::Inherited)
         };
-        for here in [Venue::Arena, Venue::BridgeRace, Venue::LastStand] {
+        for here in [Venue::Arena(roundtown_net::ArenaMap::Town), Venue::Arena(roundtown_net::ArenaMap::Mars), Venue::BridgeRace, Venue::LastStand] {
             assert!(shown(here, false), "{here:?}");
         }
         for here in [Venue::Town, Venue::BlendIn, Venue::KnockOff] {

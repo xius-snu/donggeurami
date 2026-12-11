@@ -464,7 +464,7 @@ impl Layout {
     /// The buttons of wherever `venue` is.
     pub(crate) fn of(venue: Venue) -> Self {
         match venue {
-            Venue::Arena => Layout::Arena,
+            Venue::Arena(_) => Layout::Arena,
             Venue::BlendIn => Layout::BlendIn,
             Venue::KnockOff => Layout::KnockOff,
             Venue::BridgeRace => Layout::BridgeRace,
@@ -3815,14 +3815,15 @@ mod tests {
         for venue in [Venue::Home, Venue::Lobby, Venue::Plot(2)] {
             assert_eq!(Layout::of(venue), Layout::Town, "{venue:?}");
         }
-        assert_eq!(Layout::of(Venue::Arena), Layout::Arena);
+        assert_eq!(Layout::of(Venue::Arena(roundtown_net::ArenaMap::Town)), Layout::Arena);
+        assert_eq!(Layout::of(Venue::Arena(roundtown_net::ArenaMap::Mars)), Layout::Arena);
         assert_eq!(Layout::of(Venue::BlendIn), Layout::BlendIn);
         assert_eq!(Layout::of(Venue::KnockOff), Layout::KnockOff);
         assert_eq!(Layout::of(Venue::BridgeRace), Layout::BridgeRace);
         assert_eq!(Layout::of(Venue::LastStand), Layout::LastStand);
         // Laid out as Bridge Wars is exactly where it is fought as Bridge
         // Wars is.
-        for venue in [Venue::Town, Venue::Arena, Venue::BlendIn, Venue::KnockOff, Venue::BridgeRace, Venue::LastStand] {
+        for venue in [Venue::Town, Venue::Arena(roundtown_net::ArenaMap::Town), Venue::Arena(roundtown_net::ArenaMap::Mars), Venue::BlendIn, Venue::KnockOff, Venue::BridgeRace, Venue::LastStand] {
             assert_eq!(Layout::of(venue).fights(), crate::island::fights(venue), "{venue:?}");
         }
         // Clear of each other is what it says, either way.

@@ -7,6 +7,34 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 33: pushed before it was deployed, to be deployed once nobody is connected (2026-12-12)
+
+Hajun's asks of the evening of 2026-12-11 (the entry of that night at the
+top of `docs/bridge-wars.md`: every game of Bridge Wars thrown half and
+half between the town's map and Mars, the minimap's island in the void,
+the ring round the void) and of later that night (the tops of
+`docs/bag.md` and `docs/town.md`: the bench and the planter in the shop,
+Rare, `THINGS` 120, and two sitting on the bench).
+
+- **Protocol 33**: `Tell::Seated` and `Tell::Back` say which of Bridge
+  Wars' two maps a game is on, a field more, which an older app cannot
+  read. The bench and the planter alone would have needed no new number:
+  the server prices them by `THINGS`.
+- **Pushed before the server took it**, at Hajun's word to the other
+  session at 01:55 here ("just build apk and puush to git first"): at
+  16:49 UTC two people were playing Knock Off on the VM, one game after
+  another, and the deploy waits for nobody to be connected. Until then
+  the VM runs protocol 32 (`1900b012`, deployed at 12:56:00 UTC on
+  2026-12-11): **APK 89 is told to update** there and plays offline, and
+  APK 88 plays on. From the deploy, APK 88 and older are told to update.
+- **Read before it, at 16:49 UTC**: `/etc/roundtown/env` has none of the
+  knobs only tests may use (`RT_SEASON_SECS`, `RT_LAND_GRACE`,
+  `RT_LATE_SEASON`), nor `RT_ARENA_MAP`, which would throw one map every
+  game; season 2 was closed at 15:00:00 UTC by the server running ("season
+  2 closed, 4 titles given, season 3 begins").
+- **After it**: the journal says "Bridge Wars game N opened on Town" or
+  "on Mars" as each opens; the first few should show both.
+
 ## The server of protocol 32 deployed (12:56:00 UTC on 2026-12-11, 21:56 here)
 
 Hajun's ask of 2026-12-11 (the entry of that day at the top of

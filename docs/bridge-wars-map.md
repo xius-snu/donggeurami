@@ -13,6 +13,80 @@
 object was taken out of `pvptownmap.blend`, and every bridge is built by
 walking, "Games" above. What follows describes the bridges as they were.)
 
+**Mars, the second map, since later on 2026-12-11** (Hajun: "i also added
+pvptownmap2 for bridgewars. make every gen/spawnpoint work similar to
+pvptownmap. and make it so that each bridgewar game, it will choose random
+between pvptownmap or pvptownmap2, and also make the bots work for this
+map too - u might need map specific/map dependent bot gameplay specs cuz
+the 2 map is different in what is good strategy and what is good playstyle
+etc."). Hajun's `pvptownmap2.glb`, exported at 23:23 that night (the `.blend`
+saved a minute after): 66 objects, 15,236 triangles, 15 materials, no
+pictures, every material opaque but the waiting room's glass and the
+dome's (`dome`, 15% solid). In the game it is `ArenaMap::Mars`
+(`roundtown_net`, the name mine, after its red ground: `mars`,
+`mainmars`, `marsisland`), a map of its own beside the town's
+(`Venue::Arena(ArenaMap)`, `island::model`); every game of Bridge Wars is
+played on one of the two, thrown half and half as it is opened (the
+server's `arena::thrown_map`, the device's offline; `RT_ARENA_MAP=town|mars`
+on either says which). What it has, in the game's coordinates (the loader
+turns a model half round), **stood 0.25 m up as it loads**
+(`ArenaMap::lift`), its tops being at 0 where the town's are at 0.25:
+the islands' tops 0.25 and the pads' 0.5 as on the town's, so that every
+height the game and the server go by is the same on both (mine):
+
+- **The teams' islands** (`Circle` to `.003`, `marsisland`): discs 10 m
+  out from their middles, which are 80 m out on the diagonals, at
+  (±56.57, ±56.57), stone under them 3 m down. Each is the town's island
+  turned an eighth: its anchor (`spawn`, a pillar 2 m square and 3 m high
+  on a slab, `Cube.002`...) 6 m from its middle toward the middle of the
+  map, its pad (`gen1` to `gen4`) 6 m the other way, **turned 45° with
+  the island**, its red-roofed and blue-roofed stands (`MarketStand_2`...)
+  either side, with their outlines (`Plane.003` to `.006`: both of an
+  island's one object, each 1.5 by 2.49 m, turned 45°, its corners cut),
+  and two barrels (`Cylinder`...). Team 0's island, red, is the one
+  `gen1` is on, (-56.57, -56.57), top left from overhead, and the teams
+  go round from it as on the town's, a quarter turn each, clockwise on
+  the screen (mine; on the town's, red's island is `gen3`'s, at the
+  bottom: which team begins where is thrown for each game either way).
+- **The smaller islands** (`Circle.004`, `.007`, `.009`, `.010`, `mars`):
+  about 15 m across, their sapphire pads (`sapphiregen`...) 59.5 m out
+  on the axes, between two teams' islands, 39 m of void from each.
+- **The landings** (`Circle.006`, `.008`, `.011`, `.012`, `landing`):
+  about 15 m across, one before each team's island, 28.3 m out on the
+  diagonals, each with an amethyst pad (`amethystgen` to `.003`) at
+  (±20, ±20): 34 m of void from its team's island and 8 to 9 m from the
+  middle's edge.
+- **The middle** (`Circle.005`, `mainmars`): an island about 27 m across,
+  its fifth amethyst pad (`amethystgen.004`) at the very middle, ringed 9
+  to 10 m out by walls 4 m high (`Cube.001`..., `domewall`) with **five
+  ways in, 72° apart**, each about 2.8 m wide, one facing west, toward
+  the smaller island at (-59.5, 0); and over it a dome
+  (`Icosphere.002`, `dome`, 15% solid), 4.1 to 14.25 m up, on the walls'
+  tops. Nobody reaches it, a thrown stick or trap comes down under it
+  (`dynamite::lobbed` looks for ground from 2 m over the thrower's feet),
+  and the camera, 15.5 m over you, looks down through it.
+- **The waiting room**: the town's map's, glass 30 m square, its floor's
+  top 200.5 m up, as on the town's (`bridge_wars::WAITING_FLOOR`; measured).
+- **No buses, no roads, no water**: the void all round and under
+  (`island::bottomless`); nothing of the town's middle, its lamps or its
+  ring.
+
+What the game goes by on it is `roundtown_net::Layout::MARS`, beside the
+town's `Layout::TOWN` (until then constants, `ARENA_ISLANDS` and the
+rest): every island, anchor, pad, shop and arrival, read off the export
+and held to it by the tests, per map (`ArenaMap::ALL`), that held the
+town's. The team pads' turn is `Layout::pad_turn`: what a pad makes comes
+up square to it (`bridge_wars::pad_turn`, `Pile::make`), a shop's outline
+is a box turned as it is (`market::Zone::turn`, found from its corners:
+square to the world, exactly as ever, on the town's map and Last
+Stand's), and a pad's words stand clear of its corner. Where the zombies
+come up on it: each team's island, its smaller islands and its landings,
+three metres off each landing's pad (`bridge_wars::zombie_spot`; mine).
+The bots' grid of it is `shared/src/mars.nav`, baked as the town's is
+(`src/arena/nav_bake.rs`): thirteen lands, the teams' four, the smaller
+four, the four landings (`Region::Landing`) and the middle under its
+dome.
+
 **The map as it is since 2026-12-11** (Hajun: "update the bridge wars
 map with the updated pvptownmap. i moved the waiting room a bit up. i also
 removed the water fountain in the middle and put void, and also put

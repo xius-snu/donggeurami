@@ -484,7 +484,8 @@ mod tests {
             assert_eq!(words_of(Quick { lines, line: rules::QUICK_MOST - 1 }), None);
         }
         assert_eq!(lines_for(Venue::Town), Lines::Town);
-        assert_eq!(lines_for(Venue::Arena), Lines::Games);
+        assert_eq!(lines_for(Venue::Arena(roundtown_net::ArenaMap::Town)), Lines::Games);
+        assert_eq!(lines_for(Venue::Arena(roundtown_net::ArenaMap::Mars)), Lines::Games);
     }
 
     #[test]

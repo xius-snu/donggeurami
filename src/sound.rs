@@ -504,7 +504,7 @@ mod tests {
     #[test]
     fn the_town_has_its_music_and_every_game_old_bike() {
         assert_eq!((place_of(Venue::Town), place_of(Venue::Home)), (Place::Town, Place::Town));
-        for venue in [Venue::Arena, Venue::BlendIn, Venue::KnockOff, Venue::BridgeRace, Venue::LastStand, Venue::Lobby, Venue::Plot(0)] {
+        for venue in [Venue::Arena(roundtown_net::ArenaMap::Town), Venue::Arena(roundtown_net::ArenaMap::Mars), Venue::BlendIn, Venue::KnockOff, Venue::BridgeRace, Venue::LastStand, Venue::Lobby, Venue::Plot(0)] {
             assert_eq!(place_of(venue), Place::Games, "{venue:?}");
         }
         assert_eq!(GAME_MUSIC.title(), "Old Bike");

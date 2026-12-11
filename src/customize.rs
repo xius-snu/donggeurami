@@ -1334,7 +1334,7 @@ mod tests {
         // Out of the town: off.
         world.insert_resource(Driving::for_tests(false));
         world.resource_mut::<Customize>().begin();
-        *world.get_mut::<Venue>(you).expect("a venue") = Venue::Arena;
+        *world.get_mut::<Venue>(you).expect("a venue") = Venue::Arena(roundtown_net::ArenaMap::Town);
         assert!(!on(&mut world));
     }
 

@@ -890,7 +890,7 @@ fn spawn_screen(commands: &mut Commands) {
 /// (Blend In's being the town's map, loaded with it); for Home Builders, as
 /// ever, anywhere loaded.
 fn landed(pick: Minigame, here: Venue, islands: &Islands, found: bool) -> bool {
-    islands.get(here).is_some() && ((pick == Minigame::HouseBuilder && !found) || here == pick.venue())
+    islands.get(here).is_some() && ((pick == Minigame::HouseBuilder && !found) || here.plays(pick))
 }
 
 /// Goes into the game chosen once the black screen has been down a moment,
@@ -1144,6 +1144,13 @@ mod tests {
         assert!(landed(Minigame::HouseBuilder, Venue::Town, &islands, false));
         assert!(!landed(Minigame::HouseBuilder, Venue::Town, &islands, true));
         assert!(landed(Minigame::HouseBuilder, Venue::Lobby, &islands, true));
+        // Bridge Wars on whichever of its maps the server threw (since
+        // later on 2026-12-11), each loaded with the rest.
+        for map in roundtown_net::ArenaMap::ALL {
+            islands.set_for_tests(Venue::Arena(map));
+            assert!(landed(Minigame::BridgeWars, Venue::Arena(map), &islands, true), "{map:?}");
+        }
+        assert!(!landed(Minigame::BridgeWars, Venue::Town, &islands, true), "not yet seated");
     }
 
     #[test]

@@ -72,10 +72,10 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 ///
 /// 5 since 2026-11-07: the town is Hajun's `pvptownmap.glb`, four islands
 /// at the ends of bridges round a town with no sea round it, and everyone
-/// arrives on one of the islands ([`ARENA_ISLANDS`], the town's that day); [`Ask::Respawn`], for
+/// arrives on one of the islands ([`TOWN_ISLANDS`], the town's that day); [`Ask::Respawn`], for
 /// whoever falls off into the void; and [`Ask::Punch`] and [`Tell::Knocked`],
 /// a punch landing on someone online. 6, that evening: the islands pulled
-/// in to 130 m ([`ARENA_ISLANDS`]); an app with them at 200 m would arrive
+/// in to 130 m ([`TOWN_ISLANDS`]); an app with them at 200 m would arrive
 /// over the void, fall, and have every move put back. 7, late that
 /// evening: the first island the furnished one at +Z, its arrival at its
 /// `spawn` marker. 8, at the day's end: every island's arrival at its own
@@ -99,7 +99,7 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 ///
 /// Not bumped for the map of 2026-11-11, whose waiting room is 50 m higher
 /// ([`bridge_wars::WAITING_FLOOR`]) and whose anchors stand up to 0.9 m from
-/// where they did ([`ARENA_ANCHORS`]): an app with the map before is put
+/// where they did ([`TOWN_ANCHORS`]): an app with the map before is put
 /// 50 m over its own room, which is open to the sky, and falls into it (the
 /// server lets any fall go), and the anchors are well inside the slack a
 /// hit on one is checked with.
@@ -345,12 +345,20 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// building speed a bit cheaper"): Bridge Wars' map of that day, its
 /// waiting room 50 m higher ([`bridge_wars::WAITING_FLOOR`]), a void where
 /// the pond was and an island in it with a fifth amethyst generator
-/// ([`AMETHYST_PADS`], [`bridge_wars::GENERATORS`]), which renumbers the
+/// ([`TOWN_AMETHYST_PADS`], [`bridge_wars::GENERATORS`]), which renumbers the
 /// generators a team raises to make amethyst; Fortify Anchor no longer
 /// sold, and the builder's steps at 3, 6 and 10 sapphire. An app from
 /// before would walk on a pond that is not there, count the generators
 /// otherwise and show other prices than the server charges.
-pub const PROTOCOL_VERSION: u32 = 32;
+///
+/// 33 since later on 2026-12-11 (Hajun: "i also added pvptownmap2 for
+/// bridgewars ... make it so that each bridgewar game, it will choose
+/// random between pvptownmap or pvptownmap2"): Bridge Wars on two maps,
+/// each game its own ([`ArenaMap`]), said with the seat
+/// ([`Tell::Seated`], [`Tell::Back`]) and in the venue
+/// ([`Venue::Arena`]). An app from before has no second map, and would
+/// play a game on Mars on the town's.
+pub const PROTOCOL_VERSION: u32 = 33;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -377,7 +385,7 @@ pub const RING_SPOTS: usize = 16;
 pub const GAME_SEATS: usize = 8;
 
 /// How many players a game of Bridge Wars holds, bots included: two to each
-/// of the four islands round the PvP map ([`ARENA_ISLANDS`]), a team to an
+/// of the four islands round the PvP map ([`TOWN_ISLANDS`]), a team to an
 /// island ([`arena_team`]; since 2026-11-08, Hajun: "make it 8 player
 /// rather than 4 player, so its 2v2v2v2"; one to an island until then).
 pub const ARENA_SEATS: usize = 8;
@@ -815,13 +823,14 @@ pub enum Venue {
     /// One builder's own copy of `homemap.glb` in a game of House Builder, by
     /// their seat in the game.
     Plot(u8),
-    /// `pvptownmap.glb`: Bridge Wars' map, Round Town's middle in the sky
-    /// with four islands at the ends of its bridges ([`ARENA_ISLANDS`]),
-    /// where a game of Bridge Wars is played (since the night of 2026-11-07; the town
-    /// itself on 2026-11-07). The game is the device's own for now, played
-    /// with bots: online you are in a room of your own there, as at home,
-    /// and nothing of where you stand is sent.
-    Arena,
+    /// Bridge Wars' map, where a game of Bridge Wars is played (since the
+    /// night of 2026-11-07; the town itself on 2026-11-07): `pvptownmap.glb`,
+    /// Round Town's middle in the sky with four islands round it, or since
+    /// later on 2026-12-11 Hajun's second, `pvptownmap2.glb`, whichever the
+    /// game was thrown ([`ArenaMap`]). Each its own venue, so that one
+    /// device's two never meet: the other is not drawn, and nobody stands
+    /// on it (protocol 33, a venue having been one word until then).
+    Arena(ArenaMap),
     /// `roundtownmap.glb`, the town's own map, for a game of Blend In
     /// ([`blend_in`], since 2026-11-18): its scenery, none of its people. A
     /// venue of its own, so that the players of a game, and the crowd its
@@ -849,7 +858,29 @@ impl Venue {
             Venue::KnockOff => Some(Minigame::KnockOff),
             Venue::BridgeRace => Some(Minigame::BridgeRace),
             Venue::LastStand => Some(Minigame::LastStand),
-            Venue::Town | Venue::Home | Venue::Lobby | Venue::Plot(_) | Venue::Arena => None,
+            Venue::Town | Venue::Home | Venue::Lobby | Venue::Plot(_) | Venue::Arena(_) => None,
+        }
+    }
+
+    /// Whether it is a map of Bridge Wars, either of them.
+    pub fn is_arena(self) -> bool {
+        matches!(self, Venue::Arena(_))
+    }
+
+    /// The map of Bridge Wars it is, if it is one.
+    pub fn arena(self) -> Option<ArenaMap> {
+        match self {
+            Venue::Arena(map) => Some(map),
+            _ => None,
+        }
+    }
+
+    /// Whether `game` is played here: Bridge Wars on either of its maps,
+    /// every other game on its own venue ([`Minigame::venue`]).
+    pub fn plays(self, game: Minigame) -> bool {
+        match game {
+            Minigame::BridgeWars => self.is_arena(),
+            _ => self == game.venue(),
         }
     }
 }
@@ -863,7 +894,7 @@ pub const ARRIVAL_RADIUS: f32 = 6.0;
 /// metres: on the middle of the path, 30 to 33 m out, round the pond that
 /// fills the middle of `roundtownmap.glb`, where the town's own name shows.
 /// Since 2026-10-30, but for 2026-11-07, when the town was the PvP map and
-/// everyone arrived on its islands ([`ARENA_ISLANDS`]).
+/// everyone arrived on its islands ([`TOWN_ISLANDS`]).
 pub const TOWN_ARRIVAL_RADIUS: f32 = 31.5;
 
 /// The arrival points of the four islands at the ends of the PvP map's
@@ -890,7 +921,7 @@ pub const TOWN_ARRIVAL_RADIUS: f32 = 31.5;
 /// it until then, which shoved whoever arrived to its edge), with the
 /// anchor's slab 5 m toward the town and a low pad, `gen1` to `gen4`, 5 m
 /// the other way. The server, which has no map, goes by this too.
-pub const ARENA_ISLANDS: [Vec2; 4] = [
+const TOWN_ISLANDS: [Vec2; 4] = [
     Vec2::new(0.0, 130.0),
     Vec2::new(-130.0, 0.0),
     Vec2::new(0.0, -130.0),
@@ -901,10 +932,10 @@ pub const ARENA_ISLANDS: [Vec2; 4] = [
 /// arriving, in metres: round the one in the middle, a few metres apart.
 pub const ISLAND_RING: f32 = 4.0;
 
-/// How far across the ground each of the [`ARENA_ISLANDS`] reaches from its
+/// How far across the ground each of the [`TOWN_ISLANDS`] reaches from its
 /// middle, in metres: Hajun's islands are discs 20.8 m across (their object
 /// scaled to 0.65). The server keeps its bots on them with this.
-pub const ARENA_ISLAND_RADIUS: f32 = 10.4;
+const TOWN_ISLAND_RADIUS: f32 = 10.4;
 
 /// Where each team's respawn anchor stands, in metres from the middle of the
 /// map, by team ([`arena_team`]): the purple pillar in the material `spawn`
@@ -917,7 +948,7 @@ pub const ARENA_ISLAND_RADIUS: f32 = 10.4;
 /// from the last about the map's middle (the objects `spawn` to
 /// `spawn.003`); until then, placed one by one, they were (0, 124.92),
 /// (-123.84, 0.03), (-0.16, -124) and (123.83, -0.13).
-pub const ARENA_ANCHORS: [Vec2; ARENA_TEAMS] = [
+const TOWN_ANCHORS: [Vec2; ARENA_TEAMS] = [
     Vec2::new(0.16, 124.0),
     Vec2::new(-124.0, 0.16),
     Vec2::new(-0.16, -124.0),
@@ -947,26 +978,26 @@ pub const ANCHOR_RADIUS: f32 = 0.85;
 /// the pond was ("another island in the middle that will be the 5th
 /// amysyst gen, so u need to bridge to it"). Each pad is 2 m square with
 /// its top [`PAD_TOP`] up.
-pub const ARENA_PADS: [Vec2; ARENA_TEAMS] = [
+const TOWN_PADS: [Vec2; ARENA_TEAMS] = [
     Vec2::new(0.16, 135.92),
     Vec2::new(-135.92, 0.16),
     Vec2::new(-0.16, -135.92),
     Vec2::new(135.92, -0.16),
 ];
-pub const SAPPHIRE_PADS: [Vec2; 4] = [
+const TOWN_SAPPHIRE_PADS: [Vec2; 4] = [
     Vec2::new(88.39, 88.39),
     Vec2::new(-88.39, 88.39),
     Vec2::new(-88.39, -88.39),
     Vec2::new(88.39, -88.39),
 ];
-pub const AMETHYST_PADS: [Vec2; 5] = [
+const TOWN_AMETHYST_PADS: [Vec2; 5] = [
     Vec2::new(0.16, 35.82),
     Vec2::new(-35.82, 0.16),
     Vec2::new(-0.16, -35.82),
     Vec2::new(35.82, -0.16),
     Vec2::ZERO,
 ];
-/// Which of [`AMETHYST_PADS`] is the one in the very middle, on the island
+/// Which of [`TOWN_AMETHYST_PADS`] is the one in the very middle, on the island
 /// in the void, which nobody can walk to until someone has bridged to it.
 pub const MIDDLE_PAD: usize = 4;
 
@@ -979,7 +1010,7 @@ pub const PAD_HALF: f32 = 1.0;
 /// How far each of the four smaller islands reaches from its middle, in
 /// metres: 24 m across (the map's `SapphireIslands`), its pad in the
 /// middle of it.
-pub const SAPPHIRE_ISLAND_RADIUS: f32 = 12.0;
+const TOWN_SAPPHIRE_RADIUS: f32 = 12.0;
 
 /// Where each team's shop is, in metres from the middle of the map, by
 /// team: the middle of the outline on the ground in front of the
@@ -990,32 +1021,263 @@ pub const SAPPHIRE_ISLAND_RADIUS: f32 = 12.0;
 /// which has no map, takes a purchase only from someone near one of these
 /// ([`bridge_wars::SHOP_SLACK`]). A test in the game keeps them where the
 /// map has them.
-pub const ARENA_SHOPS: [Vec2; ARENA_TEAMS] = [
+const TOWN_SHOPS: [Vec2; ARENA_TEAMS] = [
     Vec2::new(5.0, 130.13),
     Vec2::new(-130.13, 5.0),
     Vec2::new(-5.0, -130.13),
     Vec2::new(130.13, -5.0),
 ];
 
-/// Where each team's upgrade shop is, as [`ARENA_SHOPS`] are: the middle
+/// Where each team's upgrade shop is, as [`TOWN_SHOPS`] are: the middle
 /// of the outline in front of the blue-roofed stand on its island (the
 /// map's `bluemarket`), to the left of whoever arrives there, across the
 /// island's middle from the red one.
-pub const ARENA_UPGRADE_SHOPS: [Vec2; ARENA_TEAMS] = [
+const TOWN_UPGRADE_SHOPS: [Vec2; ARENA_TEAMS] = [
     Vec2::new(-5.0, 130.13),
     Vec2::new(-130.13, -5.0),
     Vec2::new(5.0, -130.13),
     Vec2::new(130.13, 5.0),
 ];
 
-/// Which of the [`ARENA_ISLANDS`] the player in `seat` arrives on, and is
-/// put back on when they fall off (the game's `lobby`): seat by seat round
-/// the four, so that the first four seats of a game of Bridge Wars are on
-/// four different islands (Hajun: "when there is 2 players+ you will not
-/// spawn in the same bridge connected island"), and the next four beside
-/// them, a team to an island.
+/// Which of Hajun's maps a game of Bridge Wars is played on (since later
+/// on 2026-12-11; Hajun: "i also added pvptownmap2 for bridgewars. make
+/// every gen/spawnpoint work similar to pvptownmap. and make it so that
+/// each bridgewar game, it will choose random between pvptownmap or
+/// pvptownmap2, and also make the bots work for this map too"): thrown
+/// for each game, by the server online and by the device offline, as
+/// likely the one as the other ([`ArenaMap::thrown`]). Everything of a
+/// map that the rules go by is its [`Layout`]; the venue a game is played
+/// on says which ([`Venue::Arena`]).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub enum ArenaMap {
+    /// `pvptownmap.glb`: Round Town's middle in the sky, a void with an
+    /// island in it where its pond was, and four islands 130 m out on
+    /// the axes; the only map until 2026-12-11.
+    #[default]
+    Town,
+    /// `pvptownmap2.glb`, Hajun's second (its materials `mars`,
+    /// `marsisland`, `mainmars`, whence its name here, mine): four
+    /// islands 80 m out on the diagonals, each the town's island turned
+    /// an eighth; a smaller island with a sapphire pad 59.5 m out on each
+    /// axis, between two of them; an island with an amethyst pad 28.3 m
+    /// out toward each team (its `landing`, [`Layout::landings`]); and in
+    /// the middle an island under a glass dome, ten walls round it five
+    /// of which have a doorway, the fifth amethyst pad inside. No roads
+    /// and no buses. Made at 0 where the town's is at 0.25, and stood
+    /// that much higher as it loads (the game's `island::lift`), so that
+    /// every height of the rules is the same on both.
+    Mars,
+}
+
+impl ArenaMap {
+    /// Both maps, in the order they were made.
+    pub const ALL: [ArenaMap; 2] = [ArenaMap::Town, ArenaMap::Mars];
+
+    /// Where everything of it is.
+    pub fn layout(self) -> &'static Layout {
+        match self {
+            ArenaMap::Town => &Layout::TOWN,
+            ArenaMap::Mars => &Layout::MARS,
+        }
+    }
+
+    /// The map of a game a throw of `roll` (0 to 1) gives: either, as
+    /// likely as the other.
+    pub fn thrown(roll: f32) -> ArenaMap {
+        if roll < 0.5 { ArenaMap::Town } else { ArenaMap::Mars }
+    }
+
+    /// The map named `name` (`town`, `mars`; or `1`, `2`, as Hajun's files
+    /// are numbered), for trying one out (`RT_ARENA_MAP`).
+    pub fn named(name: &str) -> Option<ArenaMap> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "town" | "1" | "pvptownmap" => Some(ArenaMap::Town),
+            "mars" | "2" | "pvptownmap2" => Some(ArenaMap::Mars),
+            _ => None,
+        }
+    }
+
+    /// Its place in [`ArenaMap::ALL`], for whatever is kept by map.
+    pub fn index(self) -> usize {
+        match self {
+            ArenaMap::Town => 0,
+            ArenaMap::Mars => 1,
+        }
+    }
+
+    /// How far up its model is stood as it loads, in metres: Hajun made
+    /// Mars's land at 0 where the town's is at [`PAD_TOP`] less a pad's
+    /// height, 0.25, and every rule goes by the town's heights (a plank's
+    /// top, a pad's, the waiting room's floor), as Bridge Race's and Last
+    /// Stand's maps are lifted to them.
+    pub fn lift(self) -> f32 {
+        match self {
+            ArenaMap::Town => 0.0,
+            ArenaMap::Mars => 0.25,
+        }
+    }
+}
+
+/// Where everything on a map of Bridge Wars is that the rules go by, in
+/// metres from the middle of the map across the ground, as Hajun's model
+/// has it (tests in the game read each off the model): what was one map's
+/// constants until 2026-12-11. The server, which has no map, goes by it;
+/// so do the computer's players, each of whose grids is its map's
+/// (`nav::Grid::arena`).
+#[derive(Debug, PartialEq)]
+pub struct Layout {
+    pub map: ArenaMap,
+    /// The middle of each team's island, by team ([`arena_team`]), where
+    /// everyone of the team arrives ([`arrival`]).
+    pub islands: [Vec2; ARENA_TEAMS],
+    /// How far across the ground each of [`Layout::islands`] reaches from
+    /// its middle.
+    pub island_radius: f32,
+    /// Where each team's respawn anchor stands, by team.
+    pub anchors: [Vec2; ARENA_TEAMS],
+    /// Each team's own pad, where its silver and gold come up, by team.
+    pub pads: [Vec2; ARENA_TEAMS],
+    /// Which way the teams' pads lie, as a unit vector along a side:
+    /// [`Vec2::X`] square to the world, as every pad on the town's map is;
+    /// on Mars at 45°, with their islands on the diagonals (every other
+    /// pad there square to the world). What a pad makes comes up square
+    /// to it ([`bridge_wars::pad_turn`]).
+    pub pad_turn: Vec2,
+    /// The sapphire pads, each in the middle of one of the four smaller
+    /// islands between the teams' ([`Layout::sapphire_radius`] across).
+    pub sapphire_pads: [Vec2; 4],
+    pub sapphire_radius: f32,
+    /// The amethyst pads: the first four by the team whose island each is
+    /// toward, the fifth ([`MIDDLE_PAD`]) in the very middle.
+    pub amethyst_pads: [Vec2; 5],
+    /// How far across the ground the island each of the first four
+    /// amethyst pads is on reaches from it, where each has one of its own
+    /// (Mars's landings); none where they are on the middle of the map,
+    /// as the town's are on the ring round its void.
+    pub landings: Option<f32>,
+    /// Where each team's item shop and upgrade shop are, by team: the
+    /// middle of the outline in front of the red-roofed stand and of the
+    /// blue one.
+    pub shops: [Vec2; ARENA_TEAMS],
+    pub upgrade_shops: [Vec2; ARENA_TEAMS],
+    /// How far the middle of the map reaches from its middle: the town's
+    /// paving, 74 m for a zombie; Mars's island under the dome.
+    pub middle_radius: f32,
+    /// How far from the middle of the map the zombies of the middle come
+    /// up, where they come up there: the path round the void, on the
+    /// town's; on Mars, none, which has them on its landings.
+    pub middle_ring: Option<f32>,
+    /// Whether the town's buses drive round it: the town's alone, which
+    /// has its ring of roads.
+    pub buses: bool,
+    /// How far out from its middle its grid reaches, each way, in metres
+    /// (`nav`): past its land's far edges, 140.4 m out on the town's map
+    /// and 67.1 on Mars.
+    pub reach: f32,
+}
+
+impl Layout {
+    /// `pvptownmap.glb`'s, as it was the only map's until 2026-12-11.
+    pub const TOWN: Layout = Layout {
+        map: ArenaMap::Town,
+        islands: TOWN_ISLANDS,
+        island_radius: TOWN_ISLAND_RADIUS,
+        anchors: TOWN_ANCHORS,
+        pads: TOWN_PADS,
+        pad_turn: Vec2::X,
+        sapphire_pads: TOWN_SAPPHIRE_PADS,
+        sapphire_radius: TOWN_SAPPHIRE_RADIUS,
+        amethyst_pads: TOWN_AMETHYST_PADS,
+        landings: None,
+        shops: TOWN_SHOPS,
+        upgrade_shops: TOWN_UPGRADE_SHOPS,
+        middle_radius: 74.0,
+        middle_ring: Some(TOWN_ARRIVAL_RADIUS),
+        buses: true,
+        reach: 141.0,
+    };
+
+    /// `pvptownmap2.glb`'s (since later on 2026-12-11), as its model has
+    /// them, stood 0.25 m up. Its teams go round as the town's do, a
+    /// quarter turn on each, team 0's island the one Hajun's `gen1` is
+    /// on (mine; on the town's, `gen3`'s, at the bottom of the screen):
+    /// team 0, red, at the top left of the screen, 225 degrees round from
+    /// the game's +X. Each island is the
+    /// town's turned an eighth, its anchor 6 m from its middle toward the
+    /// middle of the map and its pad 6 m the other way, the item shop's
+    /// outline to the right of the line and the upgrade shop's to the
+    /// left; the sapphire pad between two teams' islands is a quarter
+    /// turn back from the second, as the town's are (the first beside
+    /// team 0's on its side away from team 1's).
+    pub const MARS: Layout = Layout {
+        map: ArenaMap::Mars,
+        islands: [
+            Vec2::new(-56.569, -56.569),
+            Vec2::new(56.569, -56.569),
+            Vec2::new(56.569, 56.569),
+            Vec2::new(-56.569, 56.569),
+        ],
+        island_radius: 10.0,
+        anchors: [
+            Vec2::new(-52.439, -52.21),
+            Vec2::new(52.21, -52.439),
+            Vec2::new(52.439, 52.21),
+            Vec2::new(-52.21, 52.439),
+        ],
+        pads: [
+            Vec2::new(-60.868, -60.638),
+            Vec2::new(60.638, -60.868),
+            Vec2::new(60.868, 60.638),
+            Vec2::new(-60.638, 60.868),
+        ],
+        pad_turn: Vec2::new(std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2),
+        sapphire_pads: [
+            Vec2::new(-59.498, 0.0),
+            Vec2::new(0.0, -59.498),
+            Vec2::new(59.498, 0.0),
+            Vec2::new(0.0, 59.498),
+        ],
+        sapphire_radius: 7.4,
+        amethyst_pads: [
+            Vec2::new(-20.0, -20.0),
+            Vec2::new(20.0, -20.0),
+            Vec2::new(20.0, 20.0),
+            Vec2::new(-20.0, 20.0),
+            Vec2::ZERO,
+        ],
+        landings: Some(7.4),
+        shops: [
+            Vec2::new(-60.195, -53.132),
+            Vec2::new(53.132, -60.195),
+            Vec2::new(60.195, 53.132),
+            Vec2::new(-53.132, 60.195),
+        ],
+        upgrade_shops: [
+            Vec2::new(-53.132, -60.195),
+            Vec2::new(60.195, -53.132),
+            Vec2::new(53.132, 60.195),
+            Vec2::new(-60.195, 53.132),
+        ],
+        middle_radius: 12.9,
+        middle_ring: None,
+        buses: false,
+        reach: 72.0,
+    };
+
+    /// Which team's island `at` is on, across the ground, if any.
+    pub fn island_of(&self, at: Vec2) -> Option<usize> {
+        (0..ARENA_TEAMS).find(|&team| self.islands[team].distance(at) <= self.island_radius)
+    }
+}
+
+/// Which of a map's four islands ([`Layout::islands`]) the player in
+/// `seat` arrives on, and is put back on when they fall off (the game's
+/// `lobby`): seat by seat round the four, so that the first four seats of
+/// a game of Bridge Wars are on four different islands (Hajun: "when
+/// there is 2 players+ you will not spawn in the same bridge connected
+/// island"), and the next four beside them, a team to an island.
 pub fn arena_island(seat: usize) -> usize {
-    seat % ARENA_ISLANDS.len()
+    seat % ARENA_TEAMS
 }
 
 /// Which team the player in `seat` is on: the island's (2v2v2v2 since
@@ -1370,9 +1632,8 @@ pub use social::Minigame;
 /// rule.
 pub mod bridge_wars {
     use super::{
-        AMETHYST_PADS, ARENA_ISLAND_RADIUS, ARENA_ISLANDS, ARENA_PADS, ARENA_SEATS, ARENA_SHOPS, ARENA_TEAMS,
-        ARENA_UPGRADE_SHOPS, Item, Kit, PAD_HALF, PAD_TOP, Purse, Quat, SAPPHIRE_ISLAND_RADIUS, SAPPHIRE_PADS, Stack, TAU,
-        Upgrades, Utility, Vec2, Vec3, Ware, arena_team,
+        ARENA_SEATS, ARENA_TEAMS, ArenaMap, Item, Kit, Layout, PAD_HALF, PAD_TOP, Purse, Quat, Stack, TAU, Upgrades, Utility,
+        Vec2, Vec3, Ware, arena_team,
     };
     use serde::{Deserialize, Serialize};
 
@@ -1613,22 +1874,50 @@ pub mod bridge_wars {
     /// and sixteen in all, until Hajun's map of 2026-12-11).
     pub const GENERATORS: usize = 17;
 
-    /// The number of the first amethyst generator: the one on
-    /// [`AMETHYST_PADS`]' first, the rest after it in the pads' order.
+    /// The number of the first amethyst generator: the one on a map's
+    /// first amethyst pad ([`Layout::amethyst_pads`]), the rest after it
+    /// in the pads' order.
     pub const FIRST_AMETHYST: usize = 12;
-    const _: () = assert!(GENERATORS - FIRST_AMETHYST == AMETHYST_PADS.len());
+    const _: () = assert!(GENERATORS - FIRST_AMETHYST == Layout::TOWN.amethyst_pads.len());
 
     /// What the generator numbered `index` makes, and the middle of the
-    /// pad it makes it on. Past the map's own seventeen are the four a
-    /// team's own generator becomes once it is raised to make amethyst
-    /// too ([`FORGE_AMETHYST`]): on the team's pad, by team.
-    pub fn generator(index: usize) -> (Item, Vec2) {
+    /// pad it makes it on, on the map `layout` is. Past the map's own
+    /// seventeen are the four a team's own generator becomes once it is
+    /// raised to make amethyst too ([`FORGE_AMETHYST`]): on the team's
+    /// pad, by team. Every map has its generators in the same order, so
+    /// that a generator's number is the same thing on each
+    /// ([`generator_item`]).
+    pub fn generator(layout: &Layout, index: usize) -> (Item, Vec2) {
+        let item = generator_item(index);
+        let pad = match index {
+            0..=3 => layout.pads[index],
+            4..=7 => layout.pads[index - 4],
+            8..=11 => layout.sapphire_pads[index - 8],
+            FIRST_AMETHYST..GENERATORS => layout.amethyst_pads[index - FIRST_AMETHYST],
+            _ => layout.pads[(index - GENERATORS) % ARENA_TEAMS],
+        };
+        (item, pad)
+    }
+
+    /// Which way the pad of the generator numbered `index` lies on the map
+    /// `layout` is, as a unit vector along a side ([`generator`]): a
+    /// team's as the layout has them, every other square to the world.
+    pub fn pad_turn(layout: &Layout, index: usize) -> Vec2 {
         match index {
-            0..=3 => (Item::Silver, ARENA_PADS[index]),
-            4..=7 => (Item::Gold, ARENA_PADS[index - 4]),
-            8..=11 => (Item::Sapphire, SAPPHIRE_PADS[index - 8]),
-            FIRST_AMETHYST..GENERATORS => (Item::Amethyst, AMETHYST_PADS[index - FIRST_AMETHYST]),
-            _ => (Item::Amethyst, ARENA_PADS[(index - GENERATORS) % ARENA_TEAMS]),
+            0..=7 => layout.pad_turn,
+            8..GENERATORS => Vec2::X,
+            _ => layout.pad_turn,
+        }
+    }
+
+    /// What the generator numbered `index` makes, on any map
+    /// ([`generator`]).
+    pub fn generator_item(index: usize) -> Item {
+        match index {
+            0..=3 => Item::Silver,
+            4..=7 => Item::Gold,
+            8..=11 => Item::Sapphire,
+            _ => Item::Amethyst,
         }
     }
 
@@ -1933,7 +2222,8 @@ pub mod bridge_wars {
 
         /// One more `item` from the generator numbered `generator`,
         /// coming up on its pad, whose middle is `pad` across the ground,
-        /// which reaches `half` each way from it, and whose top is `top`
+        /// which reaches `half` each way from it along its sides, one of
+        /// which runs along `turn` ([`pad_turn`]), and whose top is `top`
         /// high: of a few places on it at random, the one furthest from
         /// everything already lying there, as far inside the pad's edge as
         /// on Bridge Wars' ([`PAD_SPREAD`] of [`PAD_HALF`]). `elapsed`
@@ -1944,6 +2234,7 @@ pub mod bridge_wars {
             generator: u8,
             item: Item,
             pad: Vec2,
+            turn: Vec2,
             half: f32,
             top: f32,
             elapsed: f32,
@@ -1953,7 +2244,7 @@ pub mod bridge_wars {
                 id: self.next,
                 generator,
                 item,
-                at: self.place(pad, half, dice),
+                at: self.place(pad, turn, half, dice),
                 born: elapsed,
                 ground: top,
                 from: None,
@@ -1964,10 +2255,11 @@ pub mod bridge_wars {
             piece
         }
 
-        /// Somewhere on the pad round `pad`, `half` each way, for a new
-        /// thing: of a few places at random, the one furthest from
-        /// everything already lying on that pad.
-        fn place(&self, pad: Vec2, half: f32, dice: &mut dyn FnMut() -> f32) -> Vec2 {
+        /// Somewhere on the pad round `pad`, `half` each way along its
+        /// sides, one of which runs along `turn`, for a new thing: of a
+        /// few places at random, the one furthest from everything already
+        /// lying on that pad.
+        fn place(&self, pad: Vec2, turn: Vec2, half: f32, dice: &mut dyn FnMut() -> f32) -> Vec2 {
             let spread = half * (PAD_SPREAD / PAD_HALF);
             let lying: Vec<Vec2> = self
                 .pieces
@@ -1978,7 +2270,8 @@ pub mod bridge_wars {
             let mut best = (f32::NEG_INFINITY, pad);
             for _ in 0..PLACES_TRIED {
                 let off = Vec2::new(dice() * 2.0 - 1.0, dice() * 2.0 - 1.0) * spread;
-                let at = pad + off;
+                // (Square to the world, exactly as ever: `turn` is X.)
+                let at = pad + turn * off.x + turn.perp() * off.y;
                 let room = lying
                     .iter()
                     .map(|other| other.distance_squared(at))
@@ -2154,6 +2447,8 @@ pub mod bridge_wars {
         /// has been raised to ([`FORGE_AMETHYST`]): none until then.
         forge_due: [Option<f32>; ARENA_TEAMS],
         pile: Pile,
+        /// The map whose pads they are on (since 2026-12-11).
+        map: ArenaMap,
     }
 
     impl Mint {
@@ -2161,10 +2456,10 @@ pub mod bridge_wars {
         /// timetable (none, but for trying the timetable out): nothing
         /// made yet, and the first of each a whole wait away, or, for the
         /// [`steady`] ones of a fight begun late, when the time says.
-        pub fn new(elapsed: f32, dice: &mut dyn FnMut() -> f32) -> Self {
+        pub fn new(map: ArenaMap, elapsed: f32, dice: &mut dyn FnMut() -> f32) -> Self {
             let mut due = [0.0; GENERATORS];
             for (index, due) in due.iter_mut().enumerate() {
-                let item = generator(index).0;
+                let item = generator_item(index);
                 *due = if steady(item) {
                     next_at(item, elapsed)
                 } else {
@@ -2175,6 +2470,7 @@ pub mod bridge_wars {
                 due,
                 forge_due: [None; ARENA_TEAMS],
                 pile: Pile::new(),
+                map,
             }
         }
 
@@ -2206,7 +2502,7 @@ pub mod bridge_wars {
         pub fn run(&mut self, elapsed: f32, forge: &[u8; ARENA_TEAMS], dice: &mut dyn FnMut() -> f32) -> Vec<Piece> {
             let mut made = Vec::new();
             for index in 0..GENERATORS {
-                let (item, pad) = generator(index);
+                let (item, pad) = generator(self.map.layout(), index);
                 // One at the most a go: a frame is far shorter than a wait.
                 if elapsed < self.due[index] {
                     continue;
@@ -2237,7 +2533,7 @@ pub mod bridge_wars {
                 self.forge_due[team] = Some(due + FORGE_AMETHYST_SECS);
                 let index = GENERATORS + team;
                 if self.held(index) < FORGE_AMETHYST_CAP {
-                    let (item, pad) = generator(index);
+                    let (item, pad) = generator(self.map.layout(), index);
                     made.push(self.make(index, item, pad, elapsed, dice));
                 }
             }
@@ -2246,7 +2542,8 @@ pub mod bridge_wars {
 
         /// One more thing from the generator numbered `index`, on its pad.
         fn make(&mut self, index: usize, item: Item, pad: Vec2, elapsed: f32, dice: &mut dyn FnMut() -> f32) -> Piece {
-            self.pile.make(index as u8, item, pad, PAD_HALF, PAD_TOP, elapsed, dice)
+            let turn = pad_turn(self.map.layout(), index);
+            self.pile.make(index as u8, item, pad, turn, PAD_HALF, PAD_TOP, elapsed, dice)
         }
 
         /// Whoever has died with their feet at `from`, `elapsed` seconds
@@ -2486,9 +2783,10 @@ pub mod bridge_wars {
 
     /// Whoever of another team than `team`'s an anchor's laser shoots
     /// next, of `standing` (by seat, where their feet are: everyone alive
-    /// that it could see), if anyone: the nearest of them in its reach.
-    pub fn laser_target(team: usize, standing: &[(usize, Vec3)]) -> Option<usize> {
-        let anchor = super::ARENA_ANCHORS[team % ARENA_TEAMS];
+    /// that it could see), if anyone: the nearest of them in its reach,
+    /// on the map `layout` is.
+    pub fn laser_target(layout: &Layout, team: usize, standing: &[(usize, Vec3)]) -> Option<usize> {
+        let anchor = layout.anchors[team % ARENA_TEAMS];
         standing
             .iter()
             .filter(|(seat, at)| {
@@ -2573,7 +2871,14 @@ pub mod bridge_wars {
         /// within its reach of `standing` (by seat, their feet: everyone
         /// alive and seen), as often as it may ([`laser_target`]). Who was
         /// shot, by whom, and for how much.
-        pub fn shoot(&mut self, dt: f32, anchors: &[f32; ARENA_TEAMS], teams: &[Upgrades; ARENA_TEAMS], standing: &[(usize, Vec3)]) -> Vec<Zap> {
+        pub fn shoot(
+            &mut self,
+            layout: &Layout,
+            dt: f32,
+            anchors: &[f32; ARENA_TEAMS],
+            teams: &[Upgrades; ARENA_TEAMS],
+            standing: &[(usize, Vec3)],
+        ) -> Vec<Zap> {
             let mut zaps = Vec::new();
             for team in 0..ARENA_TEAMS {
                 let damage = laser_damage(&teams[team]);
@@ -2585,7 +2890,7 @@ pub mod bridge_wars {
                 if self.laser_in[team] > 0.0 {
                     continue;
                 }
-                if let Some(seat) = laser_target(team, standing) {
+                if let Some(seat) = laser_target(layout, team, standing) {
                     self.laser_in[team] = LASER_EVERY;
                     zaps.push(Zap {
                         team: team as u8,
@@ -3742,8 +4047,8 @@ pub mod bridge_wars {
         /// until they have stepped off it and on again (mine: the file
         /// says only that a trap is used up by one enemy); and every
         /// [`HEAL_POOL_EVERY`] a team's pool heals whoever of the team
-        /// stands on its island.
-        pub fn tick(&mut self, dt: f32, elapsed: f32, standing: &[(usize, Vec2)]) -> Ticked {
+        /// stands on its island, on the map `layout` is.
+        pub fn tick(&mut self, layout: &Layout, dt: f32, elapsed: f32, standing: &[(usize, Vec2)]) -> Ticked {
             let mut ticked = Ticked::default();
             for kit in &mut self.kits {
                 if kit.fast_until != 0 && !kit.fast(elapsed) {
@@ -3781,7 +4086,7 @@ pub mod bridge_wars {
                     }
                 }
             }
-            let island_of = |at: Vec2| (0..ARENA_TEAMS).find(|&team| ARENA_ISLANDS[team].distance(at) <= ARENA_ISLAND_RADIUS);
+            let island_of = |at: Vec2| layout.island_of(at);
             for &(seat, at) in standing {
                 if seat >= ARENA_SEATS || seat >= self.kits.len() {
                     continue;
@@ -3824,7 +4129,7 @@ pub mod bridge_wars {
         }
     }
 
-    /// How far from a shop ([`ARENA_SHOPS`], [`ARENA_UPGRADE_SHOPS`])
+    /// How far from a shop ([`Layout::shops`], [`Layout::upgrade_shops`])
     /// someone may be, where they last said they stood, for the server to
     /// sell to them, in metres: the outline in front of the stand reaches
     /// 1.5 m from its middle, and the rest is for the way they may have
@@ -3832,12 +4137,13 @@ pub mod bridge_wars {
     pub const SHOP_SLACK: f32 = 5.0;
 
     /// Whether someone standing at `at` across the ground is near enough
-    /// to a `shop` to buy from it, as the server checks it. An island's
-    /// two shops are 10 m apart: at either, someone is not at the other.
-    pub fn at_a_shop(at: Vec2, shop: Shop) -> bool {
+    /// to a `shop` to buy from it, as the server checks it, on the map
+    /// `layout` is. An island's two shops are 10 m apart: at either,
+    /// someone is not at the other.
+    pub fn at_a_shop(layout: &Layout, at: Vec2, shop: Shop) -> bool {
         let shops = match shop {
-            Shop::Items => &ARENA_SHOPS,
-            Shop::Upgrades => &ARENA_UPGRADE_SHOPS,
+            Shop::Items => &layout.shops,
+            Shop::Upgrades => &layout.upgrade_shops,
         };
         shops.iter().any(|shop| shop.distance(at) < SHOP_SLACK)
     }
@@ -3905,25 +4211,27 @@ pub mod bridge_wars {
     /// on each team's, each used again by the twelfth zombie after.
     const ZOMBIE_PLACES: usize = 12;
 
-    /// The ground the zombie numbered `index` comes up on, as the middle
-    /// of a disc and how far it reaches: the middle of the map, out to the
-    /// edge of its paving, one of the smaller islands, or a team's. It
-    /// goes wherever it can walk from there (the game's `horde`): until
-    /// the night of 2026-11-16 each kept to this.
-    pub fn zombie_home(index: usize) -> (Vec2, f32) {
+    /// The ground the zombie numbered `index` comes up on, on the map
+    /// `layout` is, as the middle of a disc and how far it reaches: the
+    /// middle of the map, out to the edge of its paving ([`TOWN_RADIUS`]),
+    /// or on Mars one of its four landings, one of the smaller islands, or
+    /// a team's. It goes wherever it can walk from there (the game's
+    /// `horde`): until the night of 2026-11-16 each kept to this.
+    pub fn zombie_home(layout: &Layout, index: usize) -> (Vec2, f32) {
         let (round, place) = (index % ZOMBIES / ZOMBIE_PLACES, index % ZOMBIES % ZOMBIE_PLACES);
         // Which of the four of its kind: one on from the round before,
         // so that no one team's island has each round's first.
         let which = (place % 4 + round) % 4;
-        match place / 4 {
-            0 => (Vec2::ZERO, TOWN_RADIUS),
-            1 => (SAPPHIRE_PADS[which], SAPPHIRE_ISLAND_RADIUS),
-            _ => (ARENA_ISLANDS[which], ARENA_ISLAND_RADIUS),
+        match (place / 4, layout.landings) {
+            (0, Some(reach)) => (layout.amethyst_pads[which], reach),
+            (0, None) => (Vec2::ZERO, layout.middle_radius),
+            (1, _) => (layout.sapphire_pads[which], layout.sapphire_radius),
+            _ => (layout.islands[which], layout.island_radius),
         }
     }
 
-    /// How far the middle of the map reaches for a zombie, in metres: the
-    /// paving ends 76 m out.
+    /// How far the middle of the town's map reaches for a zombie, in
+    /// metres: the paving ends 76 m out ([`Layout::middle_radius`]).
     pub const TOWN_RADIUS: f32 = 74.0;
 
     /// Where the zombie numbered `index` comes up, and comes up again from
@@ -3934,18 +4242,25 @@ pub mod bridge_wars {
     /// middle; and so on round again, each round a little further along
     /// the path, or a fifth of the way round the pad or the island's
     /// middle, so that no two come up in one place.
-    pub fn zombie_spot(index: usize) -> Vec2 {
+    ///
+    /// On Mars (since 2026-12-11), whose middle is the island under the
+    /// dome, the four of the middle come up on its four landings instead,
+    /// each 3 m from its pad toward the middle of the map and turned on
+    /// round it as the rest are (mine: the dome's doorways would have
+    /// the middle's four come up in a heap).
+    pub fn zombie_spot(layout: &Layout, index: usize) -> Vec2 {
         let index = index % ZOMBIES;
         let (round, place) = (index / ZOMBIE_PLACES, index % ZOMBIE_PLACES);
         let which = (place % 4 + round) % 4;
-        let (home, _) = zombie_home(index);
+        let (home, _) = zombie_home(layout, index);
         let turned = Vec2::from_angle(round as f32 * TAU / 5.0);
-        match place / 4 {
-            0 => {
+        match (place / 4, layout.middle_ring) {
+            (0, Some(ring)) => {
                 let angle = which as f32 * TAU / 4.0 + TAU / 8.0 + (round as f32 - 2.0) * TAU / 30.0;
-                Vec2::from_angle(angle) * super::TOWN_ARRIVAL_RADIUS
+                Vec2::from_angle(angle) * ring
             }
-            1 => home + turned.rotate(-home.normalize() * 4.0),
+            (0, None) => home + turned.rotate(-home.normalize() * 3.0),
+            (1, _) => home + turned.rotate(-home.normalize() * 4.0),
             _ => home + turned.rotate(Vec2::new(home.y, -home.x).normalize() * -4.0),
         }
     }
@@ -4525,9 +4840,10 @@ pub mod bridge_wars {
 }
 
 /// Where the player in `seat` stands on arriving on `venue`, and which way
-/// they face. On the PvP map, on their island ([`arena_island`]): the first
-/// on each island at its marker, and the rest round that [`ISLAND_RING`]
-/// out, every one facing the middle, down the bridge. Anywhere else, on a
+/// they face. On a map of Bridge Wars, on their island ([`arena_island`],
+/// [`Layout::islands`]): the first on each island at its middle, and the
+/// rest round that [`ISLAND_RING`] out, every one facing the middle of
+/// the map. Anywhere else, on a
 /// ring round the middle, facing in — round the pond, in the town
 /// ([`TOWN_ARRIVAL_RADIUS`]) — the first eight seats each an eighth of the
 /// turn on from the one before, the next eight between them, and past
@@ -4544,11 +4860,11 @@ pub fn arrival(venue: Venue, seat: usize) -> (Vec3, Quat) {
         Venue::LastStand => return last_stand::arrival(seat),
         // In front of the plot, facing it (since 2026-11-29).
         Venue::Plot(_) => return builder::arrival(seat),
-        Venue::Town | Venue::Home | Venue::Lobby | Venue::Arena => {}
+        Venue::Town | Venue::Home | Venue::Lobby | Venue::Arena(_) => {}
     }
-    if venue == Venue::Arena {
-        let island = ARENA_ISLANDS[arena_island(seat)];
-        let round = seat / ARENA_ISLANDS.len();
+    if let Venue::Arena(map) = venue {
+        let island = map.layout().islands[arena_island(seat)];
+        let round = seat / ARENA_TEAMS;
         // Seven round the one in the middle, and past them round again, a
         // little further out and turned on by half a place.
         let places = 7;
@@ -5345,7 +5661,7 @@ pub enum Use {
 pub mod social {
     use serde::{Deserialize, Serialize};
 
-    use super::{Venue, profile, text};
+    use super::{ArenaMap, Venue, profile, text};
 
     /// The tags there are, the number after a name: `#1000` to `#9999`.
     pub const TAG_FIRST: u16 = 1000;
@@ -5461,10 +5777,13 @@ pub mod social {
         /// House Builder's lobby for House Builder, where its players wait
         /// (each builder's plot is a venue of its own, [`Venue::Plot`]),
         /// and each of the four its own ([`Venue::game`] the other way
-        /// round).
+        /// round). Bridge Wars has two maps since later on 2026-12-11,
+        /// each game its own ([`ArenaMap`]): the town's stands for either
+        /// here, and whether a venue is one a game is played on is
+        /// [`Venue::plays`].
         pub fn venue(self) -> Venue {
             match self {
-                Minigame::BridgeWars => Venue::Arena,
+                Minigame::BridgeWars => Venue::Arena(ArenaMap::Town),
                 Minigame::HouseBuilder => Venue::Lobby,
                 Minigame::BlendIn => Venue::BlendIn,
                 Minigame::KnockOff => Venue::KnockOff,
@@ -6021,7 +6340,8 @@ pub mod bag {
     /// rarity (`assets/itemrarities.txt`: 2026-11-21, and as he had it on
     /// 2026-11-25, with his new furniture, the 56 downloaded things, the
     /// houses of three to ten floors, the Wide Roof House and the pack's
-    /// cars). The game's bag window shows them kind by kind and by rarity,
+    /// cars; and Hajun's bench and planter since 2026-12-12). The game's bag
+    /// window shows them kind by kind and by rarity,
     /// in this order only among things alike (its `bag::panel::shown`,
     /// since 2026-11-25).
     pub const THINGS: &[Thing] = &[
@@ -6036,6 +6356,11 @@ pub mod bag {
         building("end_table", Rarity::Common),
         building("cabinet", Rarity::Uncommon),
         building("bathtub", Rarity::Rare),
+        // Hajun's bench and planter, as they stand about Bridge Wars' path
+        // (since 2026-12-12; Hajun: "i think both bench and planter could be
+        // rare tier").
+        building("bench", Rarity::Rare),
+        building("planter", Rarity::Rare),
         building("classic_door", Rarity::Common),
         building("classic_door_with_window", Rarity::Common),
         building("classic_double_door", Rarity::Common),
@@ -8647,7 +8972,7 @@ pub enum Ask {
     /// Join a game of Bridge Wars: from the town, or from a game that is
     /// over for me, for another ([`Tell::Seated`] answers).
     Arena,
-    /// My punch landed on `team`'s respawn anchor ([`ARENA_ANCHORS`]): the
+    /// My punch landed on `team`'s respawn anchor ([`TOWN_ANCHORS`]): the
     /// server takes the damage off it, if it is not my own.
     HitAnchor { team: u8 },
     /// I have laid this rung of a bridge, as [`Plank`] has it: everyone in
@@ -8862,9 +9187,10 @@ pub enum Tell {
     Balance(u32),
     /// You are in a game of House Builder, in this seat: your plot.
     Joined { seat: u8 },
-    /// You are in a game of Bridge Wars, in this seat: your island is
-    /// [`arena_island`] of it, your team [`arena_team`].
-    Seated { seat: u8 },
+    /// You are in a game of Bridge Wars, in this seat, on this map (since
+    /// later on 2026-12-11): your island is [`arena_island`] of it, your
+    /// team [`arena_team`].
+    Seated { seat: u8, map: ArenaMap },
     /// The player whose [`Member::id`] is `by` punched you, standing at
     /// `from` (in the island's space, or on a bus, in the bus's): your own
     /// device knocks your body back from there, and sends where it goes as
@@ -8901,8 +9227,8 @@ pub enum Tell {
     /// [`Tell::Arrive`] follows, standing you where your body stood all
     /// the while. A device that never left the game, its app only put
     /// away for a moment, is told none of this: it is let in where it
-    /// stands and carries on.
-    Back { seat: u8, metres: f32, compass: bool },
+    /// stands and carries on. And on which map the game is.
+    Back { seat: u8, metres: f32, compass: bool, map: ArenaMap },
     /// You are at a table of `game`, in this seat ([`table`], since
     /// 2026-11-18): the game is begun afresh here. Sent as you are seated,
     /// and again to a device that comes back to a game it was in.
@@ -9313,9 +9639,9 @@ mod tests {
         assert_eq!((kit.lasts_until(Utility::Speed), kit.lasts_until(Utility::Healing)), (0, 0));
         // Its button is its own while it lasts, with none left on it, and
         // empty once it is over.
-        outfits.tick(0.1, 120.0, &[]);
+        outfits.tick(&Layout::TOWN, 0.1, 120.0, &[]);
         assert_eq!(outfits.kit(0).slots[0], Some(Stack { utility: Utility::Leap, count: 0 }));
-        outfits.tick(0.1, 146.5, &[]);
+        outfits.tick(&Layout::TOWN, 0.1, 146.5, &[]);
         assert_eq!((outfits.kit(0).slots[0], outfits.kit(0).leap_until), (None, 0));
         // Five times as high is the square root of five times as fast off
         // the ground, the fall being what it is.
@@ -9513,8 +9839,8 @@ mod tests {
     #[test]
     fn the_first_four_of_a_game_of_bridge_wars_arrive_on_four_islands_facing_the_middle() {
         for seat in 0..ARENA_TEAMS {
-            let (at, turn) = arrival(Venue::Arena, seat);
-            let island = ARENA_ISLANDS[seat];
+            let (at, turn) = arrival(Venue::Arena(ArenaMap::Town), seat);
+            let island = TOWN_ISLANDS[seat];
             assert!(at.xz().distance(island) < 1e-4, "seat {seat}: {at} for {island}");
             assert_eq!(at.y, 0.0);
             let facing = (turn * Vec3::NEG_Z).xz();
@@ -9524,11 +9850,11 @@ mod tests {
         // Past them, on the islands too, near the middle, each on the
         // island its seat says: the second of each team beside the first.
         for seat in ARENA_TEAMS..RING_SPOTS * 2 {
-            let (at, _) = arrival(Venue::Arena, seat);
-            let island = ARENA_ISLANDS[arena_island(seat)];
+            let (at, _) = arrival(Venue::Arena(ArenaMap::Town), seat);
+            let island = TOWN_ISLANDS[arena_island(seat)];
             let out = at.xz().distance(island);
             assert!(out > 3.0 && out < 8.0, "seat {seat}: {out} m from its island's middle");
-            assert!(out < ARENA_ISLAND_RADIUS - 2.0, "seat {seat}: off the island");
+            assert!(out < TOWN_ISLAND_RADIUS - 2.0, "seat {seat}: off the island");
         }
         // Eight seats, two to a team, a team to an island.
         assert_eq!(ARENA_SEATS, 2 * ARENA_TEAMS);
@@ -9539,7 +9865,7 @@ mod tests {
         }
         // Each team's anchor stands on its island, toward the town.
         for team in 0..ARENA_TEAMS {
-            let (anchor, island) = (ARENA_ANCHORS[team], ARENA_ISLANDS[team]);
+            let (anchor, island) = (TOWN_ANCHORS[team], TOWN_ISLANDS[team]);
             let out = anchor.distance(island);
             assert!(out > 4.0 && out < 7.0, "team {team}: anchor {out} m from its island's middle");
             assert!(anchor.length() < island.length(), "team {team}: anchor beyond its island");
@@ -9587,7 +9913,7 @@ mod tests {
 
     #[test]
     fn a_full_town_arrives_apart() {
-        for venue in [Venue::Town, Venue::Lobby, Venue::Arena] {
+        for venue in [Venue::Town, Venue::Lobby, Venue::Arena(ArenaMap::Town)] {
             let spots: Vec<Vec3> = (0..RING_SPOTS * 2).map(|seat| arrival(venue, seat).0).collect();
             for (i, a) in spots.iter().enumerate() {
                 for b in &spots[i + 1..] {
@@ -9762,7 +10088,7 @@ mod tests {
     fn the_generators_make_what_the_file_says_as_fast_as_it_says_and_hold_no_more_than_it_says() {
         use bridge_wars::{DROP_SECS, GENERATORS, Mint, PAD_SPREAD, WAITING_FLOOR, cap, generator};
         let mut dice = steady(0.5);
-        let mut mint = Mint::new(0.0, &mut dice);
+        let mut mint = Mint::new(ArenaMap::Town, 0.0, &mut dice);
         // A silver every 2 s and a gold every 7.5 s from each team's pad,
         // a sapphire every 30 s and an amethyst every 40 s: after 29 s,
         // 14 silver and 3 gold a pad, and neither of the others yet.
@@ -9779,7 +10105,7 @@ mod tests {
         // Each lies on its own generator's pad, well inside its edge, at
         // a number nobody else has.
         for piece in &made {
-            let (item, pad) = generator(usize::from(piece.generator));
+            let (item, pad) = generator(&Layout::TOWN, usize::from(piece.generator));
             assert_eq!(item, piece.item);
             assert!((piece.at - pad).abs().max_element() <= PAD_SPREAD + 1e-4, "{piece:?} off its pad at {pad}");
         }
@@ -9787,6 +10113,32 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), made.len());
+        // On Mars, whose teams' pads lie at 45°, square to its pad (since
+        // later on 2026-12-11): within the spread along its sides, which
+        // reaches further than it along the world's axes.
+        {
+            let mut dice = rolling();
+            let mut mint = Mint::new(ArenaMap::Mars, 0.0, &mut dice);
+            let (mut elapsed, mut made) = (0.0, Vec::new());
+            while elapsed < 29.0 {
+                elapsed += dt;
+                made.extend(mint.run(elapsed, &[0; ARENA_TEAMS], &mut dice));
+            }
+            // (About as many as square to the world: the dice roll the waits.)
+            assert!((52..=60).contains(&count(&made, Item::Silver)), "{}", count(&made, Item::Silver));
+            let mut furthest: f32 = 0.0;
+            for piece in &made {
+                let index = usize::from(piece.generator);
+                let (_, pad) = generator(&Layout::MARS, index);
+                let turn = bridge_wars::pad_turn(&Layout::MARS, index);
+                assert!(index > 7 || (turn - Vec2::splat(std::f32::consts::FRAC_1_SQRT_2)).length() < 1e-6);
+                let off = piece.at - pad;
+                let along = Vec2::new(off.dot(turn), off.dot(turn.perp()));
+                assert!(along.abs().max_element() <= PAD_SPREAD + 1e-4, "{piece:?} off its pad at {pad}");
+                furthest = furthest.max(off.abs().max_element());
+            }
+            assert!(furthest > PAD_SPREAD + 0.05, "nothing further out along an axis than square to the world: {furthest}");
+        }
         // Left alone for two minutes, every generator holds what it may
         // and no more: 48, 6, 4 and 2; and the fifth amethyst generator,
         // on the island in the void since Hajun's map of 2026-12-11, its
@@ -9796,7 +10148,7 @@ mod tests {
             mint.run(elapsed, &[0; ARENA_TEAMS], &mut dice);
         }
         for index in 0..GENERATORS {
-            let (item, _) = generator(index);
+            let (item, _) = generator(&Layout::TOWN, index);
             assert_eq!(mint.held(index), cap(item), "generator {index}, {item:?}");
         }
         assert_eq!(mint.pieces().len(), 4 * (48 + 6 + 4 + 2) + 2);
@@ -9807,7 +10159,7 @@ mod tests {
             elapsed += dt;
             assert!(mint.run(elapsed, &[0; ARENA_TEAMS], &mut dice).is_empty(), "something made on a full pad, {elapsed} s in");
         }
-        let pad = ARENA_PADS[0];
+        let pad = TOWN_PADS[0];
         let taken = mint.pick_up(on(pad), elapsed);
         assert_eq!(taken.len(), 48 + 6, "everything on a team's pad is within reach of its middle");
         let mut waited = 0.0;
@@ -9900,7 +10252,7 @@ mod tests {
         // The generators keep those times, to the frame, taken from or
         // not: one emptied as each thing comes, and one left to fill.
         let mut dice = steady(0.5);
-        let mut mint = Mint::new(0.0, &mut dice);
+        let mut mint = Mint::new(ArenaMap::Town, 0.0, &mut dice);
         let (dt, mut elapsed) = (1.0 / 30.0, 0.0);
         let mut made_at = Vec::new();
         let mut left_alone = 0;
@@ -9912,7 +10264,7 @@ mod tests {
                 }
                 left_alone += usize::from(piece.generator == 9);
             }
-            mint.pick_up(on(SAPPHIRE_PADS[0]), elapsed);
+            mint.pick_up(on(TOWN_SAPPHIRE_PADS[0]), elapsed);
         }
         assert_eq!(made_at.len(), sapphire.len(), "{made_at:?}");
         for (made, due) in made_at.iter().zip(&sapphire) {
@@ -9920,7 +10272,7 @@ mod tests {
         }
         assert_eq!(left_alone, 4, "a full generator makes nothing as its time comes round");
         // A fight begun part way through its timetable keeps them too.
-        let mut late = Mint::new(595.0, &mut dice);
+        let mut late = Mint::new(ArenaMap::Town, 595.0, &mut dice);
         let mut elapsed = 595.0;
         let mut first = [None; GENERATORS];
         while elapsed < 625.0 {
@@ -9930,7 +10282,7 @@ mod tests {
             }
         }
         for (index, first) in first.iter().enumerate() {
-            let (item, _) = generator(index);
+            let (item, _) = generator(&Layout::TOWN, index);
             let first = first.unwrap_or_else(|| panic!("generator {index} made nothing in 30 s"));
             if to_the_second(item) {
                 let due = next_at(item, 595.0);
@@ -9993,13 +10345,13 @@ mod tests {
         // as it comes: 4 in the first two minutes, one every 23 s for the
         // next four, and one every 12 s after.
         let mut dice = steady(0.5);
-        let mut mint = Mint::new(0.0, &mut dice);
+        let mut mint = Mint::new(ArenaMap::Town, 0.0, &mut dice);
         let (dt, mut elapsed) = (1.0 / 30.0, 0.0);
         let mut taken = [0usize; 3];
         while elapsed < 600.0 {
             elapsed += dt;
             mint.run(elapsed, &[0; ARENA_TEAMS], &mut dice);
-            let got = mint.pick_up(on(SAPPHIRE_PADS[0]), elapsed);
+            let got = mint.pick_up(on(TOWN_SAPPHIRE_PADS[0]), elapsed);
             assert!(got.iter().all(|piece| piece.item == Item::Sapphire));
             // Each is to be had about half a second after it is made, as
             // it comes down.
@@ -10019,7 +10371,7 @@ mod tests {
     fn a_thing_is_picked_up_from_near_it_once_and_things_come_up_apart() {
         use bridge_wars::{MAGNET, Mint, generator};
         let mut dice = rolling();
-        let mut mint = Mint::new(0.0, &mut dice);
+        let mut mint = Mint::new(ArenaMap::Town, 0.0, &mut dice);
         let (dt, mut elapsed) = (0.05, 0.0);
         while elapsed < 20.0 {
             elapsed += dt;
@@ -10029,11 +10381,11 @@ mod tests {
         let elapsed = elapsed + 1.0;
         // Ten silver or so and two gold on each team's pad by now, no two
         // of a pad's in one spot.
-        let pad = ARENA_PADS[2];
+        let pad = TOWN_PADS[2];
         let lying: Vec<Vec2> = mint
             .pieces()
             .iter()
-            .filter(|piece| generator(usize::from(piece.generator)).1 == pad)
+            .filter(|piece| generator(&Layout::TOWN, usize::from(piece.generator)).1 == pad)
             .map(|piece| piece.at)
             .collect();
         assert!(lying.len() >= 10, "{} things", lying.len());
@@ -10052,7 +10404,7 @@ mod tests {
         assert!(mint.pick_up(on(pad), elapsed).is_empty());
         assert_eq!(mint.pieces().len(), all - taken.len());
         // Another team's pad is untouched by it.
-        assert!(!mint.pick_up(on(ARENA_PADS[0]), elapsed).is_empty());
+        assert!(!mint.pick_up(on(TOWN_PADS[0]), elapsed).is_empty());
     }
 
     #[test]
@@ -10217,7 +10569,7 @@ mod tests {
         assert_eq!(outfits.drink(0, Utility::Healing, 10.0), Some(Utility::Healing));
         assert_eq!(outfits.drink(0, Utility::Healing, 10.0), None, "there was only one");
         assert!(outfits.spend(0, Utility::Builder) && !outfits.spend(0, Utility::Builder));
-        outfits.tick(0.1, 10.1, &[]);
+        outfits.tick(&Layout::TOWN, 0.1, 10.1, &[]);
         let after = outfits.kits[0];
         assert_eq!(after.slots[0], None);
         assert_eq!((after.slots[1], after.slots[2]), (stack(Utility::Fireball, 3), stack(Utility::Speed, 1)));
@@ -10230,16 +10582,16 @@ mod tests {
         // none left on it, for as long as it lasts and no longer.
         assert_eq!(outfits.drink(0, Utility::Speed, 20.0), Some(Utility::Speed));
         assert_eq!(outfits.drink(0, Utility::Invisibility, 20.0), Some(Utility::Invisibility));
-        outfits.tick(0.1, 21.0, &[]);
+        outfits.tick(&Layout::TOWN, 0.1, 21.0, &[]);
         let kit = outfits.kits[0];
         assert_eq!((kit.slots[2], kit.slots[4]), (stack(Utility::Speed, 0), stack(Utility::Invisibility, 0)));
         assert!(kit.fast(21.0) && kit.unseen(21.0) && kit.potion() == Some(Utility::Healing));
         // Seen again by a hit, the invisibility's button is empty and the
         // speed's is not; and that one is once the speed has run out.
         assert!(outfits.reveal(0));
-        outfits.tick(0.1, 22.0, &[]);
+        outfits.tick(&Layout::TOWN, 0.1, 22.0, &[]);
         assert_eq!((outfits.kits[0].slots[2], outfits.kits[0].slots[4]), (stack(Utility::Speed, 0), None));
-        outfits.tick(0.1, 20.0 + FAST_SECS + 0.1, &[]);
+        outfits.tick(&Layout::TOWN, 0.1, 20.0 + FAST_SECS + 0.1, &[]);
         assert_eq!(outfits.kits[0].slots[2], None);
         // Dying empties every button.
         outfits.die(0);
@@ -10344,7 +10696,7 @@ mod tests {
         // amethyst on its own pad too.
         let made = |forge: u8| {
             let mut dice = steady(0.5);
-            let mut mint = Mint::new(0.0, &mut dice);
+            let mut mint = Mint::new(ArenaMap::Town, 0.0, &mut dice);
             let (dt, mut elapsed) = (1.0 / 30.0, 0.0);
             let mut counts = [0usize; 3];
             while elapsed < 180.0 {
@@ -10354,15 +10706,15 @@ mod tests {
                         0 => counts[0] += 1,
                         1 => counts[1] += 1,
                         index if index == GENERATORS => {
-                            assert_eq!((piece.item, generator(index).1), (Item::Amethyst, ARENA_PADS[0]));
+                            assert_eq!((piece.item, generator(&Layout::TOWN, index).1), (Item::Amethyst, TOWN_PADS[0]));
                             counts[2] += 1;
                         }
                         _ => {}
                     }
                 }
                 // Everything taken as it comes, so that nothing fills.
-                mint.pick_up(on(ARENA_PADS[0]), elapsed);
-                mint.pick_up(on(ARENA_PADS[1]), elapsed);
+                mint.pick_up(on(TOWN_PADS[0]), elapsed);
+                mint.pick_up(on(TOWN_PADS[1]), elapsed);
             }
             counts
         };
@@ -10983,39 +11335,39 @@ mod tests {
     fn an_anchor_s_laser_shoots_the_nearest_foe_it_sees_every_so_often_and_harder_by_its_step() {
         use bridge_wars::{ANCHOR_HEALTH, LASER_DAMAGE, LASER_EVERY, LASER_REACH, Wards, Zap, laser_target};
         let dt = 0.05;
-        let anchor = ARENA_ANCHORS[0];
+        let anchor = TOWN_ANCHORS[0];
         let at = |off: Vec2| Vec3::new(anchor.x + off.x, PAD_TOP, anchor.y + off.y);
-        let toward = (ARENA_ISLANDS[0] - anchor).normalize();
+        let toward = (TOWN_ISLANDS[0] - anchor).normalize();
         // Seat 1 is of team 1, seat 4 a teammate of seat 0's, team 0.
         let standing = vec![(4, at(toward * 2.0)), (1, at(toward * 6.0)), (2, at(toward * 3.0)), (12, at(toward * 1.0))];
         // The nearest of another team, never a teammate nor a zombie.
-        assert_eq!(laser_target(0, &standing), Some(2));
+        assert_eq!(laser_target(&Layout::TOWN, 0, &standing), Some(2));
         // Nobody out of its reach, nor high over it, nor fallen under it.
-        assert_eq!(laser_target(0, &[(1, at(toward * (LASER_REACH + 0.5)))]), None);
-        assert_eq!(laser_target(0, &[(1, at(Vec2::X) + Vec3::Y * 6.0)]), None);
-        assert_eq!(laser_target(0, &[(1, at(Vec2::X) - Vec3::Y * 6.0)]), None);
-        assert_eq!(laser_target(0, &[(1, at(Vec2::X) + Vec3::Y * 2.0)]), Some(1));
+        assert_eq!(laser_target(&Layout::TOWN, 0, &[(1, at(toward * (LASER_REACH + 0.5)))]), None);
+        assert_eq!(laser_target(&Layout::TOWN, 0, &[(1, at(Vec2::X) + Vec3::Y * 6.0)]), None);
+        assert_eq!(laser_target(&Layout::TOWN, 0, &[(1, at(Vec2::X) - Vec3::Y * 6.0)]), None);
+        assert_eq!(laser_target(&Layout::TOWN, 0, &[(1, at(Vec2::X) + Vec3::Y * 2.0)]), Some(1));
         // No laser, no shot; with one, a shot at once and then every so
         // often, harder for each step.
         let mut wards = Wards::default();
         let anchors = [ANCHOR_HEALTH; ARENA_TEAMS];
         let mut teams = [Upgrades::default(); ARENA_TEAMS];
-        assert!(wards.shoot(dt, &anchors, &teams, &standing).is_empty());
+        assert!(wards.shoot(&Layout::TOWN, dt, &anchors, &teams, &standing).is_empty());
         teams[0].laser = 1;
-        assert_eq!(wards.shoot(dt, &anchors, &teams, &standing), vec![Zap { team: 0, seat: 2, damage: LASER_DAMAGE[1] }]);
+        assert_eq!(wards.shoot(&Layout::TOWN, dt, &anchors, &teams, &standing), vec![Zap { team: 0, seat: 2, damage: LASER_DAMAGE[1] }]);
         let mut shots = 1;
         for _ in 0..(LASER_EVERY * 2.0 / dt).round() as usize + 3 {
-            shots += wards.shoot(dt, &anchors, &teams, &standing).len();
+            shots += wards.shoot(&Layout::TOWN, dt, &anchors, &teams, &standing).len();
         }
         assert_eq!(shots, 3);
         teams[0].laser = 3;
         let mut wards = Wards::default();
-        assert_eq!(wards.shoot(dt, &anchors, &teams, &standing)[0].damage, LASER_DAMAGE[3]);
+        assert_eq!(wards.shoot(&Layout::TOWN, dt, &anchors, &teams, &standing)[0].damage, LASER_DAMAGE[3]);
         assert!(LASER_DAMAGE[1] < LASER_DAMAGE[2] && LASER_DAMAGE[2] < LASER_DAMAGE[3]);
         // A broken anchor shoots nobody.
         let mut wards = Wards::default();
         let broken = [0.0, ANCHOR_HEALTH, ANCHOR_HEALTH, ANCHOR_HEALTH];
-        assert!(wards.shoot(dt, &broken, &teams, &standing).is_empty());
+        assert!(wards.shoot(&Layout::TOWN, dt, &broken, &teams, &standing).is_empty());
     }
 
     #[test]
@@ -11032,9 +11384,9 @@ mod tests {
         assert_eq!(outfits.drink(0, Utility::Speed, 10.0), Some(Utility::Speed));
         assert_eq!(outfits.drink(0, Utility::Speed, 10.0), None, "there was only one");
         assert!(outfits.kits[0].fast(10.0) && outfits.kits[0].fast(10.0 + FAST_SECS - 0.5));
-        outfits.tick(0.1, 30.0, &[]);
+        outfits.tick(&Layout::TOWN, 0.1, 30.0, &[]);
         assert_eq!(outfits.kits[0].slots[0], Some(Stack { utility: Utility::Speed, count: 0 }));
-        outfits.tick(0.1, 10.0 + FAST_SECS + 0.1, &[]);
+        outfits.tick(&Layout::TOWN, 0.1, 10.0 + FAST_SECS + 0.1, &[]);
         assert_eq!(outfits.kits[0], Kit::default());
         // The invisibility lasts its 30 s, or until they hit or are hit;
         // the healing is at once, and the button empty the moment the
@@ -11042,17 +11394,17 @@ mod tests {
         assert!(outfits.buy(0, Ware::Utility(Utility::Invisibility), &mut purse));
         assert_eq!(outfits.drink(0, Utility::Invisibility, 100.0), Some(Utility::Invisibility));
         assert!(outfits.kits[0].unseen(100.0 + UNSEEN_SECS - 0.5) && !outfits.kits[0].unseen(100.0 + UNSEEN_SECS));
-        outfits.tick(0.1, 200.0, &[]);
+        outfits.tick(&Layout::TOWN, 0.1, 200.0, &[]);
         assert_eq!(outfits.kits[0], Kit::default());
         assert!(outfits.buy(0, Ware::Utility(Utility::Invisibility), &mut purse));
         assert_eq!(outfits.drink(0, Utility::Invisibility, 150.0), Some(Utility::Invisibility));
         assert!(outfits.kits[0].unseen(151.0) && !outfits.reveal(1), "seat 1 was in plain sight");
         assert!(outfits.reveal(0) && !outfits.kits[0].unseen(151.0) && !outfits.reveal(0));
-        outfits.tick(0.1, 151.0, &[]);
+        outfits.tick(&Layout::TOWN, 0.1, 151.0, &[]);
         assert_eq!(outfits.kits[0], Kit::default(), "and the button is empty again");
         assert!(outfits.buy(0, Ware::Utility(Utility::Healing), &mut purse));
         assert_eq!(outfits.drink(0, Utility::Healing, 200.0), Some(Utility::Healing));
-        outfits.tick(0.1, 200.1, &[]);
+        outfits.tick(&Layout::TOWN, 0.1, 200.1, &[]);
         assert_eq!(outfits.kits[0].slots, [None; UTILITY_SLOTS]);
         // A fireball is not drunk.
         outfits.kits[0] = Kit::default().holding(Utility::Fireball, 1);
@@ -11064,24 +11416,24 @@ mod tests {
         // there is not, nor a zombie; and seat 2, coming after, takes the
         // second.
         outfits.teams[1] = Upgrades { traps: 2, heal_pool: true, ..Upgrades::default() };
-        let (theirs, mine) = (ARENA_ISLANDS[1], ARENA_ISLANDS[0]);
-        let ticked = outfits.tick(0.1, 300.0, &[(0, theirs), (1, theirs + Vec2::X), (ARENA_SEATS, theirs)]);
+        let (theirs, mine) = (TOWN_ISLANDS[1], TOWN_ISLANDS[0]);
+        let ticked = outfits.tick(&Layout::TOWN, 0.1, 300.0, &[(0, theirs), (1, theirs + Vec2::X), (ARENA_SEATS, theirs)]);
         assert_eq!(ticked.sprung, vec![(0, 1)]);
         assert!(outfits.kits[0].blind && !outfits.kits[1].blind && outfits.teams[1].traps == 1);
-        let ticked = outfits.tick(0.1, 300.1, &[(0, theirs), (2, theirs)]);
+        let ticked = outfits.tick(&Layout::TOWN, 0.1, 300.1, &[(0, theirs), (2, theirs)]);
         assert_eq!(ticked.sprung, vec![(2, 1)]);
         assert_eq!(outfits.teams[1].traps, 0);
         // With none left, seat 3 walks on unharmed.
-        assert!(outfits.tick(0.1, 300.2, &[(3, theirs)]).sprung.is_empty() && !outfits.kits[3].blind);
+        assert!(outfits.tick(&Layout::TOWN, 0.1, 300.2, &[(3, theirs)]).sprung.is_empty() && !outfits.kits[3].blind);
         // Blind for eight seconds, wherever they go: seat 0 for 7.8 more
         // off the island, and then no longer.
         let off = theirs + Vec2::new(40.0, 0.0);
         for _ in 0..77 {
-            outfits.tick(0.1, 301.0, &[(0, off)]);
+            outfits.tick(&Layout::TOWN, 0.1, 301.0, &[(0, off)]);
         }
         assert!(outfits.kits[0].blind, "7.9 seconds in");
         for _ in 0..2 {
-            outfits.tick(0.1, 308.0, &[(0, off)]);
+            outfits.tick(&Layout::TOWN, 0.1, 308.0, &[(0, off)]);
         }
         assert!(!outfits.kits[0].blind, "{BLIND_SECS} seconds in");
         // Dying, seat 2 sees again at once.
@@ -11092,16 +11444,16 @@ mod tests {
         // team 1's island through a trap bought under their feet, and
         // springs it only once they have stepped off and on again.
         outfits.teams[1].traps = 1;
-        outfits.tick(0.1, 320.0, &[(0, theirs)]);
+        outfits.tick(&Layout::TOWN, 0.1, 320.0, &[(0, theirs)]);
         assert!(outfits.kits[0].blind && outfits.teams[1].traps == 0);
         for _ in 0..90 {
-            outfits.tick(0.1, 321.0, &[(0, theirs)]);
+            outfits.tick(&Layout::TOWN, 0.1, 321.0, &[(0, theirs)]);
         }
         assert!(!outfits.kits[0].blind);
         outfits.teams[1].traps = 1;
-        assert!(outfits.tick(0.1, 330.0, &[(0, theirs)]).sprung.is_empty(), "still standing on it");
-        outfits.tick(0.1, 330.1, &[(0, off)]);
-        assert_eq!(outfits.tick(0.1, 330.2, &[(0, theirs)]).sprung, vec![(0, 1)]);
+        assert!(outfits.tick(&Layout::TOWN, 0.1, 330.0, &[(0, theirs)]).sprung.is_empty(), "still standing on it");
+        outfits.tick(&Layout::TOWN, 0.1, 330.1, &[(0, off)]);
+        assert_eq!(outfits.tick(&Layout::TOWN, 0.1, 330.2, &[(0, theirs)]).sprung, vec![(0, 1)]);
         assert!(outfits.kits[0].blind && outfits.teams[1].traps == 0);
         // The pool heals whoever of team 1 is on its island every two and
         // a half seconds: seat 1 there, not seat 5 away from it, nor seat
@@ -11111,7 +11463,7 @@ mod tests {
         outfits.teams[1].heal_pool = true;
         let mut healed = Vec::new();
         for _ in 0..((HEAL_POOL_EVERY * 2.0 / 0.05) as usize + 2) {
-            healed.extend(outfits.tick(0.05, 0.0, &[(1, theirs), (5, mine), (0, theirs)]).healed);
+            healed.extend(outfits.tick(&Layout::TOWN, 0.05, 0.0, &[(1, theirs), (5, mine), (0, theirs)]).healed);
         }
         assert_eq!(healed, vec![1, 1]);
     }
@@ -11123,31 +11475,31 @@ mod tests {
             zombie_spot,
         };
         for team in 0..ARENA_TEAMS {
-            let island = ARENA_ISLANDS[team];
+            let island = TOWN_ISLANDS[team];
             // Each team's pad is on its island, behind its middle, the
             // anchor being before it; and its shop beside its middle.
-            let pad = ARENA_PADS[team];
-            assert!(pad.distance(island) + PAD_HALF * 1.5 < ARENA_ISLAND_RADIUS, "team {team}'s pad");
-            assert!(pad.length() > island.length() && ARENA_ANCHORS[team].length() < island.length());
-            let shop = ARENA_SHOPS[team];
+            let pad = TOWN_PADS[team];
+            assert!(pad.distance(island) + PAD_HALF * 1.5 < TOWN_ISLAND_RADIUS, "team {team}'s pad");
+            assert!(pad.length() > island.length() && TOWN_ANCHORS[team].length() < island.length());
+            let shop = TOWN_SHOPS[team];
             assert!((shop.distance(island) - 5.0).abs() < 0.1, "team {team}'s shop");
             // Bought from at the shop and a few steps off it, and not
             // from the pad, nor from the anchor.
-            assert!(at_a_shop(shop, Shop::Items) && at_a_shop(shop + Vec2::new(SHOP_SLACK - 0.1, 0.0), Shop::Items));
-            assert!(!at_a_shop(pad, Shop::Items) && !at_a_shop(ARENA_ANCHORS[team], Shop::Items), "team {team}");
+            assert!(at_a_shop(&Layout::TOWN, shop, Shop::Items) && at_a_shop(&Layout::TOWN, shop + Vec2::new(SHOP_SLACK - 0.1, 0.0), Shop::Items));
+            assert!(!at_a_shop(&Layout::TOWN, pad, Shop::Items) && !at_a_shop(&Layout::TOWN, TOWN_ANCHORS[team], Shop::Items), "team {team}");
             // Its upgrade shop is across the island's middle from it, as
             // far out, and at either nobody is at the other.
-            let upgrades = ARENA_UPGRADE_SHOPS[team];
+            let upgrades = TOWN_UPGRADE_SHOPS[team];
             assert!((upgrades.distance(island) - 5.0).abs() < 0.1 && (upgrades.distance(shop) - 10.0).abs() < 0.1);
-            assert!(at_a_shop(upgrades, Shop::Upgrades) && !at_a_shop(upgrades, Shop::Items));
-            assert!(!at_a_shop(shop, Shop::Upgrades) && !at_a_shop(pad, Shop::Upgrades));
+            assert!(at_a_shop(&Layout::TOWN, upgrades, Shop::Upgrades) && !at_a_shop(&Layout::TOWN, upgrades, Shop::Items));
+            assert!(!at_a_shop(&Layout::TOWN, shop, Shop::Upgrades) && !at_a_shop(&Layout::TOWN, pad, Shop::Upgrades));
             // Its amethyst pad is the one toward it, in the middle.
-            assert!(AMETHYST_PADS[team].normalize().dot(island.normalize()) > 0.99);
-            assert!(AMETHYST_PADS[team].length() < 40.0);
+            assert!(TOWN_AMETHYST_PADS[team].normalize().dot(island.normalize()) > 0.99);
+            assert!(TOWN_AMETHYST_PADS[team].length() < 40.0);
         }
-        for pad in SAPPHIRE_PADS {
+        for pad in TOWN_SAPPHIRE_PADS {
             assert!((pad.length() - 125.0).abs() < 0.1, "{pad}");
-            assert!(ARENA_ISLANDS.iter().all(|island| island.distance(pad) > ARENA_ISLAND_RADIUS + SAPPHIRE_ISLAND_RADIUS));
+            assert!(TOWN_ISLANDS.iter().all(|island| island.distance(pad) > TOWN_ISLAND_RADIUS + TOWN_SAPPHIRE_RADIUS));
         }
         assert_eq!(price(Ware::Bridge, &Kit::default(), &Upgrades::default()), Some((Item::Silver, 4)));
         assert_eq!(BRIDGE_A_BUY, 25.0);
@@ -11159,9 +11511,9 @@ mod tests {
         }
         assert_eq!(arena_team(ARENA_SEATS), ZOMBIE_TEAM);
         assert_eq!(arena_team(ARENA_SEATS + ZOMBIES - 1), ZOMBIE_TEAM);
-        let spots: Vec<Vec2> = (0..ZOMBIES).map(zombie_spot).collect();
+        let spots: Vec<Vec2> = (0..ZOMBIES).map(|index| zombie_spot(&Layout::TOWN, index)).collect();
         for (index, spot) in spots.iter().enumerate() {
-            let (home, reach) = zombie_home(index);
+            let (home, reach) = zombie_home(&Layout::TOWN, index);
             assert!(spot.distance(home) < reach - 2.0, "zombie {index} at {spot}, home {home} reaching {reach}");
             assert!(spots.iter().filter(|other| other.distance(*spot) < 3.0).count() == 1, "zombie {index}");
         }
@@ -11170,19 +11522,19 @@ mod tests {
         // smaller islands and four on the teams'; and the first of them
         // in the middle, where they are nobody's own trouble.
         for index in 0..ZOMBIES {
-            let (home, reach) = zombie_home(index);
+            let (home, reach) = zombie_home(&Layout::TOWN, index);
             match index % 12 / 4 {
                 0 => {
                     assert_eq!((home, reach), (Vec2::ZERO, TOWN_RADIUS), "zombie {index}");
-                    assert!(AMETHYST_PADS.iter().all(|pad| pad.distance(spots[index]) > 10.0), "zombie {index}");
+                    assert!(TOWN_AMETHYST_PADS.iter().all(|pad| pad.distance(spots[index]) > 10.0), "zombie {index}");
                 }
-                1 => assert!(SAPPHIRE_PADS.contains(&home) && reach == SAPPHIRE_ISLAND_RADIUS, "zombie {index}"),
-                _ => assert!(ARENA_ISLANDS.contains(&home) && reach == ARENA_ISLAND_RADIUS, "zombie {index}"),
+                1 => assert!(TOWN_SAPPHIRE_PADS.contains(&home) && reach == TOWN_SAPPHIRE_RADIUS, "zombie {index}"),
+                _ => assert!(TOWN_ISLANDS.contains(&home) && reach == TOWN_ISLAND_RADIUS, "zombie {index}"),
             }
         }
         // No team's island has the first of every round of them.
-        let firsts: Vec<Vec2> = (0..4).map(|round| zombie_home(round * 12 + 8).0).collect();
-        assert!(ARENA_ISLANDS.iter().all(|island| firsts.contains(island)), "{firsts:?}");
+        let firsts: Vec<Vec2> = (0..4).map(|round| zombie_home(&Layout::TOWN, round * 12 + 8).0).collect();
+        assert!(TOWN_ISLANDS.iter().all(|island| firsts.contains(island)), "{firsts:?}");
     }
 
     #[test]
@@ -11238,7 +11590,7 @@ mod tests {
     fn a_bridge_s_falling_sets_out_slower_than_a_run_and_ends_a_little_faster_than_one() {
         use bridge_wars::{CASCADE_LONGEST, CASCADE_QUICKENS, CASCADE_SPEED, CASCADE_TOP, CASCADE_WAIT, RUN_SPEED, build_pace, cascade_after};
         // The bridge from an island to the middle, on Hajun's map.
-        let span = nav::Nav::arena().grid().span(nav::Region::Team(0), nav::Region::Middle, 0.0).expect("a span");
+        let span = nav::Nav::arena(ArenaMap::Town).grid().span(nav::Region::Team(0), nav::Region::Middle, 0.0).expect("a span");
         let (planks, each) = (span.planks(), span.length() / span.planks() as f32);
         assert!((26..=32).contains(&planks) && (each - nav::PLANK_SPACING).abs() < 0.06, "{planks} planks of {each}");
         // A beat, and then the first plank as soon after it as it went
@@ -11310,7 +11662,7 @@ mod tests {
             HOVER, MAGNET, Mint, Piece, SPILL_FAR, SPILL_FROM, SPILL_LIES, SPILL_MOST, SPILL_NEAR, SPILL_WAIT, SPILT, TOSS_RISE, TOSS_SECS, toss,
         };
         let mut dice = rolling();
-        let mut mint = Mint::new(0.0, &mut steady(0.5));
+        let mut mint = Mint::new(ArenaMap::Town, 0.0, &mut steady(0.5));
         let across = |piece: &Piece, feet: Vec3| piece.at.distance(feet.xz());
         // On open ground, a quarter of a metre up: one thing for each
         // sapphire and each amethyst they held, thrown out round them,
@@ -11370,7 +11722,7 @@ mod tests {
         // More than ten of one are ten things, the count shared out among
         // them.
         let mut held: Purse = [0, 0, 23, 1];
-        let many = Mint::new(0.0, &mut steady(0.5)).spill(&mut held, feet, 5.0, &mut dice, &flat).expect("ground");
+        let many = Mint::new(ArenaMap::Town, 0.0, &mut steady(0.5)).spill(&mut held, feet, 5.0, &mut dice, &flat).expect("ground");
         let worths: Vec<u16> = many.iter().filter(|piece| piece.item == Item::Sapphire).map(|piece| piece.worth).collect();
         assert_eq!((many.len(), worths.len(), worths.iter().sum::<u16>()), (11, usize::from(SPILL_MOST), 23));
         assert!(worths.iter().all(|worth| (2..=3).contains(worth)), "{worths:?}");
@@ -11378,7 +11730,7 @@ mod tests {
         // comes down off its sides.
         let bridge = |at: Vec2| (at.y.abs() <= 1.0).then_some(0.24);
         let mut held: Purse = [0, 0, 9, 9];
-        let on_bridge = Mint::new(0.0, &mut steady(0.5))
+        let on_bridge = Mint::new(ArenaMap::Town, 0.0, &mut steady(0.5))
             .spill(&mut held, Vec3::new(40.0, 0.24, 0.3), 5.0, &mut dice, &bridge)
             .expect("the bridge");
         assert_eq!(on_bridge.len(), 18);
@@ -11386,27 +11738,27 @@ mod tests {
         // At the very edge of an island: on the island.
         let shore = |at: Vec2| (at.x <= 0.0).then_some(0.25);
         let mut held: Purse = [0, 0, 10, 10];
-        let ashore = Mint::new(0.0, &mut steady(0.5))
+        let ashore = Mint::new(ArenaMap::Town, 0.0, &mut steady(0.5))
             .spill(&mut held, Vec3::new(-0.2, 0.25, 7.0), 5.0, &mut dice, &shore)
             .expect("the island");
         assert!(ashore.len() == 20 && ashore.iter().all(|piece| piece.at.x <= 0.0), "{ashore:?}");
         // Beside a stand: not onto its roof, which is no step up.
         let stand = |at: Vec2| Some(if at.x > 1.0 { 3.0 } else { 0.25 });
         let mut held: Purse = [0, 0, 10, 0];
-        let by_stand = Mint::new(0.0, &mut steady(0.5))
+        let by_stand = Mint::new(ArenaMap::Town, 0.0, &mut steady(0.5))
             .spill(&mut held, Vec3::new(0.5, 0.25, 0.0), 5.0, &mut dice, &stand)
             .expect("the ground");
         assert!(by_stand.iter().all(|piece| piece.at.x <= 1.0 && piece.ground == 0.25), "{by_stand:?}");
         // Killed at the top of a jump, they drop onto the ground under
         // them all the same.
         let mut held: Purse = [0, 0, 2, 0];
-        let jumping = Mint::new(0.0, &mut steady(0.5)).spill(&mut held, feet + Vec3::Y * 1.6, 5.0, &mut dice, &flat);
+        let jumping = Mint::new(ArenaMap::Town, 0.0, &mut steady(0.5)).spill(&mut held, feet + Vec3::Y * 1.6, 5.0, &mut dice, &flat);
         assert!(jumping.is_some_and(|dropped| dropped.len() == 2 && dropped[0].ground == 0.25));
         // Out over the void there is nowhere for any of it to lie:
         // nothing is dropped, and they hold what they held, to go as it
         // does with a fall. Nor from under an island, falling past it.
         let mut held: Purse = [4, 4, 4, 4];
-        let mut empty = Mint::new(0.0, &mut steady(0.5));
+        let mut empty = Mint::new(ArenaMap::Town, 0.0, &mut steady(0.5));
         assert_eq!(empty.spill(&mut held, feet, 5.0, &mut dice, &|_| None), None);
         assert_eq!(empty.spill(&mut held, feet - Vec3::Y * 3.0, 5.0, &mut dice, &flat), None);
         assert_eq!((held, empty.pieces().len()), ([4, 4, 4, 4], 0));
@@ -11417,7 +11769,7 @@ mod tests {
         assert_eq!(held, [9, 9, 0, 0]);
         // What lies on a plank goes with the plank; what lies on land
         // stays, and so does whatever a generator made, wherever.
-        let mut both = Mint::new(0.0, &mut steady(0.5));
+        let mut both = Mint::new(ArenaMap::Town, 0.0, &mut steady(0.5));
         both.run(1000.0, &[0; ARENA_TEAMS], &mut steady(0.5));
         let made = both.pieces().len();
         assert!(made > 0);
@@ -11817,9 +12169,9 @@ mod tests {
             assert!(!game.at_a_table(), "{game:?}");
             assert_eq!(game.venue().game(), None, "{game:?}");
         }
-        assert_eq!(Minigame::BridgeWars.venue(), Venue::Arena);
+        assert_eq!(Minigame::BridgeWars.venue(), Venue::Arena(ArenaMap::Town));
         assert_eq!(Minigame::HouseBuilder.venue(), Venue::Lobby);
-        for venue in [Venue::Town, Venue::Home, Venue::Lobby, Venue::Plot(3), Venue::Arena] {
+        for venue in [Venue::Town, Venue::Home, Venue::Lobby, Venue::Plot(3), Venue::Arena(ArenaMap::Town)] {
             assert_eq!(venue.game(), None, "{venue:?}");
         }
     }
@@ -11831,7 +12183,10 @@ mod tests {
         fn sent<T: Serialize>(what: &T) -> Vec<u8> {
             postcard::to_allocvec(what).unwrap()
         }
-        assert_eq!(sent(&Venue::Arena), [4]);
+        // (Bridge Wars' venue says its map since protocol 33, later on
+        // 2026-12-11: its own number as it was, and the map's after it.)
+        assert_eq!(sent(&Venue::Arena(ArenaMap::Town)), [4, 0]);
+        assert_eq!(sent(&Venue::Arena(ArenaMap::Mars)), [4, 1]);
         assert_eq!(sent(&Venue::Plot(2)), [3, 2]);
         assert_eq!(sent(&Venue::BlendIn), [5]);
         assert_eq!(sent(&Venue::LastStand), [8]);
@@ -11839,7 +12194,7 @@ mod tests {
         assert_eq!(sent(&Minigame::BlendIn), [2]);
         assert_eq!(sent(&Ask::RunOver { bus: 2 }), [20, 2]);
         assert_eq!(sent(&Ask::Join(Minigame::LastStand)), [21, 5]);
-        assert_eq!(sent(&Tell::Back { seat: 1, metres: 0.0, compass: false })[0], 12);
+        assert_eq!(sent(&Tell::Back { seat: 1, metres: 0.0, compass: false, map: ArenaMap::Mars })[0], 12);
         assert_eq!(sent(&Tell::Entered { game: Minigame::KnockOff, seat: 3 }), [13, 3, 3]);
         // And each game's own come back as they went.
         let asks = [
@@ -12034,13 +12389,16 @@ mod tests {
         assert_eq!(rare("square_house_roofless_nine_floor"), Some((Rarity::Mythic, Money::Gems)));
         assert_eq!(rare("square_house_ten_floor"), Some((Rarity::Transcendent, Money::Coins)));
         assert_eq!(rare("chandelier"), Some((Rarity::Legendary, Money::Coins)));
+        assert_eq!(rare("bench"), Some((Rarity::Rare, Money::Coins)));
+        assert_eq!(rare("planter"), Some((Rarity::Rare, Money::Coins)));
         assert_eq!(rare("red_sports_car"), Some((Rarity::Mythic, Money::Coins)));
         assert_eq!(rare("gen"), Some((Rarity::Rare, Money::Coins)));
         assert_eq!(rare("yang"), Some((Rarity::Transcendent, Money::Coins)));
         let sold_for_gems = THINGS.iter().filter(|thing| thing.money == Money::Gems).count();
-        assert_eq!((THINGS.len(), sold_for_gems), (118, 6));
-        // 95 buildings, which stand on a plot, and 23 cars, which do not.
-        assert_eq!(THINGS.iter().filter(|thing| thing.group == Group::Buildings && thing.stands()).count(), 95);
+        assert_eq!((THINGS.len(), sold_for_gems), (120, 6));
+        // 97 buildings, which stand on a plot (95 until the bench and the
+        // planter, 2026-12-12), and 23 cars, which do not.
+        assert_eq!(THINGS.iter().filter(|thing| thing.group == Group::Buildings && thing.stands()).count(), 97);
         assert_eq!(THINGS.iter().filter(|thing| thing.group == Group::Vehicles && !thing.stands()).count(), 23);
         assert_eq!(thing("a_castle"), None);
     }

@@ -587,15 +587,20 @@ mod tests {
 
     #[test]
     fn each_of_bridge_wars_anchors_is_one_light_inside_its_tip_and_glows_purple() {
+        roundtown_net::ArenaMap::ALL.into_iter().for_each(each_of_bridge_wars_anchors_is_one_light_inside_its_tip_and_glows_purple_on);
+    }
+
+    fn each_of_bridge_wars_anchors_is_one_light_inside_its_tip_and_glows_purple_on(arena: roundtown_net::ArenaMap) {
         // The pillars as Hajun's map has them, each a part of its own in
         // the anchors' material: one light to each, at the anchor
-        // (`roundtown_net::ARENA_ANCHORS`), inside the pillar's upper half
+        // (`roundtown_net::Layout::anchors`), inside the pillar's upper half
         // and on its axis, where none of its faces is lit by it.
         let source = SOURCES
             .iter()
             .find(|source| source.material == crate::arena::SPAWN_MATERIAL)
             .expect("the anchors give off light");
-        let parts = crate::island::glb::read("pvptownmap.glb");
+        let parts = crate::island::glb::read_venue(crate::island::Venue::Arena(arena));
+        let anchors = arena.layout().anchors;
         let pillars: Vec<_> = parts
             .iter()
             .filter(|part| {
@@ -604,7 +609,7 @@ mod tests {
                     .is_some_and(|name| crate::island::is_material(name, source.material))
             })
             .collect();
-        assert_eq!(pillars.len(), roundtown_net::ARENA_ANCHORS.len());
+        assert_eq!(pillars.len(), anchors.len());
         for pillar in pillars {
             let corners: Vec<Vec3> = pillar.triangles.iter().flatten().copied().collect();
             let lights = lamps_of(&corners);
@@ -617,7 +622,7 @@ mod tests {
                 let out = (*b - *a).cross(*c - *a);
                 assert!(out.dot(light - *a) < 0.0, "{}: its light is in front of one of its faces", pillar.node);
             }
-            let over = roundtown_net::ARENA_ANCHORS
+            let over = anchors
                 .iter()
                 .map(|anchor| anchor.distance(light.xz()))
                 .fold(f32::MAX, f32::min);

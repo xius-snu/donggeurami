@@ -7,6 +7,39 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Two sit on Hajun's bench (2026-12-12)
+
+Hajun, with the bench and planter put in the shop (`docs/bag.md`, at the
+top): "bench should be 2 seat sittable".
+
+- **Two places to sit** (`rest::BENCH`, `rest::spots`), as on a chair
+  (`Pose::Sit`), side by side: 0.7 m either side of its middle, each
+  about the middle of its half. Each is on its seat 0.875 m up, measured
+  off the model at both places (0.872 to 0.879), and 0.35 m in from its
+  front, as the chairs are, the knees over the edge. A bubble stands over
+  each, 2.1 m up, in front of the back, which rises behind the seat to
+  1.99 m. Its seat is three slats, 3 m long, from 0.57 m in front of its
+  middle to 0.36 behind it, on legs at its two ends 2.7 m apart.
+- **Everything else is as it is for every place to rest**: one person to
+  a place, the jump to get up where you stood, everyone in your channel
+  seeing it, and the computer's people on whatever plot has a bench
+  (`resident` asks `rest::spots`).
+- Held by the test of every place (`every_place_to_rest_is_on_its_piece_as_its_model_is`,
+  which reads the model) and by `RESTED_ON`, which counts each piece's
+  places and their pose (12 pieces, the bench's two).
+
+- **Checked**: the unit tests, and hidden on the desktop, offline, by day:
+  a bubble over each half of a bench on your plot, 1.4 m apart; a tap on
+  each sat you there, the body put on its place to the millimetre, in
+  the pose, the hips on the front half of the seat, the knees over its
+  edge and the back clear of its back, seen from in front and from its
+  end; and the jump got you up where you had stood. **Not checked**: a
+  phone; someone else in the channel seeing it (the same message as every
+  place to rest); the computer's people sitting on it.
+
+Mine: 0.7 m either side, 0.35 m in, the bubble at 2.1 m; sat upright as
+on a chair, not sat back as on a sofa, its back leaning only a little.
+
 ## A plate under everyone's name in the town, with the title they wear (2026-12-03)
 
 Hajun: "in the main lobby, make it so your in-map nametag, right below it

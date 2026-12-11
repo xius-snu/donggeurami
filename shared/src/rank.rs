@@ -373,7 +373,7 @@ pub fn computer_name(tier: Tier, name: &str) -> String {
 /// (`server/src/rank.rs`), and a device on its own plate.
 pub fn game_at(venue: Venue) -> Option<Minigame> {
     let game = match venue {
-        Venue::Arena => Minigame::BridgeWars,
+        Venue::Arena(_) => Minigame::BridgeWars,
         Venue::KnockOff => Minigame::KnockOff,
         Venue::Lobby | Venue::Plot(_) => Minigame::HouseBuilder,
         Venue::Town | Venue::Home | Venue::BlendIn | Venue::BridgeRace | Venue::LastStand => return None,
@@ -1240,7 +1240,7 @@ mod tests {
         // specific".
         assert_eq!(game_at(Venue::Town), None);
         assert_eq!(game_at(Venue::Home), None);
-        assert_eq!(game_at(Venue::Arena), Some(Minigame::BridgeWars));
+        assert_eq!(game_at(Venue::Arena(crate::ArenaMap::Town)), Some(Minigame::BridgeWars));
         assert_eq!(game_at(Venue::KnockOff), Some(Minigame::KnockOff));
         assert_eq!(game_at(Venue::Lobby), Some(Minigame::HouseBuilder));
         assert_eq!(game_at(Venue::Plot(3)), Some(Minigame::HouseBuilder));

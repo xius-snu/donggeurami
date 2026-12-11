@@ -1424,7 +1424,7 @@ mod tests {
         // By night, by the clock: noon on Bridge Race's islands alone.
         assert_eq!(sky_time(Some(Venue::BridgeRace), MIDNIGHT), NOON);
         assert_eq!(sky_time(Some(Venue::BridgeRace), 61.3), NOON);
-        for venue in [Venue::Town, Venue::Arena, Venue::KnockOff, Venue::LastStand, Venue::BlendIn] {
+        for venue in [Venue::Town, Venue::Arena(roundtown_net::ArenaMap::Town), Venue::Arena(roundtown_net::ArenaMap::Mars), Venue::KnockOff, Venue::LastStand, Venue::BlendIn] {
             assert_eq!(sky_time(Some(venue), MIDNIGHT), MIDNIGHT, "{venue:?}");
         }
         // A step at a time, as ever; and with nobody yet, the clock's.
