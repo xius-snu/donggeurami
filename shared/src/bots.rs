@@ -33,7 +33,7 @@ use crate::bridge_wars::{
     DRINK_SECS, DRINK_SLOW, DYNAMITE_FURTHEST, DYNAMITE_FUSE, DYNAMITE_NEAREST, DYNAMITE_RADIUS, FAST, LANES, Traffic,
     crossing_at, FIREBALL_RANGE, FORGE_SPEED, ANCHOR_HEALTH, HURT_TIME, anchor_most,
     GROUND_DRAG, HUNT_RADIUS, KNOCK_BACK, KNOCK_UP, Laid, Mint, Outfits, REACH, RUN_SPEED, SPRINT_BONUS, builder_speed, interval,
-    leap_speed, price, FIRST_AMETHYST,
+    leap_speed, price, FIRST_AMETHYST, Placed, SENTRY_HIGH, SENTRY_RADIUS, SENTRY_REACH,
 };
 use crate::nav::{BODY, Gap, Grid, Nav, Region, Span};
 use crate::{
@@ -234,6 +234,37 @@ const SNARE_ALONE: (f32, f32) = (18.0, 32.0);
 const SNARE_AGAIN: (f32, f32) = (6.0, 14.0);
 const SNARE_KEEN: f32 = 2.5;
 const SNARE_IDLE: f32 = 0.25;
+
+/// A bot and the sentries (since 2026-12-12, `bridge_wars::Sentries`;
+/// Hajun: "also make the bots use it"), every number of it a spread
+/// thrown afresh for each sentry or each thought (his rule for them), and
+/// all of them mine. How likely, a second, it puts one where one would do
+/// something as it comes upon such a place ([`Squad::sentry_spot`]), and
+/// at home with nothing to do; how far from another of its team's it puts
+/// one, in metres; how many of its team's may stand on its island before
+/// it puts none there with nothing to do; how long after one it may put
+/// the next, in seconds; how far from an anchor it puts one to watch over
+/// it, in metres, and with someone of another team how near that anchor
+/// for that; and, in a fight, with them how near it.
+const SENTRY_KEEN: f32 = 1.2;
+const SENTRY_IDLE: f32 = 0.06;
+const SENTRY_APART: (f32, f32) = (4.5, 8.0);
+const SENTRY_HOME: (f32, f32) = (1.5, 4.5);
+const SENTRY_AGAIN: (f32, f32) = (8.0, 20.0);
+const SENTRY_BY_ANCHOR: (f32, f32) = (1.8, 3.6);
+const SENTRY_GUARD: f32 = 14.0;
+const SENTRY_FIGHT: f32 = 8.0;
+/// And another team's: how likely it is to go and break one that has it
+/// in its reach, as it first comes into it, before what it is and how
+/// things stand count ([`Squad::mind_sentries`]); for how long that
+/// holds, in seconds, before it makes up its mind about that sentry
+/// again; how long it goes at it before it gives that up, in seconds;
+/// and how much further from it than its reach what it is about may take
+/// it before it lets it be, in metres.
+const SMASH_ODDS: (f32, f32) = (0.3, 0.7);
+const SMASH_MINDS: (f32, f32) = (8.0, 20.0);
+const SMASH_GIVES_UP: (f32, f32) = (9.0, 15.0);
+const SMASH_LEAVES: f32 = 6.0;
 
 /// How a bot goes about the traps this life ([`SNARE_SEEN`] and the rest
 /// have what each is for): thrown the first time it has need of them
@@ -1274,13 +1305,14 @@ pub struct Persona {
     /// personality so more diverse interaction"): its leaning to each
     /// kind, as odds ([`KINDS`]: a fireball, a speed potion, an
     /// invisibility potion, a healing potion, a Bridge Builder, since
-    /// 2026-11-13 a stick of dynamite, since 2026-11-15 a leap potion
-    /// and, since 2026-12-06, a trap), and
+    /// 2026-11-13 a stick of dynamite, since 2026-11-15 a leap potion,
+    /// since 2026-12-06 a trap and, since 2026-12-12, a sentry: most for
+    /// those that keep their islands, mine), and
     /// how many kinds it carries, at the least and at the most. Which of
     /// them, and in what order it buys them, is thrown by these each life
     /// ([`Persona::loadout`]): the likeliest mostly first. (One kind a
     /// life until then, there being one button.)
-    pub carries: [f32; 8],
+    pub carries: [f32; 9],
     pub pockets: [u8; 2],
     /// How much it is one for being out and about, from 0 to 1, when
     /// there is nothing it has to do: out over its team's bridges to look
@@ -1379,8 +1411,9 @@ impl Persona {
     /// each thrown by its leanings from the kinds not yet taken. Fireballs
     /// by the handful for one that leans to them, two healing potions for
     /// one that leans on those, two sticks of dynamite for one a fifth of
-    /// whose leanings are to it, two traps for one that leans to them, and
-    /// one of anything else.
+    /// whose leanings are to it, two traps for one that leans to them, two
+    /// sentries for one that leans to them (since 2026-12-12), and one of
+    /// anything else.
     fn loadout(&self, dice: &mut Dice, more: i8) -> Vec<(Utility, u8)> {
         // No more kinds than there are buttons for them; `more` (or fewer)
         // by its level.
@@ -1393,9 +1426,12 @@ impl Persona {
         // as a share of its leanings to the six there were before the
         // leap potion, which came after and takes nothing from the rest;
         // the leap potion's as a share of those seven, the trap coming
-        // after it in its turn, 2026-12-06; and the trap's of all eight.)
+        // after it in its turn, 2026-12-06; the trap's of those eight, the
+        // sentry coming after it, 2026-12-12; and the sentry's of all
+        // nine.)
         let leaning = |kind: Utility| KINDS.iter().position(|other| *other == kind).map_or(0.0, |place| self.carries[place]);
-        let all = self.carries.iter().sum::<f32>().max(1e-3);
+        let nine = self.carries.iter().sum::<f32>().max(1e-3);
+        let all = (nine - leaning(Utility::Sentry)).max(1e-3);
         let seven = (all - leaning(Utility::Snare)).max(1e-3);
         let before = (seven - leaning(Utility::Leap)).max(1e-3);
         let mut odds = self.carries;
@@ -1410,6 +1446,7 @@ impl Persona {
             let which = pick(dice, &odds);
             let share = self.carries[which]
                 / match KINDS[which] {
+                    Utility::Sentry => nine,
                     Utility::Snare => all,
                     Utility::Leap => seven,
                     _ => before,
@@ -1421,6 +1458,7 @@ impl Persona {
                 Utility::Dynamite if share >= 0.2 => 2,
                 Utility::Leap if share >= 0.25 => 2,
                 Utility::Snare if share >= 0.15 => 2,
+                Utility::Sentry if share >= 0.15 => 2,
                 _ => 1,
             };
             carried.push((KINDS[which], count));
@@ -1476,7 +1514,7 @@ fn more_pockets(competence: f32) -> i8 {
 
 /// The kinds of thing there are to carry on a button, in the order a
 /// kind's leanings to them are written ([`Persona::carries`]).
-pub const KINDS: [Utility; 8] = [
+pub const KINDS: [Utility; 9] = [
     Utility::Fireball,
     Utility::Speed,
     Utility::Invisibility,
@@ -1485,6 +1523,7 @@ pub const KINDS: [Utility; 8] = [
     Utility::Dynamite,
     Utility::Leap,
     Utility::Snare,
+    Utility::Sentry,
 ];
 
 /// Which of `odds` comes up: each as likely as it is big.
@@ -1510,7 +1549,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.8, 0.05, 0.15],
         middle_from: 0.0,
         spends: [1.3, 0.6, 1.6, 0.5, 0.5, 0.9],
-        carries: [0.5, 0.35, 0.1, 0.05, 0.05, 0.3, 0.3, 0.1],
+        carries: [0.5, 0.35, 0.1, 0.05, 0.05, 0.3, 0.3, 0.1, 0.1],
         roams: 0.8,
         zeal: 0.2,
         schemes: 0.3,
@@ -1539,7 +1578,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.7, 0.1, 0.2],
         middle_from: 60.0,
         spends: [0.9, 0.6, 1.8, 0.5, 0.5, 0.6],
-        carries: [0.15, 0.2, 0.6, 0.05, 0.1, 0.35, 0.25, 0.45],
+        carries: [0.15, 0.2, 0.6, 0.05, 0.1, 0.35, 0.25, 0.45, 0.2],
         roams: 0.8,
         zeal: 0.0,
         schemes: 0.45,
@@ -1567,7 +1606,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.75, 0.05, 0.2],
         middle_from: 0.0,
         spends: [1.5, 1.0, 0.8, 1.1, 0.8, 1.5],
-        carries: [0.4, 0.4, 0.25, 0.15, 0.15, 0.15, 0.2, 0.1],
+        carries: [0.4, 0.4, 0.25, 0.15, 0.15, 0.15, 0.2, 0.1, 0.3],
         roams: 0.5,
         zeal: 0.95,
         schemes: 0.5,
@@ -1595,7 +1634,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.35, 0.4, 0.25],
         middle_from: 90.0,
         spends: [1.0, 0.7, 1.5, 0.9, 0.7, 0.8],
-        carries: [0.45, 0.2, 0.3, 0.05, 0.3, 0.4, 0.35, 0.5],
+        carries: [0.45, 0.2, 0.3, 0.05, 0.3, 0.4, 0.35, 0.5, 0.35],
         roams: 0.7,
         zeal: 0.3,
         schemes: 0.9,
@@ -1624,7 +1663,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.7, 0.1, 0.2],
         middle_from: 60.0,
         spends: [1.1, 1.1, 0.8, 1.2, 1.3, 1.3],
-        carries: [0.2, 0.3, 0.05, 0.45, 0.1, 0.05, 0.1, 0.15],
+        carries: [0.2, 0.3, 0.05, 0.45, 0.1, 0.05, 0.1, 0.15, 0.3],
         roams: 0.5,
         zeal: 0.4,
         schemes: 0.3,
@@ -1652,7 +1691,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.55, 0.25, 0.2],
         middle_from: 45.0,
         spends: [0.9, 0.7, 1.5, 0.7, 0.7, 0.7],
-        carries: [0.2, 0.55, 0.2, 0.05, 0.1, 0.15, 0.6, 0.1],
+        carries: [0.2, 0.55, 0.2, 0.05, 0.1, 0.15, 0.6, 0.1, 0.05],
         roams: 1.0,
         zeal: 0.1,
         schemes: 0.5,
@@ -1680,7 +1719,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.8, 0.05, 0.15],
         middle_from: 0.0,
         spends: [1.3, 1.2, 0.7, 1.0, 1.0, 1.2],
-        carries: [0.35, 0.25, 0.0, 0.4, 0.05, 0.1, 0.1, 0.0],
+        carries: [0.35, 0.25, 0.0, 0.4, 0.05, 0.1, 0.1, 0.0, 0.2],
         roams: 0.5,
         zeal: 0.7,
         schemes: 0.1,
@@ -1709,7 +1748,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.65, 0.15, 0.2],
         middle_from: 120.0,
         spends: [1.0, 1.3, 0.9, 1.1, 1.6, 1.0],
-        carries: [0.1, 0.15, 0.05, 0.7, 0.1, 0.2, 0.05, 0.45],
+        carries: [0.1, 0.15, 0.05, 0.7, 0.1, 0.2, 0.05, 0.45, 0.55],
         roams: 0.15,
         zeal: 0.2,
         schemes: 0.1,
@@ -1737,7 +1776,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.35, 0.25, 0.4],
         middle_from: 150.0,
         spends: [1.4, 1.3, 0.7, 1.6, 1.0, 1.4],
-        carries: [0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.2, 0.3],
+        carries: [0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.2, 0.3, 0.3],
         roams: 0.35,
         zeal: 0.6,
         schemes: 0.7,
@@ -1766,7 +1805,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.3, 0.3, 0.4],
         middle_from: 180.0,
         spends: [0.9, 0.9, 1.3, 1.7, 1.1, 0.9],
-        carries: [0.4, 0.2, 0.25, 0.15, 0.45, 0.4, 0.3, 0.45],
+        carries: [0.4, 0.2, 0.25, 0.15, 0.45, 0.4, 0.3, 0.45, 0.5],
         roams: 0.3,
         zeal: 0.3,
         schemes: 0.8,
@@ -1794,7 +1833,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.4, 0.4, 0.2],
         middle_from: 240.0,
         spends: [0.9, 1.3, 0.9, 1.1, 1.6, 0.8],
-        carries: [0.1, 0.1, 0.1, 0.7, 0.1, 0.3, 0.05, 0.55],
+        carries: [0.1, 0.1, 0.1, 0.7, 0.1, 0.3, 0.05, 0.55, 0.6],
         roams: 0.2,
         zeal: 0.2,
         schemes: 0.2,
@@ -1822,7 +1861,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.3, 0.45, 0.25],
         middle_from: 300.0,
         spends: [0.7, 1.2, 1.0, 1.2, 1.3, 0.6],
-        carries: [0.05, 0.25, 0.3, 0.4, 0.1, 0.1, 0.2, 0.15],
+        carries: [0.05, 0.25, 0.3, 0.4, 0.1, 0.1, 0.2, 0.15, 0.25],
         roams: 0.45,
         zeal: 0.0,
         schemes: 0.3,
@@ -1850,7 +1889,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.8, 0.05, 0.15],
         middle_from: 0.0,
         spends: [1.2, 1.3, 0.7, 1.2, 1.2, 1.0],
-        carries: [0.15, 0.1, 0.0, 0.75, 0.05, 0.05, 0.0, 0.0],
+        carries: [0.15, 0.1, 0.0, 0.75, 0.05, 0.05, 0.0, 0.0, 0.4],
         roams: 0.25,
         zeal: 0.5,
         schemes: 0.0,
@@ -1879,7 +1918,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.1, 0.8, 0.1],
         middle_from: 420.0,
         spends: [0.8, 1.5, 0.9, 1.5, 1.7, 0.6],
-        carries: [0.05, 0.05, 0.0, 0.9, 0.3, 0.25, 0.05, 0.45],
+        carries: [0.05, 0.05, 0.0, 0.9, 0.3, 0.25, 0.05, 0.45, 0.6],
         roams: 0.1,
         zeal: 0.1,
         schemes: 0.2,
@@ -1908,7 +1947,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.6, 0.2, 0.2],
         middle_from: 60.0,
         spends: [1.5, 0.8, 1.0, 0.7, 0.6, 0.9],
-        carries: [0.35, 0.35, 0.2, 0.1, 0.05, 0.15, 0.25, 0.1],
+        carries: [0.35, 0.35, 0.2, 0.1, 0.05, 0.15, 0.25, 0.1, 0.05],
         roams: 0.85,
         zeal: 0.3,
         schemes: 0.4,
@@ -1937,7 +1976,7 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.35, 0.45, 0.2],
         middle_from: 150.0,
         spends: [0.9, 1.0, 1.3, 0.9, 1.0, 0.7],
-        carries: [0.1, 0.4, 0.3, 0.2, 0.1, 0.1, 0.4, 0.1],
+        carries: [0.1, 0.4, 0.3, 0.2, 0.1, 0.1, 0.4, 0.1, 0.1],
         roams: 0.95,
         zeal: 0.0,
         schemes: 0.3,
@@ -2472,6 +2511,14 @@ pub struct Bot {
     snares_seen: Vec<Known>,
     snare_ways: Option<SnareWays>,
     snare_at: f32,
+    /// When it may put a sentry of its own next (since 2026-12-12,
+    /// [`SENTRY_AGAIN`]); the one of another team's it is going at, and
+    /// until when at the longest ([`Squad::mind_sentries`]); and what it
+    /// has made up its mind about others' that have had it in their reach:
+    /// which, whether it breaks it, and until when that holds.
+    sentry_at: f32,
+    smashing: Option<(u32, f32)>,
+    sentries_minded: Vec<(u32, bool, f32)>,
 }
 
 impl Bot {
@@ -2623,6 +2670,9 @@ impl Bot {
             snares_seen: Vec::new(),
             snare_ways: None,
             snare_at: 0.0,
+            sentry_at: 0.0,
+            smashing: None,
+            sentries_minded: Vec::new(),
         }
     }
 
@@ -2899,6 +2949,10 @@ pub struct View<'a> {
     /// over everyone who is unseen ([`Seen::unseen`]), for the bots to keep
     /// to that themselves.
     pub snares: &'a [Laid],
+    /// Every sentry thrown that is still there, whoever's (since
+    /// 2026-12-12, [`crate::bridge_wars::Sentries::placed`]): always seen
+    /// by everyone (Hajun: "it should always be visible").
+    pub sentries: &'a [Placed],
     /// The buses, as the game has them going this frame, and its clock
     /// (since 2026-11-16, [`Traffic`]): so that the bots mind the buses
     /// where the game has them. With none there are no buses to mind.
@@ -2923,6 +2977,11 @@ pub struct Order {
     /// Throw a trap, as a plank heads, to come down this far off, in
     /// metres (since 2026-12-06).
     pub snare: Option<(f32, f32)>,
+    /// Throw a sentry so (since 2026-12-12).
+    pub sentry: Option<(f32, f32)>,
+    /// A punch at the sentry of another team's with this number (since
+    /// 2026-12-12).
+    pub smash: Option<u32>,
     /// This potion, off its button, is drunk.
     pub drink: Option<Utility>,
     /// A Bridge Builder is sent off: one comes off its button. Its bridge
@@ -3198,6 +3257,8 @@ impl Squad {
         bot.heeded = 0;
         bot.comer_sight = None;
         bot.snare_ways = None;
+        bot.smashing = None;
+        bot.sentries_minded.clear();
         if let Some(vigil) = &mut bot.vigil {
             vigil.stand = None;
         }
@@ -3454,6 +3515,7 @@ impl Squad {
             anchors: view.anchors,
             sticks: view.sticks,
             snares: view.snares,
+            sentries: view.sentries,
             traffic: view.traffic,
         };
         self.watch(view);
@@ -4498,6 +4560,223 @@ impl Squad {
             })
             .filter(|at| nav.walkable_at(*at) && fits(*at))
             .min_by(|a, b| a.distance_squared(here).total_cmp(&b.distance_squared(here)))
+    }
+
+    /// Where the bot would have a sentry of its own stand just now, if
+    /// anywhere (since 2026-12-12; Hajun: "also make the bots use it"):
+    /// the first of these that there is, and then only by a throw of the
+    /// dice, the oftener the more it is one for it ([`SENTRY_KEEN`]). By
+    /// its team's anchor while that stands, toward whoever of another team
+    /// is at it; a pace or two behind itself, away from someone of another
+    /// team on it, for a wit; by the anchor of the island it raids, as it
+    /// hits it or covers whoever does; and at home with nothing to do and
+    /// nobody about, now and then ([`SENTRY_IDLE`]), by its anchor, its
+    /// pad or the mouth of a bridge onto its island, while fewer of its
+    /// team's stand on its island than it thinks enough this time
+    /// ([`SENTRY_HOME`]). Never within a few metres of another of its
+    /// team's ([`SENTRY_APART`]), nor where nobody could stand, nor nearer
+    /// or further than a throw goes. Whether it has one, and may throw it,
+    /// is the caller's.
+    fn sentry_spot(&mut self, bot: &Bot, view: &View, dt: f32) -> Option<Vec2> {
+        let nav = view.nav;
+        let seat = bot.seat;
+        let team = arena_team(seat);
+        let here = bot.body.at.xz();
+        let level = bot.body.at.y;
+        let theirs = |sentry: &&Placed| sentry.team() == team;
+        let fits = |at: Vec2, apart: f32| {
+            (DYNAMITE_NEAREST + 0.3..=DYNAMITE_FURTHEST - 0.3).contains(&at.distance(here))
+                && nav.walkable_at(at)
+                && nav.ground(at).is_some_and(|ground| (ground - level).abs() < 1.5)
+                && !view.sentries.iter().filter(theirs).any(|sentry| sentry.at().xz().distance(at) < apart)
+        };
+        let foes: Vec<Vec3> = view
+            .seats
+            .iter()
+            .enumerate()
+            .filter(|&(other, seen)| other < ARENA_SEATS && seen.alive && seen.in_play && !seen.unseen && arena_team(other) != team)
+            .map(|(_, seen)| seen.at)
+            .collect();
+        let (wits, zeal) = (bot.temper.wits, bot.temper.zeal);
+        let layout = nav.layout();
+        // Where it would go, and how keen it is on that: by an anchor,
+        // toward `toward` from it.
+        let by_anchor = |anchor: Vec2, toward: Vec2| anchor + (toward - anchor).normalize_or(-anchor.normalize_or(Vec2::X)) * 0.5 * (SENTRY_BY_ANCHOR.0 + SENTRY_BY_ANCHOR.1);
+        // (Where, how keen, what about, and how far from that, thrown.)
+        let near = (DYNAMITE_NEAREST + 0.4, DYNAMITE_NEAREST + 1.4);
+        let mut found: Option<(Vec2, f32, Vec2, (f32, f32))> = None;
+        // By its anchor, with someone of another team at it.
+        let mine = usize::from(team) % ARENA_TEAMS;
+        let anchor = layout.anchors[mine];
+        if view.anchors[mine] > 0.0 {
+            let at_it: Vec<Vec2> = foes
+                .iter()
+                .filter(|foe| foe.xz().distance(anchor) < SENTRY_GUARD && (foe.y - level).abs() < SENTRY_HIGH)
+                .map(|foe| foe.xz())
+                .collect();
+            if !at_it.is_empty() {
+                let toward = at_it.iter().copied().sum::<Vec2>() / at_it.len() as f32;
+                let at = by_anchor(anchor, toward);
+                if fits(at, SENTRY_APART.0) {
+                    found = Some((at, SENTRY_KEEN * (0.6 + 0.4 * wits + 0.3 * zeal), anchor, SENTRY_BY_ANCHOR));
+                }
+            }
+        }
+        // In a fight, for a wit: a pace or two behind it.
+        if found.is_none()
+            && let Some(foe) = foes
+                .iter()
+                .filter(|foe| foe.xz().distance(here) < SENTRY_FIGHT && (foe.y - level).abs() < 2.0)
+                .min_by(|a, b| a.xz().distance_squared(here).total_cmp(&b.xz().distance_squared(here)))
+        {
+            let at = here + (here - foe.xz()).normalize_or(Vec2::X) * 0.5 * (near.0 + near.1);
+            if fits(at, SENTRY_APART.0) {
+                found = Some((at, SENTRY_KEEN * (0.15 + 0.85 * wits), here, near));
+            }
+        }
+        // By the anchor of the island it raids, while that stands.
+        if found.is_none()
+            && let Goal::Raid(victim) = bot.goal
+            && matches!(bot.aim, Aim::Anchor | Aim::Cover)
+            && bot.raiding_since.is_some()
+        {
+            let victim = usize::from(victim) % ARENA_TEAMS;
+            let theirs = layout.anchors[victim];
+            let at = by_anchor(theirs, here);
+            if view.anchors[victim] > 0.0 && fits(at, SENTRY_APART.0) {
+                found = Some((at, SENTRY_KEEN * (0.3 + 0.7 * zeal), theirs, SENTRY_BY_ANCHOR));
+            }
+        }
+        if let Some((at, keen, about, far)) = found {
+            if self.dice.roll() >= dt * keen {
+                return None;
+            }
+            // A little this way or that of there, and nearer or further.
+            let way = Vec2::from_angle(self.dice.between(-0.6, 0.6)).rotate((at - about).normalize_or(Vec2::X));
+            let swung = about + way * self.dice.around(far.0, far.1);
+            let apart = self.dice.around(SENTRY_APART.0, SENTRY_APART.1);
+            return [swung, at].into_iter().find(|&at| fits(at, apart));
+        }
+        // At home with nothing to do and nobody about, now and then.
+        let home = Region::Team(team);
+        let grid = nav.grid();
+        let at_home = grid.region(here) == Some(home) && !nav.on_plank(here);
+        let quiet = foes.iter().all(|foe| foe.xz().distance(here) > SENTRY_GUARD + 8.0);
+        if !(matches!(bot.goal, Goal::Idle | Goal::Guard | Goal::Defend) && at_home && quiet && self.dice.roll() < dt * SENTRY_IDLE) {
+            return None;
+        }
+        let standing = view.sentries.iter().filter(theirs).filter(|sentry| grid.region(sentry.at().xz()) == Some(home)).count();
+        if standing as f32 >= self.dice.around(SENTRY_HOME.0, SENTRY_HOME.1) {
+            return None;
+        }
+        let apart = self.dice.around(SENTRY_APART.0, SENTRY_APART.1);
+        let about = Vec2::from_angle(self.dice.roll() * std::f32::consts::TAU);
+        let spots = self.spots(nav)[mine];
+        let inland = self.dice.between(1.5, 3.0);
+        let mouths = nav.planks().filter_map(|(a, b)| {
+            let ashore = |at: Vec2| grid.height(at).is_some() && grid.region(at) == Some(home);
+            match (ashore(a), ashore(b)) {
+                (true, false) => Some(a + (a - b).normalize_or_zero() * inland),
+                (false, true) => Some(b + (b - a).normalize_or_zero() * inland),
+                _ => None,
+            }
+        });
+        let anchored = (view.anchors[mine] > 0.0).then(|| anchor + about * self.dice.around(SENTRY_BY_ANCHOR.0, SENTRY_BY_ANCHOR.1));
+        let places: Vec<Vec2> = anchored.into_iter().chain([spots.pad + about * 2.5]).chain(mouths).filter(|&at| fits(at, apart)).collect();
+        if places.is_empty() {
+            return None;
+        }
+        Some(places[((self.dice.roll() * places.len() as f32) as usize).min(places.len() - 1)])
+    }
+
+    /// Another team's sentry that has the bot in its reach (since
+    /// 2026-12-12; Hajun: "also make the bots use it"): whether it goes
+    /// and breaks it, and if it does, which way it walks for that this
+    /// frame, and its blows; nothing, if it goes on with what it was
+    /// about. Not while it backs off, lays a bridge, has a potion at its
+    /// mouth or is fighting someone (the caller's), but whatever else it
+    /// is about, which it goes on with after.
+    ///
+    /// **It makes up its mind about each as it first comes into its
+    /// reach**, by a throw: by how much it reads a game and how bold it is,
+    /// readier at home and on its way to something than hitting an anchor
+    /// as set on it as it is ([`SMASH_ODDS`]); and keeps to that a while
+    /// before it thinks about that sentry again ([`SMASH_MINDS`]). Going at
+    /// one, it gives that up after a while ([`SMASH_GIVES_UP`]), or once
+    /// it has been taken well out of its reach. Its blows are as an
+    /// anchor's: from a step off, no oftener than the sentry takes them
+    /// ([`HURT_TIME`]), each a little sooner or later than the last.
+    fn mind_sentries(&mut self, bot: &mut Bot, view: &View, pace: f32, order: &mut Order) -> Option<Vec2> {
+        let (nav, now) = (view.nav, view.elapsed);
+        let here = bot.body.at.xz();
+        let level = bot.body.at.y;
+        let team = arena_team(bot.seat);
+        bot.sentries_minded.retain(|(id, _, until)| now < *until && view.sentries.iter().any(|sentry| sentry.id == *id));
+        if matches!(bot.goal, Goal::Retreat) || bot.laying.is_some() || bot.drinking.is_some() || view.sentries.is_empty() {
+            bot.smashing = None;
+            return None;
+        }
+        let standing = |id: u32| view.sentries.iter().find(|sentry| sentry.id == id && sentry.standing && sentry.team() != team);
+        // Making up its mind about any that has it in its reach.
+        let in_reach: Vec<u32> = view
+            .sentries
+            .iter()
+            .filter(|sentry| sentry.standing && sentry.team() != team)
+            .filter(|sentry| sentry.in_reach(here, SENTRY_REACH - SENTRY_RADIUS) && (sentry.at().y - level).abs() <= SENTRY_HIGH)
+            .map(|sentry| sentry.id)
+            .collect();
+        for &id in &in_reach {
+            if bot.sentries_minded.iter().any(|(minded, _, _)| *minded == id) {
+                continue;
+            }
+            let at = standing(id).map_or(Vec3::ZERO, Placed::at);
+            let ours = nav.grid().region(at.xz()) == Some(Region::Team(team)) && !nav.on_plank(at.xz());
+            let at_anchor = matches!(bot.goal, Goal::Raid(_)) && matches!(bot.aim, Aim::Anchor) && bot.raiding_since.is_some();
+            let odds = self.dice.around(SMASH_ODDS.0, SMASH_ODDS.1) + 0.3 * bot.temper.wits + 0.2 * (bot.temper.bold - 1.0)
+                + if ours { 0.25 } else { 0.0 }
+                - if at_anchor { 0.35 * bot.temper.zeal } else { 0.0 };
+            let breaks = self.dice.roll() < odds.clamp(0.05, 0.95);
+            let until = now + self.dice.around(SMASH_MINDS.0, SMASH_MINDS.1);
+            bot.sentries_minded.push((id, breaks, until));
+        }
+        // Going at none: at the nearest of those in its reach that it
+        // means to break.
+        if bot.smashing.is_none() {
+            let meant = |id: &&u32| bot.sentries_minded.iter().any(|(minded, breaks, _)| minded == *id && *breaks);
+            let away = |id: u32| standing(id).map_or(f32::INFINITY, |sentry| sentry.at().xz().distance_squared(here));
+            if let Some(&id) = in_reach.iter().filter(meant).min_by(|a, b| away(**a).total_cmp(&away(**b))) {
+                bot.smashing = Some((id, now + self.dice.around(SMASH_GIVES_UP.0, SMASH_GIVES_UP.1)));
+            }
+        }
+        let (id, until) = bot.smashing?;
+        let Some(sentry) = standing(id) else {
+            bot.smashing = None;
+            return None;
+        };
+        let at = sentry.at();
+        let away = at.xz().distance(here);
+        // Given up on, or led well away from it by what it is about.
+        if now >= until || away > SENTRY_REACH + SMASH_LEAVES || (at.y - level).abs() > SENTRY_HIGH {
+            bot.smashing = None;
+            if let Some(minded) = bot.sentries_minded.iter_mut().find(|(minded, _, _)| *minded == id) {
+                minded.1 = false;
+            }
+            return None;
+        }
+        if away <= REACH + SENTRY_RADIUS - 0.2 && (at.y - level).abs() < 1.5 {
+            let off = at.xz() - here;
+            if off.length() > 0.05 {
+                bot.face = Some((-off.x).atan2(-off.y));
+            }
+            if now >= bot.strike_at {
+                let (least, most) = bot.skill.anchor_every;
+                bot.strike_at = now + self.dice.around(least, most).max(HURT_TIME + 0.02);
+                order.smash = Some(id);
+            }
+            return Some(Vec2::ZERO);
+        }
+        let to = nav.nearest_walkable(at.xz()).unwrap_or(at.xz());
+        Some(self.walk_to(bot, view, to, pace, 1.0))
     }
 
     /// Minds the zombies of sudden death (since the night of 2026-11-16;
@@ -6723,6 +7002,22 @@ impl Squad {
             }
         }
 
+        // A sentry (since 2026-12-12): where one would watch over something
+        // a throw away, by who it is ([`Squad::sentry_spot`]); as a trap
+        // is thrown, and not in the same frame as one.
+        if kit.held(Utility::Sentry) > 0
+            && order.snare.is_none()
+            && now >= bot.sentry_at
+            && bot.drinking.is_none()
+            && bot.laying.is_none()
+            && bot.body.free(nav)
+            && let Some(at) = self.sentry_spot(bot, view, dt)
+        {
+            let off = at - here;
+            order.sentry = Some(((-off.x).atan2(-off.y), off.length()));
+            bot.sentry_at = now + self.dice.around(SENTRY_AGAIN.0, SENTRY_AGAIN.1);
+        }
+
         // On a raid, stepping onto their island: what it is there for
         // this time, and how long it stays ([`Aim`]). Before whom it
         // fights, which goes by it.
@@ -6764,6 +7059,13 @@ impl Squad {
         }
         bot.in_reach_since = None;
         bot.duel = None;
+
+        // Another team's sentry that has it in its reach, if it goes and
+        // breaks it ([`Squad::mind_sentries`]): before what it was about,
+        // which it goes on with after.
+        if let Some(walk) = self.mind_sentries(bot, view, pace, order) {
+            return walk;
+        }
 
         match bot.goal {
             Goal::Idle => {
@@ -8504,6 +8806,9 @@ fn shopping(
             // comes first for most, by the order it carries them in
             // ([`Persona::loadout`]).
             Utility::Snare => has(Item::Amethyst) > 0,
+            // A sentry (since 2026-12-12), at six gold: once it is armed,
+            // as a healing potion, or at once if that is what it is like.
+            Utility::Sentry => kit.sword > 0 || keen,
             // Bought for a bridge it is short of, before anything.
             Utility::Builder => false,
         };
@@ -8654,6 +8959,7 @@ mod tests {
                 sticks: &[],
                 traffic: None,
                 snares: &[],
+                sentries: &[],
             };
             squad.step(seat, &view, dt);
             let bot = squad.bot(seat).expect("seated");
@@ -8934,14 +9240,15 @@ mod tests {
 
     #[test]
     fn what_each_carries_on_its_buttons_goes_by_who_it_is() {
-        let place = |kind: Utility| KINDS.iter().position(|other| *other == kind).expect("one of the eight");
+        let place = |kind: Utility| KINDS.iter().position(|other| *other == kind).expect("one of the nine");
         let mut dice = Dice::new(11);
         let mut builders = std::collections::HashMap::new();
         let mut sticks = std::collections::HashMap::new();
+        let mut sentries = std::collections::HashMap::new();
         // Every kind there is to carry is one of them, each once: the
         // leap potion too, since 2026-11-15 (until then it was not theirs
-        // to carry: none of them knew what to do with it), and the trap,
-        // since 2026-12-06.
+        // to carry: none of them knew what to do with it), the trap,
+        // since 2026-12-06, and the sentry, since 2026-12-12.
         assert_eq!(KINDS.len(), Utility::ALL.len());
         assert!(Utility::ALL.iter().all(|kind| KINDS.contains(kind)));
         for persona in &PERSONAS {
@@ -8959,12 +9266,13 @@ mod tests {
                     assert!(loadout[..turn].iter().all(|(other, _)| other != kind), "{}: {loadout:?}", persona.name);
                     assert!(persona.carries[place(*kind)] > 0.0, "{}: {loadout:?}", persona.name);
                     assert!(*keeps >= 1 && *keeps <= crate::bridge_wars::most_held(*kind).min(3), "{}: {loadout:?}", persona.name);
-                    assert!(*keeps == 1 || matches!(kind, Utility::Fireball | Utility::Healing | Utility::Dynamite | Utility::Leap | Utility::Snare));
+                    assert!(*keeps == 1 || matches!(kind, Utility::Fireball | Utility::Healing | Utility::Dynamite | Utility::Leap | Utility::Snare | Utility::Sentry));
                 }
                 firsts[place(loadout[0].0)] += 1;
                 fullest = fullest.max(loadout.len());
                 *builders.entry(persona.name).or_insert(0u32) += u32::from(loadout.iter().any(|(kind, _)| *kind == Utility::Builder));
                 *sticks.entry(persona.name).or_insert(0u32) += u32::from(loadout.iter().any(|(kind, _)| *kind == Utility::Dynamite));
+                *sentries.entry(persona.name).or_insert(0u32) += u32::from(loadout.iter().any(|(kind, _)| *kind == Utility::Sentry));
             }
             // What it leans to most is what it mostly buys first (or as
             // good as, where it leans to two alike), an invisibility
@@ -8987,6 +9295,12 @@ mod tests {
         // captain; everyone has one now and then.
         assert!(sticks["ENTP"] > 3 * sticks["ENFJ"], "{sticks:?}");
         assert!(sticks.values().all(|lives| *lives > 0), "{sticks:?}");
+        // The defender and the watchman, who keep their islands, a sentry
+        // far oftener than the free spirit and the lone wolf, who are all
+        // over the map; everyone has one now and then (mine, since
+        // 2026-12-12).
+        assert!(sentries["ISFJ"] > 3 * sentries["ENFP"] && sentries["INFJ"] > 3 * sentries["ISTP"], "{sentries:?}");
+        assert!(sentries.values().all(|lives| *lives > 0), "{sentries:?}");
         // The daredevil's fireballs come by the handful; the sentinel has
         // one, when it has any.
         let keeps = |name: &str, kind: Utility, seed: u64| {
@@ -9002,6 +9316,9 @@ mod tests {
         // by the pair; the sentinel, by the book, never one.
         assert_eq!(keeps("ENFP", Utility::Leap, 3), Some(2));
         assert_eq!(keeps("ISTJ", Utility::Leap, 3), None);
+        // Sentries by the pair for the defender; one for the daredevil.
+        assert_eq!(keeps("ISFJ", Utility::Sentry, 3), Some(2));
+        assert_eq!(keeps("ESTP", Utility::Sentry, 3), Some(1));
     }
 
     #[test]
@@ -9120,6 +9437,7 @@ mod tests {
                 sticks: &[],
                 traffic: None,
                 snares: &[],
+                sentries: &[],
             };
             squad.spare_span(&bot, &view)
         };
@@ -9215,6 +9533,7 @@ mod tests {
                     sticks: &[],
                     traffic: None,
                     snares: &[],
+                    sentries: &[],
                 };
                 squad.step(seat, &view, dt)
             };
@@ -9498,6 +9817,7 @@ mod tests {
                     sticks: &self.sticks,
                     traffic: self.clock.map(|clock| Traffic { buses: self.buses, clock }),
                     snares: &self.snares,
+                    sentries: &[],
                 };
                 self.squad.step(self.seat, &view, Self::FRAME)
             };
@@ -9576,6 +9896,7 @@ mod tests {
                 sticks: &[],
                 traffic: None,
                 snares,
+                sentries: &[],
             };
             squad.see_snares(bot, &view);
         };
@@ -9606,17 +9927,17 @@ mod tests {
         }
         let walk = Vec2::X * RUN_SPEED;
         bot.body.at = Vec3::new(-1.0, 0.25, -1.5);
-        let round = squad.mind_snares(&mut bot, &View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares }, walk);
+        let round = squad.mind_snares(&mut bot, &View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares, sentries: &[] }, walk);
         assert!(round.y.abs() > 0.3 * RUN_SPEED && round.x > 0.0, "{round}");
         assert!((round.length() - RUN_SPEED).abs() < 1e-3);
         bot.body.at = Vec3::new(-0.5, 0.25, 2.5);
-        let on = squad.mind_snares(&mut bot, &View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares }, walk);
+        let on = squad.mind_snares(&mut bot, &View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares, sentries: &[] }, walk);
         assert_eq!(on, walk);
         // Meaning to jump the one it knows of, with room to go round it all
         // the same, it keeps on at it, and jumps it from where that clears
         // it; come too near to clear it, it goes round after all.
         bot.snares_seen[0].jumps = true;
-        let view = View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares };
+        let view = View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares, sentries: &[] };
         bot.body.at = Vec3::new(-3.0, 0.25, -1.5);
         assert_eq!(squad.mind_snares(&mut bot, &view, walk), walk);
         assert_eq!(bot.body.lift, 0.0, "not yet");
@@ -9670,7 +9991,7 @@ mod tests {
         let way = (span.rung(6) - span.rung(4)).normalize();
         bot.body.at = (lies.xz() - way * 4.0).extend(PLANK).xzy();
         assert!(bot.body.free(&nav));
-        let view = View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares };
+        let view = View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares, sentries: &[] };
         assert_eq!(squad.mind_snares(&mut bot, &view, way * RUN_SPEED), way * RUN_SPEED);
         assert_eq!(bot.body.lift, 0.0, "not yet");
         bot.body.at = (lies.xz() - way * 2.3).extend(PLANK).xzy();
@@ -9727,6 +10048,7 @@ mod tests {
                 sticks: &[],
                 traffic: None,
                 snares: &snares,
+                sentries: &[],
             };
             squad.step(5, &view, dt);
             assert!(squad.bot(5).expect("seated").snares_seen.is_empty(), "frame {frame}");
@@ -9744,6 +10066,7 @@ mod tests {
             sticks: &[],
             traffic: None,
             snares: &snares,
+            sentries: &[],
         };
         squad.see_snares(&mut bot, &view);
         assert_eq!(bot.snares_seen.iter().map(|known| known.id).collect::<Vec<_>>(), [1, 3]);
@@ -10374,6 +10697,7 @@ mod tests {
                     sticks: &rig.sticks,
                     traffic: None,
                     snares: &[],
+                    sentries: &[],
                 };
                 let walk = rig.squad.walk_to(&mut bot, &view, to, RUN_SPEED, 1.0);
                 bot.body.step(&nav, walk, Rig::FRAME);
@@ -10435,6 +10759,7 @@ mod tests {
                         sticks: &rig.sticks,
                         traffic: None,
                         snares: &[],
+                        sentries: &[],
                     };
                     rig.squad.step(seat, &view, Rig::FRAME)
                 };
@@ -10501,6 +10826,7 @@ mod tests {
                     sticks: &rig.sticks,
                     traffic: None,
                     snares: &[],
+                    sentries: &[],
                 };
                 let walk = rig.squad.walk_to(&mut bot, &view, to, RUN_SPEED, 1.0);
                 bot.body.step(&nav, walk, Rig::FRAME);
@@ -10869,6 +11195,7 @@ mod tests {
                 sticks: &[],
                 traffic: None,
                 snares: &[],
+                sentries: &[],
             };
             let mut counts = [0u32; 3];
             for _ in 0..600 {
@@ -11070,6 +11397,7 @@ mod tests {
                     sticks: &[],
                     traffic: None,
                     snares: &[],
+                    sentries: &[],
                 };
                 if let Some(scheme) = squad.scheme(&mut bot, &view, free) {
                     // Kept to, once settled on.
@@ -11315,6 +11643,7 @@ mod tests {
                         sticks: &[],
                         traffic: None,
                         snares: &[],
+                        sentries: &[],
                     };
                     yes += u32::from(squad.worth_blowing(&bot, &view, down, unmanned));
                 }
@@ -11402,6 +11731,7 @@ mod tests {
                     sticks: &[],
                     traffic: None,
                     snares: &[],
+                    sentries: &[],
                 };
                 squad.step(seat, &view, dt)
             };
@@ -11516,6 +11846,7 @@ mod tests {
                     sticks: &[],
                     traffic: None,
                     snares: &[],
+                    sentries: &[],
                 };
                 let _ = squad.step(seat, &view, dt);
                 let bot = squad.bot(seat).expect("seated");
@@ -11578,6 +11909,7 @@ mod tests {
                     sticks: &rig.sticks,
                     traffic: None,
                     snares: &[],
+                    sentries: &[],
                 };
                 let walk = rig.squad.walk_to(&mut bot, &view, to, RUN_SPEED, 1.0);
                 bot.body.step(&nav, walk, Rig::FRAME);

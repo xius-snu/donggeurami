@@ -21,8 +21,8 @@ picture's three cards, Blend In's off too.
 
 As of 2026-12-12: `PROTOCOL_VERSION` 34 in git since the afternoon of
 2026-12-12 (Mars as Hajun changed it, below), **in no APK and not
-deployed yet**: APK 90 and the deploy wait on another session's Sentry,
-which Hajun wants in that APK too. The VM runs 33 (since 2026-12-12:
+deployed yet**, with the Sentry of that evening, Hajun wanting it in
+APK 90 too: APK 90 and the deploy come next. The VM runs 33 (since 2026-12-12:
 Bridge Wars on two maps, below; so **APK 88 and older are told to
 update**),
 **APK 89** (`versionCode`, built 01:57 on 2026-12-12 here, not put on a
@@ -43,8 +43,14 @@ committed and pushed, up to APK 89**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's ask of the afternoon of 2026-12-12** (protocol 34, committed,
-in no APK yet, not deployed): Mars as he changed it, its teams' islands
+**Hajun's asks of the evening of 2026-12-12** (protocol 34, committed,
+in no APK yet, not deployed, **not seen on a phone**): Bridge Wars' sentry,
+thrown and standing until broken, shooting whoever of another team
+comes near, used by the computer's players too; ten of one person's
+traps at once; a fireball 50 silver, its blast 4 m and its hole in a
+bridge 5 m round (`docs/bridge-wars.md`). Before them, **Hajun's ask of
+the afternoon of 2026-12-12** (protocol 34, committed, in no APK yet,
+not deployed): Mars as he changed it, its teams' islands
 and the smaller ones 10 m further out, the middle a tenth bigger, and a
 landing with a rock on it between the middle and each smaller island,
 which the computer's players go over and jump back from rather than step
@@ -1171,8 +1177,9 @@ and the game is as that file has it. The rules both sides play by are
   builder's speed, 3, 6 and 10 sapphire since 2026-12-11, and since later
   on 2026-11-30 the anchor's laser, two rows; its fortifying not sold
   since 2026-12-11, Hajun's, `bridge_wars::FORTIFY_SOLD`, off). What
-  everyone has is `Outfits` (`Kit`, `Upgrades`). A fireball's blast takes
-  the planks it reaches, no more.
+  everyone has is `Outfits` (`Kit`, `Upgrades`). A fireball (50 silver
+  since 2026-12-12) hurts within 4 m of its burst and takes the planks
+  within 5 m, no more.
 - **The trap** (since 2026-12-06, Hajun's, "kind of like overwatch junkrat
   trap", his models; `Utility::Snare`, `src/snare.rs`,
   `docs/bridge-wars.md`; not seen on a phone): 1 amethyst (since that
@@ -1183,13 +1190,28 @@ and the game is as that file has it. The rules both sides play by are
   is near enough to see it come down; `OnlyFor`); an enemy who walks onto
   it is held there 10 s, turning and hitting but not walking, jumping or
   building, its thrower told "Someone stepped on your trap!"; never its
-  own team or a zombie; a blast takes it, it falls with its plank, three
-  of yours lie at most (`bridge_wars::Snares`); the computer's players
+  own team or a zombie; a blast takes it, it falls with its plank, ten
+  of yours lie at most since 2026-12-12 (three until then; Hajun's,
+  `bridge_wars::SNARES_EACH`), an eleventh taking the oldest's place
+  (`bridge_wars::Snares`); the computer's players
   carry it by persona and, since that evening, know of no other team's
   (`bots::SEES_SNARES`, off).
   **Its two models are Hajun's own**, made in Blender (his word,
   2026-12-07): in git with their `.blend`s since then, so the next
   iPhone build has them too.
+- **The sentry** (since 2026-12-12, Hajun's; `Utility::Sentry`,
+  `bridge_wars::Sentries`, `src/sentry.rs`, `docs/bridge-wars.md`; not
+  seen on a phone): 6 gold, three held, thrown as the trap is; it stands
+  where it lands, a bridge too, always seen, in its team's two colours
+  of Hajun's (`colours.arena.sentry_*`), and shoots the nearest of
+  another team within an anchor laser's reach every 1.5 s, 8 through
+  the shield, nobody unseen, no zombie, no knock; 50 hp with a bar over
+  it, hit, blasted and fallen with its plank as an anchor is hit; ten of
+  each person's at most; its kills its thrower's. The computer's players
+  carry it by persona, set it by their anchor, in a fight and on a raid,
+  and go and break another team's (`Squad::sentry_spot`,
+  `mind_sentries`). **Its model, `assets/sentry.glb`, is out of
+  git** until Hajun says where it comes from (the repository is public).
 - **Buttons** (`hud::Layout::Arena`): the sword where the jump button was,
   jump beside it, the plank (building on and off), a small speech bubble
   where the chat's keyboard was (since 2026-11-27, `hud::chat_spot`), and

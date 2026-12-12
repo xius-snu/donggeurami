@@ -863,6 +863,8 @@ fn hear(
             | Tell::Zapped { .. }
             // A trap of yours has shut on someone (`snare`).
             | Tell::Snapped { .. }
+            // A sentry has shot someone (`arena::laser`).
+            | Tell::Sentried { .. }
             // Who rides in whose car (`passenger`).
             | Tell::Passengers(_)
             // What came of asking for your sign to say something

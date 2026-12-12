@@ -80,6 +80,7 @@ mod roads;
 mod safe;
 mod see_through;
 mod settings;
+mod sentry;
 mod snare;
 mod shop;
 mod signup;
@@ -1726,6 +1727,7 @@ pub fn main() {
     fire::plugin(&mut app);
     dynamite::plugin(&mut app);
     snare::plugin(&mut app);
+    sentry::plugin(&mut app);
     loot::plugin(&mut app);
     market::plugin(&mut app);
     utility::plugin(&mut app);

@@ -747,13 +747,13 @@ impl Game {
                         let player = &mut self.players[seat];
                         player.health = (player.health + HEALTH * HEALING).min(HEALTH);
                     }
-                    Utility::Fireball | Utility::Builder | Utility::Dynamite | Utility::Snare => {}
+                    Utility::Fireball | Utility::Builder | Utility::Dynamite | Utility::Snare | Utility::Sentry => {}
                 }
                 self.events.push(Event::Drank { seat, potion });
             }
-            // Neither is sold here (the trap is Bridge Wars' alone,
-            // 2026-12-06).
-            Use::Builder | Use::Snare { .. } => return false,
+            // None of them is sold here (the trap is Bridge Wars' alone,
+            // 2026-12-06, and so is the sentry, 2026-12-12).
+            Use::Builder | Use::Snare { .. } | Use::Sentry { .. } => return false,
         }
         true
     }

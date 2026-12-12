@@ -267,6 +267,21 @@
             // to "1s". (The trap itself is its model's own brown.)
             snare: "#c9914a",
             snared: "#ffffff",
+            // The sentry that is thrown (6 gold at the item shop): its
+            // picture on its card and its button. And the sentry itself,
+            // team by team, its stand dark and its ball bright (Hajun's,
+            // the materials standcolordark and isospherecolorbright of
+            // his sentry.glb), the line of each shot it fires in its
+            // ball's colour.
+            sentry: "#d0d4da",
+            sentry_stand_red: "#700000ff",
+            sentry_ball_red: "#dd424bff",
+            sentry_stand_blue: "#0a0070ff",
+            sentry_ball_blue: "#564fddff",
+            sentry_stand_green: "#027012ff",
+            sentry_ball_green: "#2ddd15ff",
+            sentry_stand_yellow: "#706600ff",
+            sentry_ball_yellow: "#d2dd0dff",
             heal_pool: "#5fe08a",
             trap: "#d9d9d9",
             // The pips on an upgrade's card: a step taken, and one still
@@ -1083,6 +1098,10 @@
             // below.
             snare: "Trap",
             snare_stat: "Holds {seconds}s",
+            // The sentry that is thrown: it shoots {damage} every
+            // {seconds} seconds at whoever of another team is near it.
+            sentry: "Sentry",
+            sentry_stat: "{damage} dmg / {seconds}s",
             // The upgrade shop. The generator's four steps, each with its
             // line; the rest once, or step by step.
             forge: ("Better Generator", "Advanced Generator", "Amethyst Generator", "Molten Generator"),
@@ -1261,6 +1280,9 @@
             swords: ("a Basic Sword", "a Silver Sword", "an Aura Sword"),
             fireball: "a Fireball",
             dynamite: "Dynamite",
+            // Shot by {killer}'s sentry: "{killer} killed {name} with a
+            // Sentry."
+            sentry: "a Sentry",
             bought: "{name} purchased {ware} for your team.",
             anchor_broken: "{name} destroyed {team}'s anchor.",
             // A bus ran {name} over, and that was the last of their

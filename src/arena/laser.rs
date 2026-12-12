@@ -6,8 +6,14 @@
 //! who was shot ([`Tell::Zapped`]), and the line goes to wherever their body
 //! is here; offline this device's own game says so ([`Shot`]). What the shot
 //! takes comes as health does: the number off them is the game's.
+//!
+//! A sentry's shots are drawn the same way (since 2026-12-12; Hajun: "similar
+//! attack style as anchor's laser"): from its ball, in the ball's colour, a
+//! little thinner, a sentry being smaller than an anchor. Online the server
+//! says where the sentry stands and whom it shot ([`Tell::Sentried`]).
 
 use bevy::prelude::*;
+use roundtown_net::bridge_wars::SENTRY_MUZZLE;
 use roundtown_net::{ARENA_SEATS, ARENA_TEAMS, ArenaMap, Member, Tell, Venue};
 
 use bevy_replicon::prelude::Remote;
@@ -31,13 +37,16 @@ const SPARK: f32 = 0.42;
 const FROM: f32 = 3.3;
 const AT: f32 = 1.2;
 const GAIN: f32 = 3.0;
+/// A sentry's shot's line and spark, as shares of an anchor's: mine.
+const SENTRY_SHARE: f32 = 0.7;
 
-/// A laser's shot, offline: `team`'s anchor has shot whoever's feet are at
-/// `at`.
+/// A laser's shot: `team`'s anchor has shot whoever's feet are at `at`; or,
+/// with `from`, a sentry of `team`'s standing with its foot there has.
 #[derive(Message, Clone, Copy, Debug)]
 pub(crate) struct Shot {
     pub(crate) team: u8,
     pub(crate) at: Vec3,
+    pub(crate) from: Option<Vec3>,
 }
 
 /// A shot's line or its spark, as it fades: how long it has been seen,
@@ -68,8 +77,8 @@ fn make(mut meshes: ResMut<Assets<Mesh>>, mut commands: Commands) {
     });
 }
 
-/// Online: whoever the server says an anchor shot, where their body is
-/// here: yours, or whoever else's has their seat's id.
+/// Online: whoever the server says an anchor or a sentry shot, where their
+/// body is here: yours, or whoever else's has their seat's id.
 fn hear(
     mut tells: MessageReader<Tell>,
     game: Option<Res<Game>>,
@@ -78,8 +87,10 @@ fn hear(
     mut shots: MessageWriter<Shot>,
 ) {
     for tell in tells.read() {
-        let Tell::Zapped { team, seat } = *tell else {
-            continue;
+        let (team, seat, from) = match *tell {
+            Tell::Zapped { team, seat } => (team, seat, None),
+            Tell::Sentried { x, y, z, team, seat } => (team, seat, Some(Vec3::new(x, y, z))),
+            _ => continue,
         };
         let Some(game) = game.as_deref().filter(|game| game.online) else {
             continue;
@@ -95,13 +106,14 @@ fn hear(
             id.and_then(|id| others.iter().find(|(member, _)| member.id == id).map(|(_, at)| at.translation))
         };
         if let Some(at) = at {
-            shots.write(Shot { team, at });
+            shots.write(Shot { team, at, from });
         }
     }
 }
 
 /// Each shot, drawn: the line from the anchor to them and the spark on
-/// them, both in the anchor's team's colour, on the game's map.
+/// them, both in the anchor's team's colour, on the game's map; or from a
+/// sentry's ball, in its colour, thinner.
 fn draw(
     mut shots: MessageReader<Shot>,
     shapes: Option<Res<Shapes>>,
@@ -115,15 +127,21 @@ fn draw(
     };
     let map = game.as_deref().map_or(ArenaMap::Town, |game| game.map);
     for shot in shots.read() {
-        let anchor = map.layout().anchors[usize::from(shot.team) % ARENA_TEAMS];
-        let from = Vec3::new(anchor.x, FROM, anchor.y);
+        let team = usize::from(shot.team) % ARENA_TEAMS;
+        let (from, colour, share) = match shot.from {
+            Some(foot) => (foot + Vec3::Y * SENTRY_MUZZLE, ui().colours.arena.sentry_ball(team), SENTRY_SHARE),
+            None => {
+                let anchor = map.layout().anchors[team];
+                (Vec3::new(anchor.x, FROM, anchor.y), ui().colours.arena.anchor(team), 1.0)
+            }
+        };
         let to = shot.at + Vec3::Y * AT;
         let along = to - from;
         let length = along.length();
         if length < 0.1 {
             continue;
         }
-        let colour = bright(ui().colours.arena.anchor(usize::from(shot.team)));
+        let colour = bright(colour);
         let look = materials.add(StandardMaterial {
             base_color: colour,
             unlit: true,
@@ -136,7 +154,7 @@ fn draw(
             Venue::Arena(map),
             Mesh3d(shapes.spark.clone()),
             MeshMaterial3d(look.clone()),
-            Transform::from_translation(to).with_scale(Vec3::splat(SPARK)),
+            Transform::from_translation(to).with_scale(Vec3::splat(SPARK * share)),
             Visibility::Inherited,
             bevy::light::NotShadowCaster,
             bevy::light::NotShadowReceiver,
@@ -149,7 +167,7 @@ fn draw(
             MeshMaterial3d(look),
             Transform::from_translation(from + along * 0.5)
                 .looking_to(along, Vec3::Y)
-                .with_scale(Vec3::new(WIDTH, WIDTH, length)),
+                .with_scale(Vec3::new(WIDTH * share, WIDTH * share, length)),
             Visibility::Inherited,
             bevy::light::NotShadowCaster,
             bevy::light::NotShadowReceiver,

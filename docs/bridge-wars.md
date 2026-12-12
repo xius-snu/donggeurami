@@ -12,7 +12,9 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+0000000000000. On the evening of 2026-12-12 there is a sentry to throw, which stands where it lands and shoots whoever of another team comes near until it is broken, and the computer's players use it; and ten of one person's traps lie at once
 000000000000. On the afternoon of 2026-12-12 Mars is as Hajun changed it, its islands further out and a landing with a rock on it between the middle and each smaller island, which the computer's players go over; and one of them left with no way home jumps for ground a jump off
+00000000000. On 2026-12-12 a fireball costs 50 silver, its blast reaches 4 m, and it holes a bridge 5 m round, too long to jump
 0000000000. Later on 2026-12-11 the minimap draws the island in the void; the map's dark ring round the void is in; and every game is played on one of two maps, thrown for each, the town's or Hajun's Mars, which the computer's players play as it wants
 000000000. On 2026-12-11 Bridge Wars is on Hajun's new map, the pond a void with an island in it whose amethyst generator is a fifth, which the computer's players bridge to; Fortify Anchor is not sold; and the builder's steps cost 3, 6 and 10 sapphire
 00000000. On 2026-12-08 the end of a game is a scoreboard of everyone, by their team's place and then their kills, with Exit and Play again and the town after 15 s; kills are counted; the places pay 1,000, 500, 250 and nothing
@@ -85,6 +87,193 @@ deployed with it, the binary before kept on the VM as
 was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
+
+- **On the evening of 2026-12-12 there is a sentry to throw, which stands
+  where it lands and shoots whoever of another team comes near until it
+  is broken, and the computer's players use it; and ten of one person's
+  traps lie at once** (Hajun: "add sentry item as described in
+  bridgewarsgameevent.md, and also update the trap item updated spec (10
+  person's lie at once at most), and include in the apk 90), also make
+  the bots use it"; his sheet's line, as he wrote it: "Sentry: 6 Gold
+  (see assets/sentry.glb - the material's hex color depends on which team
+  color the person who threw it is on - red: standcolordark: #700000FF,
+  isospherecolorbright: #DD424BFF, blue: ..., green: ..., yellow: ...)
+  (similar ux as trap, where u throw and it lands; after it lands, it
+  stays there forever until its broken - every 1.5s, 8 dmg - ignores
+  invisible players, no knockback - similar attack style as anchor's
+  laser. it need to have a healthbar above it, and it should have 50hp;
+  can stack up to 3 times, and 10 of each person's lie at once at most, a
+  11th taking the oldest's place; it should always be visible, and takes
+  damage from hit/fireball,etc, and can be placed on bridge.)").
+
+  **The rules**, one for the server and for a device offline
+  (`roundtown_net::bridge_wars`): `Utility::Sentry`, 6 gold, three held;
+  thrown as the trap is, along the same arch and as far (`Lob`).
+  `Sentries` keeps a game's (`Placed`): one stands where it comes down if
+  there is ground at its height within a hand's reach of its middle, as a
+  trap lies (`caught`), a bridge's plank too, and is lost thrown over the
+  void (`SentryEnd::Lost`). Half a second after it stands
+  (`SENTRY_SETS`), and then every 1.5 s at most (`SENTRY_EVERY`), it
+  shoots the nearest of another team within 10 m across the ground and 4
+  m up or down, an anchor laser's reach (`SENTRY_REACH`, `SENTRY_HIGH`,
+  `sentry_target`); with nobody there it is ready for the first to come.
+  Never anyone unseen, a zombie, or anyone falling. 8 a shot
+  (`SENTRY_DAMAGE`), through the shield as a blow is, and no knock; a
+  kill is its thrower's, "with a Sentry" in the chat (`Weapon::Sentry`),
+  and counts on the scoreboard; it stays when its thrower dies or leaves.
+  50 hp (`SENTRY_HEALTH`): another team's blow takes a punch's damage,
+  more with a sword (`punch_damage`), within reach and about as high as
+  the striker, no oftener than a body takes one (`HURT_TIME`,
+  `Sentries::strike`); another team's blast, a fireball's 30 or a stick
+  of dynamite's 20, within the blast's reach and its foot's
+  (`Sentries::blast`), a fireball bursting on one standing in its way as
+  on a body; and it goes with the plank it stands on (`SentryEnd::Fell`).
+  Ten of one person's stand at most (`SENTRIES_EACH`), an eleventh coming
+  down taking the oldest's place (`SentryEnd::Crowded`). **The trap**
+  likewise since then: ten of one person's lie at once
+  (`SNARES_EACH`, three until now), an eleventh taking the oldest's place.
+
+  **Online** the server runs them (`server/src/arena.rs`: `Game::place`,
+  `strike_sentry`, `sentry`, `blast_sentries`): each is an entity sent to
+  the whole room (`roundtown_net::Sentry`: who threw it, its arch, when by
+  the town's clock, its health, sent again as that changes) from its
+  throw until it is gone; whom one shot is said to the room
+  (`Tell::Sentried`); a blow at one is asked by its number
+  (`Ask::HitSentry`). Throwing one reveals nobody who is unseen; striking
+  one reveals the striker, as a blow at an anchor does. Last Stand, its
+  card off, neither sells nor takes one. Protocol 34 still: in no APK and
+  not deployed when this was done, it goes out with Mars's.
+
+  **On the device** (`src/sentry.rs`): Hajun's model, its stand
+  (`standcolordark`) and its ball (`isospherecolorbright`) in his two
+  colours of its thrower's team (`colours.arena.sentry_stand_red` to
+  `sentry_ball_yellow` in `ui.ron`; his model's own are red's), a copy of
+  each material made once for each team; turning and tipped as it flies,
+  upright where it stands, falling into the void when it goes with its
+  plank; a bar over it as an anchor has, 5 by 0.8 of the short side
+  (between a body's and an anchor's), in your team's green or another's
+  red (`anchor_mine`, `anchor_enemy`), held clear of its top however near
+  the camera is. Its shot is drawn as the anchor's laser
+  (`arena::laser`), from its ball, 0.7 as thick, in its ball's colour.
+  Its card is the sixth of the item shop's second row, beside the trap
+  (`Picture::Sentry`, drawn as the other pictures are; `colours.arena.
+  sentry`; "8 dmg / 1.5s", `words.market.sentry_stat`); its aim is the
+  trap's arch with a ring as wide as its foot (`utility`); a punch at one
+  within the range drawn (`arena::hit_sentries`) asks the server, or
+  offline strikes it (`sentries_offline` runs them).
+
+  **The computer's players** (`shared/src/bots.rs`): each persona leans
+  to carrying it or not (`Persona::carries`, now nine things: those who
+  keep home, ISFJ, INFJ and ESFJ, most, at 0.55 to 0.6; INTP 0.5; the
+  rushers, ESTP, ISTP and ENFP, least), and buys two when it does
+  (`loadout`). Where it would have one stand (`Squad::sentry_spot`), each
+  by a throw of the dice: by its team's anchor while that stands, toward
+  whoever of another team is at it; a pace or two behind itself in a
+  fight, for one with wits; by the anchor of the island it raids; and at
+  home with nothing to do, now and then, by its anchor, its pad or the
+  mouth of a bridge onto its island; never within 4.5 to 8 m of another
+  of its team's (`SENTRY_APART`, thrown). And whether to go and break
+  another team's that has it in reach (`Squad::mind_sentries`): by a
+  throw, 0.3 to 0.7 by who it is (`SMASH_ODDS`), minded again 8 to 20 s
+  after, given up after 9 to 15 s, let be once it is 6 m off. They know
+  where every sentry is, all being seen.
+
+  **The model**, `assets/sentry.glb` and its `.blend`, put in by Hajun
+  that afternoon, is **kept out of git until he says where it comes
+  from**, the repository being public (its parts are named as an
+  imported model's are, `BallLightingTurret1` and the like; nothing in
+  either file says more). The APK takes it from this PC's `assets/` all
+  the same, as it does the music; a build from git (the iPhone's) would
+  draw a sentry as its bar and its shots alone until it is in git, or
+  locked as the sounds are. `sentry::tests` holds it to the rules' size
+  (0.72 m across, 0.98 m tall, its ball at 0.92 m, where shots leave) and
+  fails without the file, as the music's test does.
+
+  Mine: the laser's reach and height; the first shot half a second after
+  it stands; nobody falling; through the shield; the kill its thrower's,
+  and it staying after its thrower; blows of other teams alone, no
+  oftener than a body's, within reach and its height and a metre and a
+  half; a fireball's and a stick of dynamite's own damage off it, out to
+  their reach and its foot's; a fireball bursting on one; not solid;
+  throwing revealing nobody, striking revealing the striker; nothing
+  said in the chat as one is broken, and nothing drawn but its going;
+  the whole room sent each; its tumble in the air; the bar's size, gap
+  and colours; the shot's look; the card's place, colour and picture;
+  the ring as wide as its foot; every number and leaning of the computer's
+  players'; and the bar of the test of a person's bot teammate at the pad,
+  counted against the time it was at home (below).
+
+  The test of a person's bot teammate coming to the pad for what lies
+  there failed with the sentries in (seed 9: 5 visits in 348 s alive, 287
+  of them off its island, the bar 0.9 a minute alive). Over seeds 1 to
+  20, it came 0.97 to 2.5 times a minute alive without the sentries and
+  0.86 to 2.9 with them, 1.8 on average either way, how long it is away
+  going by how the game goes; counted against its time at home, 3.6 to
+  11 times a minute without, 4.8 to 12 with: the bar is now 2.5 a minute
+  at home and three visits, which every seed of the twenty passes.
+
+  Checked: unit tests, the shared crate's (five of the sentry's: one
+  stands where it comes down and shoots the nearest of another team every
+  1.5 s; blows and blasts of other teams alone, and gone at none; on a
+  bridge, and down with it, and lost thrown at nothing; ten of one
+  thrower's at once; and what is sent of one small and read back as it
+  went; with the computer's loadout and the trap's ten), the server's (two: one thrown stands and shoots the nearest of
+  another team through a shield, half a second after it stands and then
+  every 1.5 s, an unseen one and its own team left alone, its kill its
+  thrower's after they have died; and blows of its own team and from too
+  far come to nothing, another team's no oftener than a body takes them,
+  a stick of dynamite's blast, and broken at none and gone) and the
+  game's (each team's two colours Hajun's; the model in the APK, as big
+  as the rules have it, its stand and ball to paint); the shop's tests
+  hold the card's place, words and price. **Whole games**, 64 on each
+  map (seeds 100 to 163), against the same 64 of the last commit, with
+  neither the sentry nor the fireball of that day: on the town's map
+  over at 736 s on average (704), none drawn, won by island 15, 17, 14
+  and 18 (19, 18, 9 and 18); 4.1 sentries thrown a game, every one
+  standing, 0.02 falling with their plank, 2.0 broken, none making way
+  for an eleventh, 25 shots a game and 0.8 kills; none thrown in 5 games
+  of 64, 12 in one at most; 2.1 anchors broken by punches before ten
+  minutes (2.3); 2.8 fireballs bought a game (4.5), at their new price.
+  On Mars over at 782 s (779), none drawn, won by island 13, 17, 16 and
+  18 (15, 13, 12 and 24); 4.3 sentries thrown a game, 2.1 broken, 29
+  shots and 0.8 kills; none in 5 games of 64, 13 in one at most; 1.3
+  anchors broken by punches before ten minutes (1.5). On both, nobody
+  walked off an edge or stepped off stranded, and got nowhere 0.02 and
+  0.08 times a game (0.02 and 0.11). The whole-games tests of both maps
+  pass with it.
+
+  Looked at hidden on the desktop (`RT_BACKGROUND=1`), sentries thrown
+  for the looks by a throwaway module, taken out again before this
+  commit. Offline, a game of the computer's watched on the town's map by
+  day, everyone with 60 of each (`RT_ARENA_PURSE`), four sentries thrown
+  on the watched player's island 2 s into the fight: each in its team's
+  two colours, upright on its foot, its bar over it, red over another
+  team's and green over your own; each shot drawn from its ball to whoever
+  it hit in the ball's colour, an 8 over them; the computer's players
+  broke another team's in 3 to 8 s. On Mars by night, the same: there a
+  bar over a sentry low on the screen was drawn over the sentry itself,
+  being put over a point above its foot as the camera sees it, which
+  straight overhead is all but the foot. It now goes 4 px over the
+  sentry's whole box as the camera sees it (`sentry::seen_box`), and was
+  seen clear of it there, and over one under a prop. The item shop's
+  window, held open through a fight: the Sentry sixth in its second row,
+  "8 dmg / 1.5s", 6 gold, its picture, and the fireball at 50 silver.
+  Online, one copy against a server on this PC, the town's map: the
+  server throwing them by the throwaway, eight and then three, each drawn
+  on the copy from the frame it came in its colours, its shots heard and
+  drawn (an 8 on the copy's own person too), and the copy's person's own
+  punches, asked of the server, breaking another team's ("seat 1 broke
+  sentry 2" in the server's log), as a computer teammate's did another.
+  In a game of six minutes against that server with the computer's
+  players left to themselves, none of them bought a sentry: two ESTPs,
+  an INFP, an ENTP, an ISTJ, an ENFP and an ENFJ, most of them little
+  for sentries, who bought healing and leap potions, traps, fireballs,
+  dynamite and an invisibility potion; whole games, above, have five of
+  64 with none thrown.
+  Seen from straight overhead, Hajun's model catches the sun on one side
+  of the screen and looks paler there than on the other: all six of its
+  materials are metallic 0.4 and roughness 0.27, and are left as he made
+  them.
 
 - **On the afternoon of 2026-12-12 Mars is as Hajun changed it: its
   teams' islands and the smaller ones 10 m further out, the middle a
@@ -167,6 +356,39 @@ holds for the arena now.
     this commit, without either: `roundtown_net`'s 405 pass and the
     server's 206. Not yet: a game watched on the desktop, nor anything on a
     phone (APK 90 to come).
+
+- **On 2026-12-12 a fireball costs 50 silver, its blast reaches 4 m, and
+  it holes a bridge 5 m round, too long to jump** (Hajun: "small update
+  to fireball item. make it cost 50 silver, but increase its blast radius
+  and also increase the amount of bridge it would destroy so that it
+  destroys more of the bridge"). Three numbers in `bridge_wars`
+  (`shared/src/lib.rs`), which the server, the device offline and the
+  computer's players all read: its price 50 silver (40 until now); its
+  blast, `BLAST_RADIUS`, 4 m (3), whom it hurts and knocks and how far its
+  fire grows (`fire::radius_at`); and the planks it takes,
+  `FIREBALL_PLANKS`, 5 m (the blast's own 3 until now, no longer tied to
+  it), and the traps lying within that. A plank goes when its middle is
+  within that reach, planks being 1.5 m apart: a straight bridge loses six
+  or seven, a hole of 9 to 10.5 m, where it lost four or five, 6 to 7.5 m,
+  which a running jump (7 m) could clear; still only there, with nothing
+  coming down after it as dynamite's does. The computer's players go by
+  the same numbers: they buy it at its price and throw it at someone out
+  on a bridge only from 6.5 m off and with none of their own within 6 m
+  of the target (`FIREBALL_PLANKS` + 1.5 and + 1). Last Stand's fireball,
+  its card off, hurts out to the same 4 m; its price there (30) is its own.
+  Nothing sent for it changes, but the price is the server's and the
+  device's both: it went out with Mars's protocol 34 and APK 90, at
+  Hajun's word, so that no app shows 40 where the server takes 50 (APK
+  89 and older are told to update). Hajun's sheet's line says so.
+  Mine: 4 m and 5 m; the bridge's reach past the blast's (the fire
+  drawn to 4 m, planks going to 5); the shop tests' purses. Checked by
+  unit tests alone, with the tree as it was (the Mars session's and the
+  Knock Off session's work in it): the game's 780 pass; the shared
+  crate's fireball, trap and shop tests pass, and the server's fireball
+  and shop tests, the server's planks test now holding a hole to five to
+  eight planks (seven taken in it, two to six until now). Neither run in
+  the game nor seen on a phone: what the hole looks like, and whether the
+  computer's players use it too well, are to be watched.
 
 - **Later on 2026-12-11 the minimap draws the island in the void round its
   amethyst's mark; the map's dark ring round the void is in; and every game

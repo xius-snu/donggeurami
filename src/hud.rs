@@ -2766,11 +2766,14 @@ pub(crate) enum Picture {
     /// Bridge Wars' trap lying open, seen from over it (since 2026-12-06,
     /// `snare`).
     Snare,
+    /// Bridge Wars' sentry, seen from its side (since 2026-12-12,
+    /// `sentry`).
+    Sentry,
 }
 
 impl Picture {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) const ALL: [Picture; 19] = [
+    pub(crate) const ALL: [Picture; 20] = [
         Picture::Plank,
         Picture::Sword,
         Picture::Shield,
@@ -2790,6 +2793,7 @@ impl Picture {
         Picture::Beam,
         Picture::Clover,
         Picture::Snare,
+        Picture::Sentry,
     ];
 
     /// Whether it is drawn in colours of its own out of the file
@@ -2872,6 +2876,19 @@ impl Picture {
                 let plate = circle_distance(at, Vec2::ZERO, 0.2);
                 let bar = box_distance(at, Vec2::new(0.035, 0.9));
                 teeth.min(plate).min(bar) - 0.015
+            }),
+            // A sentry seen from its side, as Hajun's `sentry.glb` stands:
+            // its broad foot, the pillar on it, the housing round the
+            // pillar's top, the rod up out of that and the ball on the
+            // rod, which is what shoots, drawn bigger than the model's
+            // own to be made out on a button.
+            Picture::Sentry => drawn(|at| {
+                let foot = box_distance(at - Vec2::new(0.0, -0.8), Vec2::new(0.62, 0.1));
+                let pillar = box_distance(at - Vec2::new(0.0, -0.5), Vec2::new(0.17, 0.24));
+                let housing = box_distance(at - Vec2::new(0.0, -0.13), Vec2::new(0.36, 0.15)) - 0.06;
+                let rod = box_distance(at - Vec2::new(0.0, 0.26), Vec2::new(0.08, 0.22));
+                let ball = circle_distance(at, Vec2::new(0.0, 0.64), 0.23);
+                foot.min(pillar).min(housing).min(rod).min(ball) - 0.015
             }),
             // A dart seen from above, pointing to the right, notched at
             // its tail.

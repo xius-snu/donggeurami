@@ -1592,6 +1592,28 @@ pub(crate) struct ArenaColours {
     pub snare: Color,
     #[serde(deserialize_with = "colour")]
     pub snared: Color,
+    /// The sentry that is thrown (since 2026-12-12, `sentry`): what its
+    /// picture is tinted on its card and its button; and, team by team,
+    /// its stand and its ball (Hajun's `standcolordark` and
+    /// `isospherecolorbright` in his model), which its shots are drawn in.
+    #[serde(deserialize_with = "colour")]
+    pub sentry: Color,
+    #[serde(deserialize_with = "colour")]
+    pub sentry_stand_red: Color,
+    #[serde(deserialize_with = "colour")]
+    pub sentry_ball_red: Color,
+    #[serde(deserialize_with = "colour")]
+    pub sentry_stand_blue: Color,
+    #[serde(deserialize_with = "colour")]
+    pub sentry_ball_blue: Color,
+    #[serde(deserialize_with = "colour")]
+    pub sentry_stand_green: Color,
+    #[serde(deserialize_with = "colour")]
+    pub sentry_ball_green: Color,
+    #[serde(deserialize_with = "colour")]
+    pub sentry_stand_yellow: Color,
+    #[serde(deserialize_with = "colour")]
+    pub sentry_ball_yellow: Color,
     #[serde(deserialize_with = "colour")]
     pub heal_pool: Color,
     #[serde(deserialize_with = "colour")]
@@ -1658,6 +1680,17 @@ impl ArenaColours {
     /// its purple) ... your team's color. so red blue green yellow glow").
     pub(crate) fn anchor(&self, team: usize) -> Color {
         [self.anchor_red, self.anchor_blue, self.anchor_green, self.anchor_yellow][team % 4]
+    }
+
+    /// The colour of a team's sentries' stand, and of their ball, which
+    /// their shots are drawn in, by the team's number (Hajun, 2026-12-12:
+    /// "the material's hex color depends on which team color the person
+    /// who threw it is on").
+    pub(crate) fn sentry_stand(&self, team: usize) -> Color {
+        [self.sentry_stand_red, self.sentry_stand_blue, self.sentry_stand_green, self.sentry_stand_yellow][team % 4]
+    }
+    pub(crate) fn sentry_ball(&self, team: usize) -> Color {
+        [self.sentry_ball_red, self.sentry_ball_blue, self.sentry_ball_green, self.sentry_ball_yellow][team % 4]
     }
 
     /// The colour a sword's picture is tinted, by its tier, 1 to 3.
@@ -2333,6 +2366,9 @@ pub(crate) struct ChatWords {
     pub swords: [String; 3],
     pub fireball: String,
     pub dynamite: String,
+    /// What killed someone a sentry shot (since 2026-12-12): its thrower
+    /// is the killer.
+    pub sentry: String,
     pub bought: String,
     pub anchor_broken: String,
     /// A bus ran someone over, and it killed them (`{name}`; since
@@ -2711,6 +2747,10 @@ pub(crate) struct MarketWords {
     /// `trap`, below.
     pub snare: String,
     pub snare_stat: String,
+    /// The sentry that is thrown (`{damage}` a shot every `{seconds}`;
+    /// since 2026-12-12).
+    pub sentry: String,
+    pub sentry_stat: String,
     pub forge: [String; 4],
     pub forge_stats: [String; 4],
     pub stronger_swords: String,

@@ -643,10 +643,20 @@ fn shelves(shop: Shop) -> Vec<Vec<Ware>> {
         // so the Bridge Builder stands beside the bridge it builds. And
         // eight since the trap, 2026-12-06, which for the same reason
         // stands beside the tracker, the other thing that is for finding
-        // and stopping people, and not in the row of what is thrown.)
+        // and stopping people, and not in the row of what is thrown. And
+        // nine since the sentry, 2026-12-12, the sixth of that row, beside
+        // the trap, the other thing that is thrown to stay where it lands:
+        // mine.)
         Shop::Items => vec![
             vec![Ware::Bridge, Ware::Utility(Utility::Builder), Ware::Sword(1), Ware::Sword(2), Ware::Sword(3)],
-            vec![Ware::Shield(1), Ware::Shield(2), Ware::Shield(3), Ware::Compass, Ware::Utility(Utility::Snare)],
+            vec![
+                Ware::Shield(1),
+                Ware::Shield(2),
+                Ware::Shield(3),
+                Ware::Compass,
+                Ware::Utility(Utility::Snare),
+                Ware::Utility(Utility::Sentry),
+            ],
             [
                 Utility::Fireball,
                 Utility::Dynamite,
@@ -724,6 +734,7 @@ pub(crate) fn look_of(utility: Utility) -> (Picture, Color) {
         Utility::Dynamite => (Picture::Dynamite, Color::WHITE),
         Utility::Leap => (Picture::Flask, colours.arena.potion_leap),
         Utility::Snare => (Picture::Snare, colours.arena.snare),
+        Utility::Sentry => (Picture::Sentry, colours.arena.sentry),
     }
 }
 
@@ -795,6 +806,13 @@ pub(crate) fn offer(ware: Ware, outfit: &Outfit, held: &Purse) -> Offer {
                     ),
                 ),
                 Utility::Snare => (&words.snare, fill(&words.snare_stat, &[("seconds", &whole(rules::SNARE_HOLDS))])),
+                Utility::Sentry => (
+                    &words.sentry,
+                    fill(
+                        &words.sentry_stat,
+                        &[("damage", &whole(rules::SENTRY_DAMAGE)), ("seconds", &format!("{}", rules::SENTRY_EVERY))],
+                    ),
+                ),
             };
             (picture, tint, name.clone(), stat, None)
         }
@@ -1406,14 +1424,15 @@ mod tests {
         // anchor's two came, 2026-11-30), no row longer than six cards: a
         // row of six is of narrower cards, so that it is no more than a
         // card's width wider than a row of five was, and ends short of
-        // the second button on a screen of sixteen by nine. Eight things
+        // the second button on a screen of sixteen by nine. Nine things
         // go on the buttons: the Bridge Builder stands beside the bridge,
         // six are a row, and the Trap (since 2026-12-06) is the fifth of
-        // the row between, beside the Tracker: a seventh in the row of six
-        // would reach under the buttons.
+        // the row between, beside the Tracker, and the Sentry (since
+        // 2026-12-12) the sixth: a seventh in the row of six would reach
+        // under the buttons.
         let (items, upgrades) = (shelves(Shop::Items), shelves(Shop::Upgrades));
         assert_eq!((items.len(), upgrades.len()), (3, 2));
-        assert_eq!(items.iter().map(Vec::len).collect::<Vec<_>>(), [5, 5, 6]);
+        assert_eq!(items.iter().map(Vec::len).collect::<Vec<_>>(), [5, 6, 6]);
         assert_eq!(upgrades.iter().map(Vec::len).collect::<Vec<_>>(), [4, 3]);
         assert!(upgrades.iter().flatten().any(|sold| *sold == Ware::AnchorLaser), "the anchor's laser is not sold");
         assert_eq!(rules::sold_at(Ware::AnchorLaser), Shop::Upgrades);
@@ -1485,11 +1504,12 @@ mod tests {
         assert_eq!(offer(Ware::Sword(1), &bare, &[9, 0, 0, 0]).stat, "+5 dmg");
         assert_eq!(offer(Ware::Shield(3), &bare, &[0; 4]).stat, "-22% dmg");
         assert_eq!(offer(Ware::Utility(Utility::Speed), &bare, &[0; 4]).stat, "+40% 45s");
-        // The trap, the last of that row: 1 amethyst since 2026-12-06
+        // The trap, the fifth of that row (Hajun's sheet: "the 5th card of
+        // the item shop's second row"): 1 amethyst since 2026-12-06
         // (Hajun: "make the cost 1 amethyst"), three to a button as a stick of
         // dynamite is, and its card says how long it holds whoever steps
         // on it.
-        assert_eq!(items[1].last(), Some(&Ware::Utility(Utility::Snare)));
+        assert_eq!(items[1][4], Ware::Utility(Utility::Snare));
         let trap = offer(Ware::Utility(Utility::Snare), &bare, &[0, 0, 0, 2]);
         assert_eq!((trap.name.as_str(), trap.picture, trap.stat.as_str()), ("Trap", Picture::Snare, "Holds 10s"));
         assert_eq!(trap.state, State::Buy { item: Item::Amethyst, cost: 1, able: true });
@@ -1500,6 +1520,19 @@ mod tests {
             ..bare
         };
         assert_eq!(offer(Ware::Utility(Utility::Snare), &laden, &[0, 0, 0, 9]).state, State::Max);
+        // The sentry, the last of that row (since 2026-12-12; Hajun:
+        // "Sentry: 6 Gold ... every 1.5s, 8 dmg ... can stack up to 3
+        // times"): its card says what a shot takes and how often.
+        assert_eq!(items[1].last(), Some(&Ware::Utility(Utility::Sentry)));
+        let sentry = offer(Ware::Utility(Utility::Sentry), &bare, &[0, 6, 0, 0]);
+        assert_eq!((sentry.name.as_str(), sentry.picture, sentry.stat.as_str()), ("Sentry", Picture::Sentry, "8 dmg / 1.5s"));
+        assert_eq!(sentry.state, State::Buy { item: Item::Gold, cost: 6, able: true });
+        assert_eq!(offer(Ware::Utility(Utility::Sentry), &bare, &[0, 5, 0, 0]).state, State::Buy { item: Item::Gold, cost: 6, able: false });
+        let guarded = Outfit {
+            kit: Kit::default().holding(Utility::Sentry, 3),
+            ..bare
+        };
+        assert_eq!(offer(Ware::Utility(Utility::Sentry), &guarded, &[0, 30, 0, 0]).state, State::Max);
         // The compass, beside the shields: 2 amethyst, and yours until you
         // die, with nothing more of it to buy.
         assert!(items[1].contains(&Ware::Compass));

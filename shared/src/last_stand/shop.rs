@@ -162,9 +162,9 @@ pub fn price(ware: Ware, kit: &Kit, team: &StandUpgrades) -> Option<(Item, u16)>
         Ware::Shield(1) if kit.shield < 1 => Some((Item::Silver, 20)),
         Ware::Shield(2) if kit.shield < 2 => Some((Item::Gold, 10)),
         Ware::Shield(3) if kit.shield < 3 => Some((Item::Sapphire, 5)),
-        // Bridge Wars' alone: the Bridge Builder, and its trap
-        // (2026-12-06).
-        Ware::Utility(Utility::Builder | Utility::Snare) => None,
+        // Bridge Wars' alone: the Bridge Builder, its trap (2026-12-06)
+        // and its sentry (2026-12-12).
+        Ware::Utility(Utility::Builder | Utility::Snare | Utility::Sentry) => None,
         Ware::Utility(utility)
             if match kit.slot_of(utility) {
                 Some(_) => kit.held(utility) < most_held(utility),
@@ -178,7 +178,7 @@ pub fn price(ware: Ware, kit: &Kit, team: &StandUpgrades) -> Option<(Item, u16)>
                 Utility::Dynamite => (Item::Amethyst, 1),
                 Utility::Invisibility => (Item::Sapphire, 2),
                 Utility::Leap => (Item::Sapphire, 1),
-                Utility::Builder | Utility::Snare => return None,
+                Utility::Builder | Utility::Snare | Utility::Sentry => return None,
             })
         }
         // Gold, sapphire and amethyst are the design's steps; after them

@@ -198,6 +198,7 @@ use crate::lobby::{self, Balance, Lobby, Seat, Whereabouts};
 use crate::loot;
 use crate::net::Online;
 use crate::range::Sector;
+use crate::sentry;
 use crate::snare;
 use crate::ui::{UiChanged, fill, ui};
 use crate::{
@@ -604,6 +605,8 @@ pub(crate) enum Used {
     Dynamite { heading: f32, far: f32 },
     /// A trap thrown, as a stick of dynamite is (since 2026-12-06).
     Snare { heading: f32, far: f32 },
+    /// A sentry thrown, as a trap is (since 2026-12-12).
+    Sentry { heading: f32, far: f32 },
 }
 
 /// Something has happened in the game that its chat says (`chat`; since
@@ -685,6 +688,10 @@ struct Game {
     /// since 2026-12-06; [`snares_offline`]): online the server's, which
     /// sends this device the traps it may see and who is held (`snare`).
     snares: rules::Snares,
+    /// Offline, every sentry thrown (`rules::Sentries`, since 2026-12-12;
+    /// [`sentries_offline`]): online the server's, which sends this device
+    /// every one of them (`sentry`).
+    sentries: rules::Sentries,
     /// The seats out for good: dead with their anchor broken.
     out: [bool; ARENA_SEATS],
     /// The teams said to be out of the game, every one of them out
@@ -858,6 +865,23 @@ impl Game {
         teams.sort_unstable();
         teams.dedup();
         teams
+    }
+
+    /// A blast of `team`'s at `at`, reaching `radius` across the ground, on
+    /// the sentries of every other team, offline (since 2026-12-12): a
+    /// fireball's or a stick of dynamite's `damage` off each it reaches,
+    /// with a number off it, and those it breaks gone
+    /// (`rules::Sentries::blast`), as the server has it.
+    fn blast_sentries(&mut self, commands: &mut Commands, at: Vec3, radius: f32, team: u8, damage: f32) {
+        let stood: Vec<(u32, Vec3)> = self.sentries.placed().iter().map(|placed| (placed.id, placed.at())).collect();
+        for (id, broken) in self.sentries.blast(at, radius, team, damage) {
+            if let Some((_, foot)) = stood.iter().find(|(stood, _)| *stood == id) {
+                spawn_number(commands, *foot, damage);
+            }
+            if broken {
+                info!("a blast of team {team}'s broke sentry {id}");
+            }
+        }
     }
 
     /// `seat` has died: it comes back after the file's `arena.respawn_secs`
@@ -1501,7 +1525,9 @@ pub(crate) fn plugin(app: &mut App) {
                     fireballs_offline,
                     dynamites_offline,
                     snares_offline,
+                    sentries_offline,
                     hit_anchors,
+                    hit_sentries,
                     ward_offline,
                     regen,
                     outfit_offline,
@@ -2674,6 +2700,7 @@ fn open(
         anchor_hurt: [0.0; ARENA_TEAMS],
         wards: rules::Wards::default(),
         snares: rules::Snares::default(),
+        sentries: rules::Sentries::default(),
         out: [false; ARENA_SEATS],
         eliminated: None,
         elapsed: 0.0,
@@ -3065,6 +3092,7 @@ fn use_things(
                 Used::Potion(potion) => Use::Potion(potion),
                 Used::Dynamite { heading, far } => Use::Dynamite { heading, far },
                 Used::Snare { heading, far } => Use::Snare { heading, far },
+                Used::Sentry { heading, far } => Use::Sentry { heading, far },
             }));
             // The server takes the builder off your button; the builder
             // itself is yours to send (`utility` asks only with one there).
@@ -3109,6 +3137,18 @@ fn use_things(
                     let lob = snare_lob(game.brains.as_deref().map(|brains| &brains.nav), at.translation, heading, far);
                     let id = game.snares.throw(seat, lob);
                     snare::throw(&mut commands, lob, seat, snare::Source::Own(id), venue);
+                }
+            }
+            // A sentry, offline: thrown as a trap is, to stand and shoot by
+            // the rules ([`sentries_offline`]), and drawn as it goes
+            // (`sentry`).
+            Used::Sentry { heading, far } => {
+                if game.outfits.spend(seat, Utility::Sentry)
+                    && let Ok((at, _)) = me.single()
+                {
+                    let lob = snare_lob(game.brains.as_deref().map(|brains| &brains.nav), at.translation, heading, far);
+                    let id = game.sentries.throw(seat, lob);
+                    sentry::throw(&mut commands, lob, seat, sentry::Source::Own(id), venue);
                 }
             }
             Used::Potion(potion) => {
@@ -3181,9 +3221,12 @@ fn fireballs_offline(
         }
         let flight = flying.flight;
         let team = arena_team(flying.seat);
+        // Or a sentry of another team's standing in its way (since
+        // 2026-12-12), as the server has it.
         let met = bodies
             .iter()
-            .any(|(_, at, venue, _, seat, ..)| venue.is_arena() && arena_team(seat.0) != team && flight.meets(at.translation));
+            .any(|(_, at, venue, _, seat, ..)| venue.is_arena() && arena_team(seat.0) != team && flight.meets(at.translation))
+            || game.sentries.placed().iter().any(|placed| placed.standing && placed.team() != team && flight.meets(placed.at()));
         if !flying.spent() && !met {
             continue;
         }
@@ -3199,6 +3242,8 @@ fn fireballs_offline(
         // And the traps lying within the same reach of it, whoever threw
         // them (since 2026-12-06), as the server has it.
         game.snares.blast(burst - Vec3::Y * rules::FIREBALL_HEIGHT, rules::FIREBALL_PLANKS);
+        // And the sentries of other teams it reaches (since 2026-12-12).
+        game.blast_sentries(&mut commands, burst - Vec3::Y * rules::FIREBALL_HEIGHT, rules::BLAST_RADIUS, team, rules::FIREBALL_DAMAGE);
         let mut hurt = false;
         for (body, at, venue, mut health, seat, mut shove, mut jump, zombie) in &mut bodies {
             if !venue.is_arena() || arena_team(seat.0) == team || !rules::in_blast(burst, at.translation) {
@@ -3278,6 +3323,9 @@ fn dynamites_offline(
         // The traps lying in its blast go with it, whoever threw them
         // (since 2026-12-06).
         game.snares.blast(at, rules::DYNAMITE_RADIUS);
+        // And it hurts the sentries of other teams in its blast (since
+        // 2026-12-12).
+        game.blast_sentries(&mut commands, at, rules::DYNAMITE_RADIUS, team, rules::DYNAMITE_DAMAGE);
         // (The planks before the people, since the night of 2026-11-15:
         // whoever it kills on the bridge it takes has died with nothing
         // under them that is staying, and what they held is the
@@ -3416,6 +3464,156 @@ fn snares_offline(
                 commands.entity(body).remove::<crate::Snared>();
             }
             (None, None) => {}
+        }
+    }
+}
+
+/// The sentries of a game this device runs, for one frame (since
+/// 2026-12-12; `rules::Sentries::step`, which the server steps online, its
+/// `Game::sentry`): each on through the air, down to stand or lost over
+/// nothing, gone with what it stands on, the oldest of a thrower's gone as
+/// their eleventh comes down, and each that stands shooting the nearest of
+/// the players of another team than its thrower's in its reach, nobody
+/// unseen and never a zombie: its damage off them less what their shield
+/// keeps off, a number off them, the line drawn from its ball
+/// ([`laser::Shot`]), and dead at none, its thrower's kill, as the chat
+/// says. The ground is the map the computer's players keep, which has
+/// every bridge as it stands: a sentry whose plank goes falls with it.
+///
+/// What is drawn follows it (`sentry`): each sentry thrown here is as far
+/// along as the rules have it, with as much left of it, and let go of as
+/// the rules take it away, for whatever reason.
+#[allow(clippy::type_complexity)]
+fn sentries_offline(
+    time: Res<Time>,
+    game: Option<ResMut<Game>>,
+    mut bodies: Query<(Entity, &Transform, &Venue, &mut Health, &Seat, Has<Zombie>), (With<WalkCycle>, Without<Dead>)>,
+    mut turrets: Query<&mut sentry::Turret>,
+    mut shots: MessageWriter<laser::Shot>,
+    mut fed: MessageWriter<Fed>,
+    mut commands: Commands,
+) {
+    if !offline_fight(&game) {
+        return;
+    }
+    let mut game = game.expect("checked");
+    let game = &mut *game;
+    if !game.playing() {
+        return;
+    }
+    let elapsed = game.elapsed;
+    let seats = game.seats.len().min(ARENA_SEATS);
+    let standing: Vec<(usize, Vec3)> = bodies
+        .iter()
+        .filter(|(_, _, venue, _, seat, zombie)| venue.is_arena() && !*zombie && seat.0 < seats)
+        .filter(|(_, _, _, _, seat, _)| !game.outfits.kit(seat.0).unseen(elapsed))
+        .map(|(_, at, _, _, seat, _)| (seat.0, at.translation))
+        .collect();
+    let nav = game.brains.as_deref().map(|brains| &brains.nav);
+    let volley = game.sentries.step(time.delta_secs(), &standing, &|at| nav.and_then(|nav| nav.ground(at)));
+    for (id, end) in &volley.gone {
+        debug!("sentry {id} is gone: {end:?}");
+    }
+    for shot in &volley.shots {
+        let Some((body, at, _, mut health, seat, _)) =
+            bodies.iter_mut().find(|(_, _, venue, _, seat, _)| venue.is_arena() && seat.0 == shot.seat)
+        else {
+            continue;
+        };
+        let by = usize::from(shot.by);
+        let damage = game.outfits.through(seat.0, shot.damage);
+        game.outfits.reveal(seat.0);
+        health.take(damage);
+        spawn_number(&mut commands, at.translation, damage);
+        shots.write(laser::Shot {
+            team: arena_team(by),
+            at: at.translation,
+            from: Some(shot.from),
+        });
+        if let Some(said) = game.struck(seat.0, by, Weapon::Sentry, at.translation, health.gone()) {
+            fed.write(said);
+        }
+        if health.gone() {
+            let dead = game.die(seat.0);
+            commands.entity(body).insert(dead);
+            info!("seat {by}'s sentry shot seat {} dead", seat.0);
+        }
+    }
+    for mut turret in &mut turrets {
+        let Some(id) = turret.own() else {
+            continue;
+        };
+        match game.sentries.get(id) {
+            Some(placed) => turret.follow(placed.lob.age, placed.health),
+            None => turret.let_go(),
+        }
+    }
+}
+
+/// Lands every punch you throw ([`Swung`]) on a sentry of another team's
+/// in its range, as on an anchor (since 2026-12-12; Hajun: "takes damage
+/// from hit/fireball,etc"), while the game is on: the damage off it
+/// offline, or asked of the server online, and a number off it either
+/// way. No oftener than a body takes a punch (`melee.hurt_time`), each
+/// sentry by itself: a press lands one every frame otherwise. Hitting one
+/// is attacking: whoever is unseen is seen again, as the server has it.
+fn hit_sentries(
+    time: Res<Time>,
+    mut swings: MessageReader<Swung>,
+    game: Option<ResMut<Game>>,
+    turrets: Query<(Entity, &sentry::Turret)>,
+    served: Query<&roundtown_net::Sentry>,
+    mut hurt: Local<HashMap<Entity, f32>>,
+    mut requests: MessageWriter<NetAsk>,
+    mut commands: Commands,
+) {
+    let Some(mut game) = game else {
+        swings.clear();
+        return;
+    };
+    if !game.playing() {
+        swings.clear();
+        hurt.clear();
+        return;
+    }
+    let dt = time.delta_secs();
+    hurt.retain(|_, left| {
+        *left -= dt;
+        *left > 0.0
+    });
+    if turrets.is_empty() {
+        swings.clear();
+        return;
+    }
+    let file = ui();
+    let sector = Sector::of(&file.melee);
+    // A sword breaks a sentry sooner, as it does a body.
+    let damage = rules::punch_damage(file.arena.damage, &game.outfits.kit(game.me), &game.outfits.team(game.me));
+    let my_team = game.my_team();
+    for swing in swings.read() {
+        for (entity, turret) in &turrets {
+            let foot = turret.at();
+            if !turret.standing()
+                || arena_team(turret.seat()) == my_team
+                || hurt.contains_key(&entity)
+                || (swing.feet - foot.y).abs() > rules::SENTRY_TALL + 1.5
+                || !sector.holds(swing.facing, foot.xz() - swing.at, rules::SENTRY_RADIUS)
+            {
+                continue;
+            }
+            hurt.insert(entity, file.melee.hurt_time);
+            spawn_number(&mut commands, foot, damage);
+            if game.online {
+                if let Some(id) = turret.served().and_then(|source| served.get(source).ok()).map(|sent| sent.id) {
+                    requests.write(NetAsk::HitSentry { id });
+                }
+            } else if let Some(id) = turret.own() {
+                let me = game.me;
+                game.outfits.reveal(me);
+                if game.sentries.strike(id, my_team, damage) == Some(true) {
+                    info!("you broke sentry {id}");
+                }
+            }
         }
     }
 }
@@ -4522,6 +4720,7 @@ fn drive_bots(
                     sticks: &sticks,
                     traffic,
                     snares: game.snares.laid(),
+                    sentries: game.sentries.placed(),
                 };
                 squad.step(seat, &view, dt)
             };
@@ -4559,6 +4758,25 @@ fn drive_bots(
                         team: team as u8,
                         by: seat as u8,
                     }));
+                }
+            }
+            // A blow at a sentry of another team's (since 2026-12-12), as
+            // the server lands one (its `Game::strike_sentry`).
+            if let Some(id) = order.smash
+                && let Some(placed) = game.sentries.get(id).copied()
+                && placed.standing
+                && placed.team() != arena_team(seat)
+                && placed.in_reach(here, rules::REACH)
+                && (placed.at().y - at.y).abs() <= rules::SENTRY_TALL + 1.5
+            {
+                let damage = rules::punch_damage(file.arena.damage, &game.outfits.kit(seat), &game.outfits.team(seat));
+                game.outfits.reveal(seat);
+                if let Some(broken) = game.sentries.strike(id, arena_team(seat), damage) {
+                    spawn_number(&mut commands, placed.at(), damage);
+                    commands.entity(entity).insert(Punching::next());
+                    if broken {
+                        info!("seat {seat} broke sentry {id}");
+                    }
                 }
             }
             if let Some(ware) = order.buy
@@ -4633,6 +4851,14 @@ fn drive_bots(
                 let id = game.snares.throw(seat, lob);
                 snare::throw(&mut commands, lob, seat, snare::Source::Own(id), venue);
                 debug!("seat {seat} threw a trap");
+            }
+            if let Some((heading, far)) = order.sentry
+                && game.outfits.spend(seat, Utility::Sentry)
+            {
+                let lob = snare_lob(Some(&*nav), at, heading, far);
+                let id = game.sentries.throw(seat, lob);
+                sentry::throw(&mut commands, lob, seat, sentry::Source::Own(id), venue);
+                debug!("seat {seat} threw a sentry");
             }
             if let Some(potion) = order.drink
                 && game.outfits.drink(seat, potion, elapsed) == Some(Utility::Healing)
@@ -4806,6 +5032,7 @@ pub(crate) fn feed_line_by(feed: &Feed, seats: &[Member], team_of: &dyn Fn(usize
                 Weapon::Sword(tier) => Some(&words.swords[usize::from(tier.clamp(1, 3)) - 1]),
                 Weapon::Fireball => Some(&words.fireball),
                 Weapon::Dynamite => Some(&words.dynamite),
+                Weapon::Sentry => Some(&words.sentry),
             };
             match weapon {
                 Some(weapon) => chat::spans(
@@ -5109,6 +5336,7 @@ fn ward_offline(
         shots.write(laser::Shot {
             team: zap.team,
             at: at.translation,
+            from: None,
         });
         if health.gone() {
             fed.write(Fed(Feed::Zapped {
@@ -6297,6 +6525,7 @@ mod tests {
         anchor_hurt: [0.0; ARENA_TEAMS],
         wards: rules::Wards::default(),
         snares: rules::Snares::default(),
+        sentries: rules::Sentries::default(),
         out: [false; ARENA_SEATS],
         eliminated: None,
         elapsed: 0.0,
@@ -7252,6 +7481,7 @@ mod tests {
                         sticks: &[],
                         traffic: None,
                         snares: &[],
+                        sentries: &[],
                     };
                     brains.squad.step(seat, &view, 1.0 / 60.0);
                 }

@@ -364,7 +364,15 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// day has it, each team's island and the smaller islands 10 m further
 /// out, the island under the dome a tenth bigger, and four landings with
 /// a rock on each ([`Layout::MARS`]). An app from before would stand its
-/// pads, shops and anchors where the server has none, over the void.
+/// pads, shops and anchors where the server has none, over the void. With
+/// it, of the same day, the fireball (Hajun: "make it cost 50 silver, but
+/// increase its blast radius and also increase the amount of bridge it
+/// would destroy"), where an app from before would show 40 silver for the
+/// server's 50; the sentry (Hajun: "add sentry item as described in
+/// bridgewarsgameevent.md"; [`Utility::Sentry`], [`Sentry`],
+/// [`Ask::HitSentry`], [`Tell::Sentried`]), which an app from before has
+/// no word of; and ten of one person's traps lying at once, not three
+/// ([`bridge_wars::SNARES_EACH`]).
 pub const PROTOCOL_VERSION: u32 = 34;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
@@ -792,6 +800,7 @@ pub fn protocol(app: &mut App) {
         .replicate::<BuilderOf>()
         .replicate::<Flattened>()
         .replicate::<Snared>()
+        .replicate::<Sentry>()
         .replicate::<bridge_wars::Buses>()
         .replicate::<table::Board>();
     // The four games of 2026-11-18 register their own, each in its own
@@ -1462,13 +1471,23 @@ pub enum Utility {
     /// activates and turns invisible ... and the person trapped is stuck
     /// there for 10seconds, they can still attack and rotate but not
     /// move"). `Snare` in the code, the Blindness Trap having the name
-    /// `Trap` already ([`Ware::Trap`]); "Trap" on the screen. The last of
-    /// the kinds, so that the rest are sent as they were.
+    /// `Trap` already ([`Ware::Trap`]); "Trap" on the screen. After the
+    /// kinds there were, so that those are sent as they were.
     Snare,
+    /// Aimed and lobbed as a trap is, to stand where it comes down: a
+    /// sentry, which shoots the nearest of another team it sees within its
+    /// reach, as an anchor's laser does, until it is broken
+    /// ([`bridge_wars::Sentries`]; since 2026-12-12, Hajun: "Sentry: 6 Gold
+    /// ... similar ux as trap, where u throw and it lands; after it lands,
+    /// it stays there forever until its broken - every 1.5s, 8 dmg -
+    /// ignores invisible players, no knockback - similar attack style as
+    /// anchor's laser"). The last of the kinds, so that the rest are sent
+    /// as they were.
+    Sentry,
 }
 
 impl Utility {
-    pub const ALL: [Utility; 8] = [
+    pub const ALL: [Utility; 9] = [
         Utility::Fireball,
         Utility::Builder,
         Utility::Speed,
@@ -1477,12 +1496,13 @@ impl Utility {
         Utility::Dynamite,
         Utility::Leap,
         Utility::Snare,
+        Utility::Sentry,
     ];
 
     /// Whether it is aimed, by holding its button and dragging, rather
     /// than pressed.
     pub const fn aimed(self) -> bool {
-        matches!(self, Utility::Fireball | Utility::Builder | Utility::Dynamite | Utility::Snare)
+        matches!(self, Utility::Fireball | Utility::Builder | Utility::Dynamite | Utility::Snare | Utility::Sentry)
     }
 
     /// Whether it takes [`bridge_wars::DRINK_SECS`] to drink before it
@@ -2932,12 +2952,14 @@ pub mod bridge_wars {
     /// How many of `utility` its button holds: three fireballs
     /// (Hajun's file: "can buy multiple - cap at 3 stack"), three sticks
     /// of dynamite ("can stack up to 3 times max at once"), three traps
-    /// (the integrator's, as dynamite: no more than lie armed at once,
-    /// [`SNARES_EACH`]), and nine of anything else (mine: one figure in the
-    /// button's corner).
+    /// (the integrator's, as dynamite; Hajun's since 2026-12-12, "can
+    /// stack up to 3 times", ten of one person's lying at once,
+    /// [`SNARES_EACH`]), three sentries (Hajun, 2026-12-12: "can stack up
+    /// to 3 times", ten standing, [`SENTRIES_EACH`]), and nine of anything
+    /// else (mine: one figure in the button's corner).
     pub const fn most_held(utility: Utility) -> u8 {
         match utility {
-            Utility::Fireball | Utility::Dynamite | Utility::Snare => 3,
+            Utility::Fireball | Utility::Dynamite | Utility::Snare | Utility::Sentry => 3,
             _ => 9,
         }
     }
@@ -3026,7 +3048,9 @@ pub mod bridge_wars {
                 } =>
             {
                 Some(match utility {
-                    Utility::Fireball => (Item::Silver, 40),
+                    // 50 since 2026-12-12 (Hajun: "make it cost 50
+                    // silver"; 40 until then), its blast grown with it.
+                    Utility::Fireball => (Item::Silver, 50),
                     Utility::Builder => (Item::Amethyst, 1),
                     Utility::Speed => (Item::Amethyst, 1),
                     Utility::Invisibility => (Item::Amethyst, 2),
@@ -3042,6 +3066,8 @@ pub mod bridge_wars {
                     // make the cost 1 amethyst"); 2 on the day it came
                     // (Hajun, 2026-12-05: "trap item - 2 amethyst").
                     Utility::Snare => (Item::Amethyst, 1),
+                    // Since 2026-12-12 (Hajun: "Sentry: 6 Gold").
+                    Utility::Sentry => (Item::Gold, 6),
                 })
             }
             Ware::Forge => step(&[2, 4, 6, 8], team.forge),
@@ -3181,7 +3207,9 @@ pub mod bridge_wars {
     /// that ends about where the screen does under the camera over you,
     /// which shows 11 m up and down from you, so that whoever throws it
     /// sees it burst (20 m, for its first hours, burst off the screen); a
-    /// ball that can be seen coming; a blast three bodies wide.
+    /// ball that can be seen coming; a blast reaching 4 m (since
+    /// 2026-12-12, Hajun: "increase its blast radius"; the 4 m is mine, as
+    /// the 3 m until then was).
     pub const FIREBALL_DAMAGE: f32 = 30.0;
     pub const FIREBALL_SPEED: f32 = 22.0;
     pub const FIREBALL_RANGE: f32 = 12.0;
@@ -3200,7 +3228,7 @@ pub mod bridge_wars {
     pub const FIREBALL_LIFT: f32 = 1.4;
     pub const FIREBALL_HEIGHT: f32 = 1.0;
     pub const FIREBALL_AHEAD: f32 = 0.9;
-    pub const BLAST_RADIUS: f32 = 3.0;
+    pub const BLAST_RADIUS: f32 = 4.0;
     pub const BLAST_HEIGHT: f32 = 3.0;
     /// How wide a body is to a fireball, in metres from its middle: the
     /// game's bodies', at the shoulders.
@@ -3261,10 +3289,16 @@ pub mod bridge_wars {
     /// How far round where a fireball bursts its blast takes the planks of
     /// any bridge, in metres across the ground (since 2026-11-30; Hajun:
     /// "fireball should also destroy bridge only at the region of explosion
-    /// (not whole bridge)"): as far as it reaches anyone, and no more: the
-    /// rest of the bridge stands, where a stick of dynamite's comes down
-    /// after its blast ([`crate::nav::Nav::cascade`]).
-    pub const FIREBALL_PLANKS: f32 = BLAST_RADIUS;
+    /// (not whole bridge)"): the rest of the bridge stands, where a stick
+    /// of dynamite's comes down after its blast
+    /// ([`crate::nav::Nav::cascade`]). 5 m since 2026-12-12 (Hajun:
+    /// "increase the amount of bridge it would destroy so that it destroys
+    /// more of the bridge"; as far as the blast reached anyone, 3 m, until
+    /// then): a metre past the blast's 4, a hole of 9 to 10.5 m in a
+    /// straight bridge, six or seven planks, where 3 m made one of 6 to
+    /// 7.5, which a running jump (7 m) could clear. The 5 m is mine. Its
+    /// traps go with it as far.
+    pub const FIREBALL_PLANKS: f32 = 5.0;
 
     /// Whether a fireball bursting at `centre` reaches a body whose feet
     /// are at `feet`.
@@ -3569,10 +3603,12 @@ pub mod bridge_wars {
     /// How high over a trap someone's feet may be and still be stepping on
     /// it, in metres: a step's height. Whoever jumps goes over it. Mine.
     pub const SNARE_TALL: f32 = 0.5;
-    /// How many traps of one thrower's lie armed at once, at the most: a
-    /// fourth arming takes that thrower's oldest away (the integrator's,
-    /// 2026-12-05).
-    pub const SNARES_EACH: usize = 3;
+    /// How many traps of one thrower's lie armed at once, at the most:
+    /// ten since 2026-12-12, an eleventh arming taking that thrower's
+    /// oldest away (Hajun: "10 of each person's lie at once at most, a
+    /// 11th taking the oldest's place"); three, the fourth taking the
+    /// oldest, from 2026-12-05 (the integrator's).
+    pub const SNARES_EACH: usize = 10;
     /// How long after a trap lets someone go no other holds them, in
     /// seconds: time to walk off one lying beside the first, so that
     /// nobody is held by two in a row without a step between. Mine.
@@ -3928,6 +3964,305 @@ pub mod bridge_wars {
         let nearest = a + along * share;
         let height = from.y + (to.y - from.y) * share;
         nearest.distance(middle) <= SNARE_REACH + SNARE_FOOT && (-0.3..=SNARE_TALL).contains(&(height - lies.y))
+    }
+
+    /// How much a sentry has as it comes down, as health is counted
+    /// (Hajun, 2026-12-12: "it should have 50hp").
+    pub const SENTRY_HEALTH: f32 = 50.0;
+    /// How often a sentry shoots, in seconds, and what a shot takes off
+    /// whoever it hits before their shield keeps any of it off (Hajun:
+    /// "every 1.5s, 8 dmg").
+    pub const SENTRY_EVERY: f32 = 1.5;
+    pub const SENTRY_DAMAGE: f32 = 8.0;
+    /// How far a sentry reaches, across the ground from its middle, and how
+    /// far over or under its foot whoever it shoots may be, in metres: an
+    /// anchor's laser's (Hajun: "similar attack style as anchor's laser";
+    /// the numbers mine, [`LASER_REACH`] and [`LASER_HIGH`]).
+    pub const SENTRY_REACH: f32 = LASER_REACH;
+    pub const SENTRY_HIGH: f32 = LASER_HIGH;
+    /// How long after it comes down a sentry may first shoot, in seconds:
+    /// a moment to be seen standing there, as a trap is seen before it is
+    /// armed (mine, as [`SNARE_ARMS`]).
+    pub const SENTRY_SETS: f32 = 0.5;
+    /// How many of one thrower's sentries stand at once, at the most: an
+    /// eleventh coming down takes that thrower's oldest away (Hajun: "10 of
+    /// each person's lie at once at most, a 11th taking the oldest's
+    /// place").
+    pub const SENTRIES_EACH: usize = 10;
+    /// How far from its middle a sentry is there to be hit, across the
+    /// ground, and how tall it stands, in metres: Hajun's model
+    /// (`sentry.glb`) at the size he made it, 0.71 m across its foot and
+    /// 0.98 m to the top of its ball.
+    pub const SENTRY_RADIUS: f32 = 0.36;
+    pub const SENTRY_TALL: f32 = 0.98;
+    /// How high over its foot a sentry's shot leaves it: its ball.
+    pub const SENTRY_MUZZLE: f32 = 0.92;
+
+    /// A sentry thrown ([`Sentries`]): which it is, of its game's; who
+    /// threw it, by seat; its way from the hand to where it stands
+    /// ([`Lob`], as a trap's is); whether it stands there yet; how much is
+    /// left of it ([`SENTRY_HEALTH`] as it comes down); how long until it
+    /// may shoot again, in seconds; and how long it is still reeling from
+    /// the last blow that took from it, in which no other counts, as a
+    /// body and an anchor reel ([`HURT_TIME`]).
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    pub struct Placed {
+        pub id: u32,
+        pub by: u8,
+        pub lob: Lob,
+        pub standing: bool,
+        pub health: f32,
+        pub reload: f32,
+        pub hurt: f32,
+    }
+
+    impl Placed {
+        /// Where it stands, or will: where it comes down, its foot.
+        pub fn at(&self) -> Vec3 {
+            self.lob.to
+        }
+
+        /// Whose it is, by team.
+        pub fn team(&self) -> u8 {
+            arena_team(usize::from(self.by))
+        }
+
+        /// Whether a blow thrown from `from`, across the ground, could
+        /// reach it: within `reach` of the hitter's middle, counting its
+        /// own width, as an anchor is reached ([`anchor_in_reach`]).
+        pub fn in_reach(&self, from: Vec2, reach: f32) -> bool {
+            let at = self.at();
+            from.distance(Vec2::new(at.x, at.z)) <= reach + SENTRY_RADIUS
+        }
+    }
+
+    /// Why a sentry is gone ([`Volley::gone`]): it came down where there
+    /// was nothing to stand on; what it stood on went from under it, a
+    /// plank with its bridge; it was broken, by blows or by blasts; or its
+    /// thrower's eleventh came down ([`SENTRIES_EACH`]).
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum SentryEnd {
+        Lost,
+        Fell,
+        Broken,
+        Crowded,
+    }
+
+    /// A shot of a sentry's ([`Volley::shots`]): which sentry, whose, by
+    /// seat, where it stands, whom it hit, by seat, and for how much before
+    /// their shield.
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    pub struct SentryShot {
+        pub id: u32,
+        pub by: u8,
+        pub from: Vec3,
+        pub seat: usize,
+        pub damage: f32,
+    }
+
+    /// What has happened in a go of [`Sentries::step`]: which sentries
+    /// have come down to stand; which have shot, and whom; and which are
+    /// gone, and why.
+    #[derive(Clone, PartialEq, Debug, Default)]
+    pub struct Volley {
+        pub landed: Vec<u32>,
+        pub shots: Vec<SentryShot>,
+        pub gone: Vec<(u32, SentryEnd)>,
+    }
+
+    /// Whoever of another team than `team`'s a sentry standing at `at`
+    /// shoots next, of `standing` (by seat, where their feet are: everyone
+    /// alive that it could see), if anyone: the nearest of the players in
+    /// its reach ([`SENTRY_REACH`], [`SENTRY_HIGH`]), as an anchor's laser
+    /// goes for the nearest ([`laser_target`]).
+    pub fn sentry_target(at: Vec3, team: u8, standing: &[(usize, Vec3)]) -> Option<usize> {
+        let foot = Vec2::new(at.x, at.z);
+        let far = |feet: Vec3| Vec2::new(feet.x, feet.z).distance_squared(foot);
+        standing
+            .iter()
+            .filter(|(seat, feet)| {
+                *seat < ARENA_SEATS
+                    && arena_team(*seat) != team
+                    && far(*feet) <= SENTRY_REACH * SENTRY_REACH
+                    && (feet.y - at.y).abs() <= SENTRY_HIGH
+            })
+            .min_by(|a, b| far(a.1).total_cmp(&far(b.1)))
+            .map(|(seat, _)| *seat)
+    }
+
+    /// Every sentry of a game, with the rules of them (since 2026-12-12;
+    /// Hajun: "Sentry: 6 Gold ... similar ux as trap, where u throw and it
+    /// lands; after it lands, it stays there forever until its broken -
+    /// every 1.5s, 8 dmg - ignores invisible players, no knockback -
+    /// similar attack style as anchor's laser. it need to have a healthbar
+    /// above it, and it should have 50hp; can stack up to 3 times, and 10
+    /// of each person's lie at once at most, a 11th taking the oldest's
+    /// place; it should always be visible, and takes damage from
+    /// hit/fireball,etc, and can be placed on bridge."): the server's
+    /// online, and the device's own in a game played offline, as the
+    /// [`Snares`] are.
+    ///
+    /// A sentry is thrown as a trap is ([`Sentries::throw`]), comes down,
+    /// and with ground to stand on ([`caught`]), the land or a bridge's
+    /// plank, stands there for everyone to see until it is broken. A
+    /// moment after it comes down ([`SENTRY_SETS`]), and every
+    /// [`SENTRY_EVERY`] after that while there is anyone to shoot, it
+    /// shoots the nearest of the players of another team than its
+    /// thrower's that it sees in its reach ([`sentry_target`]): whoever
+    /// runs the game hands it nobody unseen, and nobody falling. A shot
+    /// takes [`SENTRY_DAMAGE`] off them, less what their shield keeps off,
+    /// and knocks nobody. Never a zombie.
+    ///
+    /// It has [`SENTRY_HEALTH`], and anyone of another team takes from it:
+    /// a blow, as an anchor takes one ([`Sentries::strike`]), and a blast
+    /// of a fireball's or a stick of dynamite's ([`Sentries::blast`]). At
+    /// none it is gone. It is gone too as what it stands on goes, a plank
+    /// with its bridge; and as its thrower's eleventh comes down
+    /// ([`SENTRIES_EACH`]), the oldest of theirs.
+    #[derive(Clone, PartialEq, Debug, Default)]
+    pub struct Sentries {
+        placed: Vec<Placed>,
+        next: u32,
+    }
+
+    impl Sentries {
+        /// Throws a sentry along `lob`, for whoever is in seat `by`: which
+        /// it is, from now on.
+        pub fn throw(&mut self, by: usize, lob: Lob) -> u32 {
+            let id = self.next;
+            self.next = self.next.wrapping_add(1);
+            self.placed.push(Placed {
+                id,
+                by: by as u8,
+                lob,
+                standing: false,
+                health: SENTRY_HEALTH,
+                reload: 0.0,
+                hurt: 0.0,
+            });
+            id
+        }
+
+        /// Every sentry there is, in the order they were thrown.
+        pub fn placed(&self) -> &[Placed] {
+            &self.placed
+        }
+
+        /// The sentry numbered `id`, if it is still there.
+        pub fn get(&self, id: u32) -> Option<&Placed> {
+            self.placed.iter().find(|sentry| sentry.id == id)
+        }
+
+        /// A blow at the sentry numbered `id`, by someone of `team`'s, for
+        /// `damage`: taken off it if it stands, is of another team, and is
+        /// not still reeling from the last blow that took ([`HURT_TIME`]).
+        /// Whether it took, and if so whether that broke it, which is then
+        /// gone.
+        pub fn strike(&mut self, id: u32, team: u8, damage: f32) -> Option<bool> {
+            let index = self.placed.iter().position(|sentry| sentry.id == id)?;
+            let sentry = &mut self.placed[index];
+            if !sentry.standing || sentry.team() == team || sentry.hurt > 0.0 {
+                return None;
+            }
+            sentry.hurt = HURT_TIME;
+            sentry.health = (sentry.health - damage).max(0.0);
+            let broken = sentry.health <= 0.0;
+            if broken {
+                self.placed.remove(index);
+            }
+            Some(broken)
+        }
+
+        /// A blast at `at` that reaches `radius` across the ground and
+        /// [`BLAST_HEIGHT`] over and under, a stick of dynamite's or a
+        /// fireball's, thrown by someone of `team`'s: `damage` off every
+        /// sentry of another team's standing with any of itself in it.
+        /// Which it hurt, and whether that broke each, which is then gone.
+        pub fn blast(&mut self, at: Vec3, radius: f32, team: u8, damage: f32) -> Vec<(u32, bool)> {
+            let mut hurt = Vec::new();
+            for sentry in &mut self.placed {
+                let stands = sentry.at();
+                let reached = Vec2::new(stands.x - at.x, stands.z - at.z).length() <= radius + SENTRY_RADIUS
+                    && (stands.y - at.y).abs() <= BLAST_HEIGHT;
+                if sentry.standing && sentry.team() != team && reached {
+                    sentry.health = (sentry.health - damage).max(0.0);
+                    hurt.push((sentry.id, sentry.health <= 0.0));
+                }
+            }
+            self.placed.retain(|sentry| sentry.health > 0.0);
+            hurt
+        }
+
+        /// Moves every sentry on by `dt` seconds: through the air, down to
+        /// stand or lost, gone as what it stands on goes, the oldest of a
+        /// thrower's gone as their eleventh comes down, and each standing
+        /// one shooting as it may. `standing` is everyone it may shoot, by
+        /// seat, where their feet are: alive, in the game, seen and not
+        /// falling. `ground` says how high the ground is at a place, if
+        /// there is any.
+        pub fn step(&mut self, dt: f32, standing: &[(usize, Vec3)], ground: &dyn Fn(Vec2) -> Option<f32>) -> Volley {
+            let mut volley = Volley::default();
+            // Whether there is ground at a sentry's own height for it to
+            // stand on where it is: under its middle or within a hand's
+            // reach of it, as a trap lies.
+            let stands_on = |at: Vec3| caught(Vec2::new(at.x, at.z), |spot| ground(spot).is_some_and(|floor| (floor - at.y).abs() < 1.0));
+            for sentry in &mut self.placed {
+                sentry.hurt = (sentry.hurt - dt).max(0.0);
+                if !sentry.standing {
+                    sentry.lob.tick(dt);
+                    if !sentry.lob.down() {
+                        continue;
+                    }
+                    if !stands_on(sentry.at()) {
+                        volley.gone.push((sentry.id, SentryEnd::Lost));
+                        continue;
+                    }
+                    sentry.standing = true;
+                    sentry.reload = SENTRY_SETS;
+                    volley.landed.push(sentry.id);
+                    continue;
+                }
+                if !stands_on(sentry.at()) {
+                    volley.gone.push((sentry.id, SentryEnd::Fell));
+                }
+            }
+            self.placed.retain(|sentry| !volley.gone.iter().any(|(id, _)| *id == sentry.id));
+            // No more of one thrower's standing than there may be: their
+            // oldest go, the order they were thrown in.
+            for id in volley.landed.clone() {
+                let Some(by) = self.get(id).map(|sentry| sentry.by) else {
+                    continue;
+                };
+                let theirs: Vec<u32> = self.placed.iter().filter(|sentry| sentry.by == by && sentry.standing).map(|sentry| sentry.id).collect();
+                for old in theirs.iter().take(theirs.len().saturating_sub(SENTRIES_EACH)) {
+                    volley.gone.push((*old, SentryEnd::Crowded));
+                }
+                self.placed.retain(|sentry| !volley.gone.iter().any(|(gone, _)| *gone == sentry.id));
+            }
+            // And each that stands shoots, as soon as it may and there is
+            // anyone in its reach; with nobody there it is ready for the
+            // first to come.
+            for sentry in &mut self.placed {
+                if !sentry.standing {
+                    continue;
+                }
+                sentry.reload = (sentry.reload - dt).max(0.0);
+                if sentry.reload > 0.0 {
+                    continue;
+                }
+                if let Some(seat) = sentry_target(sentry.at(), sentry.team(), standing) {
+                    sentry.reload = SENTRY_EVERY;
+                    volley.shots.push(SentryShot {
+                        id: sentry.id,
+                        by: sentry.by,
+                        from: sentry.at(),
+                        seat,
+                        damage: SENTRY_DAMAGE,
+                    });
+                }
+            }
+            volley
+        }
     }
 
     /// What has happened in a go of [`Outfits::tick`]: who a heal pool has
@@ -5579,6 +5914,46 @@ impl Snare {
     }
 }
 
+/// A sentry thrown in a game of Bridge Wars, on its way or standing where it
+/// came down (since 2026-12-12, [`bridge_wars::Sentries`]): which it is, of
+/// its game's; who threw it, by seat; where it left the hand and where it
+/// comes down ([`bridge_wars::Lob`], as a [`Snare`]'s); when it was thrown,
+/// by the server's clock, in seconds since 1970, which every device has
+/// (the game's `clock`), so that a device that is sent it late has it
+/// standing where it stands and not thrown over again; and how much is left
+/// of it, which its bar over it shows ([`bridge_wars::SENTRY_HEALTH`] whole).
+///
+/// **Sent to the whole room**, from the moment it is thrown until it is
+/// gone (Hajun: "it should always be visible"), and again with its health
+/// whenever that changes; gone as it is broken, falls with what it stood
+/// on, is lost over the void, or is crowded out by its thrower's eleventh.
+/// What it shoots is said apart ([`Tell::Sentried`]).
+#[derive(Component, Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+pub struct Sentry {
+    pub id: u32,
+    pub seat: u8,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub to_x: f32,
+    pub to_y: f32,
+    pub to_z: f32,
+    pub at: f64,
+    pub health: f32,
+}
+
+impl Sentry {
+    /// Its way through the air, as it was `age` seconds after it was
+    /// thrown.
+    pub fn lob(&self, age: f32) -> bridge_wars::Lob {
+        bridge_wars::Lob {
+            from: Vec3::new(self.x, self.y, self.z),
+            to: Vec3::new(self.to_x, self.to_y, self.to_z),
+            age,
+        }
+    }
+}
+
 /// The builder a Bridge Builder has sent off, walking and laying its bridge
 /// (since 2026-11-14; Hajun: "right now, the bridge bot is not visible to
 /// other players, just the bridge that it creates. make your bridgebot
@@ -5648,6 +6023,9 @@ pub enum Use {
     /// down this far from me, in metres (since 2026-12-06,
     /// [`Utility::Snare`]).
     Snare { heading: f32, far: f32 },
+    /// Throw a sentry this way, as a trap is thrown, to come down this far
+    /// from me, in metres (since 2026-12-12, [`Utility::Sentry`]).
+    Sentry { heading: f32, far: f32 },
 }
 
 // ---------------------------------------------------------------- friends
@@ -6122,6 +6500,10 @@ pub mod chat {
         Sword(u8),
         Fireball,
         Dynamite,
+        /// A sentry of the killer's (since 2026-12-12,
+        /// `bridge_wars::Sentries`): its thrower's kill, as a stick of
+        /// dynamite's is.
+        Sentry,
     }
 
     /// Something that has happened in a game of Bridge Wars, for the chat:
@@ -9141,6 +9523,11 @@ pub enum Ask {
     /// Something about land ([`land::Ask`], since 2026-12-06, protocol
     /// 29): what the sign on my plot is to say.
     Land(land::Ask),
+    /// In a game of Bridge Wars, my punch has landed on the sentry numbered
+    /// this ([`Sentry::id`], since 2026-12-12, protocol 34), which is of
+    /// another team than mine: the server takes a blow off it, as off an
+    /// anchor ([`Ask::HitAnchor`]), if I stand near enough it.
+    HitSentry { id: u32 },
 }
 
 /// Someone in a channel of the town who rides in a car someone else
@@ -9340,6 +9727,13 @@ pub enum Tell {
     /// 29): what came of asking for your sign to say something. To
     /// whoever asked.
     Land(land::Tell),
+    /// In a game of Bridge Wars, a sentry of `team`'s standing with its
+    /// foot at (`x`, `y`, `z`) has shot whoever is in `seat` (since
+    /// 2026-12-12, `bridge_wars::Sentries`, protocol 34): told to everyone
+    /// in the game as it happens, for the line to be drawn from it to them,
+    /// as an anchor's laser's is ([`Tell::Zapped`]). What it took comes as
+    /// their health does ([`ArenaRound`]).
+    Sentried { x: f32, y: f32, z: f32, team: u8, seat: u8 },
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -10440,9 +10834,11 @@ mod tests {
         // The item shop: the bridge, three swords, three shields and the
         // things for the buttons, the trap among them at one amethyst
         // (Hajun, 2026-12-06: "make the cost 1 amethyst"; two the day
-        // before).
+        // before), and the sentry at six gold (Hajun, 2026-12-12: "Sentry:
+        // 6 Gold").
         for (ware, cost) in [
             (Ware::Utility(Utility::Snare), (Item::Amethyst, 1)),
+            (Ware::Utility(Utility::Sentry), (Item::Gold, 6)),
             (Ware::Utility(Utility::Dynamite), (Item::Amethyst, 1)),
             (Ware::Bridge, (Item::Silver, 4)),
             (Ware::Sword(1), (Item::Silver, 10)),
@@ -10451,7 +10847,7 @@ mod tests {
             (Ware::Shield(1), (Item::Silver, 24)),
             (Ware::Shield(2), (Item::Gold, 12)),
             (Ware::Shield(3), (Item::Amethyst, 6)),
-            (Ware::Utility(Utility::Fireball), (Item::Silver, 40)),
+            (Ware::Utility(Utility::Fireball), (Item::Silver, 50)),
             (Ware::Utility(Utility::Builder), (Item::Amethyst, 1)),
             (Ware::Utility(Utility::Speed), (Item::Amethyst, 1)),
             (Ware::Utility(Utility::Invisibility), (Item::Amethyst, 2)),
@@ -10488,11 +10884,18 @@ mod tests {
         assert!(price(Ware::Utility(Utility::Dynamite), &sticks, &none).is_some());
         assert_eq!(price(Ware::Utility(Utility::Dynamite), &sticks.holding(Utility::Dynamite, 3), &none), None);
         assert_eq!(bridge_wars::most_held(Utility::Dynamite), 3);
-        // And three traps, as many as lie armed at once.
+        // And three traps, ten of one person's lying at once (Hajun,
+        // 2026-12-12: "can stack up to 3 times, and 10 of each person's
+        // lie at once at most"; three lying until then, as many as were
+        // held); and three sentries, ten of one person's standing.
         let traps = bare.holding(Utility::Snare, 2);
         assert!(price(Ware::Utility(Utility::Snare), &traps, &none).is_some());
         assert_eq!(price(Ware::Utility(Utility::Snare), &traps.holding(Utility::Snare, 3), &none), None);
-        assert_eq!(usize::from(bridge_wars::most_held(Utility::Snare)), bridge_wars::SNARES_EACH);
+        assert_eq!((bridge_wars::most_held(Utility::Snare), bridge_wars::SNARES_EACH), (3, 10));
+        let sentries = bare.holding(Utility::Sentry, 2);
+        assert!(price(Ware::Utility(Utility::Sentry), &sentries, &none).is_some());
+        assert_eq!(price(Ware::Utility(Utility::Sentry), &sentries.holding(Utility::Sentry, 3), &none), None);
+        assert_eq!((bridge_wars::most_held(Utility::Sentry), bridge_wars::SENTRIES_EACH), (3, 10));
         // What is aimed and what is drunk; and of what is drunk, what
         // lasts.
         for utility in Utility::ALL {
@@ -10501,6 +10904,7 @@ mod tests {
         }
         assert!(Utility::Fireball.aimed() && Utility::Builder.aimed() && Utility::Dynamite.aimed() && Utility::Healing.drunk());
         assert!(Utility::Snare.aimed() && !Utility::Snare.lasts());
+        assert!(Utility::Sentry.aimed() && !Utility::Sentry.lasts());
         // The healing potion gives half of one's health back ("instantly
         // heal 50% of your health").
         assert_eq!(bridge_wars::HEALING, 0.5);
@@ -10545,7 +10949,7 @@ mod tests {
         assert!(!buy(Ware::Sword(2), &mut purse, &mut kit, &mut team));
         assert!(buy(Ware::Forge, &mut purse, &mut kit, &mut team) && buy(Ware::Trap, &mut purse, &mut kit, &mut team));
         assert_eq!((purse, team.forge, team.traps), ([9, 0, 0, 0], 1, 1));
-        purse[0] = 100;
+        purse[0] = 120;
         assert!(buy(Ware::Utility(Utility::Fireball), &mut purse, &mut kit, &mut team));
         assert!(buy(Ware::Utility(Utility::Fireball), &mut purse, &mut kit, &mut team));
         assert_eq!((purse[0], kit.slots[0]), (20, Some(Stack { utility: Utility::Fireball, count: 2 })));
@@ -10567,9 +10971,10 @@ mod tests {
             assert_eq!((kit.slot_of(utility), kit.held(utility)), (Some(slot), 1));
         }
         assert_eq!(kit.free_slot(), None);
-        // There are eight kinds and five buttons: with five kinds held,
-        // another is not to be had until a button is empty.
-        assert_eq!(Utility::ALL.len(), UTILITY_SLOTS + 3);
+        // There are nine kinds (the sentry since 2026-12-12) and five
+        // buttons: with five kinds held, another is not to be had until a
+        // button is empty.
+        assert_eq!(Utility::ALL.len(), UTILITY_SLOTS + 4);
         assert_eq!(price(Ware::Utility(Utility::Dynamite), &kit, &none), None);
         assert_eq!(price(Ware::Utility(Utility::Leap), &kit, &none), None);
         let held = purse;
@@ -11124,7 +11529,7 @@ mod tests {
 
     #[test]
     fn a_blast_takes_the_traps_lying_within_it() {
-        use bridge_wars::{BLAST_RADIUS, DYNAMITE_RADIUS, Lob, SNARE_REACH, Snares};
+        use bridge_wars::{DYNAMITE_RADIUS, FIREBALL_PLANKS, Lob, SNARE_REACH, Snares};
         let ground = snare_ground(true);
         let mut snares = Snares::default();
         let near = armed_snare(&mut snares, 1, Vec3::new(2.0, 0.25, 0.0), &ground);
@@ -11148,7 +11553,7 @@ mod tests {
         assert_eq!(snares.blast(Vec3::new(0.0, 0.25, 0.0), DYNAMITE_RADIUS), vec![near, edge, lying]);
         assert_eq!(snares.laid().iter().map(|snare| snare.id).collect::<Vec<_>>(), vec![past, far, flying]);
         // A fireball's burst does as much.
-        assert_eq!(snares.blast(Vec3::new(9.5, 1.0, 0.5), BLAST_RADIUS), vec![far]);
+        assert_eq!(snares.blast(Vec3::new(9.5, 1.0, 0.5), FIREBALL_PLANKS), vec![far]);
         assert_eq!(snares.laid().len(), 2);
     }
 
@@ -11240,27 +11645,30 @@ mod tests {
     }
 
     #[test]
-    fn no_more_than_three_of_one_throwers_traps_lie_armed_at_once() {
+    fn no_more_than_ten_of_one_throwers_traps_lie_armed_at_once() {
         use bridge_wars::{Lob, SNARES_EACH, SnareEnd, Snares};
         let ground = snare_ground(true);
         let nobody = [None; ARENA_SEATS];
         let mut snares = Snares::default();
-        let theirs: Vec<u32> = (0..SNARES_EACH).map(|k| armed_snare(&mut snares, 6, Vec3::new(-10.0 + 4.0 * k as f32, 0.25, 5.0), &ground)).collect();
+        let theirs: Vec<u32> = (0..SNARES_EACH).map(|k| armed_snare(&mut snares, 6, Vec3::new(-18.0 + 4.0 * k as f32, 0.25, 5.0), &ground)).collect();
         let other = armed_snare(&mut snares, 2, Vec3::new(0.0, 0.25, -10.0), &ground);
-        assert_eq!((SNARES_EACH, snares.laid().len()), (3, 4));
-        // A fourth of that thrower's: all four lie until it is armed, and
-        // as it is, the oldest of theirs is gone. Nobody else's is.
-        let fourth = snares.throw(6, Lob::thrown(Vec3::new(10.0, 0.25, 11.0), 0.0, 6.0, 0.25));
+        // Ten since 2026-12-12 (Hajun: "10 of each person's lie at once at
+        // most, a 11th taking the oldest's place"; three until then).
+        assert_eq!((SNARES_EACH, snares.laid().len()), (10, 11));
+        // An eleventh of that thrower's: all eleven lie until it is armed,
+        // and as it is, the oldest of theirs is gone. Nobody else's is.
+        let eleventh = snares.throw(6, Lob::thrown(Vec3::new(19.0, 0.25, 1.0), 0.0, 6.0, 0.25));
         let snapped = loop {
             let snapped = snares.step(SNARE_FRAME, &nobody, &ground);
             if !snapped.armed.is_empty() {
                 break snapped;
             }
-            assert!(snapped.gone.is_empty() && snares.laid().len() == 5);
+            assert!(snapped.gone.is_empty() && snares.laid().len() == 12);
         };
-        assert_eq!(snapped.armed, vec![fourth]);
+        assert_eq!(snapped.armed, vec![eleventh]);
         assert_eq!(snapped.gone, vec![(theirs[0], SnareEnd::Crowded)]);
-        assert_eq!(snares.laid().iter().map(|snare| snare.id).collect::<Vec<_>>(), vec![theirs[1], theirs[2], other, fourth]);
+        let kept: Vec<u32> = theirs[1..].iter().copied().chain([other, eleventh]).collect();
+        assert_eq!(snares.laid().iter().map(|snare| snare.id).collect::<Vec<_>>(), kept);
         assert!(snares.laid().iter().all(|snare| snare.armed()));
         assert!(snares.step(SNARE_FRAME, &nobody, &ground).gone.is_empty());
     }
@@ -11298,6 +11706,248 @@ mod tests {
         assert_eq!(postcard::from_bytes::<Use>(&used).unwrap(), Use::Snare { heading: 1.0, far: 6.0 });
         let told = postcard::to_allocvec(&Tell::Snapped { seat: 4 }).unwrap();
         assert!(matches!(postcard::from_bytes::<Tell>(&told).unwrap(), Tell::Snapped { seat: 4 }));
+    }
+
+    /// Throws a sentry for whoever is in `by`, to stand at `spot`, and goes
+    /// on until it stands there, with nobody about: which it is.
+    fn standing_sentry(sentries: &mut bridge_wars::Sentries, by: usize, spot: Vec3, ground: &dyn Fn(Vec2) -> Option<f32>) -> u32 {
+        let lob = bridge_wars::Lob::thrown(Vec3::new(spot.x, spot.y, spot.z + 6.0), 0.0, 6.0, spot.y);
+        assert!(lob.to.distance(spot) < 1e-3, "{:?}", lob.to);
+        let id = sentries.throw(by, lob);
+        for _ in 0..240 {
+            if sentries.step(SNARE_FRAME, &[], ground).landed.contains(&id) {
+                return id;
+            }
+        }
+        panic!("the sentry never came down");
+    }
+
+    /// Which sentries there are, in the order they were thrown.
+    fn sentry_ids(sentries: &bridge_wars::Sentries) -> Vec<u32> {
+        sentries.placed().iter().map(|sentry| sentry.id).collect()
+    }
+
+    #[test]
+    fn a_sentry_stands_where_it_comes_down_and_shoots_the_nearest_of_another_team_every_second_and_a_half() {
+        use bridge_wars::{Lob, SENTRY_DAMAGE, SENTRY_EVERY, SENTRY_HEALTH, SENTRY_REACH, SENTRY_SETS, Sentries, SentryShot};
+        let ground = snare_ground(true);
+        // Thrown north, 6 m, by seat 0, of team 0, to stand at (0, 2).
+        let lob = Lob::thrown(Vec3::new(0.0, 0.25, 8.0), 0.0, 6.0, 0.25);
+        let foot = lob.to;
+        let mut sentries = Sentries::default();
+        let id = sentries.throw(0, lob);
+        // Seat 1, of team 1, 6 m from where it comes down; seat 2, of team
+        // 2, nearer but higher over it than it reaches; seat 3, of team 3,
+        // a little past its reach; seat 4, its thrower's teammate, at its
+        // foot; and a zombie, nearest of all.
+        let standing = [
+            (1, Vec3::new(0.0, 0.25, -4.0)),
+            (2, Vec3::new(1.0, 0.25 + 4.5, 2.0)),
+            (3, Vec3::new(0.0, 0.25, 2.0 - SENTRY_REACH - 0.1)),
+            (4, Vec3::new(0.5, 0.25, 2.0)),
+            (ARENA_SEATS + 1, Vec3::new(0.0, 0.25, 1.0)),
+        ];
+        let (mut flown, mut landed, mut shots) = (0.0, None, Vec::new());
+        while flown < lob.secs() + SENTRY_SETS + 3.0 * SENTRY_EVERY + 0.2 {
+            let volley = sentries.step(SNARE_FRAME, &standing, &ground);
+            flown += SNARE_FRAME;
+            assert!(volley.gone.is_empty());
+            if !volley.landed.is_empty() {
+                assert_eq!(volley.landed, vec![id]);
+                landed = Some(flown);
+            }
+            if landed.is_none() {
+                assert!(!sentries.get(id).expect("in the air").standing);
+            }
+            shots.extend(volley.shots.into_iter().map(|shot| (flown, shot)));
+        }
+        // Down when its throw says, and whole.
+        let landed = landed.expect("it came down");
+        assert!((landed - lob.secs()).abs() <= SNARE_FRAME + 1e-4, "down after {landed} s");
+        let sentry = *sentries.get(id).expect("it stands");
+        assert!(sentry.standing && sentry.health == SENTRY_HEALTH && sentry.at() == foot && sentry.team() == 0);
+        // Its first shot half a second after it came down, and one every
+        // second and a half after that, each at the one of another team in
+        // its reach, for 8 (Hajun: "every 1.5s, 8 dmg").
+        assert_eq!(shots.len(), 4, "{shots:?}");
+        for (k, (when, shot)) in shots.iter().enumerate() {
+            let due = landed + SENTRY_SETS + k as f32 * SENTRY_EVERY;
+            assert!((when - due).abs() <= 2.0 * SNARE_FRAME + 1e-4, "shot {k} at {when} s, due at {due}");
+            assert_eq!(*shot, SentryShot { id, by: 0, from: foot, seat: 1, damage: SENTRY_DAMAGE });
+        }
+        assert_eq!((SENTRY_HEALTH, SENTRY_EVERY, SENTRY_DAMAGE), (50.0, 1.5, 8.0));
+        // With nobody it may shoot it shoots nobody, and is ready for the
+        // first who comes: at once.
+        let teammate = [(4, Vec3::new(0.5, 0.25, 2.0))];
+        for _ in 0..200 {
+            assert!(sentries.step(SNARE_FRAME, &teammate, &ground).shots.is_empty());
+        }
+        let comes = [teammate[0], (3, Vec3::new(0.0, 0.25, 2.0 - SENTRY_REACH + 0.1))];
+        let seats = |volley: bridge_wars::Volley| volley.shots.iter().map(|shot| shot.seat).collect::<Vec<_>>();
+        assert_eq!(seats(sentries.step(SNARE_FRAME, &comes, &ground)), [3]);
+        // Of two in its reach, the nearer.
+        for _ in 0..100 {
+            sentries.step(SNARE_FRAME, &[], &ground);
+        }
+        let two = [(3, Vec3::new(0.0, 0.25, -5.0)), (7, Vec3::new(2.0, 0.25, 0.0))];
+        assert_eq!(seats(sentries.step(SNARE_FRAME, &two, &ground)), [7]);
+    }
+
+    #[test]
+    fn a_sentry_takes_blows_and_blasts_of_other_teams_and_is_gone_at_none() {
+        use bridge_wars::{
+            BLAST_RADIUS, DAMAGE, DYNAMITE_DAMAGE, DYNAMITE_RADIUS, FIREBALL_DAMAGE, HURT_TIME, Lob, SENTRY_HEALTH, SENTRY_RADIUS, Sentries,
+        };
+        let ground = snare_ground(true);
+        let spot = Vec3::new(2.0, 0.25, 0.0);
+        let mut sentries = Sentries::default();
+        // Thrown by seat 1, of team 1.
+        let id = standing_sentry(&mut sentries, 1, spot, &ground);
+        let left = |sentries: &Sentries, id: u32| sentries.get(id).map(|sentry| sentry.health);
+        let reel = |sentries: &mut Sentries| {
+            for _ in 0..=(HURT_TIME / SNARE_FRAME).ceil() as usize {
+                sentries.step(SNARE_FRAME, &[], &ground);
+            }
+        };
+        // A blow of its own team's takes nothing; one of another team's
+        // does, and no other until it has stopped reeling, as a body's.
+        assert_eq!(sentries.strike(id, 1, DAMAGE), None);
+        assert_eq!(sentries.strike(id, 0, DAMAGE), Some(false));
+        assert_eq!(sentries.strike(id, 2, DAMAGE), None, "still reeling");
+        assert_eq!(left(&sentries, id), Some(SENTRY_HEALTH - DAMAGE));
+        // Reached from within a blow of it, counting its width.
+        let sentry = *sentries.get(id).expect("it stands");
+        assert!(sentry.in_reach(Vec2::new(2.0 + 2.0 + SENTRY_RADIUS - 0.05, 0.0), 2.0));
+        assert!(!sentry.in_reach(Vec2::new(2.0 + 2.0 + SENTRY_RADIUS + 0.05, 0.0), 2.0));
+        // A blast of its own team's takes nothing; a fireball's of another
+        // team's, its blast reaching any of it, takes as much as off a
+        // body; past that, or far under it, nothing.
+        assert!(sentries.blast(spot, BLAST_RADIUS, 1, FIREBALL_DAMAGE).is_empty());
+        let edge = spot + Vec3::new(BLAST_RADIUS + SENTRY_RADIUS - 0.05, 0.0, 0.0);
+        assert_eq!(sentries.blast(edge, BLAST_RADIUS, 2, FIREBALL_DAMAGE), vec![(id, false)]);
+        assert_eq!(left(&sentries, id), Some(SENTRY_HEALTH - DAMAGE - FIREBALL_DAMAGE));
+        assert!(sentries.blast(edge + Vec3::X * 0.1, BLAST_RADIUS, 2, FIREBALL_DAMAGE).is_empty());
+        assert!(sentries.blast(spot - Vec3::Y * 8.0, DYNAMITE_RADIUS, 2, DYNAMITE_DAMAGE).is_empty());
+        // A stick of dynamite's breaks it, and it is gone.
+        assert_eq!(sentries.blast(spot, DYNAMITE_RADIUS, 3, DYNAMITE_DAMAGE), vec![(id, true)]);
+        assert!(sentries.get(id).is_none() && sentries.placed().is_empty());
+        // Five blows of a bare fist break one (Hajun: "it should have
+        // 50hp").
+        let second = standing_sentry(&mut sentries, 1, spot, &ground);
+        let mut blows = 0;
+        loop {
+            blows += 1;
+            match sentries.strike(second, 2, DAMAGE) {
+                Some(true) => break,
+                Some(false) => reel(&mut sentries),
+                None => panic!("blow {blows} did not take"),
+            }
+        }
+        assert_eq!(blows, 5);
+        assert!(sentries.get(second).is_none());
+        // One in the air takes nothing, nor does one that is not there.
+        let flying = sentries.throw(1, Lob::thrown(Vec3::new(2.0, 0.25, 6.0), 0.0, 6.0, 0.25));
+        assert_eq!(sentries.strike(flying, 0, DAMAGE), None);
+        assert!(sentries.blast(spot, DYNAMITE_RADIUS, 0, DYNAMITE_DAMAGE).is_empty());
+        assert_eq!(left(&sentries, flying), Some(SENTRY_HEALTH));
+        assert_eq!(sentries.strike(flying + 100, 0, DAMAGE), None);
+    }
+
+    #[test]
+    fn a_sentry_stands_on_a_bridge_and_falls_with_it_and_one_thrown_at_nothing_is_lost() {
+        use bridge_wars::{Lob, Sentries, SentryEnd};
+        let (standing, taken) = (snare_ground(true), snare_ground(false));
+        // One on a plank of a bridge (Hajun: "can be placed on bridge"),
+        // and one on the land the bridge leaves.
+        let on_plank = Vec3::new(25.0, nav::PLANK_TOP, 0.0);
+        let mut sentries = Sentries::default();
+        let bridge = standing_sentry(&mut sentries, 0, on_plank, &standing);
+        let land = standing_sentry(&mut sentries, 0, Vec3::new(18.0, 0.25, 0.0), &standing);
+        assert!(sentries.step(SNARE_FRAME, &[], &standing).gone.is_empty());
+        // The plank goes: the sentry on it goes with it, and the other
+        // stands.
+        assert_eq!(sentries.step(SNARE_FRAME, &[], &taken).gone, vec![(bridge, SentryEnd::Fell)]);
+        assert_eq!(sentry_ids(&sentries), vec![land]);
+        // One thrown out over the void is lost as it comes down, never
+        // having stood.
+        let lob = Lob::thrown(Vec3::new(0.0, 0.25, -18.0), 0.0, 6.0, 0.25);
+        let lost = sentries.throw(4, lob);
+        let mut flown = 0.0;
+        let gone = loop {
+            let volley = sentries.step(SNARE_FRAME, &[], &standing);
+            flown += SNARE_FRAME;
+            assert!(volley.landed.is_empty() && flown < 5.0);
+            if !volley.gone.is_empty() {
+                break volley.gone;
+            }
+        };
+        assert_eq!(gone, vec![(lost, SentryEnd::Lost)]);
+        assert!((flown - lob.secs()).abs() <= SNARE_FRAME + 1e-4);
+        assert_eq!(sentry_ids(&sentries), vec![land]);
+    }
+
+    #[test]
+    fn no_more_than_ten_of_one_throwers_sentries_stand_at_once() {
+        use bridge_wars::{Lob, SENTRIES_EACH, Sentries, SentryEnd};
+        let ground = snare_ground(true);
+        let mut sentries = Sentries::default();
+        let theirs: Vec<u32> = (0..SENTRIES_EACH).map(|k| standing_sentry(&mut sentries, 6, Vec3::new(-18.0 + 4.0 * k as f32, 0.25, 5.0), &ground)).collect();
+        let other = standing_sentry(&mut sentries, 2, Vec3::new(0.0, 0.25, -10.0), &ground);
+        // Hajun: "10 of each person's lie at once at most, a 11th taking
+        // the oldest's place".
+        assert_eq!((SENTRIES_EACH, sentries.placed().len()), (10, 11));
+        // An eleventh of that thrower's: all eleven stand until it comes
+        // down, and as it does, the oldest of theirs is gone. Nobody
+        // else's is.
+        let eleventh = sentries.throw(6, Lob::thrown(Vec3::new(19.0, 0.25, 1.0), 0.0, 6.0, 0.25));
+        let volley = loop {
+            let volley = sentries.step(SNARE_FRAME, &[], &ground);
+            if !volley.landed.is_empty() {
+                break volley;
+            }
+            assert!(volley.gone.is_empty() && sentries.placed().len() == 12);
+        };
+        assert_eq!(volley.landed, vec![eleventh]);
+        assert_eq!(volley.gone, vec![(theirs[0], SentryEnd::Crowded)]);
+        let kept: Vec<u32> = theirs[1..].iter().copied().chain([other, eleventh]).collect();
+        assert_eq!(sentry_ids(&sentries), kept);
+        assert!(sentries.step(SNARE_FRAME, &[], &ground).gone.is_empty());
+    }
+
+    #[test]
+    fn what_is_sent_of_a_sentry_is_small_and_comes_back_as_it_went() {
+        let lob = bridge_wars::Lob::thrown(Vec3::new(3.0, 0.25, 130.0), 0.4, 7.0, 0.24);
+        let thrown = Sentry {
+            id: 70_000,
+            seat: 5,
+            x: lob.from.x,
+            y: lob.from.y,
+            z: lob.from.z,
+            to_x: lob.to.x,
+            to_y: lob.to.y,
+            to_z: lob.to.z,
+            at: 1_794_000_000.25,
+            health: 42.0,
+        };
+        let sent = postcard::to_allocvec(&thrown).unwrap();
+        assert!(sent.len() <= 41, "{} bytes", sent.len());
+        assert_eq!(postcard::from_bytes::<Sentry>(&sent).unwrap(), thrown);
+        // A device that has it late has its way through the air as old as
+        // it is by then.
+        let late = thrown.lob(0.3);
+        assert_eq!((late.from, late.to, late.age), (lob.from, lob.to, 0.3));
+        // Throwing one, a blow at one, and a shot of one's.
+        let used = postcard::to_allocvec(&Use::Sentry { heading: 1.0, far: 6.0 }).unwrap();
+        assert_eq!(postcard::from_bytes::<Use>(&used).unwrap(), Use::Sentry { heading: 1.0, far: 6.0 });
+        let hit = postcard::to_allocvec(&Ask::HitSentry { id: 70_000 }).unwrap();
+        assert!(matches!(postcard::from_bytes::<Ask>(&hit).unwrap(), Ask::HitSentry { id: 70_000 }));
+        let told = postcard::to_allocvec(&Tell::Sentried { x: 1.0, y: 0.25, z: -3.0, team: 2, seat: 5 }).unwrap();
+        assert!(matches!(
+            postcard::from_bytes::<Tell>(&told).unwrap(),
+            Tell::Sentried { x: 1.0, y: 0.25, z: -3.0, team: 2, seat: 5 }
+        ));
+        let killed = postcard::to_allocvec(&chat::Feed::Killed { seat: 3, by: 5, with: chat::Weapon::Sentry }).unwrap();
+        assert_eq!(postcard::from_bytes::<chat::Feed>(&killed).unwrap(), chat::Feed::Killed { seat: 3, by: 5, with: chat::Weapon::Sentry });
     }
 
     #[test]
