@@ -19,20 +19,18 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-12: `PROTOCOL_VERSION` 35 in git since later on
-2026-12-12 (Knock Off's ice, below; 34 since the afternoon, Mars as
-Hajun changed it, and the Sentry of that evening), **in no APK and not
-deployed yet**, Hajun wanting all of it in APK 90: APK 90 and the deploy
-come next. The VM runs 33 (since 2026-12-12:
-Bridge Wars on two maps, below; so **APK 88 and older are told to
-update**),
-**APK 89** (`versionCode`, built 01:57 on 2026-12-12 here, not put on a
-phone from here, `docs/building.md`), pushed first at Hajun's word, and
-the server deployed at 17:28:43 UTC on 2026-12-11 (02:28 on 2026-12-12
-here, once the two playing had left) with everything in `server/` and
-`shared/`, another session's uncommitted Knock Off work among it
-(`docs/online.md`; the binary before kept as `.prev-2026-12-12-32`, the
-database dumped to `before-33-2026-12-12.dump`); before it at 12:56:00
+As of 2026-12-12: `PROTOCOL_VERSION` 35 (since the evening of
+2026-12-12: Mars as Hajun changed it, the Sentry and Knock Off's ice,
+below; so **APK 89 and older are told to update**), **APK 90**
+(`versionCode`, built 19:34 on 2026-12-12 here, not put on a phone from
+here, `docs/building.md`), and the server deployed at 10:45:39 UTC on
+2026-12-12 (19:45 here, nobody connected) with everything in `server/`
+and `shared/`, another session's uncommitted Knock Off work of
+2026-12-10 among it with that evening's fix (`docs/online.md`; the
+binary before kept as `.prev-2026-12-12-33`, the database dumped to
+`before-35-2026-12-12.dump`); before it at 17:28:43 UTC on 2026-12-11
+(02:28 on 2026-12-12 here; `.prev-2026-12-12-32`,
+`before-33-2026-12-12.dump`), at 12:56:00
 UTC on 2026-12-11 (21:56 here, before season 2 closed at 15:00 UTC;
 `.prev-2026-12-11-31`, `before-32-2026-12-11.dump`) and at 12:15:39 UTC
 on 2026-12-08
@@ -40,22 +38,23 @@ on 2026-12-08
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-08-30` and the database dumped before it
 (`/var/backups/roundtown/before-31-2026-12-08.dump`). **All of it
-committed and pushed, up to APK 89**, but
+committed and pushed, up to APK 90**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
-iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's asks of later that evening** (protocol 35, committed, for APK
-90 and its deploy, **not seen on a phone**): every break of Knock Off's
+iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`), and the
+Sentry's model (`assets/sentry.glb`, in APK 90 from the tree):
+**Hajun's asks of later that evening** (protocol 35, APK 90, deployed,
+**not seen on a phone**): every break of Knock Off's
 ice at least a fifth of it, and its computer's players judging a move as
 they mean it too (`docs/knock-off.md`); shadows on as the game comes
-(`docs/town-hud.md`). Before them, **Hajun's asks of the evening of 2026-12-12** (protocol 34, committed,
-in no APK yet, not deployed, **not seen on a phone**): Bridge Wars' sentry,
+(`docs/town-hud.md`). Before them, **Hajun's asks of the evening of 2026-12-12** (APK 90, deployed,
+**not seen on a phone**): Bridge Wars' sentry,
 thrown and standing until broken, shooting whoever of another team
 comes near, used by the computer's players too; ten of one person's
 traps at once; a fireball 50 silver, its blast 4 m and its hole in a
 bridge 5 m round (`docs/bridge-wars.md`). Before them, **Hajun's ask of
-the afternoon of 2026-12-12** (protocol 34, committed, in no APK yet,
-not deployed): Mars as he changed it, its teams' islands
+the afternoon of 2026-12-12** (APK 90, deployed, **not seen on a
+phone**): Mars as he changed it, its teams' islands
 and the smaller ones 10 m further out, the middle a tenth bigger, and a
 landing with a rock on it between the middle and each smaller island,
 which the computer's players go over and jump back from rather than step

@@ -7,6 +7,60 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 35 deployed (10:45:39 UTC on 2026-12-12, 19:45 here)
+
+Hajun's asks of 2026-12-12: Mars as he changed it (the entries of that
+afternoon at the tops of `docs/bridge-wars.md` and
+`docs/bridge-wars-map.md`; his "then build apk and push to git and
+deploy"), the Sentry, ten traps and the fireball of that evening
+(`docs/bridge-wars.md`), and Knock Off's ice of later that evening
+(`docs/knock-off.md`), all of it in APK 90 at his word to the other
+sessions ("include in the apk 90", "ye include it"; `docs/building.md`).
+
+- **Protocol 35**: APK 89 and older are told to update and stay offline
+  until APK 90 is on the phone. 34 (Mars, the Sentry) never ran on the
+  VM; 35 is Knock Off's ice, whose every break an app of 34 would draw
+  otherwise.
+- **Built from a copy** of `a86d664`, written out through an index of
+  its own, its 804 files checked against the commit by hash, and laid
+  over it the six files of another session's Knock Off work of
+  2026-12-10, deployed since then and still not committed, `computer.rs`
+  with that session's fix of that evening (each the same, by sha256, as
+  that session listed them; `floe.rs` the committed one): so online
+  Knock Off's computer players are those of 2026-12-10 with the fix,
+  offline (APK 90) the committed ones with it. In that copy
+  `roundtown_net`'s 414 pass (the commit's 411 and the 2026-12-10 work's
+  three) and the server's 208. In release for the VM, `1f60a0a0`.
+- **A trap on the way**: the copy's first run of its tests compiled
+  nothing and ran the clean copy's (`docs/building.md`, APK 90): cargo
+  names a workspace crate's build by its path within the workspace, so
+  that two copies built into one `target/` share it, and judges it by its
+  files' times, the overlay's kept from 2026-12-10 by `cp -p` and the
+  rest written before that build. Touched and run again: the 414. The
+  build for the VM had compiled both crates from the copy (its log says
+  so).
+- **Before**: nobody connected since 09:27:18 UTC (bunnihihi and helpme
+  had played Knock Off; a seat dropped at 05:32 and taken again leaves a
+  join with no "left" line, so the joins outnumber the leaves by one);
+  the binary running (`1e9507fb`) kept as
+  `roundtown-server.prev-2026-12-12-33`; the database dumped to
+  `/var/backups/roundtown/before-35-2026-12-12.dump` (72,585 bytes);
+  `/etc/roundtown/env` read for the knobs only tests may use and for
+  `RT_ARENA_MAP`: none.
+- **Deployed** at 10:45:39 UTC: "8 accounts", "4 bags kept", "5 ratings
+  and 9 season titles kept, the last season closed Some(2)", "the tables
+  are in season 3, the clock in season 3 (which ends in 188061 s)", at
+  15:00 UTC on 2026-12-14; nothing else in its log but its usual lines,
+  no warning and no error.
+- **After**: this PC's own account online from the desktop build of
+  protocol 35, hidden: "똥#3690 joined, in Town(0)" 19 s after the
+  restart, the town's clock the server's to within 15 ms, standing before
+  its plot with its coins and gems; and gone again. No game played on the
+  VM yet: neither map of Bridge Wars with the Sentry, nor Knock Off's new
+  ice.
+- **Rolling back** to `.prev-2026-12-12-33` gives protocol 33, which APK
+  90 cannot play: APK 89 would have to go back on the phones with it.
+
 ## The server of protocol 33 deployed (17:28:43 UTC on 2026-12-11, 02:28 on the 12th here)
 
 Hajun's asks of the evening of 2026-12-11 (the entry of that night at the

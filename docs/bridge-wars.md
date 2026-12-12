@@ -282,9 +282,9 @@ holds for the arena now.
   them left with no way home jumps for ground a jump off before it would
   step off** (Hajun: "i modified pvptownmap2. adjust the map setings,
   minimap, and ai bots accordingly. then build apk and push to git and
-  deploy"). Protocol 34, committed before APK 90 and the deploy, which
-  wait on another session's Sentry, Hajun wanting it in that APK too
-  (`docs/building.md` and `docs/online.md` once they are done). The map,
+  deploy"). Committed as protocol 34 and gone out in APK 90 and the
+  deploy of that evening (10:45:39 UTC) with the Sentry and Knock Off's
+  ice, protocol 35 (`docs/building.md`, `docs/online.md`). The map,
   its settings, the minimap and the bots' grid:
   `docs/bridge-wars-map.md`, its top entry.
   - **How the computer's players go about it** (`bots::Tactics::MARS`,
@@ -354,8 +354,11 @@ holds for the arena now.
     whole games on Mars three times, before the jump, where they got
     nowhere and after; the town's whole-games test. In a clean copy of
     this commit, without either: `roundtown_net`'s 405 pass and the
-    server's 206. Not yet: a game watched on the desktop, nor anything on a
-    phone (APK 90 to come).
+    server's 206. On APK 90's commit (`a86d664`), a game of the
+    computer's watched on Mars offline, hidden, for 210 s: the islands,
+    the landings with their rocks and the dome drawn, the minimap's whole
+    map inside its frame, bridges to the middle from several sides,
+    nothing wrong in the log. Not seen on a phone.
 
 - **On 2026-12-12 a fireball costs 50 silver, its blast reaches 4 m, and
   it holes a bridge 5 m round, too long to jump** (Hajun: "small update

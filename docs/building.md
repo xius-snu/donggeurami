@@ -7,6 +7,69 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 90: Mars as Hajun changed it, the Sentry, Knock Off's ice and shadows on; built from a clean copy of the commit
+
+2026-12-12, 19:34 here (10:34 UTC), at Hajun's "then build apk and push
+to git and deploy" (Mars) and his words to the other sessions to have
+theirs in it: "add sentry item ... and include in the apk 90", "ye
+include it" (Knock Off's ice), "include it in the build when the other
+session is finished" (shadows). What is in it: the entries of 2026-12-12
+at the tops of `docs/bridge-wars.md` (Mars as he changed it; the Sentry,
+ten traps, the fireball), `docs/bridge-wars-map.md`, `docs/knock-off.md`
+(every break at least a fifth of the ice) and `docs/town-hud.md` (shadows
+on as the game comes); protocol 35.
+
+- **Three sessions, four commits, one APK and one deploy**: `63b664d`
+  (Mars), `87c2075` (the Sentry), `e1d7812` (shadows), `a86d664` (the
+  ice), each its own session's lines alone, one on another; one build at
+  a time.
+- **Built from a clean copy of `a86d664`**, written out through an index
+  of its own (never the shared one), its 804 files checked against the
+  commit by hash; and, Gradle packing the tree's `assets/`, what of it
+  git does not have copied in (175 files: the sounds, the cars, Hajun's
+  `assets/sentry.glb`, out of git until he says where it comes from, and
+  the `.blend`, `.blend1` and `.original` files the APK leaves out), so
+  that its tests ran on what the APK is made of. The tree has another
+  session's Knock Off work of 2026-12-10, still not committed: the
+  copy's is the commit's, so offline the computer's players of Knock
+  Off are the committed ones with that evening's fix, online the
+  server's of 2026-12-10 with it (`docs/online.md`).
+- **Tested in that copy**: the game's 782 (with the commit's
+  `src/knock_off.rs`, which no run in the tree had), `roundtown_net`'s
+  411 and the server's 208 pass; the iPhone's type-check passes, in a
+  folder of its own (2 m 33 s: the one under TEMP had lost a build
+  script's output, and the Sentry's session deleted it).
+- **Watched on the desktop**, hidden, from a copy of it with a throwaway
+  module for pictures: a game of the computer's on Mars, offline, by
+  day, for 210 s: the islands, the landings with their rocks, the dome,
+  the minimap's whole map inside its frame, bridges to the middle from
+  several sides, purchases and kills in the chat, nothing wrong in the
+  log; shadows on, the scratch profile having no `graphics.json`.
+- `versionCode` 90, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 4 m 14 s
+  (`release-android`), stripped from 209,722,192 bytes to 113,374,000
+  (289,856 more than APK 89's), `GameActivity_onCreate` in it and all
+  eleven `MainActivity` natives the Java declares; `mars.nav` and
+  `arena.nav` (`RTNAV4`) in it; none of the throwaway code.
+- Gradle 20 s. **144,614,892 bytes**, 1,216 entries; the library equal
+  to the stripped one; 324 of the game's files under `assets/` (and
+  Gradle's two `dexopt` profiles), each equal byte for byte to the one
+  on disk; new since APK 89, `assets/sentry.glb`, changed,
+  `pvptownmap2.glb` (Hajun's export of 15:28), and nothing gone; no
+  `.blend`; `assets/`, 652 files, hashed the same before Gradle and
+  after.
+- **For whoever builds in the tree next**: the copies' builds (the
+  game's and its tests, the Android library, the server's for the VM and
+  its tests) went into the repository's `target/` under the names the
+  tree's own have, and cargo takes one copy's build for another's when
+  the files it reads are older than that build (`docs/online.md`, the
+  deploy's trap): `src/lib.rs`, `shared/src/lib.rs` and
+  `server/src/main.rs` were touched after.
+- The four commits pushed when the APK was made; this entry after the
+  deploy, with `build.gradle`, `CLAUDE.md`'s status and
+  `docs/online.md`'s entry.
+- **Not installed on a phone from here**: none was attached.
+
 ## APK 89: Bridge Wars on two maps, and the bench and the planter; built from a clean copy, pushed before the deploy
 
 2026-12-12, 01:57 here (16:57 UTC on 2026-12-11), at Hajun's "build and
