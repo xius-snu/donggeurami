@@ -54,9 +54,9 @@
 //! the moon's by night: one is always under the horizon, and its light out,
 //! when the other is up. So the night costs no more light than the day, and
 //! the day no more than it did when the sun stood still: two directional
-//! lights, the key and the fill. They cast no shadows unless the settings'
-//! Graphics tab says so ([`cast_shadows`], `settings::Graphics`, off as the
-//! game comes).
+//! lights, the key and the fill. The key casts shadows unless the settings'
+//! Graphics tab says not ([`cast_shadows`], `settings::Graphics`, on as the
+//! game comes since 2026-12-12, and off from 2026-10-03 until then).
 //!
 //! Nothing here is written to that has not changed: the sky is worked out
 //! afresh [`STEP`] seconds at a time, and only what came out different from
@@ -804,10 +804,10 @@ fn setup_sky(sky: Res<Sky>, graphics: Res<Graphics>, mut commands: Commands, mut
 }
 
 /// The sun's and the moon's shadows, on or off as the settings' Graphics
-/// tab has them (`settings::Graphics`; off as the game comes, as they have
-/// been since 2026-10-03, when Hajun asked to see how much cooler the
-/// phone ran without them): with them off Bevy makes no shadow maps at
-/// all.
+/// tab has them (`settings::Graphics`; on as the game comes since
+/// 2026-12-12, Hajun's, and off from 2026-10-03, when he asked to see how
+/// much cooler the phone ran without them, until then): with them off
+/// Bevy makes no shadow maps at all.
 fn cast_shadows(graphics: Res<Graphics>, mut keys: Query<&mut DirectionalLight, With<KeyLight>>) {
     for mut light in &mut keys {
         if light.shadow_maps_enabled != graphics.shadows {

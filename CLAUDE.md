@@ -43,7 +43,9 @@ committed and pushed, up to APK 89**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's asks of the evening of 2026-12-12** (protocol 34, committed,
+**Hajun's ask of later that evening** (committed, for APK 90, **not
+seen on a phone**): shadows on as the game comes (`docs/town-hud.md`).
+Before it, **Hajun's asks of the evening of 2026-12-12** (protocol 34, committed,
 in no APK yet, not deployed, **not seen on a phone**): Bridge Wars' sentry,
 thrown and standing until broken, shooting whoever of another team
 comes near, used by the computer's players too; ten of one person's
@@ -351,9 +353,10 @@ to try again.
   apply exposure to `emissive`: a glow is so many times its colour.
 - Lights are clustered on the CPU on every platform
   (`cluster_lights_on_the_cpu`), into one cell while no lamp is lit and
-  Bevy's own grid while any is (`lamps::cells`). Shadows are off unless
-  the settings' Graphics tab has them on (`settings::Graphics`,
-  `sky::cast_shadows`; off as the game comes, since 2026-10-03). No real
+  Bevy's own grid while any is (`lamps::cells`). Shadows are on unless
+  the settings' Graphics tab has them off (`settings::Graphics`,
+  `sky::cast_shadows`; on as the game comes since 2026-12-12, Hajun's,
+  and off from 2026-10-03, his phone running hot, until then). No real
   mirrors: every camera gets its own shadow maps.
 - **The world is drawn in one pass** (`src/pass.rs`, `ONE_PASS`; since
   2026-11-15, not yet seen on a phone): the solid things, then the
@@ -1067,9 +1070,10 @@ to try again.
   or a sword's swing, a step as each leg comes to its furthest
   (`WalkCycle::phase`) and as you come down out of the air, what you pick
   up, a fireball thrown, a bus running you over; their files out of git too.
-- Settings (`src/settings.rs`): Graphics (since 2026-12-02) has Shadows,
-  off as the game comes, and Clouds, on (`settings::Graphics`, kept in
-  `graphics.json`; `docs/town-hud.md`); Controls is empty; Audio
+- Settings (`src/settings.rs`): Graphics (since 2026-12-02) has Shadows
+  and Clouds, both on as the game comes (Shadows since 2026-12-12,
+  Hajun's; off until then) (`settings::Graphics`, kept in
+  `graphics.json` once either is pressed; `docs/town-hud.md`); Controls is empty; Audio
   (since 2026-12-01) chooses the music by arrows either side of its name
   (the file's, `sound::TRACKS`) and has a bar each, dragged 0 to 100%, for
   the music and the sound effects (`sound::Audio`, kept in `audio.json`;

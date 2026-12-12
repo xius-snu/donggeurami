@@ -2,7 +2,8 @@
 //! each kind (Hajun, 2026-10-31: "a setting icon in top right corner ... a
 //! semi transparent greyish rectangular popup which will have all sorts of
 //! different useful settings"): Graphics (since 2026-12-02, [`graphics`]:
-//! shadows, off as the game comes, and clouds, on); Controls, with nothing in it
+//! shadows and clouds, both on as the game comes, shadows since 2026-12-12
+//! and off until then); Controls, with nothing in it
 //! yet; Audio (since 2026-12-01; Hajun: "put an audio panel maybe right side
 //! of controls. and put a music selector, and put a music volume and a sound
 //! effects bar that u can drag from 0~100%"), with the music chosen by the
@@ -1183,16 +1184,16 @@ mod tests {
     }
 
     #[test]
-    fn the_graphics_tab_is_first_and_its_rows_fit_with_shadows_off_as_the_game_comes() {
+    fn the_graphics_tab_is_first_and_its_rows_fit_with_shadows_on_as_the_game_comes() {
         assert_eq!((Tab::default(), Tab::ALL[0]), (Tab::Graphics, Tab::Graphics));
         let within = window::WIDTH - 2.0 * window::PAD;
         // What it is and the line about it, and the button, on a row; and
         // its two rows under the tabs.
         assert!(SWITCH_WIDTH + 2.2 + within / 2.0 < within);
         assert!(window::TAB_HEIGHT + 1.2 + 2.0 * window::ROW < window::HEIGHT - 2.0 * window::PAD);
-        // Shadows off as the game comes and the clouds on, and a button
-        // says which it is.
-        assert!(!Graphics::default().shadows && Graphics::default().clouds);
+        // Shadows on as the game comes (since 2026-12-12, Hajun's) and the
+        // clouds on, and a button says which it is.
+        assert!(Graphics::default().shadows && Graphics::default().clouds);
         assert_eq!(switch(true).1, Look::Yes);
         assert_eq!(switch(false).1, Look::Quiet);
         assert_ne!(switch(true).0, switch(false).0);

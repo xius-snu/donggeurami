@@ -2,16 +2,19 @@
 //! sky's new look: "if there is something that you think would make graphic
 //! rly well but it slightly impacts performance, then you can still add it
 //! but put it as a on/off option on the graphics setting"): what is worth
-//! having drawn and costs the phone more to draw, each off as the game
-//! comes, chosen on this device and kept on it (`graphics.json`, beside
-//! `audio.json`).
+//! having drawn and costs the phone more to draw, each to be turned off,
+//! chosen on this device and kept on it (`graphics.json`, beside
+//! `audio.json`, written only once something is pressed there).
 //!
 //! **Shadows**: the sun's by day and the moon's by night (`sky::cast_shadows`).
 //! They were on until 2026-10-03, when Hajun asked to see how much cooler
 //! the phone ran without them, and off for everyone since: two shadow maps
 //! are the whole shadow-casting world drawn twice more every frame, the
 //! costliest single thing the game ever drew (`RENDERING.md`, "Measuring
-//! performance on the phone"). Off as the game comes.
+//! performance on the phone"). **On as the game comes since 2026-12-12**
+//! (Hajun: "make it so default, shadow is "on" rather than off for new
+//! app"): a device with no `graphics.json`, new or never pressed there,
+//! has them; one that has the file keeps what it says.
 //!
 //! **Clouds**: the heaps of cloud in the sky (`sky::dome`), which of all
 //! the new sky cost the most to draw (on the PC it was made on, about half
@@ -38,11 +41,11 @@ pub(crate) struct Graphics {
 }
 
 impl Default for Graphics {
-    /// No shadows, as the game has been drawn since 2026-10-03; and the
-    /// sky whole.
+    /// Shadows (since 2026-12-12, Hajun's; none from 2026-10-03 until
+    /// then), and the sky whole.
     fn default() -> Self {
         Self {
-            shadows: false,
+            shadows: true,
             clouds: true,
         }
     }
@@ -106,9 +109,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shadows_are_off_and_the_clouds_on_as_the_game_comes() {
-        assert!(!Graphics::default().shadows);
+    fn shadows_and_the_clouds_are_on_as_the_game_comes_and_a_choice_kept_stays() {
+        assert!(Graphics::default().shadows);
         assert!(Graphics::default().clouds);
+        // A device that chose (or pressed anything there while shadows
+        // came off) keeps what its file says.
+        let kept = serde_json::from_str::<Graphics>(r#"{"shadows":false,"clouds":true}"#).unwrap();
+        assert!(!kept.shadows && kept.clouds);
     }
 
     #[test]

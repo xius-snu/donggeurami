@@ -572,7 +572,10 @@ How to turn each off, a line each, if any of it is wrong there:
 - the whole of it: leave `dome::plugin(app)` out of `sky::plugin`. The sky is
   then `ClearColor`, the low sky's colour of the time of day, with nothing in
   it; the balls it was made of until now are in git before this commit;
-- shadows are off unless chosen.
+- shadows: on as the game comes since 2026-12-12 (Hajun's; off from
+  2026-10-03 until then), off by the settings' Graphics tab, or for
+  everyone who has not chosen by `shadows: false` in
+  `settings::Graphics::default`.
 
 Found on the way, of the phone and of Bevy 0.19:
 

@@ -7,6 +7,40 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Later on 2026-12-12: shadows on as the game comes
+
+Hajun: "make it so default, shadow is "on" rather than off for new app,
+and include it in the build when the other session is finished" (APK 90,
+`docs/building.md`). `src/settings/graphics.rs`. The app's own: nothing
+for the server, protocol 34 still.
+
+- **The sun's and the moon's shadows come on** (`settings::Graphics`'s
+  default, `shadows: true`): the two shadow maps of 2026-12-02
+  (`docs/rendering-and-frame-rate.md`), off as the game came from
+  2026-10-03, when Hajun's phone ran hot, until now. The clouds are on
+  as before. The Graphics tab's Shadows button says "On" as the window
+  opens, and a press turns them off as it turned them on.
+- **Whose app has them**: `graphics.json` is written only once Shadows
+  or Clouds is pressed in the tab (`graphics::keep`). So an app put on
+  afresh has them, and so does one updated where nothing was ever
+  pressed there; one where either was pressed keeps what its file says,
+  shadows off if they were off then. `RT_SHADOWS=0` on the desktop still
+  has them off for a run.
+- **What it may cost**: two shadow maps were the costliest thing the
+  game drew on the phone (`RENDERING.md`, "Measuring performance on the
+  phone", 2026-09-27), and it was the phone's heat that turned them off.
+  Hajun's phone drew them in APK 78, Shadows on (`RENDERING.md`), but
+  neither its frame rate nor its heat with them has been measured. The
+  tab still says "Uses more battery." (`words.settings.shadows_about`).
+- **Checked**: the game's unit tests in the tree, 782 (`cargo test
+  --lib`), two of the Graphics tab's renamed for it and one reading a
+  kept choice of no shadows back. Not run on the desktop, and **not seen
+  on a phone**: neither the phone's frame rate nor its heat with shadows
+  on has ever been measured.
+- **Calls that were mine**: an updated app where nothing was pressed in
+  the tab getting shadows too (nothing marks a choice there but the
+  file); the tab's words as they were.
+
 ## 2026-12-06: your name changed on your profile; your title's plate tapped; Popularity on your house's page
 
 Hajun, in `todotasks.txt` on 2026-12-05: "in your profile panel, make it so
