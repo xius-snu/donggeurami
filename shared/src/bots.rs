@@ -127,6 +127,10 @@ const JUMP_SPARE: f32 = 0.9;
 /// which is 37 m.
 const LEAP_SECS_ALOFT: f32 = 1.55;
 const LEAP_SPARE: f32 = 1.5;
+/// How far across the land it stands on a bot left with no way home looks
+/// for the edge it might jump from ([`Squad::jump_home`]), in metres:
+/// across the widest landing.
+const JUMP_LOOKS: f32 = 24.0;
 /// How long a bot stands at a stand over each thing it buys there, in
 /// seconds, the least and the most, thrown again for each ([`Dice::around`]:
 /// mostly about a second), as someone with the shop's window open reads
@@ -1127,6 +1131,12 @@ pub struct Plan {
     /// 2026-12-11, [`Region::Core`]), in seconds into the fight: thrown
     /// for each game from [`CORE_FROM`].
     pub core_from: f32,
+    /// Whether its bridge to a smaller island leaves from its own island,
+    /// whatever it opened with, and not from the middle: thrown for each
+    /// team each game, as likely as the map has it
+    /// ([`Tactics::sapphire_from_home`]; since 2026-12-12, every team on
+    /// Mars until then).
+    pub sapphire_from_home: bool,
 }
 
 impl Plan {
@@ -1138,6 +1148,7 @@ impl Plan {
         middle_from: 0.0,
         target: 0,
         core_from: (CORE_FROM.0 + CORE_FROM.1) * 0.5,
+        sapphire_from_home: false,
     };
 }
 
@@ -1160,26 +1171,33 @@ pub const CORE_FROM: (f32, f32) = (100.0, 260.0);
 /// Every number a leaning, thrown with as a persona's are; the town's are
 /// all one, which leaves everything on that map as it was.
 ///
-/// Mine, all of Mars's: its smaller islands are 39 m of void from a
-/// team's island (75 on the town's), two buys of bridge and not four, so
-/// a team goes straight there more often, and always from its own island,
-/// the middle being as far from them and further from home; its landing's
-/// amethyst, 34 m out, is as good as a team's own, so that sitting at
-/// home first is worth less; a side door, from a smaller island onto the
-/// next team's, is 39 m (76), and likelier; a second way in comes ashore
-/// nearer the first, Mars's islands and landings being smaller; and
-/// straight across, from a team's island to the next, runs over the
-/// smaller island between them, which is a side door in two, and is left
-/// to that.
+/// Mine, all of Mars's, as Hajun's export of 2026-12-12 has it (each
+/// team's island and the smaller islands 10 m further out than they were,
+/// and a landing with a rock on it before each smaller island): its
+/// smaller islands are 49 m of void from a team's island (75 on the
+/// town's), two buys of bridge or three and not four, so a team goes
+/// straight there more often than on the town's (on the map before, 39 m
+/// away, likelier still); from the middle one is 3 m and 25 more over the
+/// landing with a rock on it before it, so most go from there, and a
+/// quarter of the teams from home as every team did before; its landing's
+/// amethyst, 48 m out (34 before), is as good as a team's own, so that
+/// sitting at home first is worth less; a side door, from a smaller
+/// island onto the next team's, is 49 m (76), and likelier; a second way
+/// in comes ashore nearer the first, Mars's islands and landings being
+/// smaller; and straight across, from a team's island to the next, runs
+/// over the smaller island between them, which is a side door in two, and
+/// is left to that.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Tactics {
     /// How much likelier than its persona's own odds each opening is
     /// ([`Persona::opening`]: to the middle, to a smaller island, late).
     pub openings: [f32; 3],
-    /// Whether a team's bridge to a smaller island leaves from its own
-    /// island whatever it opened with: on the town's, from the middle,
-    /// having opened there.
-    pub sapphire_from_home: bool,
+    /// How likely a team's bridge to a smaller island is to leave from
+    /// its own island whatever it opened with, thrown for each team each
+    /// game ([`Plan::sapphire_from_home`]): on the town's never, from the
+    /// middle, having opened there. (Whether it did, on Mars, until
+    /// 2026-12-12: always.)
+    pub sapphire_from_home: f32,
     /// How much likelier than they would be each of the schemes is
     /// ([`Squad::scheme`]: a side door, a second way in, straight
     /// across); nothing for none.
@@ -1193,14 +1211,14 @@ impl Tactics {
     /// The town's, as they all played until there was another map.
     pub const TOWN: Tactics = Tactics {
         openings: [1.0; 3],
-        sapphire_from_home: false,
+        sapphire_from_home: 0.0,
         schemes: [1.0; 3],
         flank: (6.5, 8.5),
     };
     /// Mars's ([`ArenaMap::Mars`]).
     pub const MARS: Tactics = Tactics {
-        openings: [1.0, 1.8, 0.5],
-        sapphire_from_home: true,
+        openings: [1.0, 1.4, 0.5],
+        sapphire_from_home: 0.25,
         schemes: [1.6, 1.0, 0.0],
         flank: (4.0, 5.5),
     };
@@ -1422,15 +1440,19 @@ impl Persona {
         let bridge_from = if opening == Opening::Late { dice.around(45.0, 120.0) } else { 0.0 };
         // Which side is the whole of this roll, and from when it bridges
         // to the island in the void its fraction (since 2026-12-11): a
-        // roll of its own would have moved every roll after it.
+        // roll of its own would have moved every roll after it. So too
+        // which team a rush is at, and whether its way to a smaller
+        // island leaves from home (since 2026-12-12).
         let sided = dice.roll() * 2.0;
+        let aimed = dice.roll() * 3.0;
         Plan {
             opening,
             bridge_from,
             side: sided as u8 % 2,
             middle_from: if opening == Opening::Sapphire { self.middle_from } else { 0.0 },
-            target: ((team + 1 + (dice.roll() * 3.0) as usize % 3) % ARENA_TEAMS) as u8,
+            target: ((team + 1 + aimed as usize % 3) % ARENA_TEAMS) as u8,
             core_from: CORE_FROM.0 + (CORE_FROM.1 - CORE_FROM.0) * sided.fract(),
+            sapphire_from_home: aimed.fract() < tactics.sapphire_from_home,
         }
     }
 }
@@ -2374,9 +2396,12 @@ pub struct Bot {
     cut_again: f32,
     /// Left on planks with no land it can get to ([`Squad::think`]):
     /// from when it has had enough of that; and, having had enough, which
-    /// way it steps off them.
+    /// way it steps off them. And whether it has jumped for ground a jump
+    /// away since it was left there (since 2026-12-12), which it does
+    /// once before it steps off.
     marooned: Option<f32>,
     steps_off: Option<Vec2>,
+    leapt_back: bool,
     /// Beside a person: since when it has been at its team's pad on this
     /// visit, and when it may next come for what lies there
     /// ([`Goal::Collect`]).
@@ -2566,6 +2591,7 @@ impl Bot {
             cut_again: 0.0,
             marooned: None,
             steps_off: None,
+            leapt_back: false,
             blast_at: 0.0,
             pad_since: None,
             pad_again: 0.0,
@@ -3161,6 +3187,7 @@ impl Squad {
         bot.flight = None;
         bot.marooned = None;
         bot.steps_off = None;
+        bot.leapt_back = false;
         bot.cutting = None;
         bot.means_to_cut = None;
         bot.looking = None;
@@ -3211,6 +3238,7 @@ impl Squad {
         bot.flight = None;
         bot.marooned = None;
         bot.steps_off = None;
+        bot.leapt_back = false;
         bot.cutting = None;
         bot.means_to_cut = None;
         // Whoever it stood against it has not forgotten; where it stood
@@ -3669,6 +3697,27 @@ impl Squad {
     /// with a leap potion on it ([`LEAP_SECS_ALOFT`], [`LEAP_SPARE`]).
     fn reach_of_a_jump(pace: f32, high: bool) -> f32 {
         if high { pace * LEAP_SECS_ALOFT - LEAP_SPARE } else { pace * JUMP_SECS - JUMP_SPARE }
+    }
+
+    /// Ground a jump away from `here`, over the void, that a bot can get
+    /// to `home` from, if there is any: where it comes down, the nearest,
+    /// the way to the edge it jumps from walked all along to the rim,
+    /// which is not walked ([`Nav::line`]: never through a rock or a
+    /// wall), and the gap no
+    /// further across than it jumps at a run ([`Squad::reach_of_a_jump`];
+    /// `high`, with a leap potion on it). How one left with no way home
+    /// gets back before stepping off ([`Squad::think`]; since 2026-12-12).
+    fn jump_home(nav: &Nav, here: Vec2, home: Vec2, high: bool) -> Option<Vec2> {
+        let reach = Self::reach_of_a_jump(RUN_SPEED, high);
+        (0..32)
+            .filter_map(|spoke| {
+                // (Across the land it stands on, as far as it goes, to its
+                // edge: a landing is 20 m across.)
+                let way = Vec2::from_angle(spoke as f32 * std::f32::consts::TAU / 32.0);
+                let (edge, down) = nav.leap(here, here + way * (JUMP_LOOKS + reach), reach)?;
+                (nav.line(here, edge - way * 0.8) && Self::reachable(nav, down, home)).then_some(down)
+            })
+            .min_by(|a, b| a.distance_squared(here).total_cmp(&b.distance_squared(here)))
     }
 
     /// Whether a bot at a run can get from `a` to `b`: walking, or walking
@@ -5620,7 +5669,12 @@ impl Squad {
         // it steps off the edge, to stand again on its own island; and
         // with no anchor to bring it back, after a good deal longer,
         // there being nothing to stay for: a game is not to hang on one
-        // of them out of everyone's reach until its time is up.
+        // of them out of everyone's reach until its time is up. But
+        // first, where there is ground a jump away that it can walk home
+        // from, it jumps for that, once, as anyone would, in the moment it
+        // takes to see it (since 2026-12-12: on Mars the middle, its
+        // landings and those with a rock on each are 2.5 to 6 m of void
+        // apart, and a bot knocked onto one stepped off it).
         let means = offers.iter().any(|(score, goal)| *score > 0.0 && !matches!(goal, Goal::Idle | Goal::Scout(_)));
         // (Not once the zombies are about: out of everyone's reach is
         // then where anyone would be, and the game has its end coming.)
@@ -5633,10 +5687,34 @@ impl Squad {
             && self.undead.is_empty();
         if !stranded {
             bot.marooned = None;
+            bot.leapt_back = false;
         } else if bot.marooned.is_none() {
-            let patience = if view.anchors[team] > 0.0 { self.dice.around(6.0, 16.0) } else { self.dice.around(40.0, 90.0) };
+            // (With ground a jump away to go home by, only as long as
+            // it takes to see it.)
+            let jumps = !bot.leapt_back && Self::jump_home(nav, here, spots.heart, bot.body.high).is_some();
+            let patience = if jumps {
+                self.dice.around(0.6, 2.4)
+            } else if view.anchors[team] > 0.0 {
+                self.dice.around(6.0, 16.0)
+            } else {
+                self.dice.around(40.0, 90.0)
+            };
             bot.marooned = Some(now + patience);
-        } else if bot.marooned.is_some_and(|until| now >= until) && bot.steps_off.is_none() {
+        } else if bot.marooned.is_some_and(|until| now >= until)
+            && bot.steps_off.is_none()
+            && bot.leaping.is_none()
+            && !bot.leapt_back
+            && let Some(down) = Self::jump_home(nav, here, spots.heart, bot.body.high)
+        {
+            bot.leapt_back = true;
+            bot.leaping = Some(Leap {
+                to: down,
+                pace: RUN_SPEED,
+                until: now + 2.5,
+                aloft: false,
+            });
+            bot.marooned = Some(now + 3.0);
+        } else if bot.marooned.is_some_and(|until| now >= until) && bot.steps_off.is_none() && bot.leaping.is_none() {
             // Off the nearest edge.
             bot.steps_off = (0..16)
                 .map(|spoke| Vec2::from_angle(spoke as f32 * std::f32::consts::TAU / 16.0))
@@ -5994,13 +6072,14 @@ impl Squad {
         }
         let plan = self.plans[usize::from(team) % ARENA_TEAMS];
         let layout = nav.layout();
-        let tactics = Tactics::of(layout.map);
         let beside = beside(layout, team);
         let own = Region::Sapphire(beside[usize::from(plan.side) % 2]);
         let to_middle = nav.joined(home, Region::Middle);
         let to_sapphire = beside.iter().any(|&island| nav.joined(home, Region::Sapphire(island)));
-        // (On Mars, from its own island whatever it opened with.)
-        let sapphire_from = if tactics.sapphire_from_home { home } else { Region::Middle };
+        // (On Mars, from its own island whatever it opened with, as its
+        // plan has it: from the middle over a landing with a rock on it
+        // otherwise, since 2026-12-12, [`way_on`].)
+        let sapphire_from = if plan.sapphire_from_home { home } else { Region::Middle };
         // The island in the void (since Hajun's map of 2026-12-11), from
         // when its team means to, once it has its sapphire, and nobody
         // has bridged there yet: anyone's bridge to it is a way in. (The
@@ -6269,8 +6348,9 @@ impl Squad {
         let in_play = |other: u8| {
             (0..ARENA_SEATS).any(|seat| arena_team(seat) == other && view.seats.get(seat).is_some_and(|seen| seen.in_play))
         };
-        // (On Mars from its own island, as its first is.)
-        let from_home = Tactics::of(layout.map).sapphire_from_home;
+        // (From its own island where its team's first was, as its plan
+        // has it.)
+        let from_home = self.plans[usize::from(team) % ARENA_TEAMS].sapphire_from_home;
         let second = (from_home || nav.joined(home, Region::Middle))
             .then(|| own.into_iter().find(|&island| !reached(island)))
             .flatten()
@@ -8228,12 +8308,28 @@ fn beside(layout: &Layout, team: u8) -> [u8; 2] {
 /// since later on 2026-12-11, [`Region::Landing`]), a team's island and
 /// the middle are joined over it, the island to the landing and the
 /// landing to the middle, whichever has not been, from whichever end;
-/// any other two, and on the town's map all, as they are.
+/// where a landing with a rock on it lies between the middle and a
+/// smaller island (Mars, since Hajun's export of 2026-12-12,
+/// [`Region::Stone`]), the two are joined over that, which is a bridge
+/// over it otherwise, through its rock; any other two, and on the town's
+/// map all, as they are.
 fn way_on(nav: &Nav, wanted: (Region, Region)) -> (Region, Region) {
-    if nav.layout().landings.is_none() {
+    let layout = nav.layout();
+    if layout.landings.is_none() {
         return wanted;
     }
+    let stone = |island: u8| (usize::from(island) < layout.stones.len()).then_some(Region::Stone(island));
     match wanted {
+        (Region::Middle, Region::Sapphire(island)) => match stone(island) {
+            Some(stone) if nav.joined(Region::Middle, stone) => (stone, wanted.1),
+            Some(stone) => (Region::Middle, stone),
+            None => wanted,
+        },
+        (Region::Sapphire(island), Region::Middle) => match stone(island) {
+            Some(stone) if nav.joined(wanted.0, stone) => (stone, Region::Middle),
+            Some(stone) => (wanted.0, stone),
+            None => wanted,
+        },
         (Region::Team(team), Region::Middle) => {
             let landing = Region::Landing(team);
             if nav.joined(wanted.0, landing) { (landing, Region::Middle) } else { (wanted.0, landing) }
@@ -11361,6 +11457,83 @@ mod tests {
         let after = stepped.expect("it stood there");
         assert!((5.0..22.0).contains(&after), "off the edge after {after} s");
         assert!(fell);
+    }
+
+    #[test]
+    fn one_left_on_mars_s_landing_with_a_rock_a_jump_from_the_middle_jumps_back_and_does_not_step_off() {
+        // Hajun's export of 2026-12-12: the landings with a rock on each
+        // lie 2.5 to 3.4 m of void from the island under the dome. One of
+        // the computer's knocked onto one, with nothing to lay planks
+        // with or buy them by, its own island joined to the middle,
+        // stepped off it; anyone would jump back, in the moment it takes
+        // to see the way.
+        let mut nav = Nav::arena(ArenaMap::Mars);
+        for (chain, (from, to)) in [(Region::Team(0), Region::Landing(0)), (Region::Landing(0), Region::Middle)].into_iter().enumerate() {
+            let span = nav.grid().span(from, to, 0.0).expect("a span");
+            for index in 0..=span.planks() {
+                nav.hear(4, chain as u16, index as u16, span.rung(index));
+            }
+        }
+        assert!(nav.joined(Region::Team(0), Region::Middle));
+        for island in [0u8, 1] {
+            let stone = Region::Stone(island);
+            assert!(!nav.joined(stone, Region::Middle));
+            let seat = 4;
+            let at = nav.heart(stone);
+            let mut squad = Squad::new(11 + u64::from(island), Skill::MODERATE, ArenaMap::Mars);
+            squad.seat(seat, Vec3::new(at.x, nav.ground(at).expect("land"), at.y), 0.0);
+            assert!(squad.cast(seat, "ISTJ"));
+            let mut outfits = Outfits::default();
+            outfits.seat(ARENA_SEATS);
+            let mint = Mint::new(ArenaMap::Mars, 0.0, &mut || 0.5);
+            let purses = [[0u16; 4]; ARENA_SEATS];
+            let mut seen: Vec<Seen> = (0..ARENA_SEATS)
+                .map(|other| {
+                    let home = Layout::MARS.islands[other % ARENA_TEAMS];
+                    Seen {
+                        at: Vec3::new(home.x, 0.25, home.y),
+                        alive: true,
+                        in_play: true,
+                        health: 1.0,
+                        ..Seen::default()
+                    }
+                })
+                .collect();
+            let (dt, from) = (1.0 / 60.0, 60.0);
+            let mut now = from;
+            let (mut stepped, mut jumped, mut fell) = (false, None, false);
+            while now < from + 40.0 {
+                now += dt;
+                seen[seat].at = squad.bot(seat).expect("seated").body.at;
+                let view = View {
+                    elapsed: now,
+                    nav: &nav,
+                    seats: &seen,
+                    purses: &purses,
+                    outfits: &outfits,
+                    mint: &mint,
+                    anchors: [120.0; ARENA_TEAMS],
+                    sticks: &[],
+                    traffic: None,
+                    snares: &[],
+                };
+                let _ = squad.step(seat, &view, dt);
+                let bot = squad.bot(seat).expect("seated");
+                stepped |= bot.stepped_off();
+                if bot.leaping() {
+                    jumped.get_or_insert(now - from);
+                }
+                if bot.body.at.y < -2.0 {
+                    fell = true;
+                    break;
+                }
+            }
+            let here = squad.bot(seat).expect("seated").body.at.xz();
+            let after = jumped.unwrap_or_else(|| panic!("never jumped off {stone:?}, at {here}"));
+            assert!((0.5..4.0).contains(&after), "off {stone:?} after {after} s");
+            assert!(!stepped && !fell, "{stone:?}: stepped off {stepped}, fell {fell}, at {here}");
+            assert!(nav.connected(here, nav.heart(Region::Team(0))), "{stone:?}: at {here}, {:?}, with no way home", nav.grid().region(here));
+        }
     }
 
     #[test]

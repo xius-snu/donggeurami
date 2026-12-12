@@ -108,8 +108,10 @@ fn bake(arena: ArenaMap) -> Grid {
     // islands' open ground, and on the town's map the path round the void
     // in the middle and the island in the void, by its pad (the pond's
     // floor, until the map of 2026-12-11: a pocket nobody walked into or
-    // out of); on Mars, each landing by its pad, and the middle island by
-    // its own, under its dome.
+    // out of); on Mars, each landing by its pad, the middle island by its
+    // own, under its dome, and each landing with a rock on it 6 m in from
+    // its middle toward the middle of the map, between the rock and the
+    // dome (since Hajun's export of 2026-12-12; its middle is the rock's).
     let mut seeds: Vec<(Vec2, Region)> = Vec::new();
     for seat in 0..ARENA_SEATS {
         let at = island::arrival(Venue::Arena(arena), seat).translation.xz();
@@ -127,7 +129,11 @@ fn bake(arena: ArenaMap) -> Grid {
                 let angle = island as f32 * std::f32::consts::TAU / 4.0 + std::f32::consts::TAU / 8.0;
                 seeds.push((Vec2::from_angle(angle) * roundtown_net::TOWN_ARRIVAL_RADIUS, Region::Middle));
             }
-            ArenaMap::Mars => seeds.push((layout.amethyst_pads[island], Region::Landing(island as u8))),
+            ArenaMap::Mars => {
+                seeds.push((layout.amethyst_pads[island], Region::Landing(island as u8)));
+                let stone = layout.stones[island];
+                seeds.push((stone - stone.normalize() * 6.0, Region::Stone(island as u8)));
+            }
         }
     }
     seeds.push((
@@ -413,12 +419,14 @@ fn the_map_baked_is_ten_lands_a_body_walks_with_a_void_in_the_middle() {
 }
 
 #[test]
-fn mars_is_thirteen_lands_a_body_walks_with_the_void_between_them() {
+fn mars_is_seventeen_lands_a_body_walks_with_the_void_between_them() {
     // Hajun's second map (since later on 2026-12-11): the four teams'
     // islands on the diagonals, 20 m across, less their edges, their
     // stands, slabs and barrels; the four smaller islands on the axes and
-    // the four landings, 15 m across; and the middle island, 27 m across,
-    // less its edge and the walls round its pad, under its dome.
+    // the four landings, 15 m across; the middle island, 30 m across since
+    // Hajun's export of 2026-12-12 (27 until then), less its edge and the
+    // walls round its pad, under its dome; and since that export the four
+    // landings with a rock on each, 20 m across, less the rock.
     let layout = &Layout::MARS;
     let grid = bake(ArenaMap::Mars);
     assert_eq!(grid.map(), ArenaMap::Mars);
@@ -441,12 +449,14 @@ fn mars_is_thirteen_lands_a_body_walks_with_the_void_between_them() {
         assert!((140.0..175.0).contains(&smaller), "sapphire island {team}: {smaller} m2 walked");
         let landing = area(Region::Landing(team));
         assert!((140.0..175.0).contains(&landing), "team {team}'s landing: {landing} m2 walked");
+        let stone = area(Region::Stone(team));
+        assert!((180.0..300.0).contains(&stone), "the landing with a rock on it before sapphire island {team}: {stone} m2 walked");
     }
     let middle = area(Region::Middle);
-    assert!((400.0..480.0).contains(&middle), "the middle: {middle} m2 walked");
+    assert!((480.0..600.0).contains(&middle), "the middle: {middle} m2 walked");
     assert_eq!(area(Region::Pocket), 0.0, "nothing walked that cannot be walked out of");
-    assert_eq!(squares.len(), 13, "{:?}", squares.keys().collect::<Vec<_>>());
-    assert_eq!(Region::lands(ArenaMap::Mars).len(), 13);
+    assert_eq!(squares.len(), 17, "{:?}", squares.keys().collect::<Vec<_>>());
+    assert_eq!(Region::lands(ArenaMap::Mars).len(), 17);
     // No land is joined to any other until something is built.
     for (n, &a) in Region::lands(ArenaMap::Mars).iter().enumerate() {
         for &b in &Region::lands(ArenaMap::Mars)[n + 1..] {
@@ -500,9 +510,22 @@ fn mars_is_thirteen_lands_a_body_walks_with_the_void_between_them() {
         let at = Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0) * 5.0;
         assert_eq!(grid.height(at), Some(island::LAND_TOP_OF_THE_ISLANDS), "the dome taken for floor at {at}");
     }
+    // Each rock stands on its landing's middle, walked round: nothing of
+    // it walked, and its landing walked all round it.
+    for (island, &stone) in layout.stones.iter().enumerate() {
+        assert!(!grid.clear(stone), "the rock before sapphire island {island} is walked through at {stone}");
+        for k in 0..8 {
+            let at = stone + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 8.0) * 5.5;
+            let near = grid.nearest_clear(at, 1.5).unwrap_or_else(|| panic!("nowhere to walk round the rock at {at}"));
+            assert_eq!(grid.region(near), Some(Region::Stone(island as u8)), "round the rock at {at}");
+        }
+    }
     // The spans a team builds: to its landing, and on in to the middle;
-    // to a smaller island, and from it to the middle or to a landing.
+    // to a smaller island, and from it to a landing; from the middle to
+    // a landing with a rock on it, and on from there to its smaller
+    // island.
     let mut lengths = Vec::new();
+    let mut stepping = Vec::new();
     for team in 0..4u8 {
         let out = grid.span(Region::Team(team), Region::Landing(team), 0.0).expect("a span to its landing");
         assert_eq!(grid.region(out.from), Some(Region::Team(team)));
@@ -511,11 +534,20 @@ fn mars_is_thirteen_lands_a_body_walks_with_the_void_between_them() {
         let on = grid.span(Region::Landing(team), Region::Middle, 0.0).expect("a span from the landing to the middle");
         assert_eq!(grid.region(on.to), Some(Region::Middle));
         assert!(on.length() <= rules::BRIDGE_A_BUY, "team {team}: {} m from its landing to the middle", on.length());
+        // (Over two buys since Hajun's export of 2026-12-12, 49 m of void
+        // and the ends on land: 39 until then.)
         let smaller = grid.span(Region::Team(team), Region::Sapphire(team), 0.0).expect("a span to a smaller island");
-        assert!(smaller.length() <= 2.0 * rules::BRIDGE_A_BUY, "team {team}: {} m to sapphire {team}", smaller.length());
-        let across = grid.span(Region::Sapphire(team), Region::Middle, 0.0).expect("a span from a smaller island to the middle");
+        assert!(smaller.length() <= 3.0 * rules::BRIDGE_A_BUY, "team {team}: {} m to sapphire {team}", smaller.length());
         let aside = grid.span(Region::Sapphire(team), Region::Landing(team), 0.0).expect("a span from a smaller island to a landing");
-        lengths.push((out.length(), on.length(), smaller.length(), across.length(), aside.length()));
+        lengths.push((out.length(), on.length(), smaller.length(), aside.length()));
+        let step = grid.span(Region::Middle, Region::Stone(team), 0.0).expect("a span from the middle to a landing with a rock");
+        assert!(step.length() <= 6.0, "{} m from the middle to the landing before sapphire island {team}", step.length());
+        let onward = grid.span(Region::Stone(team), Region::Sapphire(team), 0.0).expect("a span from a landing with a rock to its smaller island");
+        assert_eq!(grid.region(onward.from), Some(Region::Stone(team)));
+        assert_eq!(grid.region(onward.to), Some(Region::Sapphire(team)));
+        assert!(onward.length() <= 2.0 * rules::BRIDGE_A_BUY, "{} m from the landing to sapphire island {team}", onward.length());
+        let beside = grid.span(Region::Landing(team), Region::Stone(team), 0.0).expect("a span from a landing to a landing with a rock");
+        stepping.push((step.length(), onward.length(), beside.length()));
     }
     // Laid, the way from the island over its landing to the pad in the
     // middle goes over both.
@@ -534,11 +566,12 @@ fn mars_is_thirteen_lands_a_body_walks_with_the_void_between_them() {
     let way = built.path(from, layout.amethyst_pads[MIDDLE_PAD]).expect("a way to the middle pad");
     let walked: f32 = std::iter::once(from).chain(way.iter().copied()).collect::<Vec<_>>().windows(2).map(|pair| pair[0].distance(pair[1])).sum();
     println!(
-        "Mars: {} bytes baked; a team's island {:.0} m2, a smaller one {:.0}, a landing {:.0}, the middle {:.0}; {walls} of 72 in the walls; spans (out, on, smaller, across, aside) {lengths:.1?}; {walked:.1} m walked to the middle pad",
+        "Mars: {} bytes baked; a team's island {:.0} m2, a smaller one {:.0}, a landing {:.0}, one with a rock {:.0}, the middle {:.0}; {walls} of 72 in the walls; spans (out, on, smaller, aside) {lengths:.1?}, (middle to a rock's landing, on to its smaller island, a landing to it) {stepping:.1?}; {walked:.1} m walked to the middle pad",
         grid.encode().len(),
         area(Region::Team(0)),
         area(Region::Sapphire(0)),
         area(Region::Landing(0)),
+        area(Region::Stone(0)),
         middle,
     );
 }

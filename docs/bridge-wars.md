@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+000000000000. On the afternoon of 2026-12-12 Mars is as Hajun changed it, its islands further out and a landing with a rock on it between the middle and each smaller island, which the computer's players go over; and one of them left with no way home jumps for ground a jump off
 0000000000. Later on 2026-12-11 the minimap draws the island in the void; the map's dark ring round the void is in; and every game is played on one of two maps, thrown for each, the town's or Hajun's Mars, which the computer's players play as it wants
 000000000. On 2026-12-11 Bridge Wars is on Hajun's new map, the pond a void with an island in it whose amethyst generator is a fifth, which the computer's players bridge to; Fortify Anchor is not sold; and the builder's steps cost 3, 6 and 10 sapphire
 00000000. On 2026-12-08 the end of a game is a scoreboard of everyone, by their team's place and then their kills, with Exit and Play again and the town after 15 s; kills are counted; the places pay 1,000, 500, 250 and nothing
@@ -84,6 +85,88 @@ deployed with it, the binary before kept on the VM as
 was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
+
+- **On the afternoon of 2026-12-12 Mars is as Hajun changed it: its
+  teams' islands and the smaller ones 10 m further out, the middle a
+  tenth bigger, and a landing with a rock on it between the middle and
+  each smaller island, which the computer's players go over; and one of
+  them left with no way home jumps for ground a jump off before it would
+  step off** (Hajun: "i modified pvptownmap2. adjust the map setings,
+  minimap, and ai bots accordingly. then build apk and push to git and
+  deploy"). Protocol 34, committed before APK 90 and the deploy, which
+  wait on another session's Sentry, Hajun wanting it in that APK too
+  (`docs/building.md` and `docs/online.md` once they are done). The map,
+  its settings, the minimap and the bots' grid:
+  `docs/bridge-wars-map.md`, its top entry.
+  - **How the computer's players go about it** (`bots::Tactics::MARS`,
+    `bots::way_on`): the middle and a smaller island are joined over the
+    stone between them (`Region::Stone`), a bridge a jump long and one of
+    25 m, from whichever end is not joined yet, where until then a bridge
+    from the middle to a smaller island was laid straight through what
+    is now the rock; a quarter of the teams, thrown for each game, fetch
+    their first sapphire from home, 50.7 m of bridge, three buys, and the
+    rest from the middle over the stones (`Tactics::sapphire_from_home`
+    0.25, a chance where it was a yes for every team: from home was the
+    one way on, there being nothing between the middle and a smaller
+    island); and opening for a smaller island first is a little less
+    likely (`openings` 1.4 for it, 1.8 until then; the middle 1.0 and a
+    late opening 0.5 as they were). `Plan` keeps which (`Plan::
+    sapphire_from_home`), and the throw is a roll the game made already,
+    its fraction, so that no other roll of a game moved.
+  - **One left with no way home jumps** (`Squad::jump_home`, every map):
+    stranded on land or planks with nothing to lay a way off with, which
+    once it had had enough of it stepped off into the void to stand on
+    its own island again, it looks round itself first for ground a jump
+    off, at a run, from which there is a way home (32 ways round,
+    across as much as 24 m of what it stands on to the edge, the way to
+    the edge walked all along, never through the rock); and finding it,
+    jumps for it in the second or two it takes to see it, once (0.6 to
+    2.4 s, thrown; 6 to 16 s and then stepping off until then, as it still
+    is with nothing a jump off). On Hajun's Mars the middle, the stones
+    and the landings are 2.5 to 6 m of void apart, and one knocked onto
+    a stone stepped off it 0.28 times a game; now 0.02, off a smaller
+    island, out of anyone's jump. A test: one left on a stone with its
+    team's way to the middle standing jumps for the middle and walks
+    home.
+  - **Over 64 games on Mars** (seeds 100 to 163, in the tree with another
+    session's change to the fireball of that afternoon in it, 50 silver
+    and a wider hole, which lands in a commit of its own), against the 64
+    on the map before: over at 768 s on average
+    (741), none drawn, won by island 14, 20, 13 and 17 (13, 15, 19, 17);
+    the middle joined to a landing or a stone at 40 s on average (28),
+    and each team at 59 (50); 16.9 amethyst a game off the middle's pad
+    (15.5); bridges a game from the middle to a smaller island 4.9
+    (none), from home to one 1.5 (4.2), onto other teams' islands 2.9
+    (2.75), none straight across; 14.5 islands stepped onto a game
+    before ten minutes (17.7), the first there hitting someone 40% of
+    the time, the anchor 37%, standing on the pad 5%; got nowhere 0.11
+    times a game (none), held fast never; stepped off stranded 0.02 a
+    game (0.28 that afternoon before the jump), walked off an edge 0.02
+    (none: one, in seed 115, a jump that fell short, not one for home).
+    Where they got nowhere, five times of seven on a bridge's last plank
+    at an island's edge; in the one looked at square by square (seed
+    145, `RT_STALLS=2`), the next point of its way was up the island's
+    rim and a square between it and there not walked: three seconds lost
+    each time, and a way found again; not mended.
+  - **The whole-games test of Mars** (`the_computer_s_players_play_whole_
+    games_on_mars_sensibly`) holds them to the same, but the pad: the
+    first on an island standing on its pad two of 128 in its eight games,
+    too seldom for eight games to hold them to, and left to the 64. The
+    harness says, with `RT_STALLS` set, where one walked off from and how
+    long after it jumped.
+  - Mine: the stones' name and order, by their smaller islands; each
+    stone's seed 6 m in; 82 m; a quarter from home; 1.4; the jump for home
+    on every map, once, in 0.6 to 2.4 s, 32 ways round and 24 m across;
+    the 64 games' seeds; the test's bars, the pad's dropped.
+  - Checked, in the tree (the fireball's change and the Knock Off
+    session's work in it): the game's 780 tests pass; `roundtown_net`'s
+    408 but the Knock Off session's one, with its ice, and the server's
+    206; the bake, its three tests and the grid drawn and looked at; 64
+    whole games on Mars three times, before the jump, where they got
+    nowhere and after; the town's whole-games test. In a clean copy of
+    this commit, without either: `roundtown_net`'s 405 pass and the
+    server's 206. Not yet: a game watched on the desktop, nor anything on a
+    phone (APK 90 to come).
 
 - **Later on 2026-12-11 the minimap draws the island in the void round its
   amethyst's mark; the map's dark ring round the void is in; and every game

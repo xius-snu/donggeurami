@@ -358,7 +358,14 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// ([`Tell::Seated`], [`Tell::Back`]) and in the venue
 /// ([`Venue::Arena`]). An app from before has no second map, and would
 /// play a game on Mars on the town's.
-pub const PROTOCOL_VERSION: u32 = 33;
+///
+/// 34 since 2026-12-12 (Hajun: "i modified pvptownmap2. adjust the map
+/// setings, minimap, and ai bots accordingly"): Mars as his export of that
+/// day has it, each team's island and the smaller islands 10 m further
+/// out, the island under the dome a tenth bigger, and four landings with
+/// a rock on each ([`Layout::MARS`]). An app from before would stand its
+/// pads, shops and anchors where the server has none, over the void.
+pub const PROTOCOL_VERSION: u32 = 34;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -1163,6 +1170,13 @@ pub struct Layout {
     /// How far the middle of the map reaches from its middle: the town's
     /// paving, 74 m for a zombie; Mars's island under the dome.
     pub middle_radius: f32,
+    /// The middles of the four landings with a rock on each that lie
+    /// between the middle of the map and each of the smaller islands, by
+    /// the smaller island's number ([`Layout::sapphire_pads`]): Mars's
+    /// since Hajun's export of 2026-12-12, each 2.5 to 3.4 m of void from
+    /// the island under the dome and 25 from its smaller island
+    /// (`nav::Region::Stone`). None on the town's map.
+    pub stones: &'static [Vec2],
     /// How far from the middle of the map the zombies of the middle come
     /// up, where they come up there: the path round the void, on the
     /// town's; on Mars, none, which has them on its landings.
@@ -1172,7 +1186,7 @@ pub struct Layout {
     pub buses: bool,
     /// How far out from its middle its grid reaches, each way, in metres
     /// (`nav`): past its land's far edges, 140.4 m out on the town's map
-    /// and 67.1 on Mars.
+    /// and 77.1 on Mars (67.1 until Hajun's export of 2026-12-12).
     pub reach: f32,
 }
 
@@ -1192,13 +1206,19 @@ impl Layout {
         shops: TOWN_SHOPS,
         upgrade_shops: TOWN_UPGRADE_SHOPS,
         middle_radius: 74.0,
+        stones: &[],
         middle_ring: Some(TOWN_ARRIVAL_RADIUS),
         buses: true,
         reach: 141.0,
     };
 
     /// `pvptownmap2.glb`'s (since later on 2026-12-11), as its model has
-    /// them, stood 0.25 m up. Its teams go round as the town's do, a
+    /// them, stood 0.25 m up; as Hajun's export of 2026-12-12 has them,
+    /// each team's island and everything on it 10 m further out on each
+    /// axis (94.1 m from the middle, 80.0 until then), the smaller
+    /// islands 10 m further out (69.5), the island under the dome a tenth
+    /// bigger, and four landings more, each with a rock on it
+    /// ([`Layout::stones`]). Its teams go round as the town's do, a
     /// quarter turn on each, team 0's island the one Hajun's `gen1` is
     /// on (mine; on the town's, `gen3`'s, at the bottom of the screen):
     /// team 0, red, at the top left of the screen, 225 degrees round from
@@ -1212,30 +1232,30 @@ impl Layout {
     pub const MARS: Layout = Layout {
         map: ArenaMap::Mars,
         islands: [
-            Vec2::new(-56.569, -56.569),
-            Vec2::new(56.569, -56.569),
-            Vec2::new(56.569, 56.569),
-            Vec2::new(-56.569, 56.569),
+            Vec2::new(-66.569, -66.569),
+            Vec2::new(66.569, -66.569),
+            Vec2::new(66.569, 66.569),
+            Vec2::new(-66.569, 66.569),
         ],
         island_radius: 10.0,
         anchors: [
-            Vec2::new(-52.439, -52.21),
-            Vec2::new(52.21, -52.439),
-            Vec2::new(52.439, 52.21),
-            Vec2::new(-52.21, 52.439),
+            Vec2::new(-62.439, -62.21),
+            Vec2::new(62.21, -62.439),
+            Vec2::new(62.439, 62.21),
+            Vec2::new(-62.21, 62.439),
         ],
         pads: [
-            Vec2::new(-60.868, -60.638),
-            Vec2::new(60.638, -60.868),
-            Vec2::new(60.868, 60.638),
-            Vec2::new(-60.638, 60.868),
+            Vec2::new(-70.868, -70.638),
+            Vec2::new(70.638, -70.868),
+            Vec2::new(70.868, 70.638),
+            Vec2::new(-70.638, 70.868),
         ],
         pad_turn: Vec2::new(std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2),
         sapphire_pads: [
-            Vec2::new(-59.498, 0.0),
-            Vec2::new(0.0, -59.498),
-            Vec2::new(59.498, 0.0),
-            Vec2::new(0.0, 59.498),
+            Vec2::new(-69.498, 0.0),
+            Vec2::new(0.0, -69.498),
+            Vec2::new(69.498, 0.0),
+            Vec2::new(0.0, 69.498),
         ],
         sapphire_radius: 7.4,
         amethyst_pads: [
@@ -1247,21 +1267,27 @@ impl Layout {
         ],
         landings: Some(7.4),
         shops: [
-            Vec2::new(-60.195, -53.132),
-            Vec2::new(53.132, -60.195),
-            Vec2::new(60.195, 53.132),
-            Vec2::new(-53.132, 60.195),
+            Vec2::new(-70.195, -63.132),
+            Vec2::new(63.132, -70.195),
+            Vec2::new(70.195, 63.132),
+            Vec2::new(-63.132, 70.195),
         ],
         upgrade_shops: [
-            Vec2::new(-53.132, -60.195),
-            Vec2::new(60.195, -53.132),
-            Vec2::new(53.132, 60.195),
-            Vec2::new(-60.195, 53.132),
+            Vec2::new(-63.132, -70.195),
+            Vec2::new(70.195, -63.132),
+            Vec2::new(63.132, 70.195),
+            Vec2::new(-70.195, 63.132),
         ],
-        middle_radius: 12.9,
+        middle_radius: 14.2,
+        stones: &[
+            Vec2::new(-27.584, 0.339),
+            Vec2::new(-0.084, -27.161),
+            Vec2::new(27.161, -0.084),
+            Vec2::new(0.339, 27.584),
+        ],
         middle_ring: None,
         buses: false,
-        reach: 72.0,
+        reach: 82.0,
     };
 
     /// Which team's island `at` is on, across the ground, if any.

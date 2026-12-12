@@ -41,9 +41,11 @@
 //! **Each of the two maps has a picture of its own** (since later on
 //! 2026-12-11, Hajun's second map, Mars, a game being played on either):
 //! each drawn once as it is read, at a scale of its own ([`half`]: Mars
-//! is half as wide, and drawn twice as big), with its own islands lined
-//! and its own generators marked; the one up is the map you are on
-//! ([`draw_land`]).
+//! is a little over half as wide, and drawn nearly twice as big), with
+//! its own islands lined and its own generators marked; the one up is the
+//! map you are on ([`draw_land`]). Whatever land a map has is drawn as
+//! its model has it: Mars's landings with a rock on each, of Hajun's
+//! export of 2026-12-12, came onto its picture with the export.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
@@ -63,12 +65,13 @@ use crate::{Dead, Player, Team, WalkCycle};
 const SIZE: u32 = 256;
 /// How far from the middle of `map` its picture reaches, in metres, each
 /// way: on the town's, the islands' far edges are 140.4 m out; on Mars,
-/// the smaller islands' 67.1 and the teams' 66.6, and its picture has as
-/// much room round them (mine).
+/// the smaller islands' 77.1 and the teams' 76.6 (since Hajun's export of
+/// 2026-12-12, 67.1 and 66.6 until then, and 72 m drawn), and its picture
+/// has as much room round them (mine).
 fn half(map: ArenaMap) -> f32 {
     match map {
         ArenaMap::Town => 150.0,
-        ArenaMap::Mars => 72.0,
+        ArenaMap::Mars => 82.0,
     }
 }
 /// How high over the ground a triangle may be and still be drawn as land,
@@ -537,9 +540,10 @@ mod tests {
         assert!(north.y < SIZE as f32 * 0.1 && (north.x - SIZE as f32 * 0.5).abs() < 1.0, "{north}");
         let east = pixel(ArenaMap::Town, Vec2::new(130.0, 0.0));
         assert!(east.x > SIZE as f32 * 0.9, "{east}");
-        // Mars's, half as wide, twice as big: its island to the north-west
-        // in the top left quarter, toward the corner.
-        let north_west = pixel(ArenaMap::Mars, Vec2::splat(-56.569));
+        // Mars's, a little over half as wide, nearly twice as big: its
+        // island to the north-west in the top left quarter, toward the
+        // corner.
+        let north_west = pixel(ArenaMap::Mars, Layout::MARS.islands[0]);
         assert!(north_west.max_element() < SIZE as f32 * 0.15, "{north_west}");
         for map in ArenaMap::ALL {
             let middle = share(map, Vec2::ZERO);

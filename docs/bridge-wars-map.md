@@ -13,6 +13,77 @@
 object was taken out of `pvptownmap.blend`, and every bridge is built by
 walking, "Games" above. What follows describes the bridges as they were.)
 
+**Mars as Hajun changed it on 2026-12-12** (Hajun: "i modified
+pvptownmap2. adjust the map setings, minimap, and ai bots accordingly.
+then build apk and push to git and deploy"). His export of 15:28 that day
+(`pvptownmap2.glb`, 1,090,244 bytes, 885,024 until then; the `.blend`
+saved a minute before): 74 objects where there were 66, 18,132 triangles
+(15,236), 16 materials (15), no pictures, the dome and the waiting room's
+glass see-through as before. Read part by part against the export
+before it, in the game's coordinates, stood 0.25 m up as ever:
+
+- **The teams' islands 10 m further out on each axis**: their middles at
+  (±66.57, ±66.57), 94.1 m from the middle of the map where they were
+  80, and everything on them with them to the millimetre: the anchors,
+  the pads, the stands and their outlines, the barrels.
+- **The smaller islands 10 m further out**: their sapphire pads 69.5 m
+  out on the axes (59.5).
+- **The middle a tenth bigger** (`Circle.005`, scaled 1.1): its edge 13.7
+  to 15.8 m from the middle; the walls, the dome, its five ways in and
+  its amethyst pad as they were.
+- **Four landings more, each with a rock on it** (`Circle.013` to `.016`,
+  the `landing` material, scaled 1.3; the rocks `roche .001` to `.004`, a
+  grey of their own, `Material.040`, about 5 m across and 4.3 m high):
+  one on each axis, their middles 27.2 to 27.6 m out, between the middle
+  and each smaller island, each about 20 m across with its rock in the
+  middle of it; no pad on any. The game calls them stones
+  (`Layout::stones`, by the number of the smaller island beyond each;
+  the bots' `Region::Stone`; the word mine).
+- **What lies a jump apart** (the computer's players clear 6.1 m at a
+  run, `Squad::reach_of_a_jump`): the middle and each stone, 2.5 to 3.4 m
+  of void; each stone and the landings either side of it, 4.3 to 4.9 m;
+  the middle and those landings, 5.3 to 6.0 m (8 to 9 until then). And
+  what does not: a stone and its smaller island, 24.3 to 25.1 m, a bridge
+  of one buy; each team's island and its landing, 48.1 m (34 until then),
+  and its smaller islands, 49.1 to 49.3 m (39), two buys, or three where
+  the bridge does not go straight; the middle and a smaller island, 47 m.
+- The landings before the teams' islands, their amethyst pads at
+  (±20, ±20), the waiting room and the rest are where they were.
+
+What changed with it (protocol 34: an app from before would stand the
+pads, stands and anchors where the server has none):
+
+- **`Layout::MARS`** read off the export again: the islands, anchors,
+  pads, stands, the smaller islands' pads, the middle's radius 14.2 m
+  (12.9), the stones' middles (`stones`, empty on the town's map), and
+  how far out anything is, `reach`, 82 m (72): the furthest land is 77.1
+  m out on an axis. The tests that read each thing off the map pass as
+  they did, the stones with them.
+- **The minimap** of Mars is drawn 82 m each way from its middle
+  (`minimap::half`, 72 until then), nearly twice as big as the town's
+  map's.
+- **The bots' grid** (`shared/src/mars.nav`, 11,461 bytes, baked again,
+  and `arena.nav` with it, in the new format alone, its squares and
+  middles as they were): seventeen lands where there were thirteen, the
+  four stones, each seeded 6 m in from its middle toward the map's,
+  242 m² of each walked (the middle 552, a landing 158); the rocks are
+  not walked, and the ground round them is their stone's. The format is
+  `RTNAV4`, a land's number in six bits of a square where it was four
+  (`nav::region_of`), eighteen middles (`LANDS`); `RTNAV3`, `RTNAV2` and
+  `RTNAV1` are still read, Bridge Race's and the town's being the last.
+  The bake's test holds it: every stone's area, each rock walked round
+  5.5 m out, the spans (the middle to a stone 3.6 to 4.6 m, a stone to
+  its smaller island 25.6 to 26.6 m, a landing to a stone 5.3 to 5.9 m;
+  home to a smaller island 50.7 m, three buys where two did).
+- **The computer's players** (`docs/bridge-wars.md`, its top entry):
+  from the middle to a smaller island over its stone, and back, short
+  bridges a jump long and one of 25 m (`bots::way_on`); a quarter of the
+  teams, thrown, fetching their first sapphire straight from home and
+  the rest from the middle (`Tactics::sapphire_from_home`); opening for
+  a smaller island a little less likely (`Tactics::MARS`); and one left
+  on a stone or a landing with no way home jumps for ground a jump off
+  that leads home, rather than stepping off (`Squad::jump_home`).
+
 **Mars, the second map, since later on 2026-12-11** (Hajun: "i also added
 pvptownmap2 for bridgewars. make every gen/spawnpoint work similar to
 pvptownmap. and make it so that each bridgewar game, it will choose random

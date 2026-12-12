@@ -19,8 +19,12 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-12: `PROTOCOL_VERSION` 33 (since 2026-12-12: Bridge Wars
-on two maps, below; so **APK 88 and older are told to update**),
+As of 2026-12-12: `PROTOCOL_VERSION` 34 in git since the afternoon of
+2026-12-12 (Mars as Hajun changed it, below), **in no APK and not
+deployed yet**: APK 90 and the deploy wait on another session's Sentry,
+which Hajun wants in that APK too. The VM runs 33 (since 2026-12-12:
+Bridge Wars on two maps, below; so **APK 88 and older are told to
+update**),
 **APK 89** (`versionCode`, built 01:57 on 2026-12-12 here, not put on a
 phone from here, `docs/building.md`), pushed first at Hajun's word, and
 the server deployed at 17:28:43 UTC on 2026-12-11 (02:28 on 2026-12-12
@@ -39,6 +43,12 @@ committed and pushed, up to APK 89**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
+**Hajun's ask of the afternoon of 2026-12-12** (protocol 34, committed,
+in no APK yet, not deployed): Mars as he changed it, its teams' islands
+and the smaller ones 10 m further out, the middle a tenth bigger, and a
+landing with a rock on it between the middle and each smaller island,
+which the computer's players go over and jump back from rather than step
+off (`docs/bridge-wars-map.md`, `docs/bridge-wars.md`). Before it,
 **Hajun's asks of the evening of 2026-12-11** (protocol 33, APK 89,
 deployed, **not seen on a phone**): the
 minimap's island in the void drawn round its amethyst, the town's map
@@ -1100,10 +1110,13 @@ and the game is as that file has it. The rules both sides play by are
 - **Since later on 2026-12-11 every game is on one of two maps, thrown
   half and half** (Hajun's; `ArenaMap`, the server's or offline the device's
   `thrown_map`, said in `Tell::Seated`; `RT_ARENA_MAP=town|mars`): that
-  one, or **Mars** (Hajun's `pvptownmap2.glb`): the teams' islands 80 m out on
-  the diagonals, a landing with an amethyst pad before each, the
-  sapphire islands on the axes, the middle's amethyst under a
-  see-through dome behind walls with five ways in, no buses. What each map
+  one, or **Mars** (Hajun's `pvptownmap2.glb`, as he changed it on
+  2026-12-12): the teams' islands 94 m out on the diagonals, a landing
+  with an amethyst pad before each, the sapphire islands on the axes,
+  **a landing with a rock on it (`Region::Stone`) between each and the
+  middle**, a jump from it and from the landings either side, the
+  middle's amethyst under a see-through dome behind walls with five ways
+  in, no buses. What each map
   has where is its `roundtown_net::Layout` (`TOWN`, `MARS`), and how the
   computer's players play each its `bots::Tactics`
   (`docs/bridge-wars-map.md`, `docs/bridge-wars.md`).
@@ -1210,7 +1223,9 @@ and the game is as that file has it. The rules both sides play by are
   it is (since 2026-12-01; `LEANS_IN`, `TURNS_ON_COMERS`,
   `Squad::mind_comers`), may build a way its team could do without
   (`Squad::scheme`), runs off a bridge that is coming down
-  (`Squad::mind_falling`), and never fights a zombie but runs from one
+  (`Squad::mind_falling`), left with no way home jumps for ground a
+  jump off that has one before it would step off (`Squad::jump_home`,
+  since 2026-12-12), and never fights a zombie but runs from one
   that comes near, hitting whoever of the players it passes
   (`Squad::mind_zombies`). **Hajun's rule for them: nothing
   is a definite if-then; every threshold is a spread, thrown again.** How

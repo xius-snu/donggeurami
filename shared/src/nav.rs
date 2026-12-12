@@ -31,7 +31,9 @@
 //! `mars.nav`, Hajun's `pvptownmap2.glb`), which keeps which map it is:
 //! Mars's lands are a team's island, a sapphire island, its middle under
 //! the dome, and its four landings, each with an amethyst pad, which are
-//! lands of their own ([`Region::Landing`]).
+//! lands of their own ([`Region::Landing`]); and since Hajun's export of
+//! 2026-12-12 four landings more, each with a rock on it, between the
+//! middle and each smaller island ([`Region::Stone`]).
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -114,8 +116,20 @@ pub enum Region {
     /// that team ([`Layout::amethyst_pads`]), between it and the island
     /// under the dome in the middle of the map, 7 m of void from the one
     /// and 34 from the other. The town's map has none: its four pads are
-    /// on the middle of the map itself.
+    /// on the middle of the map itself. (Since Hajun's export of
+    /// 2026-12-12, 48 m of void from the team's island, and 5.3 to 6.0 m
+    /// from the island under the dome, a tenth bigger.)
     Landing(u8),
+    /// One of the four landings that lie between Mars's middle and each
+    /// of its smaller islands, by the smaller island's number
+    /// ([`Layout::stones`], [`Layout::sapphire_pads`]): each about 20 m
+    /// across with a rock 4 m high on its middle, 2.5 to 3.4 m of void
+    /// from the island under the dome, 4.3 to 4.9 from the landings
+    /// either side of it, and 25 from its smaller island (Hajun's export
+    /// of 2026-12-12). A body can jump to it from the middle; the
+    /// computer's players lay a few planks, as they do between any two
+    /// lands.
+    Stone(u8),
 }
 
 impl Region {
@@ -136,7 +150,7 @@ impl Region {
     /// Every piece of land a body can walk about on, on Mars: the island
     /// in its middle is [`Region::Middle`], under the dome as it is, and
     /// it has no [`Region::Core`].
-    pub const MARS_LANDS: [Region; 13] = [
+    pub const MARS_LANDS: [Region; 17] = [
         Region::Team(0),
         Region::Team(1),
         Region::Team(2),
@@ -150,6 +164,10 @@ impl Region {
         Region::Landing(1),
         Region::Landing(2),
         Region::Landing(3),
+        Region::Stone(0),
+        Region::Stone(1),
+        Region::Stone(2),
+        Region::Stone(3),
     ];
 
     /// Every piece of land on `map`.
@@ -160,15 +178,20 @@ impl Region {
         }
     }
 
-    /// The number a square of the grid keeps it as.
+    /// The number a square of the grid keeps it as: under 16 in the upper
+    /// half of its flags, and [`Region::Stone`]'s from 16 on, which spill
+    /// into the two bits of the lower half that nothing else uses
+    /// ([`Grid::set`], [`region_of`]; since 2026-12-12, every number under
+    /// 16 being taken).
     pub fn code(self) -> u8 {
         match self {
-            Region::Team(team) => 1 + team,
-            Region::Sapphire(island) => 5 + island,
+            Region::Team(team) => 1 + team % 4,
+            Region::Sapphire(island) => 5 + island % 4,
             Region::Middle => 9,
             Region::Core => 10,
             Region::Landing(island) => 11 + island % 4,
             Region::Pocket => 15,
+            Region::Stone(island) => 16 + island % 4,
         }
     }
 
@@ -181,6 +204,7 @@ impl Region {
             Region::Middle => Some(8),
             Region::Core => Some(9),
             Region::Landing(island) => Some(10 + usize::from(island) % 4),
+            Region::Stone(island) => Some(14 + usize::from(island) % 4),
             Region::Pocket => None,
         }
     }
@@ -193,6 +217,7 @@ impl Region {
             10 => Some(Region::Core),
             11..=14 => Some(Region::Landing(code - 11)),
             15 => Some(Region::Pocket),
+            16..=19 => Some(Region::Stone(code - 16)),
             _ => None,
         }
     }
@@ -203,17 +228,29 @@ impl Region {
             Region::Team(team) => layout.islands[usize::from(team) % 4],
             Region::Sapphire(island) => layout.sapphire_pads[usize::from(island) % 4],
             Region::Landing(island) => layout.amethyst_pads[usize::from(island) % 4],
+            Region::Stone(island) => layout.stones.get(usize::from(island) % 4).copied().unwrap_or(Vec2::ZERO),
             Region::Middle | Region::Pocket | Region::Core => Vec2::ZERO,
         }
     }
 }
 
-/// How many lands a grid keeps the middles of: the town's ten, and Mars's
-/// four landings besides (since later on 2026-12-11), whichever a map has
-/// ([`Region::lands`]); ten until then, and nine until Hajun's map of
-/// 2026-12-11, which is how many the grids baked before keep
-/// ([`Grid::decode`]).
-pub const LANDS: usize = 14;
+/// Which land a square whose flags are `flags` is part of, if any: its
+/// region's number in the upper half ([`Region::code`]), and from 16 on
+/// in bits 2 and 3 as well, which a grid baked before 2026-12-12 has
+/// nothing in.
+fn region_of(flags: u8) -> Option<Region> {
+    Region::of((flags >> 4) | (((flags >> 2) & 0b11) << 4))
+}
+
+/// How many lands a grid keeps the middles of: the town's ten, Mars's
+/// four landings besides (since later on 2026-12-11), and its four with a
+/// rock on each (since 2026-12-12), whichever a map has
+/// ([`Region::lands`]); fourteen until then, ten until later on
+/// 2026-12-11, and nine until Hajun's map of 2026-12-11, which is how
+/// many the grids baked before keep ([`Grid::decode`]).
+pub const LANDS: usize = 18;
+/// How many a grid baked later on 2026-12-11, with Mars, keeps.
+const LANDS_FOURTEEN: usize = 14;
 /// How many lands a grid baked before 2026-12-11 keeps the middles of.
 const LANDS_BEFORE: usize = 9;
 /// How many a grid baked on 2026-12-11 before Mars keeps.
@@ -228,13 +265,16 @@ const CLEAR: u8 = 1;
 /// The square has a floor: it holds a body knocked onto it.
 const GROUND: u8 = 2;
 /// What a baked grid begins with: one with which map it is and the
-/// middles of all fourteen lands ([`LANDS`]), as every grid is baked since
-/// later on 2026-12-11; one baked earlier that day, with the town's ten;
+/// middles of all eighteen lands ([`LANDS`]), as every grid is baked since
+/// 2026-12-12; one with fourteen, as they were baked from later on
+/// 2026-12-11 ([`MAGIC_FOURTEEN`]); one baked earlier that day, with the
+/// town's ten;
 /// and one baked before that, with nine, which Bridge Race's and the
 /// town's still are, and are read as they are, the lands they do not keep
 /// the town's map's own ([`Region::centre`]), as a grid baked now has it
 /// unless it is told otherwise. The two older are the town's map's.
-const MAGIC: &[u8; 8] = b"RTNAV3\0\0";
+const MAGIC: &[u8; 8] = b"RTNAV4\0\0";
+const MAGIC_FOURTEEN: &[u8; 8] = b"RTNAV3\0\0";
 const MAGIC_TEN: &[u8; 8] = b"RTNAV2\0\0";
 const MAGIC_BEFORE: &[u8; 8] = b"RTNAV1\0\0";
 
@@ -337,7 +377,8 @@ impl Grid {
             return;
         };
         self.floor[index] = (((floor - FLOOR_BASE) * 100.0).round().clamp(0.0, 254.0)) as u8;
-        self.flags[index] = GROUND | if clear { CLEAR } else { 0 } | (region.map_or(0, Region::code) << 4);
+        let code = region.map_or(0, Region::code);
+        self.flags[index] = GROUND | if clear { CLEAR } else { 0 } | ((code & 0b1111) << 4) | ((code >> 4) << 2);
     }
 
     /// The grid as bytes, for `arena.nav`: its size, its corner, and its
@@ -372,11 +413,13 @@ impl Grid {
     }
 
     /// The grid `bytes` are ([`Grid::encode`]), if they are one: baked
-    /// now, earlier on 2026-12-11 ([`MAGIC_TEN`]), or before the tenth
-    /// land ([`MAGIC_BEFORE`]).
+    /// now, later on 2026-12-11 ([`MAGIC_FOURTEEN`]), earlier that day
+    /// ([`MAGIC_TEN`]), or before the tenth land ([`MAGIC_BEFORE`]).
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         let (rest, kept, keeps_map) = if let Some(rest) = bytes.strip_prefix(MAGIC.as_slice()) {
             (rest, LANDS, true)
+        } else if let Some(rest) = bytes.strip_prefix(MAGIC_FOURTEEN.as_slice()) {
+            (rest, LANDS_FOURTEEN, true)
         } else if let Some(rest) = bytes.strip_prefix(MAGIC_TEN.as_slice()) {
             (rest, LANDS_TEN, false)
         } else {
@@ -466,7 +509,7 @@ impl Grid {
 
     /// Which piece of land the floor `at` is part of, if there is one.
     pub fn region(&self, at: Vec2) -> Option<Region> {
-        Region::of(self.flags[self.index(at)?] >> 4)
+        region_of(self.flags[self.index(at)?])
     }
 
     /// The square nearest `at`, no further than `within` from it, that
@@ -913,7 +956,7 @@ impl Nav {
             if !nav.grid.clear_index(index) {
                 continue;
             }
-            let Some(slot) = Region::of(nav.grid.flags[index] >> 4).and_then(Region::slot) else {
+            let Some(slot) = region_of(nav.grid.flags[index]).and_then(Region::slot) else {
                 continue;
             };
             let middle = nav.grid.lands[slot];
@@ -2457,6 +2500,37 @@ mod tests {
         let near = grid.nearest_clear(Vec2::new(4.0, 0.0), 3.0).unwrap();
         assert!(near.distance(Vec2::new(2.25, 0.25)) < 0.6, "{near}");
         assert_eq!(grid.nearest_clear(Vec2::new(10.0, 0.0), 3.0), None);
+    }
+
+    #[test]
+    fn every_land_is_kept_by_a_square_as_it_was_set_and_read_back() {
+        // Mars's rocky landings' numbers (from 16, since 2026-12-12) go
+        // past the upper half of a square's flags, and nothing else of the
+        // square is to change for it.
+        let mut grid = two_islands();
+        let lands = Region::LANDS.into_iter().chain(Region::MARS_LANDS).chain([Region::Pocket]);
+        for (n, region) in lands.enumerate() {
+            for clear in [false, true] {
+                grid.set(n, 0, Some(0.25), clear, Some(region));
+                let at = grid.centre_of(n, 0);
+                assert_eq!(grid.region(at), Some(region));
+                assert_eq!(grid.clear(at), clear);
+                assert_eq!(grid.height(at), Some(0.25));
+            }
+        }
+        let codes: std::collections::HashSet<u8> = Region::LANDS.into_iter().chain(Region::MARS_LANDS).map(Region::code).collect();
+        assert_eq!(codes.len(), 10 + 4 + 4, "each land its own number");
+        assert!(Region::MARS_LANDS.into_iter().filter_map(Region::slot).collect::<std::collections::HashSet<_>>().len() == Region::MARS_LANDS.len());
+        // And a grid baked with fourteen lands, as Mars's and the town's
+        // were later on 2026-12-11, is read as it was: the lands it does
+        // not keep its map's own.
+        let grid = Grid::blank_on(ArenaMap::Mars, 4, 4, Vec2::ZERO);
+        let now = grid.encode();
+        let mut fourteen = MAGIC_FOURTEEN.to_vec();
+        fourteen.extend(&now[8..8 + 13 + LANDS_FOURTEEN * 8]);
+        fourteen.extend(&now[8 + 13 + LANDS * 8..]);
+        assert_eq!(Grid::decode(&fourteen).as_ref(), Some(&grid));
+        assert_eq!(grid.land(Region::Stone(2)), Layout::MARS.stones[2]);
     }
 
     #[test]
