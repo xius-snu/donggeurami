@@ -373,7 +373,15 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// [`Ask::HitSentry`], [`Tell::Sentried`]), which an app from before has
 /// no word of; and ten of one person's traps lying at once, not three
 /// ([`bridge_wars::SNARES_EACH`]).
-pub const PROTOCOL_VERSION: u32 = 34;
+///
+/// 35 since later on 2026-12-12 (Hajun: "in knock off, when the island
+/// shrinks, sometime the total shrink amount after a round is soo little
+/// ... so it will always shrink above a minimum amount totally"; and of
+/// APK 90, "ye include it"): every break of Knock Off's ice takes a
+/// fifth of it or more ([`knock_off::Floe`]), so that every island's ice
+/// after its first turn is other than it was. An app from before would
+/// play every slide after the first break on other ice than the server's.
+pub const PROTOCOL_VERSION: u32 = 35;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office

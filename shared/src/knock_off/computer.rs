@@ -808,7 +808,11 @@ enum Alone {
     /// Not one: the others doing what they may.
     No,
     /// Its hand as heavy as it is apt to be: a shaky hand keeps a step of
-    /// power in hand by the edge.
+    /// power in hand by the edge. And as it means it, where that is another
+    /// power (since 2026-12-12): a move that leaves it in the sea or on
+    /// going ice as it means it is no surer for a hand that may carry it
+    /// further (a step inward off going ice too short to get there, which
+    /// only the heavy hand took onto what is left).
     Heavy,
     /// As light as it is apt to be, on small ice: a shaky hand keeps a step
     /// in hand for a knock off too, so that whoever it goes at there goes
@@ -820,7 +824,8 @@ enum Alone {
 
 /// How a move has come out so far: its score, and the chance of its going
 /// in and of a knock off of its own, each so much of the guesses' weight;
-/// and whether, alone, it went in with nobody knocked off by it.
+/// and whether, alone, it went in with nobody knocked off by it, as it means
+/// it or with its hand as heavy as it is apt to be.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 struct Tally {
     score: f32,
@@ -882,6 +887,15 @@ impl Thinking {
                 Alone::Heavy => {
                     tally.alone_off = judged.gone && !judged.knocks;
                     tally.alone_shoves = judged.shoves;
+                    // As it means it too, where the heavy hand made it
+                    // another power (since 2026-12-12).
+                    let heavy = (f32::from(move_.power) + guess.harder).round().clamp(1.0, f32::from(MOST_POWER)) as u8;
+                    if !tally.alone_off && move_.power > 0 && heavy != move_.power {
+                        self.launches[self.me] = launch(move_.way, move_.power);
+                        let ending = Slide::play_out(&self.start, &self.launches, &self.floe, self.turn);
+                        let meant = judge(self.me, &self.start, &ending, &self.floe, self.turn, temper);
+                        tally.alone_off = meant.gone && !meant.knocks;
+                    }
                 }
                 // Played last, if the aim leaves it time.
                 Alone::Light => tally.alone_shoves = judged.shoves,
@@ -1046,8 +1060,9 @@ impl Mind {
 
     /// The move it takes at `clock`, as it means it: of the moves it has
     /// weighed, never one that would leave it in the sea or on going ice
-    /// with everyone standing, unless it is aimed at someone with as much of
-    /// a chance of a knock off as it wants; nor, on small ice, one that would
+    /// with everyone standing (as it means it, or with its hand as heavy as
+    /// it is apt to be), unless it is aimed at someone with as much of a
+    /// chance of a knock off as it wants; nor, on small ice, one that would
     /// push someone standing and leave them on it (unless every move is one
     /// of those); of the rest, one of the good ones by chance, the better
     /// likelier, as hot as its choosing is this turn.
@@ -1228,7 +1243,7 @@ impl Mind {
 
     /// Its guesses at how the turn goes, the others reckoned as `reckoned`
     /// has them: everyone standing first (how each move comes out alone, its
-    /// hand as heavy as it is apt to be);
+    /// hand as heavy as it is apt to be, and as it means it);
     /// then, if there are no more ways the turn can go than it reads, every
     /// one, each counting as likely as it is; otherwise as many as it reads,
     /// each thrown, everyone doing what they may as likely as each is. In

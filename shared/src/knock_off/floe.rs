@@ -37,11 +37,14 @@
 //! region it shrinks can also be random each time so sometimes just the top
 //! region shrinks, somtime right, sometime center/all equally, etc, rly
 //! randomly"): how much goes and where are thrown for each break
-//! ([`Floe::thrown`], [`broken`]), from the island's own seed, so that
-//! nothing more is sent and every machine has the same ice in every turn, to
-//! the bit. Each turn's outline is the one before it with every point
-//! brought in along its own way from the middle by its own share: all round
-//! evenly, a bite out of one side, two, a straight cut, or some of each.
+//! ([`Floe::thrown`], [`broken`]), since 2026-12-12 never less than a fifth
+//! of the ice, whatever the shape ([`LEAST_TAKEN`]; Hajun: "sometime the
+//! total shrink amount after a round is soo little"), from the island's own
+//! seed, so that nothing more is sent and every machine has the same ice in
+//! every turn, to the bit. Each turn's outline is the one before it with
+//! every point brought in along its own way from the middle by its own
+//! share: all round evenly, a bite out of one side, two, a straight cut, or
+//! some of each.
 //! Every point of the outline can be seen from that middle (it is
 //! star-shaped round it, which is checked as it is made), so every outline
 //! lies within the one before, never crosses itself and is one piece, and
@@ -122,19 +125,37 @@ const WHOLE: f32 = 6.0 * (STEPS * STEPS * STEPS) as f32;
 /// one it threw before the breaks were thrown at all (2026-12-06).
 const BREAKS: u64 = 0xB4EA_C0FF_1CE5_1205;
 
-/// How much of its size (how far across it is, not how much ice there is)
-/// the ice keeps through one break, when the break is as gentle as they
-/// come and when it is as harsh (Hajun, 2026-12-05: "sometimes it shrinks a
-/// bunch, sometimes it shrinks normal"; the numbers mine): thrown for every
-/// break between the two, most often nearer the gentle end, about
-/// [`KEEPS`] taking one break with another, which is what every break kept
-/// until then, so that a game is about as long as it was.
-const GENTLEST: f32 = 0.95;
+/// The least share of the ice any break takes, whatever its shape and
+/// whichever side it takes it from (since 2026-12-12; Hajun: "sometime the
+/// total shrink amount after a round is soo little. i think even tho its
+/// random like which side or shape it shrinks from like it is now, it should
+/// still be above a minimum total threshold for the amount of shrink"; a
+/// fifth, mine). Until then two breaks in five took less than a fifth, one
+/// in nine less than a tenth, and the gentlest kept 0.97 of the ice's size,
+/// taking 6% of the ice.
+const LEAST_TAKEN: f32 = 0.2;
+
+/// The most of its size (how far across it is, not how much ice there is)
+/// a break keeps, the gentlest a break comes: the root of the four fifths of
+/// the ice [`LEAST_TAKEN`] leaves, 0.894. By the square root, which every
+/// machine takes alike.
+fn gentlest() -> f32 {
+    (1.0 - LEAST_TAKEN).sqrt()
+}
+
+/// How much of its size the ice keeps through the harshest break (Hajun,
+/// 2026-12-05: "sometimes it shrinks a bunch, sometimes it shrinks normal";
+/// mine): what a break keeps is thrown for every break between the gentlest
+/// ([`gentlest`]) and this, most often nearer the gentle end.
 const HARSHEST: f32 = 0.55;
 
 /// The least the first break of a game keeps (mine): everyone begins where
 /// they stood before the game, and nobody should find most of the island
-/// going under them in the turn they have had no move in yet.
+/// going under them in the turn they have had no move in yet. Since
+/// 2026-12-12 what the first break keeps is thrown between the gentlest
+/// ([`gentlest`]) and this, as every other break's is between the gentlest
+/// and [`HARSHEST`]; until then a quarter of all first breaks were held
+/// here, at the most a first break may take.
 const FIRST_KEEPS: f32 = 0.8;
 
 /// How far from what it was until 2026-12-06 ([`size_in`]) the ice's size
@@ -144,17 +165,33 @@ const FIRST_KEEPS: f32 = 0.8;
 /// has an island in its tenth turn that nobody can be knocked off.
 const BAND: (f32, f32) = (0.72, 1.3);
 
-/// How hard each break is drawn back toward that size: so much of how far
-/// off it the ice is (a tenth bigger, say) comes off what the break keeps
-/// (mine). After harsh breaks the next are a little gentler more often
-/// than not, and after gentle ones harsher, so that the ice seldom comes
-/// to the ends of [`BAND`] at all, where every break would be alike until
-/// it left them.
-const PULL: f32 = 0.25;
+/// How hard each break is drawn back toward that size (mine): how much a
+/// break takes beyond the gentlest, as thrown, is made more by so many
+/// times how much bigger the ice is than that size, and less by as many
+/// times how much smaller (a tenth bigger, and three tenths more), never
+/// less than nothing and never more than the harshest takes. After harsh
+/// breaks the next are gentler more often than not, and after gentle ones
+/// harsher, so that the ice seldom comes to the ends of [`BAND`] at all,
+/// where every break would be alike until it left them; and since
+/// 2026-12-12 no break is drawn gentler than the gentlest, nor held there
+/// more often than it is thrown there. (Until then a quarter of how much
+/// bigger the ice was came off what a break kept, so that a break could be
+/// drawn as gentle as 0.97 of the ice's size.)
+const PULL: f32 = 3.0;
 
-/// The most a break keeps, whatever is thrown and however small the ice
-/// has got (mine): every break takes ice that can be seen going.
-const MOST_KEPT: f32 = 0.97;
+/// Whether a test run throws how much each break takes as it was thrown
+/// until 2026-12-12 (`RT_KO_BREAKS=before`, to measure the change by:
+/// between 0.95 and [`HARSHEST`] of the ice's size, a quarter of how much
+/// bigger than [`size_in`] the ice was coming off what was kept, and never
+/// more than 0.97 kept). Never outside a test.
+#[cfg(test)]
+fn as_before() -> bool {
+    std::env::var("RT_KO_BREAKS").as_deref() == Ok("before")
+}
+#[cfg(not(test))]
+const fn as_before() -> bool {
+    false
+}
 
 /// How much of what a break takes goes evenly all round, thrown for every
 /// break between these and held between nothing and all of it (Hajun:
@@ -790,14 +827,16 @@ impl Floe {
     /// The ice of every turn of an island whose first turn's is `whole`,
     /// each break thrown by `dice`: how much of its size the ice keeps
     /// (Hajun, 2026-12-05: "sometimes it shrinks a bunch, sometimes it
-    /// shrinks normal"), between [`GENTLEST`] and [`HARSHEST`], the harsh
-    /// ones the fewer (two throws multiplied: half the breaks keep seven
-    /// eighths or more, one in seven less than three quarters), the first
-    /// break at least [`FIRST_KEEPS`], each after it drawn a little toward
-    /// what the ice was until then ([`PULL`]) and the whole never further
-    /// from that than [`BAND`]; and where it goes ([`broken`]).
+    /// shrinks normal"), between the gentlest ([`gentlest`], which takes
+    /// [`LEAST_TAKEN`] of the ice: since 2026-12-12 no break takes less) and
+    /// [`HARSHEST`], the harsh ones the fewer (two throws multiplied), the
+    /// first break between the gentlest and [`FIRST_KEEPS`], each after it
+    /// drawn a little toward what the ice was until then ([`PULL`]) and the
+    /// whole never further from that than [`BAND`]; and where it goes
+    /// ([`broken`]).
     fn broken_as_thrown(fan: &Fan, whole: Outline, dice: &mut Dice) -> Vec<Outline> {
         let all = twice(&whole.rim);
+        let gentlest = gentlest();
         let mut ices = vec![whole];
         // What the ice's size was in each turn until 2026-12-06, multiplied
         // out a turn at a time as `size_in` does.
@@ -808,11 +847,19 @@ impl Floe {
             // then, as a share of that (smaller: less than nothing).
             let off = before.across / even - 1.0;
             even *= KEEPS;
+            // How much this break takes beyond the gentlest, of the most it
+            // may: a little most often, all of it seldom.
             let harsh = dice.roll() * dice.roll();
-            let thrown = GENTLEST - (GENTLEST - HARSHEST) * harsh;
             let first = turn == FIRST_TURN;
-            let keep = if first { thrown.max(FIRST_KEEPS) } else { thrown * (1.0 - PULL * off) };
-            let across = (before.across * keep).clamp(BAND.0 * even, BAND.1 * even).min(before.across * MOST_KEPT);
+            let (keep, most) = if as_before() {
+                let thrown = 0.95 - (0.95 - HARSHEST) * harsh;
+                (if first { thrown.max(FIRST_KEEPS) } else { thrown * (1.0 - 0.25 * off) }, 0.97)
+            } else if first {
+                (gentlest - (gentlest - FIRST_KEEPS) * harsh, gentlest)
+            } else {
+                (gentlest - (gentlest - HARSHEST) * (harsh * (1.0 + PULL * off).max(0.0)).min(1.0), gentlest)
+            };
+            let across = (before.across * keep).clamp(BAND.0 * even, BAND.1 * even).min(before.across * most);
             let rim = broken(fan, &before.rim, dice, across / before.across, first);
             let across = (twice(&rim) / all).sqrt();
             ices.push(Outline::new(rim, across));
@@ -1070,8 +1117,12 @@ mod tests {
     const GOLDEN_ISLANDS: [u64; 3] = [0x217c_f3ec_62f2_5722, 0xb3f7_c649_d43f_8d60, 0x8b2d_0151_fd09_b680];
     const GOLDEN_ROUND: u64 = 0xfab4_a63d_2e97_a3cd;
 
-    /// How those islands break, as it came out on 2026-12-06.
-    const GOLDEN_BREAKS: [u64; 3] = [0x4ee0_838b_c1b0_6240, 0xcc4a_65be_aa9c_33cb, 0x70fe_783f_0d33_e086];
+    /// How those islands break, as it came out on 2026-12-12, every break
+    /// taking a fifth of the ice or more ([`LEAST_TAKEN`]). On 2026-12-06 it
+    /// was `[0x4ee0_838b_c1b0_6240, 0xcc4a_65be_aa9c_33cb,
+    /// 0x70fe_783f_0d33_e086]`, which a test run with `RT_KO_BREAKS=before`
+    /// still comes to.
+    const GOLDEN_BREAKS: [u64; 3] = [0x40ac_1caa_95ac_f7cc, 0x213c_3ba2_0a4c_d2be, 0x3cd5_e810_abe6_b22c];
     const GOLDEN_ROUND_BREAKS: u64 = 0x653d_cdd5_1bb6_4cb1;
 
     #[test]
@@ -1187,12 +1238,15 @@ mod tests {
         }
         let count = keeps.len() as f32;
         let share = |test: &dyn Fn(f32) -> bool, of: &[f32]| of.iter().filter(|&&one| test(one)).count() as f32 / of.len() as f32;
-        // A bunch, and normal, and little: each often enough to be met in a
-        // few games, none the rule.
-        let (little, bunch) = (share(&|keep| keep > 0.9, &keeps), share(&|keep| keep < 0.75, &keeps));
-        assert!(little > 0.25 && little < 0.6, "{little} of the breaks take little");
-        assert!(bunch > 0.07 && bunch < 0.3, "{bunch} of the breaks take a bunch");
-        assert!(keeps.iter().all(|&keep| keep > 0.45 && keep < 0.999), "{:?}", keeps.iter().copied().fold(f32::MAX, f32::min));
+        // A bunch, and normal: each often enough to be met in a few games,
+        // neither the rule; and since 2026-12-12 never little (Hajun: "it
+        // should still be above a minimum total threshold for the amount of
+        // shrink"), no break keeping more than the gentlest does.
+        let (normal, bunch) = (share(&|keep| keep >= 0.8, &keeps), share(&|keep| keep < 0.75, &keeps));
+        assert!(normal > 0.5 && normal < 0.9, "{normal} of the breaks take normal");
+        assert!(bunch > 0.06 && bunch < 0.3, "{bunch} of the breaks take a bunch");
+        let most = keeps.iter().copied().fold(0.0f32, f32::max);
+        assert!(keeps.iter().all(|&keep| keep > 0.45) && most <= gentlest() * 1.000_01, "{most}");
         // About what every break kept until now, one with another: the game
         // is about as long.
         let mean = keeps.iter().map(|keep| keep.ln()).sum::<f32>() / count;
@@ -1209,6 +1263,38 @@ mod tests {
         // And one game's sixth turn is nothing like another's.
         let (least, most) = sizes_at_six.iter().fold((f32::MAX, 0.0f32), |(least, most), &size| (least.min(size), most.max(size)));
         assert!(most > 1.5 * least, "{least} to {most}");
+    }
+
+    #[test]
+    fn every_break_takes_at_least_a_fifth_of_the_ice() {
+        // Hajun, 2026-12-12: "sometime the total shrink amount after a round
+        // is soo little. i think even tho its random like which side or shape
+        // it shrinks from like it is now, it should still be above a minimum
+        // total threshold for the amount of shrink": every break of every
+        // island, the first too, whatever its shape and side, takes a fifth
+        // of the ice there was, or more.
+        let mut taken = Vec::new();
+        for seed in 0..2000u64 {
+            let floe = Floe::thrown(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0x5EED);
+            for turn in FIRST_TURN + 1..=LAST_TURN {
+                let (was, is) = (area(floe.rim_in(turn - 1)), area(floe.rim_in(turn)));
+                let took = 1.0 - is / was;
+                assert!(took >= LEAST_TAKEN - 1e-4, "seed {seed} turn {turn}: {took} of the ice taken");
+                taken.push(took);
+            }
+        }
+        // A round island too, which breaks as every island did until
+        // 2026-12-06.
+        assert!(1.0 - KEEPS * KEEPS >= LEAST_TAKEN);
+        // And how much more than the least is still thrown: no heap of breaks
+        // held at the least, all alike, the middling break about what every
+        // break took until then, and a bunch now and then.
+        taken.sort_by(f32::total_cmp);
+        let at = |share: f32| taken[((taken.len() - 1) as f32 * share) as usize];
+        let just = taken.iter().filter(|&&took| took < LEAST_TAKEN + 1e-4).count() as f32 / taken.len() as f32;
+        assert!(just < 0.01, "{just} of the breaks take the least to a hair");
+        assert!(at(0.5) > 0.24 && at(0.5) < 0.32, "the middling break takes {}", at(0.5));
+        assert!(at(0.95) > 0.4, "the harshest twentieth take {} or more", at(0.95));
     }
 
     #[test]
@@ -1266,6 +1352,7 @@ mod tests {
         let mut across = vec![Vec::new(); usize::from(LAST_TURN) + 1];
         let mut deepest = vec![Vec::new(); usize::from(LAST_TURN) + 1];
         let mut keeps = Vec::new();
+        let mut first_kept = Vec::new();
         let mut first_deep = Vec::new();
         // Of the four spots everyone arrives on, how many are on ice that
         // goes at the end of the first turn: as the breaks are thrown, and
@@ -1282,6 +1369,7 @@ mod tests {
                     keeps.push(floe.across(turn) / floe.across(turn - 1));
                 }
             }
+            first_kept.push(floe.across(FIRST_TURN + 1));
             if seed % 8 == 0 {
                 first_deep.push(floe.deepest(2) / floe.deepest(1));
                 for seat in 0..4 {
@@ -1306,6 +1394,27 @@ mod tests {
             keeps[keeps.len() - 1],
             (keeps.iter().map(|keep| keep.ln()).sum::<f32>() / keeps.len() as f32).exp()
         );
+        // And how much of the ice it takes (since 2026-12-12, never less than
+        // `LEAST_TAKEN`), all breaks and the first alone.
+        let taken = |keeps: &mut dyn Iterator<Item = f32>| {
+            let mut taken: Vec<f32> = keeps.map(|keep| 1.0 - keep * keep).collect();
+            taken.sort_by(f32::total_cmp);
+            taken
+        };
+        let all = taken(&mut keeps.iter().copied());
+        let bunch = all.iter().filter(|&&took| took > 1.0 - 0.75 * 0.75).count() as f32 / all.len() as f32;
+        println!(
+            "takes of the ice: least {:.3}, 10% {:.3}, half {:.3}, 90% {:.3}, most {:.3}; a bunch (over {:.2}) {:.1}% of the breaks",
+            all[0],
+            at(&all, 0.1),
+            at(&all, 0.5),
+            at(&all, 0.9),
+            all[all.len() - 1],
+            1.0 - 0.75 * 0.75,
+            100.0 * bunch
+        );
+        let first = taken(&mut first_kept.iter().copied());
+        println!("the first break takes: least {:.3}, half {:.3}, most {:.3}", first[0], at(&first, 0.5), first[first.len() - 1]);
         println!("turn  even  across/even: least 10% half 90% most | deepest as a share of the disc's as big: least half");
         for turn in FIRST_TURN..=LAST_TURN {
             let sizes = &mut across[usize::from(turn)];

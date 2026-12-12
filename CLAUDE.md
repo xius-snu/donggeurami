@@ -19,10 +19,11 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-12: `PROTOCOL_VERSION` 34 in git since the afternoon of
-2026-12-12 (Mars as Hajun changed it, below), **in no APK and not
-deployed yet**, with the Sentry of that evening, Hajun wanting it in
-APK 90 too: APK 90 and the deploy come next. The VM runs 33 (since 2026-12-12:
+As of 2026-12-12: `PROTOCOL_VERSION` 35 in git since later on
+2026-12-12 (Knock Off's ice, below; 34 since the afternoon, Mars as
+Hajun changed it, and the Sentry of that evening), **in no APK and not
+deployed yet**, Hajun wanting all of it in APK 90: APK 90 and the deploy
+come next. The VM runs 33 (since 2026-12-12:
 Bridge Wars on two maps, below; so **APK 88 and older are told to
 update**),
 **APK 89** (`versionCode`, built 01:57 on 2026-12-12 here, not put on a
@@ -43,9 +44,11 @@ committed and pushed, up to APK 89**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's ask of later that evening** (committed, for APK 90, **not
-seen on a phone**): shadows on as the game comes (`docs/town-hud.md`).
-Before it, **Hajun's asks of the evening of 2026-12-12** (protocol 34, committed,
+**Hajun's asks of later that evening** (protocol 35, committed, for APK
+90 and its deploy, **not seen on a phone**): every break of Knock Off's
+ice at least a fifth of it, and its computer's players judging a move as
+they mean it too (`docs/knock-off.md`); shadows on as the game comes
+(`docs/town-hud.md`). Before them, **Hajun's asks of the evening of 2026-12-12** (protocol 34, committed,
 in no APK yet, not deployed, **not seen on a phone**): Bridge Wars' sentry,
 thrown and standing until broken, shooting whoever of another team
 comes near, used by the computer's players too; ten of one person's
@@ -1349,10 +1352,11 @@ server online and by the device offline.
   (`stick_anywhere`), up and down for power 1 to 10, from 1 each turn),
   then all slide at once, the same to the bit on every device and the
   server; **the ice breaks differently every game and every turn** (since
-  2026-12-06, Hajun's; `Floe::thrown`, `Floe::rim_in`): how much (about
-  51 to 97% kept, 85 on average) and where (all round, one bite, two, a
-  straight cut, a mix) thrown for each turn from the table's seed, the
-  first break mild, the going ice drawn cracked from the start of each
+  2026-12-06, Hajun's; `Floe::thrown`, `Floe::rim_in`): how much (since
+  2026-12-12, Hajun's, **never less than a fifth of the ice**, whatever
+  the shape, `floe::LEAST_TAKEN`: 20 to 70% of it, 26 a middling break)
+  and where (all round, one bite, two, a straight cut, a mix) thrown for
+  each turn from the table's seed, the first break mild, the going ice drawn cracked from the start of each
   turn and through the countdown (`ice::SHOWN_BEFORE`), gone after turn
   13. The last on it wins; the rest watch or leave. **The results count
   knock offs** (since 2026-12-06): yours when you were the one going

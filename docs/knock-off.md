@@ -6,6 +6,7 @@
 
 ## Contents
 
+00000000000. 2026-12-12: every break takes at least a fifth of the ice, whatever its shape; the computer's players judge a move as they mean it too
 00000000. 2026-12-08: first 400, second 200, third 100 and last nothing (`docs/minigames.md`)
 0000000. Later on 2026-12-06, the evening: the jump, the check and the two arrows a little bigger again
 000000. The fix pass of 2026-12-06: the aim waits for the computer's thinking, knock offs go to whoever went into them, and who knocked whom onto breaking ice is said
@@ -23,6 +24,138 @@
 6. Later still on 2026-11-18, after a play-test: the camera comes in as the ice breaks, a hit is felt, nothing stands over the play, the ice breaks into pieces, and whoever wins has a moment
 7. Later on 2026-11-18, after a check of it: the last person to leave is paid for their place online too, where you came is the game's own word for it, a device that comes back is held ready if it was, and every slide begins on every device the moment it begins
 8. Since 2026-11-18 Knock Off is a game people play, online and offline: four on a disc of ice in the sea, everyone aiming at once in secret and sliding at once, the ice breaking a metre a turn
+
+## 2026-12-12: every break takes at least a fifth of the ice, whatever its shape; the computer's players judge a move as they mean it too
+
+Hajun: "in knock off, when the island shrinks, sometime the total shrink
+amount after a round is soo little. i think even tho its random like which
+side or shape it shrinks from like it is now, it should still be above a
+minimum total threshold for the amount of shrink, so that it doesnt do a
+small total amount shrink, so it will always shrink above a minimum amount
+totally."
+
+- **Every break takes a fifth of the ice or more** (`floe::LEAST_TAKEN`,
+  0.2, mine), the first too, whatever its shape (all round, a bite, two, a
+  straight cut, some of each) and whichever side it takes: no break keeps
+  more than 0.894 of the ice's size (`floe::gentlest`, the root of four
+  fifths). Until now two breaks in five took less than a fifth, one in nine
+  less than a tenth, and the gentlest 6%: the throws began at 0.95 of the
+  size (`GENTLEST`), and after harsh breaks the pull back toward the old
+  sizes made a break gentler still, up to 0.97 (`MOST_KEPT`). That is what
+  he saw.
+- **How much more than that is still thrown**, between the least and 0.55
+  of the size (`HARSHEST`, 70% of the ice, as it was), the gentler more
+  often (two throws multiplied, as before). Over 2,000 islands
+  (`how_the_ice_breaks`, before and after): a break takes 20 to 70% of the
+  ice (5.9 to 72.7% before), 26% the middling break (24%), 20.6% or less
+  one break in ten (9.6%), and over 44%, "a bunch", one in eleven (one in
+  seven: 8.9% of the breaks, 13.8% before). One break with another the ice
+  keeps 0.837 of its size (0.848 before, the old even break 0.85,
+  `KEEPS`), so in the middle of a game there is a little less of it: the
+  middling island's ice is 0.99, 0.93, 0.88 and 0.86 of the old even sizes
+  in turns 3 to 6, where it was 1.03, 1.02, 1.01 and 0.99.
+- **The first break** is thrown between the least and 0.8 of the size
+  (`FIRST_KEEPS`, 36% of the ice), the gentler more often, as every other
+  is between the least and the harshest (mine): it takes 20 to 36% of the
+  ice, 23% the middling first break (9.8 to 36% and 24% before, a quarter
+  of all first breaks held at 36%). Its bite and its cut go no deeper than
+  they did, and the deepest spot left is 0.88 of as deep as the whole
+  island's for the middling island (0.87 before), 0.65 at the least
+  (0.62).
+- **Drawn back toward the old sizes, never past the least** (`PULL`,
+  mine): how much a break takes beyond the least is made more by three
+  times how much bigger the ice is than the old even size, and less by
+  three times how much smaller, no less than nothing and no more than the
+  harshest takes. Until now a quarter of how much bigger came off what a
+  break kept, which could take a break past the most it might keep; with
+  that and the least, a quarter of all breaks would have been held at the
+  least, every one alike.
+- **Where and in what shape: as before, to the dice.** How much a break
+  takes is thrown by the same two throws as before, and where and in what
+  shape after them by the same ones in the same order: an island breaks
+  on the same sides and in the same shapes as it did, by other amounts
+  (seed 23's fourth and fifth breaks took 7 and 13% of the ice, and take
+  21 and 22%; four islands' first five breaks drawn before and after).
+- **The computer's players no longer trust a heavy hand to carry them off
+  going ice** (mine; `computer::Alone::Heavy`), found by
+  `nobody_slides_off_for_nothing`, whose islands' ice is new. Each judges
+  a move alone, everyone else standing, with its hand as heavy as it is
+  apt to be, so that a shaky hand keeps a step of power in hand by the
+  edge; standing on going ice, that made a step inward too short to get
+  off it (power 1) look as though it did, as power 2 does, and four kinds
+  at Bronze meant it, 4 of the 756 moves the test weighs (none on the old
+  ice). A move is now played out as it is meant too, where the heavy hand
+  makes it another power, and is never made for nothing if either leaves
+  it in the sea or on going ice: 0 of 756 on the ice of both. Where the
+  hand is steady (Diamond and up, mostly) nothing changes; the game's own
+  numbers hardly move (below), its hand shaking as it did.
+- **The same on every machine, and a new protocol**: the ice of every turn
+  after the first is new on every island (the breaks' goldens pinned
+  again, `GOLDEN_BREAKS`; the islands themselves and a round island's
+  breaks are as they were, their goldens untouched), so an app from before
+  would play every slide after the first break on other ice than the
+  server's. Still `+ - * /`, the square root and `min` and `max` alone.
+  `PROTOCOL_VERSION` 35, for APK 90 and the server deployed with it
+  (Hajun, asked that evening whether it should go in with the shadows of
+  `docs/town-hud.md`: "ye include it"): an app of 34 or before is told to
+  update.
+- **Whose players**: an app's offline are those of before 2026-12-10 with
+  the fix, as APK 89's were those of before (the work of 2026-12-10 is in
+  the tree, uncommitted, in no APK); the server's, online, are 2026-12-10's
+  with it, as the VM has had them since. The games and the stand-ins
+  measured below were played by 2026-12-10's, the tree's.
+- **To measure by**: a test run with `RT_KO_BREAKS=before` throws how much
+  each break takes as it was thrown until now, to the bit (the old goldens
+  come out with it), so that one test program says both
+  (`floe::as_before`; never outside a test).
+
+**Measured**: 1,000 games of the computer alone at its level offline
+(`many_games_of_the_computer`, `RT_GAMES=1000`), and the stand-in who plays
+as Hajun describes against three of the computer's, 200 games a level
+(`stand_ins_against_the_computer`, `RT_WHO=hajun`), before and now, each
+pair out of one test program (`RT_KO_BREAKS=before`):
+
+| | before | now |
+|---|---|---|
+| the computer alone: turns a game, on average, and the middling game's | 4.6, the 5th | 4.4, the 4th |
+| over by the 4th turn, and in the 7th or later, of 1,000 | 496, 147 | 536, 94 |
+| in the sea by the ice breaking, and by a slide | 588, 2,676 | 653, 2,621 |
+| the stand-in's wins, Bronze, Gold, Diamond, Grandmaster | 24.5, 17.5, 13.8, 12.8% | 21.9, 14.0, 13.5, 10.0% |
+| the stand-in's games, turns | 3.5, 3.8, 3.9, 3.9 | 3.3, 3.5, 3.8, 4.1 |
+| the computer's moves thrown away there, as its hand threw them | 1.09, 0.98, 0.79, 0.44% | 2.08, 1.16, 0.68, 0.21% |
+
+The ice alone (the computer as it was) comes to the same game lengths
+and 22.9, 14.0, 13.5 and 10.0% for the stand-in, 2.14, 1.22, 0.68 and
+0.21% thrown away; the computer's fix alone (the ice as it was) to 4.6
+turns and 1.03, 0.98, 0.79 and 0.44%. So: games a fifth of a turn
+shorter, by the ice; a person, as the stand-in plays, winning a little
+less often (200 games a level, each by itself within chance, the four
+going the same way); and at Bronze the computer throwing a move away
+twice as often as it did, two in a hundred, as shaky a hand on less
+room, which the fix hardly touches, the shake being in the throw, not in
+what it means.
+
+Mine: a fifth; the first break thrown between the least and its most
+rather than held at its most; the pull's new form and its 3; the harshest
+kept where it was, the bunches the fewer for it (as many as before would
+have made games shorter still); the tests' bars; the computer's players
+judging a move as meant as well as heavy, and leaving their hands as
+shaky as they were.
+
+Checked: the shared crate's tests in the tree, 409 (`cargo test -p
+roundtown_net`; with the new ice and before the computer's fix 408,
+`nobody_slides_off_for_nothing` failing); the server's, 206, and the
+game's, 781, in the tree with the new ice and the fix, run by another
+session that evening, and the game's again, 782, with the shadows' change
+in it; in a clean copy of 63b664d and this change's three files alone, the
+computer's players of before 2026-12-10 with the fix, as APK 90 has them,
+and protocol 35, the shared crate's, 406 (63b664d's 405 and this
+change's own); `how_the_ice_breaks`
+over 2,000 islands both ways; the old goldens out of
+`RT_KO_BREAKS=before`; four islands' first five breaks drawn before and
+after and looked at; the games and the stand-ins above. Committed for APK
+90 and its deploy (`docs/building.md`, `docs/online.md`). Seen on no
+phone, and nobody has played on it.
 
 ## 2026-12-08: first 400, second 200, third 100 and last nothing
 
