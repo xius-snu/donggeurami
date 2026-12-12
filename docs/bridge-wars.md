@@ -142,7 +142,9 @@ holds for the arena now.
   (`Ask::HitSentry`). Throwing one reveals nobody who is unseen; striking
   one reveals the striker, as a blow at an anchor does. Last Stand, its
   card off, neither sells nor takes one. Protocol 34 still: in no APK and
-  not deployed when this was done, it goes out with Mars's.
+  not deployed when this was done, it went out with Mars's, in APK 90
+  and on the VM from 10:45:39 UTC that day, at protocol 35, the Knock
+  Off ice's (`docs/building.md`, `docs/online.md`).
 
   **On the device** (`src/sentry.rs`): Hajun's model, its stand
   (`standcolordark`) and its ball (`isospherecolorbright`) in his two
