@@ -27,7 +27,8 @@ on as the game comes); protocol 35.
   of its own (never the shared one), its 804 files checked against the
   commit by hash; and, Gradle packing the tree's `assets/`, what of it
   git does not have copied in (175 files: the sounds, the cars, Hajun's
-  `assets/sentry.glb`, out of git until he says where it comes from, and
+  `assets/sentry.glb`, out of git then and in it since later that
+  evening, his own, and
   the `.blend`, `.blend1` and `.original` files the APK leaves out), so
   that its tests ran on what the APK is made of. The tree has another
   session's Knock Off work of 2026-12-10, still not committed: the

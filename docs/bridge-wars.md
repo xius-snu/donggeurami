@@ -181,13 +181,13 @@ holds for the arena now.
   where every sentry is, all being seen.
 
   **The model**, `assets/sentry.glb` and its `.blend`, put in by Hajun
-  that afternoon, is **kept out of git until he says where it comes
+  that afternoon, was **kept out of git until he said where it came
   from**, the repository being public (its parts are named as an
   imported model's are, `BallLightingTurret1` and the like; nothing in
-  either file says more). The APK takes it from this PC's `assets/` all
-  the same, as it does the music; a build from git (the iPhone's) would
-  draw a sentry as its bar and its shots alone until it is in git, or
-  locked as the sounds are. `sentry::tests` holds it to the rules' size
+  either file says more), and APK 90 took it from this PC's `assets/`.
+  **It is his own** (his word, later that evening: "its mine put it"):
+  both files are in git since then, so a build from git (the iPhone's)
+  draws it too. `sentry::tests` holds it to the rules' size
   (0.72 m across, 0.98 m tall, its ball at 0.92 m, where shots leave) and
   fails without the file, as the music's test does.
 

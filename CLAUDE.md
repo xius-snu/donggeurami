@@ -41,8 +41,7 @@ before kept as `.prev-2026-12-08-30` and the database dumped before it
 committed and pushed, up to APK 90**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
-iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`), and the
-Sentry's model (`assets/sentry.glb`, in APK 90 from the tree):
+iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
 **Hajun's asks of later that evening** (protocol 35, APK 90, deployed,
 **not seen on a phone**): every break of Knock Off's
 ice at least a fifth of it, and its computer's players judging a move as
@@ -1216,8 +1215,9 @@ and the game is as that file has it. The rules both sides play by are
   each person's at most; its kills its thrower's. The computer's players
   carry it by persona, set it by their anchor, in a fight and on a raid,
   and go and break another team's (`Squad::sentry_spot`,
-  `mind_sentries`). **Its model, `assets/sentry.glb`, is out of
-  git** until Hajun says where it comes from (the repository is public).
+  `mind_sentries`). **Its model, `assets/sentry.glb`, is Hajun's own**
+  (his word, later on 2026-12-12: "its mine put it"), in git with its
+  `.blend` since then, so an iPhone's build has it too.
 - **Buttons** (`hud::Layout::Arena`): the sword where the jump button was,
   jump beside it, the plank (building on and off), a small speech bubble
   where the chat's keyboard was (since 2026-11-27, `hud::chat_spot`), and
