@@ -59,10 +59,10 @@ protocol 36 still, **no deploy**, and APK 91 plays on with the bug.
   fought, the computer's seven named, kills, falls, a trap walked into;
   left after three minutes and placed as it stood, +30 SR to that
   account and nothing paid; four pictures, two looked at), and one of
-  another account's, #3901, Diamond (00:48:46 to 00:51:18 UTC),
-  dropped out of at 00:50:18 and given up, 25 SR off it: Hajun's, as
-  far as can be told from here, by the minute of his report; his to
-  say whether that is put back.
+  another account's (00:48:46 to 00:51:18 UTC), dropped out of at
+  00:50:18 and given up, which cost it SR: Hajun's, as far as can be
+  told from here, by the minute of his report; his to say whether that
+  is put back.
 - **For whoever builds in the tree next**: as APK 91's, the copy's
   build went into the repository's `target/`; `src/lib.rs` and
   `shared/src/lib.rs` were touched after.
