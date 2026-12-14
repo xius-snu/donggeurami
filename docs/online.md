@@ -7,6 +7,70 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 37 deployed (09:41:01 UTC on 2026-12-14, 18:41 here)
+
+Hajun's ask of that afternoon: a punch thrown no oftener than seven
+times a second however fast its button is pressed, against programs
+that tap for you ("put the server attack speed limit ... so u cannot
+attack faster than that even if u tap faster", "i think it should be
+like 7 a second cap"; the entry of later on 2026-12-14 at the top of
+`docs/bridge-wars.md`), in APK 93 (`docs/building.md`). He had not said
+to deploy in so many words: the limit he asked for is the server's, and
+the rule here is a deploy with every change to `shared/`. Going ahead
+was mine.
+
+- **Protocol 37**: APK 92 and older are told to update and stay offline
+  until APK 93 is on the phone. `Ask` has a new variant at its end,
+  `Swing`, which a device sends for every punch it throws; in a game of
+  Bridge Wars the server takes a blow told (`Punch`, `HitAnchor`,
+  `HitSentry`, `HitUnit`) only as one of a swing told, so an app from
+  before, let in, would land nothing.
+- **Built from a copy** of `d42c467` (pushed first, at 18:21 here),
+  written out through an index of its own, its 876 files checked against
+  the commit by hash, and laid over it the six files of another
+  session's Knock Off work of 2026-12-10, deployed since then and still
+  not committed (each the same, by sha256, as at the deploy of protocol
+  36). In that copy `roundtown_net`'s 529 pass and the server's 316,
+  cargo compiling both crates from that copy for the tests and for the
+  VM; in release `cb41f02d` by sha256 (14,730,896 bytes), the same on
+  the VM.
+- **Before**: one account in and out of the town until 08:48:50 UTC and
+  nobody connected from then; the binary before (`45cd8f0b`) kept as
+  `roundtown-server.prev-2026-12-14-36`; the database dumped to
+  `/var/backups/roundtown/before-37-2026-12-14.dump` (76,470 bytes,
+  twelve tables with data); none of the knobs only tests may use in the
+  env.
+- **After**: the usual start-up lines alone, season 3 with 19,139 s to
+  go; this PC's own account online from the desktop build of protocol
+  37, hidden, 32 s after the restart (09:41:33 UTC), the town's clock
+  the server's to within 15 ms.
+- **A game played on it**, from this PC, hidden, its own account, the
+  desktop build with the scripted driver in it (out of the tree again,
+  never committed): Bridge Wars, on Mars as it was thrown, the punch
+  pressed fifty times a second for thirty seconds where it stood: 1,500
+  presses, 210 swings, 7.00 a second, 8 in any one second at most; and
+  the server's own line as it gave the game up, a minute after the
+  device left: "swings told: seat 2 210 (0 over seven a second, 0 blows
+  of no swing)". So over a real network, this PC to Seoul, none of the
+  game's own swings was refused. The game was rated as any is (this
+  PC's account, 630 to 660 in Bridge Wars). No warning, no error and no
+  panic in the journal from the restart to the end of it.
+- **How to read a game back by it**: every game's end, and every
+  giving up, has that line for each person in it (`journalctl -u
+  roundtown-server | grep "swings told"`). An app of the game's own has
+  nothing over seven a second and no blow of no swing. Swings over
+  seven a second from someone on a bad connection, more than four held
+  up and come at once, would be the first sign that four in hand
+  (`swing::IN_HAND`) are too few; blows of no swing, of something that
+  tells of a blow before its swing (a new thing to hit not run after
+  `net::SwingsTold`), or of an app that is not the game's own.
+- **Not done**: APK 93 on Hajun's phone. It was attached for the
+  measuring (APK 92 put back on it at 16:52 here) and had been
+  unplugged by the time of the deploy: until APK 93 is on it, it is
+  told to update. No game with two people in it; no iPhone.
+- **To go back**: `roundtown-server.prev-2026-12-14-36` is protocol 36,
+  which APK 93 does not play on; APK 92 is `d7b24b5`'s.
+
 ## The server of protocol 36 deployed (00:43:46 UTC on 2026-12-14, 09:43 here)
 
 Hajun's ask of the night of 2026-12-13: Bridge Wars' Black Market, the

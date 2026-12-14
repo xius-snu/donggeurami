@@ -7,6 +7,62 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 93: a punch no oftener than seven a second; built from a clean copy of the commit
+
+2026-12-14, 18:40 here (09:40 UTC). What is in it: the entry of later on
+2026-12-14 at the top of `docs/bridge-wars.md` (Hajun's "7 a second cap"
+on how fast a punch is thrown, against programs that tap for you, his
+own thumb measured on his phone first; and every swing told the
+server); protocol 37, so it is the only APK that plays online since the
+deploy of 09:41:01 UTC (`docs/online.md`).
+
+- **One commit, `d42c467`**, on `d7b24b5`, pushed before the APK was
+  made (at 18:21 here).
+- **Built from a clean copy of `d42c467`**, written out through an index
+  of its own, its 876 files checked against the commit by hash; and,
+  Gradle packing the tree's `assets/`, what of it git does not have
+  copied in (175 files: the sounds, the cars, the `.blend1` and
+  `.original` files, and Hajun's new `pvptownmap3.blend`, all of which
+  but the sounds and the cars the APK leaves out). The tree has another
+  session's Knock Off work of 2026-12-10, still not committed: the
+  copy's is the commit's, so offline the computer's players of Knock
+  Off are the committed ones, online the server's of 2026-12-10.
+- **Tested in that copy**: the game's 808 unit tests pass in it, cargo
+  compiling both crates from the copy; `roundtown_net`'s 529 and the
+  server's 316 pass in the deploy's copy (`docs/online.md`); the
+  iPhone's type-check passes in the tree, whose files are the commit's
+  but for the Knock Off session's (2 m; nothing linked or run).
+- `versionCode` 93, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 11 m 58 s
+  (`release-android`, ten threads, the PC shared with another session's
+  builds), stripped from 212,311,760 bytes to 114,943,184 (84,320 more
+  than APK 92's), `GameActivity_onCreate` in it and all eleven
+  `MainActivity` natives the Java declares; `mars.nav` and `arena.nav`
+  in it (`RTNAV4`); none of the test driver's strings, nor the
+  measuring build's.
+- Gradle 43 s. **146,201,834 bytes** (84,316 more than APK 92), 1,217
+  entries; the library equal to the stripped one; 325 of the game's
+  files under `assets/` (and Gradle's two `dexopt` profiles), each equal
+  byte for byte to the one on disk; nothing new, changed or gone since
+  APK 92; no `.blend`; `assets/`, 656 files, hashed the same before
+  Gradle and after.
+- **The measuring build** (no APK of this line, and not kept as one):
+  APK 92's commit with one file more, the sword's button alone drawn
+  bottom right over the game and every press of it logged with its
+  time, under the game's own name and signature. On Hajun's phone from
+  16:46 to 16:52 that day, his data kept; then APK 92 again, the same
+  file byte for byte. Its source and his taps are in
+  `RoundTown-wt/taptest-1214/`, out of git.
+- **For whoever builds in the tree next**: the copies' builds (the
+  Android library, the server's for the VM, the tests') went into the
+  repository's `target/` under the names the tree's own have, as
+  before; and `target/debug/donggeurami_town_pc.exe` there is a build
+  with the scripted driver in it, until the next `cargo build` of the
+  tree.
+- **Not installed on a phone from here**: Hajun's had been unplugged by
+  then. The cap itself has been seen on no phone, and nobody has played
+  a game with it but this PC's own account, hidden (`docs/online.md`).
+
 ## APK 92: nobody left on a stand's counter; built from a clean copy of the commit
 
 2026-12-14, 11:02 here (02:02 UTC), an hour and a half after APK 91:

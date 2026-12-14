@@ -107,7 +107,9 @@ holds for the arena now.
   reliability and fairness. look to how overwatch handles this kind of
   ping/hit/headshot/miss. so that its truly fair, and not toooo dependent
   on network ping or hack"; and, having tapped, "i think it should be
-  like 7 a second cap"). Protocol 37, APK 93.
+  like 7 a second cap"). Protocol 37, APK 93 (`docs/building.md`), the
+  server deployed at 09:41:01 UTC that day (`docs/online.md`, which has
+  a game of it played on the VM).
   **What he measured.** A build of APK 92's commit with one thing more,
   the sword's own button, red, where it stands in Bridge Wars, put on his
   phone (the game drawing 120 frames a second on it), every press logged
