@@ -215,3 +215,7 @@ Anchor hp: 120 (10 bare-hand punches; a sword breaks it faster)
 
 Regeneration: after 10 sec of not being hit, the anchor regenerates to its max hp over 5 sec. Being hit again stops it, and the 10 sec start again
 
+
+###### Attack speed:
+
+Punch / sword swing: 7 a second at most (one every 0.143 sec), however fast the button is tapped. A tap that comes too soon is not lost: it swings as soon as it can. (since 2026-12-14; Hajun's own taps on his phone that day: 6 to 6.7 a second kept up, his fastest second 9, "i think it should be like 7 a second cap".) Online the server counts every swing, and no hit counts that is not one of them.

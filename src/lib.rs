@@ -773,6 +773,15 @@ const PUNCH_REACH: f32 = 1.7;
 #[derive(Message, Default)]
 pub(crate) struct PunchPressed;
 
+/// How often your punches are thrown: no oftener than seven a second,
+/// however fast the button is pressed, and a press that comes too soon
+/// thrown as soon as it may be (`roundtown_net::swing::Pace`; since
+/// 2026-12-14, Hajun: "so u cannot attack faster than that even if u tap
+/// faster", "7 a second cap"). In the town and in every game, online or
+/// not.
+#[derive(Resource, Default)]
+pub(crate) struct SwingPace(pub(crate) roundtown_net::swing::Pace);
+
 /// A body throwing a punch (Hajun, 2026-11-01: "a very basic animation for
 /// the fist attack that activates each time u press the punch button"):
 /// the right arm swings straight out in front and back ([`punch_offset`];
@@ -1679,6 +1688,7 @@ pub fn main() {
         .init_resource::<HeldCamera>()
         .init_resource::<indoors::Indoors>()
         .add_message::<PunchPressed>()
+        .init_resource::<SwingPace>()
         .add_message::<Hit>()
         .add_message::<Landed>()
         .add_message::<Swung>()
@@ -4015,6 +4025,11 @@ impl Motion<'_> {
 /// was doing. In the car the fist is the reverse (`drive`), and there is no
 /// punch.
 ///
+/// No oftener than seven a second (since 2026-12-14, [`SwingPace`]): a
+/// press that comes sooner than that after the last punch waits, one at
+/// most, and is thrown in the first frame it may be, with nothing pressed
+/// then; and is forgotten if no punch can be thrown by then.
+///
 /// And lands it (since 2026-11-07, Hajun: "deals 'knockback' ... if done
 /// while both facing the other player/ai and pressed when within range"):
 /// on the nearest body with any of itself in the range the file's `melee`
@@ -4031,6 +4046,8 @@ impl Motion<'_> {
 fn start_punch(
     mut pressed: MessageReader<PunchPressed>,
     keyboard: Res<ButtonInput<KeyCode>>,
+    time: Res<Time<Real>>,
+    mut pace: ResMut<SwingPace>,
     dialog: Res<hud::DialogUp>,
     driving: Res<drive::Driving>,
     bridging: Res<bridge::Bridging>,
@@ -4057,19 +4074,30 @@ fn start_punch(
     mut swung: MessageWriter<Swung>,
     mut commands: Commands,
 ) {
+    let asked = pressed.read().count() > 0 || keyboard.just_pressed(KeyCode::KeyF);
+    if !asked && !pace.0.waits() {
+        return;
+    }
     // Carrying a plank, your hands are full: no punch (`bridge`; Hajun,
     // 2026-11-09: "dont allow punching").
-    let asked = pressed.read().count() > 0 || keyboard.just_pressed(KeyCode::KeyF);
-    if !asked || dialog.0 || driving.in_a_car() || bridging.0 {
+    if dialog.0 || driving.in_a_car() || bridging.0 {
+        pace.0.let_go();
         return;
     }
     let Ok((you, body, &venue, intent, dead, team, drinking, (squashed, frozen, resting, wears))) = me.single() else {
+        pace.0.let_go();
         return;
     };
     // Nor with a potion at your mouth (`utility`), nor flat on the road
     // under a bus's wheels (`arena::squash`), nor held where you stand by
     // a game ([`Frozen`]), nor sat or lying on something (`rest`).
     if dead || drinking || squashed || frozen || resting {
+        pace.0.let_go();
+        return;
+    }
+    // Nor sooner than a seventh of a second after the last: the press
+    // waits for it.
+    if !pace.0.frame(time.elapsed_secs_f64(), asked) {
         return;
     }
     commands.entity(you).insert(Punching::next());
@@ -5918,28 +5946,66 @@ mod body_tests {
         world.init_resource::<Messages<Hit>>();
         world.init_resource::<Messages<Landed>>();
         world.init_resource::<Messages<Swung>>();
+        world.init_resource::<Time<Real>>();
+        world.init_resource::<SwingPace>();
         let you = world.spawn((Player, Transform::default(), Venue::Town, Intent::default())).id();
         let effects = || sound::effects::played();
+        let later = |world: &mut World, millis: u64| {
+            world.resource_mut::<Time<Real>>().advance_by(std::time::Duration::from_millis(millis));
+        };
+        // A frame, the fist pressed in it or not. (Each run here is the
+        // system begun afresh, which would read every press there has
+        // been as new: they are swept away after it.)
+        let frame = |world: &mut World, pressed: bool| {
+            if pressed {
+                world.write_message(PunchPressed);
+            }
+            world.run_system_once(start_punch).expect("run");
+            world.resource_mut::<Messages<PunchPressed>>().clear();
+        };
         effects();
         // Nothing pressed: nothing.
-        world.run_system_once(start_punch).expect("run");
+        frame(&mut world, false);
         assert!(effects().is_empty());
         // The fist pressed: a punch, heard in the very run of the system
         // that throws it, once for the press.
-        world.write_message(PunchPressed);
-        world.run_system_once(start_punch).expect("run");
+        frame(&mut world, true);
         assert_eq!(effects(), [sound::effects::PUNCH.file]);
         assert!(world.entity(you).contains::<Punching>());
         // With a sword in your hand, its swing.
+        later(&mut world, 200);
         world.entity_mut(you).insert(arena::Wears { sword: 2, ..default() });
-        world.write_message(PunchPressed);
-        world.run_system_once(start_punch).expect("run");
+        frame(&mut world, true);
         assert_eq!(effects(), [sound::effects::SWORD.file]);
-        // With a dialog up there is no punch, and no sound of one.
-        world.resource_mut::<hud::DialogUp>().0 = true;
-        world.write_message(PunchPressed);
-        world.run_system_once(start_punch).expect("run");
+        // Pressed again a twentieth of a second after, sooner than seven a
+        // second: no swing yet, in that frame or the next, and then one,
+        // with nothing pressed, a seventh of a second after the last
+        // (since 2026-12-14).
+        later(&mut world, 50);
+        frame(&mut world, true);
+        later(&mut world, 50);
+        frame(&mut world, false);
         assert!(effects().is_empty());
+        later(&mut world, 50);
+        frame(&mut world, false);
+        assert_eq!(effects(), [sound::effects::SWORD.file]);
+        frame(&mut world, false);
+        assert!(effects().is_empty(), "once");
+        // With a dialog up there is no punch, and no sound of one; nor is
+        // a press that waited through it thrown once it is gone.
+        later(&mut world, 50);
+        frame(&mut world, true);
+        assert!(world.resource::<SwingPace>().0.waits());
+        world.resource_mut::<hud::DialogUp>().0 = true;
+        later(&mut world, 200);
+        frame(&mut world, false);
+        frame(&mut world, true);
+        world.resource_mut::<hud::DialogUp>().0 = false;
+        frame(&mut world, false);
+        assert!(effects().is_empty());
+        // And pressed then, it swings at once.
+        frame(&mut world, true);
+        assert_eq!(effects(), [sound::effects::SWORD.file]);
     }
 
     #[test]

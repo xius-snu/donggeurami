@@ -162,7 +162,13 @@ pub(crate) fn plugin(app: &mut App) {
                 (lifecycle, link, send_profile).chain(),
                 smooth.before(crate::move_bodies),
                 tell_where_i_am.after(crate::move_bodies),
-                relay_hits,
+                // A swing is told before whatever it landed on: here, and
+                // by whatever of a game's tells of a blow (`SwingsTold`).
+                (
+                    relay_swings.in_set(SwingsTold).after(crate::start_punch).before(crate::move_bodies),
+                    relay_hits,
+                )
+                    .chain(),
             ),
         )
         .add_systems(PostUpdate, ask_the_time.before(ClientSystems::Send));
@@ -890,6 +896,42 @@ fn hear(
             // An RC Bomb's car (`black::rc`).
             | Tell::Rc(_) => {}
         }
+    }
+}
+
+/// Every punch you threw this frame has been told the server
+/// ([`relay_swings`]): whatever tells it of a blow one landed
+/// (`Ask::HitAnchor`, `Ask::HitSentry`, `Ask::HitUnit`) runs after, as the
+/// server takes a blow only as one of a swing it has heard of.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct SwingsTold;
+
+/// Tells the server of every punch you throw ([`crate::Swung`], from
+/// `start_punch`), landed or not (since 2026-12-14, `Ask::Swing`): where
+/// you stood and which way you faced, and the moment of the server's time
+/// everyone else is drawn at on this device as you threw it ([`BEHIND`]
+/// its clock as this device has it, [`smooth`]), which is what you were
+/// looking at. In the frame it is thrown, before anything of it is told
+/// ([`relay_hits`], [`SwingsTold`]). The server counts them, no oftener
+/// than seven a second (`roundtown_net::swing`), which is no oftener
+/// than this device throws them (`SwingPace`).
+fn relay_swings(
+    time: Res<Time<Real>>,
+    mut clock: ResMut<Clock>,
+    mut swings: MessageReader<crate::Swung>,
+    online: Res<Online>,
+    mut asks: MessageWriter<Ask>,
+) {
+    for swing in swings.read() {
+        if !online.is() {
+            continue;
+        }
+        let seen = clock.now(time.elapsed_secs_f64()).map_or(0.0, |server| server - BEHIND);
+        let turn = Quat::from_rotation_y((-swing.facing.x).atan2(-swing.facing.y));
+        asks.write(Ask::Swing {
+            spot: Spot::of(Vec3::new(swing.at.x, swing.feet, swing.at.y), turn),
+            seen,
+        });
     }
 }
 

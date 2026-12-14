@@ -65,7 +65,8 @@ pub(super) fn plugin(app: &mut App) {
         (
             keep_jams.before(crate::move_bodies),
             take_in,
-            hit.after(crate::start_punch).before(step_offline),
+            // (After the swing itself has been told: `net::SwingsTold`.)
+            hit.after(crate::start_punch).after(crate::net::SwingsTold).before(step_offline),
             (step_offline, blasts_offline).chain().after(crate::move_bodies).before(super::reap),
             (draw_offline, follow).chain().after(super::say_notices).before(crate::follow_camera),
             hear,

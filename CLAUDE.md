@@ -1306,7 +1306,20 @@ and the game is as that file has it. The rules both sides play by are
 - **A punch** lands on whoever is in the range drawn in front of you
   (`src/range.rs`) and knocks them back, which is how people go into the
   void (`start_punch`, `Shove::knock`; the numbers are `ui.ron`'s `melee`,
-  Minecraft 1.8.9's). Never a teammate.
+  Minecraft 1.8.9's). Never a teammate. **No oftener than seven a
+  second, however fast its button is pressed** (since 2026-12-14,
+  Hajun's "7 a second cap" against programs that tap for you, his own
+  thumb measured on his phone that day; `roundtown_net::swing`,
+  `SwingPace`; everywhere, offline too): a press that comes too soon
+  waits and is thrown as soon as it may be. Online every swing is told,
+  landed or not (`Ask::Swing`), and **in Bridge Wars the server takes no
+  blow that is not of a swing told, those seven a second with four in
+  hand** (`Game::swings`; its journal says of each person as a game
+  ends how many came over that). **Whatever tells the server of a blow
+  runs after `net::SwingsTold`**, and the server takes it by
+  `swings[..].lands(..)`. It does not yet judge a blow's range or
+  facing by what its thrower saw: a deploy alone now (a swing says
+  where, which way and what moment was seen), and Hajun's to ask for.
 - **Health, what is held and what is bought are the server's online**:
   a punch is asked (`Ask::Punch`), a purchase is asked within 5 m of a shop
   (`Ask::Buy`), a fall is a death (`Ask::Respawn`). What happens is said in

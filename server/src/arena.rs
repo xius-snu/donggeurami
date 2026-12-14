@@ -186,6 +186,7 @@ use roundtown_net::bridge_wars::black::giant;
 use roundtown_net::rank::{self, Tier};
 use roundtown_net::queue::Restarts;
 use roundtown_net::search::{FOUND_SECS, Search};
+use roundtown_net::swing::{Blow, Swings};
 use roundtown_net::social::{Minigame, XP_PLAYED, XP_WON};
 use roundtown_net::{
     ARENA_SEATS, ARENA_TEAMS, ArenaMap, ArenaRound, ArenaStage, Ask, Fireball, Kit, Kits, Layout, Loot, Member, Plank,
@@ -468,6 +469,14 @@ struct Game {
     health: Vec<f32>,
     since_hit: Vec<f32>,
     hurt: Vec<f32>,
+    /// Each seat's swings as its device tells them ([`Ask::Swing`], since
+    /// 2026-12-14; Hajun: "put the server attack speed limit ... so u
+    /// cannot attack faster than that even if u tap faster", "7 a second
+    /// cap"): no blow a device tells of counts that is not of a swing it
+    /// told, and those no oftener than seven a second ([`Swings`]). The
+    /// computer's players throw theirs no oftener than a body takes one
+    /// (`Skill::punch_every`), and are not counted here.
+    swings: Vec<Swings>,
     dead_for: Vec<Option<f32>>,
     out: Vec<bool>,
     anchors: [f32; ARENA_TEAMS],
@@ -936,6 +945,7 @@ impl Game {
             health: Vec::new(),
             since_hit: Vec::new(),
             hurt: Vec::new(),
+            swings: Vec::new(),
             dead_for: Vec::new(),
             out: Vec::new(),
             anchors: [ANCHOR_HEALTH; ARENA_TEAMS],
@@ -1653,6 +1663,7 @@ impl Game {
         self.health[seat] = 0.0;
         self.since_hit[seat] = 0.0;
         self.hurt[seat] = 0.0;
+        self.swings[seat] = Swings::default();
         self.dead_for[seat] = None;
         self.out[seat] = true;
         self.last_hit[seat] = None;
@@ -1706,6 +1717,7 @@ impl Game {
         self.health.push(0.0);
         self.since_hit.push(0.0);
         self.hurt.push(0.0);
+        self.swings.push(Swings::default());
         self.dead_for.push(None);
         self.out.push(true);
         self.last_hit.push(None);
@@ -3841,6 +3853,15 @@ pub(crate) fn hear(
                     now,
                 );
             }
+            // A punch thrown, landed or not (since 2026-12-14): counted,
+            // no oftener than seven a second, and kept for the blows told
+            // after it to be of ([`Game::swings`]).
+            Ask::Swing { spot, seen } if matches!(room, Room::Arena(_)) => {
+                let Some((game, seat)) = arenas.of(room, body) else {
+                    continue;
+                };
+                game.swings[seat].hear(now, *spot, *seen);
+            }
             Ask::Punch { who, running } if matches!(room, Room::Arena(_)) => {
                 let Some((game, hitter)) = arenas.of(room, body) else {
                     continue;
@@ -3869,6 +3890,11 @@ pub(crate) fn hear(
                 if game.flat[hitter] > 0.0 {
                     continue;
                 }
+                // Nor is it a blow at all that is not of a swing told,
+                // the one body that swing lands on (since 2026-12-14).
+                if game.swings[hitter].lands(now, Blow::Body).is_none() {
+                    continue;
+                }
                 // Knocked from where they stand now, as their body says,
                 // and told so once the frame's fight is done ([`flush`]).
                 if !game.bot[victim] {
@@ -3887,7 +3913,7 @@ pub(crate) fn hear(
                 let Ok((_, from, ..)) = bodies.get(game.seats[hitter]) else {
                     continue;
                 };
-                if game.flat[hitter] > 0.0 {
+                if game.flat[hitter] > 0.0 || game.swings[hitter].lands(now, Blow::Thing).is_none() {
                     continue;
                 }
                 game.strike_anchor(hitter, usize::from(*team), stands(from, clock, &game.bus_log).xz(), PUNCH_SLACK);
@@ -3901,7 +3927,7 @@ pub(crate) fn hear(
                 let Ok((_, from, ..)) = bodies.get(game.seats[hitter]) else {
                     continue;
                 };
-                if game.flat[hitter] > 0.0 {
+                if game.flat[hitter] > 0.0 || game.swings[hitter].lands(now, Blow::Thing).is_none() {
                     continue;
                 }
                 game.strike_unit(hitter, *id, stands(from, clock, &game.bus_log), *running, PUNCH_SLACK);
@@ -3933,7 +3959,7 @@ pub(crate) fn hear(
                 let Ok((_, from, ..)) = bodies.get(game.seats[hitter]) else {
                     continue;
                 };
-                if game.flat[hitter] > 0.0 {
+                if game.flat[hitter] > 0.0 || game.swings[hitter].lands(now, Blow::Thing).is_none() {
                     continue;
                 }
                 game.strike_sentry(hitter, *id, stands(from, clock, &game.bus_log), PUNCH_SLACK);
@@ -4276,6 +4302,7 @@ pub(crate) fn run(
                 let people: Vec<bool> = (0..seats).map(|seat| !game.bot[seat] && !game.vacant[seat] && game.members[seat].id != 0).collect();
                 let paid = prizes(&places, &people);
                 info!("Bridge Wars game {}: given up, the teams came {places:?}, and are paid {paid:?}", game.id);
+                info!("Bridge Wars game {}: swings told: {}", game.id, swings_told(game, &people));
                 rated.write(played_as(game, &places));
                 for (seat, coins) in paid.into_iter().enumerate() {
                     pay(&bank, &everyone, &mut bodies, &mut tells, game.members[seat].id, coins, "Bridge Wars prize", Some(game.id));
@@ -4455,6 +4482,7 @@ pub(crate) fn run(
             let places = places(&game.out_at);
             let paid = prizes(&places, &people);
             info!("Bridge Wars game {}: the teams came {places:?}, and are paid {paid:?}", game.id);
+            info!("Bridge Wars game {}: swings told: {}", game.id, swings_told(game, &people));
             rated.write(played_as(game, &places));
             for (seat, coins) in paid.into_iter().enumerate() {
                 pay(&bank, &everyone, &mut bodies, &mut tells, game.members[seat].id, coins, "Bridge Wars prize", Some(game.id));
@@ -4527,6 +4555,22 @@ pub(crate) fn run(
             arenas.filling = None;
         }
     }
+}
+
+/// How the swings of `game`'s `people` were counted (since 2026-12-14,
+/// [`Game::swings`]), to read a game back by as it ends: how many each
+/// told, how many of those came over seven a second, and how many blows
+/// each told that were of no swing. A device of the game's own has none
+/// of either.
+fn swings_told(game: &Game, people: &[bool]) -> String {
+    let told: Vec<String> = (0..people.len())
+        .filter(|&seat| people[seat])
+        .map(|seat| {
+            let swings = &game.swings[seat];
+            format!("seat {seat} {} ({} over seven a second, {} blows of no swing)", swings.heard, swings.refused, swings.strays)
+        })
+        .collect();
+    told.join(", ")
 }
 
 /// Copies into `game` where each person in it last said they stood, and
@@ -5378,6 +5422,7 @@ mod tests {
         game.health.clear();
         game.since_hit.clear();
         game.hurt.clear();
+        game.swings.clear();
         game.dead_for.clear();
         game.rungs.clear();
         game.purses.clear();
@@ -10949,5 +10994,138 @@ mod tests {
             frame(&mut world);
         }
         assert_eq!(world.get::<Snared>(shown), Some(&Snared::default()));
+    }
+
+    #[test]
+    fn a_blow_a_device_tells_of_counts_only_as_one_of_a_swing_it_told_and_those_seven_a_second() {
+        use std::time::Duration;
+
+        use bevy::ecs::message::Messages;
+
+        let mut world = World::new();
+        world.insert_resource(Time::<()>::default());
+        world.insert_resource(Config {
+            port: 0,
+            key: None,
+            public: Vec::new(),
+            db: None,
+            allow_skip: true,
+            arena_from: 0.0,
+            arena_purse: 0,
+            arena_old_bots: false,
+        });
+        world.insert_resource(Bank::Memory);
+        world.insert_resource(Social::new(crate::accounts::Snapshot::default()));
+        world.init_resource::<Everyone>();
+        world.init_resource::<Towns>();
+        world.init_resource::<Arenas>();
+        world.init_resource::<Tables>();
+        world.init_resource::<Messages<ToClients<Tell>>>();
+        world.init_resource::<Messages<FromClient<Ask>>>();
+        let hear = world.register_system(hear);
+        // Two people in a game under way, each with a device: seat 0, of
+        // team 0, a metre and a half from team 1's anchor, and seat 1, of
+        // team 1, a metre from seat 0.
+        let anchor = Layout::TOWN.anchors[1];
+        let stands = |seat: usize| Vec3::new(anchor.x + roundtown_net::ANCHOR_RADIUS + 1.5 + seat as f32, ISLAND_TOP, anchor.y);
+        let people = [0usize, 1];
+        let mut game = with_people(11, &people, stands);
+        game.id = 5;
+        let room = game.room();
+        for seat in 0..game.seats.len() {
+            game.seats[seat] = world.spawn_empty().id();
+        }
+        let mut devices = HashMap::new();
+        for &seat in &people {
+            let device = world.spawn(Plays(game.seats[seat])).id();
+            devices.insert(seat, device);
+            let who = seat as u64 + 1;
+            world.entity_mut(game.seats[seat]).insert((
+                person(who),
+                Spot::of(stands(seat), Quat::IDENTITY),
+                game.venue(),
+                Body::person(device, Who(who), room, seat as u8, None, 1_000, 0.0),
+            ));
+        }
+        world.resource_mut::<Arenas>().games.insert(5, game);
+        // Seat 0's device says `ask`, `after` seconds after the last thing
+        // said; and the game, with nobody reeling from a blow, so that
+        // only the swings say whether the next one counts.
+        let says = |world: &mut World, after: f64, ask: Ask| {
+            world.resource_mut::<Time>().advance_by(Duration::from_secs_f64(after));
+            world.resource_mut::<Messages<FromClient<Ask>>>().write(FromClient {
+                client_id: ClientId::Client(devices[&0]),
+                message: ask,
+            });
+            world.run_system(hear).expect("the game hears it");
+        };
+        fn the_game(world: &mut World) -> Mut<'_, Game> {
+            world.resource_mut::<Arenas>().map_unchanged(|arenas| arenas.games.get_mut(&5).expect("the game"))
+        }
+        let fresh = |world: &mut World| -> (f32, f32) {
+            let mut game = the_game(world);
+            game.hurt[1] = 0.0;
+            game.anchor_hurt[1] = 0.0;
+            (game.health[1], game.anchors[1])
+        };
+        let swing = || Ask::Swing { spot: Spot::of(stands(0), Quat::IDENTITY), seen: 0.0 };
+        let punch = || Ask::Punch { who: 2, running: false };
+        let whole = fresh(&mut world);
+
+        // A blow told with no swing told before it is no blow: on a body
+        // or on an anchor. (An app from before protocol 37 told only
+        // these.)
+        says(&mut world, 1.0, punch());
+        says(&mut world, 0.0, Ask::HitAnchor { team: 1 });
+        assert_eq!(fresh(&mut world), whole);
+        assert_eq!(the_game(&mut world).swings[0].strays, 2);
+
+        // A swing, and what it landed on: the body takes the blow, and the
+        // anchor in its range too.
+        says(&mut world, 1.0, swing());
+        says(&mut world, 0.0, punch());
+        says(&mut world, 0.0, Ask::HitAnchor { team: 1 });
+        let once = fresh(&mut world);
+        assert!(once.0 < whole.0 && once.1 < whole.1, "{once:?} of {whole:?}");
+        // One body to a swing: told again of the same swing, nothing.
+        says(&mut world, 0.0, punch());
+        assert_eq!(fresh(&mut world).0, once.0);
+        // A swing that landed on nothing is nothing.
+        says(&mut world, 1.0, swing());
+        assert_eq!(fresh(&mut world), once);
+
+        // Nine swings and their blows told in one moment, as nothing of
+        // the game's own can throw them: four of the nine count, the four
+        // the server has in hand.
+        let before = the_game(&mut world).swings[0];
+        says(&mut world, 1.0, swing());
+        let mut took = 0;
+        let mut health = fresh(&mut world).0;
+        for told in 0..9 {
+            if told > 0 {
+                says(&mut world, 0.0, swing());
+            }
+            says(&mut world, 0.0, punch());
+            let now = fresh(&mut world).0;
+            took += usize::from(now < health);
+            health = now;
+        }
+        let after = the_game(&mut world).swings[0];
+        assert_eq!((took, after.heard - before.heard, after.refused - before.refused), (4, 9, 5));
+        // Seven a second from then on: over two seconds of a swing and a
+        // blow every seventh of a second, every one counts.
+        let mut took = 0;
+        for _ in 0..14 {
+            says(&mut world, f64::from(roundtown_net::swing::EVERY), swing());
+            says(&mut world, 0.0, punch());
+            let now = fresh(&mut world).0;
+            took += usize::from(now < health);
+            health = now;
+            // (Brought back to whole, so that there is a blow to take.)
+            the_game(&mut world).health[1] = whole.0;
+            health = whole.0;
+        }
+        assert_eq!(took, 14);
+        assert_eq!(the_game(&mut world).swings[0].refused - after.refused, 0);
     }
 }

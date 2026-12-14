@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+00000000000000000. Later on 2026-12-14 a punch is thrown no oftener than seven times a second however fast its button is pressed, and online every swing is told the server, which counts them and takes no blow that is not of one; Hajun's own taps, measured on his phone; and how a fight here stands beside Overwatch's
 0000000000000000. On 2026-12-14 a body keeps to the ground under the roof of a shop's stand: no jump begins there and a blow lifts nobody, so that nobody is left standing on a stand's counter with no way off
 000000000000000. On 2026-12-13 and 14 there is a Black Market, a third stand near the middle of both maps that sells for amethyst four of nine new things thrown for each game, which the computer's players buy and use too; the town's map is as Hajun changed it that night, and its buses stop for nobody
 00000000000000. On 2026-12-13 the button of anything held and dragged to aim has four short marks on its rim, and a potion's button none
@@ -91,6 +92,147 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **Later on 2026-12-14 a punch is thrown no oftener than seven times a
+  second, however fast its button is pressed, and online every swing is
+  told the server, which counts them and takes no blow that is not of
+  one** (Hajun: "i want to disincentivize ppl trying to look for
+  autoclickers or something to win in bridgewars by putting a autoclicker
+  on top of the attack button to win pvp ... put the server attack speed
+  limit to my like top 95% fastness speed as the limit so u cannot attack
+  faster than that even if u tap faster ... ill connect my phone to the
+  computer, make just a simple button on the bottom right corner and ill
+  try tapping fast as i can, and u measure"; of how a device and the
+  server share a fight, "this melee fight server-client relationship is
+  very important because it forms the basis of competitive ranks and
+  reliability and fairness. look to how overwatch handles this kind of
+  ping/hit/headshot/miss. so that its truly fair, and not toooo dependent
+  on network ping or hack"; and, having tapped, "i think it should be
+  like 7 a second cap"). Protocol 37, APK 93.
+  **What he measured.** A build of APK 92's commit with one thing more,
+  the sword's own button, red, where it stands in Bridge Wars, put on his
+  phone (the game drawing 120 frames a second on it), every press logged
+  with its time; and beside it the touchscreen's own events, read by the
+  kernel's clock (`getevent`). 1,471 presses in fourteen bursts, one
+  thumb all through (one finger's number, no two presses in a frame):
+  5.9 to 6.7 a second kept up over a burst, a press every 151 ms
+  middling; the fastest whole second 9, once, and 8 in most bursts; of
+  the 1,457 gaps between presses the shortest twentieth 126 ms or less,
+  which is 8 a second, and the shortest hundredth 108 ms, 9.3. The
+  touchscreen's own record agrees (150 ms middling, 133 ms at the
+  twentieth, of the 1,152 presses it caught). By his first rule, his
+  fastest twentieth, the cap was 8 a second; he chose 7. The build was
+  taken off his phone again and APK 92 put back, the same file byte for
+  byte.
+  **What was so before.** Every press threw a punch, one a frame at most
+  (`start_punch`), so something tapping for you threw one every frame.
+  It did no more damage: a body, an anchor, a sentry and a unit each take
+  a blow no oftener than twice a second (`HURT_TIME`, the server's count
+  online). What it bought was the first swing that could count: thrown
+  every frame, one lands within a frame of someone coming into reach or
+  of their half second ending, where a thumb's lands some 75 ms later on
+  average. And a device told the server only the punches that landed,
+  so the server knew of no swing.
+  **The rule** (`roundtown_net::swing`, one number, `EVERY`, a seventh of
+  a second). *On a device* (`swing::Pace`, the game's `SwingPace`, in
+  `start_punch`): a swing no sooner than `EVERY` after the last; a press
+  that comes sooner waits, one at most, and is thrown in the first frame
+  it may be, with nothing pressed then, and is forgotten if no punch can
+  be thrown by then (a window up, dead, in a car). A swing that waited is
+  counted from the moment it was owed, not from the frame that came round
+  to it, so that seven a second is seven a second at 30 frames a second
+  as at 120 (counted from the frame it is 6 at 30 and 6.7 at 120). In the
+  town and in every game, online or not: the button is one. *On the
+  server* (`swing::Swings`, `Game::swings`; Bridge Wars alone): a device
+  tells every swing as it throws it, landed or not (`Ask::Swing`, at the
+  end of `Ask`: where it stood, which way it faced, and the moment of the
+  server's time everyone else was drawn at on it; `net::relay_swings`),
+  before whatever it landed on (`net::SwingsTold`); a blow told
+  (`Ask::Punch`, `HitAnchor`, `HitSentry`, `HitUnit`) counts only as one
+  of the last swing told, no longer than a second before it
+  (`swing::FRESH`), one body to a swing; and swings count no oftener than
+  seven a second with four in hand (`swing::Meter`, `IN_HAND`), being
+  counted as they arrive, which a network bunches up. As a game ends, or
+  is given up, the server's journal says how each person's were counted
+  ("swings told: seat 0 370 (0 over seven a second, 0 blows of no
+  swing)": a device of the game's own has none of either).
+  **Why protocol 37.** An app from before throws a punch for every press
+  and tells only those that landed. Let in, none of its blows would
+  count; and were they counted, the cap would be for whoever chose to
+  update. It is told to update.
+  **What it does, and what it does not.** With the game's own app,
+  whatever presses the button swings seven a second: a little over what
+  Hajun's thumb kept up, under his fastest. Something that taps for you
+  is worth a thumb that does not tire, and no more. (His own 1,471
+  presses played through the rule make 1,464 swings, a third of them
+  thrown later than pressed, by 24 ms middling; thrown away rather than
+  held, 313 of them would have been lost.) It does not stop an app that
+  is not the game's own from throwing each of its seven at the best
+  moment: no count of swings sees that.
+  **Beside Overwatch** (his ask to look; from the write-ups of its lead
+  engineer's talk of 2017). There the server alone decides a hit, from
+  what each player pressed and where they aimed, never from a device's
+  word that it hit; it moves everyone back to where the shooter saw them
+  ("favor the shooter"), and no further back than about a fifth of a
+  second, past which a shooter has to lead; a device shows its own moves
+  at once and never its own damage. Here a device says whom its punch
+  landed on and the server takes its word within 6.5 m of where it last
+  had the two of them (`PUNCH_SLACK`): that favours the puncher too, with
+  nothing to bound how old what they saw was, and nothing of the range or
+  the way they faced looked at. Damage is the server's; but a body is
+  moved by its own device, a knock is told to the device that is knocked,
+  a fall into the void by the one who fell, and a move is refused only
+  over the car's 52 m/s. So a fight here is as fair as the apps in it are
+  honest, and everyone sees everyone else two updates behind (133 ms at
+  15 a second) before any ping. What this change adds toward it: every
+  swing is told with where, which way and what moment was seen, which is
+  what a server judges a blow by, **so that judging it is a deploy alone,
+  no new app**. Not done, Hajun's to ask for: the server taking a blow
+  only where the body was in the swing's range at the moment its thrower
+  saw, and no further back than a bound; everyone drawn less far behind
+  in a fight; a knock and a fall the server's own; Bridge Wars' own top
+  speed, not the car's.
+  **Mine**, he having said the cap and its number: an early press held
+  rather than thrown away, and counted from when it was owed; the rule
+  in the town and every game, the server's count in Bridge Wars alone;
+  four in hand, a second for a blow to follow its swing, one body to a
+  swing; the protocol's number; every swing told in every room, though
+  only Bridge Wars listens; the computer's players left as they are (they
+  throw no oftener than a body takes a blow, `Skill::punch_every`), and
+  nothing of the range or the knock changed.
+  **Checked.** Unit tests, in the tree (which has another session's
+  uncommitted Knock Off lines in it): `roundtown_net`'s 529 pass, five
+  of them new (`swing`: whatever taps faster than seven a second swings
+  seven a second, 70 or 71 in ten seconds, at 20 to 240 frames a second
+  and at 8, 20 and 50 presses a second; a slower thumb swings once for
+  every press; a press that comes too soon waits and is thrown once; the
+  server's count, seven a second with four in hand; a blow only as one
+  of a swing told), the server's 316, one new, through the system that
+  hears a device (`hear`: a blow told with no swing is none, on a body
+  or an anchor; told after one it lands on both; one body to a swing; of
+  nine swings told in one moment four count; fourteen a seventh of a
+  second apart all count), and the game's 808, the punch's own extended
+  (a press a twentieth of a second after a swing waits, and swings once
+  by itself; one that waited through a window is not thrown after it).
+  The iPhone's type-check passes. **Run**, hidden, one copy of the
+  desktop build with the scripted driver in it (taken out again) against
+  a debug build of the server on this PC, a game of Bridge Wars each
+  time: the punch pressed fifty times a second for six seconds at a
+  walker of another team asleep in front of you, 42 swings, 7.00 a
+  second, never more than 8 in any one second (a swing a frame was late
+  with is owed back), the walker dead of them; pressed six and a half
+  times a second, a swing for every press; with zombies about, fifty
+  presses a second until one killed you 53 s on, 370 swings, 7.00 a
+  second, 28 of them landed on a body, and the server's line as the game
+  was given up "seat 0 370 (0 over seven a second, 0 blows of no
+  swing)"; and at another team's anchor, the sword's key four times a
+  second, its bar at half after two seconds (the picture enlarged), none
+  of its blows of no swing. And Hajun's own 1,471 presses played through
+  the rule by their times, at 120 frames a second, outside the game.
+  **Not checked.** The cap on a phone (the measuring build alone was on
+  his); two people fighting each other; a blow on a sentry in a game
+  run (its line on the server is the anchor's); an iPhone. With a real
+  network between, see the deploy's entry in `docs/online.md`: the four
+  in hand are reasoned, not measured over a bad connection.
 - **On 2026-12-14 a body keeps to the ground under the roof of a shop's
   stand: no jump begins there, a blow lifts nobody, and nothing of the
   stand holds a body up, so that nobody is left standing on a counter

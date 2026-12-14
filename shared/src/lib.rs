@@ -390,7 +390,18 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// each of them newly sends; his amethyst's rates and the pace a bridge
 /// comes down at after dynamite, which both sides count by. An app from
 /// before knows none of the nine and would count a bridge down otherwise.
-pub const PROTOCOL_VERSION: u32 = 36;
+///
+/// 37 since 2026-12-14 (Hajun, of a program that taps for you held over
+/// the sword's button: "put the server attack speed limit to my like top
+/// 95% fastness speed as the limit so u cannot attack faster than that
+/// even if u tap faster", and, having tapped it out on his phone, "i
+/// think it should be like 7 a second cap"): a punch is thrown no oftener
+/// than seven times a second, and every one thrown is told
+/// ([`Ask::Swing`], [`swing`]); in a game of Bridge Wars no blow counts
+/// that is not of a swing told. An app from before throws a punch for
+/// every press, as fast as it is tapped, and tells only those that
+/// landed: none of its blows would count.
+pub const PROTOCOL_VERSION: u32 = 37;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -1958,6 +1969,10 @@ pub mod queue;
 
 // Ranks: a skill rating for each player in each game (since 2026-11-30).
 pub mod rank;
+
+// How often a punch may be thrown, seven times a second, on a device and
+// as the server counts them (since 2026-12-14).
+pub mod swing;
 
 pub use social::Minigame;
 
@@ -10272,6 +10287,16 @@ pub enum Ask {
     /// ([`bridge_wars::black::rc::Asked`], since 2026-12-13): where I have
     /// driven it, or its bomb pressed.
     Rc(bridge_wars::black::rc::Asked),
+    /// I have thrown a punch, landed or not (since 2026-12-14, protocol
+    /// 37): `spot`, where I stood and which way I faced as I threw it, in
+    /// the world, never in a bus's own space; and `seen`, the moment of
+    /// the server's time at which everyone else stood where my device
+    /// drew them as I threw it, in the seconds its updates are sent by.
+    /// Told before whatever it landed on ([`Ask::Punch`],
+    /// [`Ask::HitAnchor`], [`Ask::HitSentry`], [`Ask::HitUnit`]). In a
+    /// game of Bridge Wars those count only as blows of a swing told, and
+    /// swings no oftener than seven a second ([`swing`]).
+    Swing { spot: Spot, seen: f64 },
 }
 
 /// Someone in a channel of the town who rides in a car someone else
@@ -12871,6 +12896,15 @@ mod tests {
         assert!(matches!(postcard::from_bytes::<Tell>(&postcard::to_allocvec(&Tell::Rc(out)).unwrap()).unwrap(), Tell::Rc(told) if told == out));
         let hit = postcard::to_allocvec(&Ask::HitUnit { id: 70_000, running: true }).unwrap();
         assert!(matches!(postcard::from_bytes::<Ask>(&hit).unwrap(), Ask::HitUnit { id: 70_000, running: true }));
+        // And since 2026-12-14 a swing, told whether or not it landed: a
+        // score of bytes, seven times a second at most.
+        let spot = Spot::of(Vec3::new(12.5, 0.25, -40.0), Quat::from_rotation_y(1.0));
+        let swing = postcard::to_allocvec(&Ask::Swing { spot, seen: 86_400.125 }).unwrap();
+        assert!(swing.len() <= 24, "{} bytes", swing.len());
+        assert!(matches!(
+            postcard::from_bytes::<Ask>(&swing).unwrap(),
+            Ask::Swing { spot: told, seen } if seen == 86_400.125 && (told.x, told.y, told.z, told.yaw) == (spot.x, spot.y, spot.z, spot.yaw)
+        ));
         let tried = Ask::Try(bridge_wars::units::Try::Down { who: 1, kind: bridge_wars::Down::Asleep, secs: 5.0 });
         let back = postcard::from_bytes::<Ask>(&postcard::to_allocvec(&tried).unwrap()).unwrap();
         assert!(matches!(back, Ask::Try(bridge_wars::units::Try::Down { who: 1, kind: bridge_wars::Down::Asleep, secs: 5.0 })));

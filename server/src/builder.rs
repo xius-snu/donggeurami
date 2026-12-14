@@ -1077,6 +1077,7 @@ pub(crate) fn hear(
             | Ask::Try(_)
             | Ask::HitSentry { .. }
             | Ask::Rc(_)
+            | Ask::Swing { .. }
             | Ask::Rung { .. }
             | Ask::Buy(_)
             | Ask::Use(_)
