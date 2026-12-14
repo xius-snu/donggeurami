@@ -12,7 +12,10 @@
 Hajun's third map of Bridge Wars, `pvptownmap3.glb`, has a crater of
 lava: one flat part with a material called `lava`, 5.5 m under the tops
 of the land round it. A part with that material (`island::LAVA_MATERIAL`,
-by `is_material`, so `lava.001` too) is drawn as the model has it and is
+by `is_material`, so `lava.001` too) is drawn as lava (since later that
+day: `src/lava.rs`, a shader of its own whatever the part looked like in
+Blender, its glow drawn on the land by it and lights over it by night;
+the top entry of `docs/rendering-and-frame-rate.md`) and is
 left out of the map's shape, as water is: nothing stands on it, bumps
 into it or lands on it. Where it is and how high is the map's own
 `roundtown_net::Layout::lava` (a disc: how far round the middle of the
@@ -22,7 +25,8 @@ void is (`bridge_wars::lava_under`, `dead_under`). Mine, Hajun having
 said nothing of what lava does: left as ground it was a floor at the
 bottom of a pit with sheer walls, somewhere to stand, and to throw
 things onto, with no way out. Unlike water it is not see-through and is
-not `sky::DrawnFirst`: a solid colour, lit as anything is, with no glow.
+not `sky::DrawnFirst`: it is solid, drawn with the solid things (as the
+model had it, a dark red lit as anything is, until `lava` drew it).
 **Lava that is not one round sheet about the middle of its map wants
 `Layout::lava` thought again.** The whole account is at the top of
 `docs/bridge-wars-map.md`.

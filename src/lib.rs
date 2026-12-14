@@ -61,6 +61,7 @@ mod indoors;
 mod intro;
 mod island;
 mod lamps;
+mod lava;
 mod log_file;
 mod lobby;
 mod login;
@@ -1711,6 +1712,8 @@ pub fn main() {
     island::plugin(&mut app);
     // The town's fountain, running, and its jet.
     fountain::plugin(&mut app);
+    // A map's lava, drawn as lava, and the light it gives.
+    lava::plugin(&mut app);
     // The cars, two buses, that drive round the town's roads, and carry
     // whoever rides them.
     car::plugin(&mut app);

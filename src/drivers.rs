@@ -387,6 +387,7 @@ fn skin_prev_model(
         // storage buffer at all, so far.
         for (name, source) in [
             ("fountain.wgsl", include_str!("fountain.wgsl")),
+            ("lava.wgsl", include_str!("lava.wgsl")),
             ("sky/dome.wgsl", include_str!("sky/dome.wgsl")),
             ("sky/clouds.wgsl", include_str!("sky/clouds.wgsl")),
             ("sky/stars.wgsl", include_str!("sky/stars.wgsl")),
@@ -395,7 +396,7 @@ fn skin_prev_model(
             assert!(!flat.contains("array<mat"), "{name} reads a matrix out of an array");
             assert!(!flat.contains("var<storage"), "{name} has a storage buffer");
         }
-        // Every shader of the game's is one of those four.
+        // Every shader of the game's is one of those five.
         let mut found = Vec::new();
         let mut folders = vec![std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src")];
         while let Some(folder) = folders.pop() {
@@ -409,7 +410,7 @@ fn skin_prev_model(
             }
         }
         found.sort();
-        assert_eq!(found, ["clouds.wgsl", "dome.wgsl", "fountain.wgsl", "stars.wgsl"]);
+        assert_eq!(found, ["clouds.wgsl", "dome.wgsl", "fountain.wgsl", "lava.wgsl", "stars.wgsl"]);
     }
 
     #[test]

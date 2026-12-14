@@ -468,6 +468,13 @@ fn hurt_and_chased_on_land_a_bot_throws_back_at_whoever_is_after_it_not_all_at_o
         for seed in 0..8 {
             for (health, kept) in [(0.2, true), (1.0, false)] {
                 let mut scene = Scene::new(nav.clone(), seed + 10 * index as u64, who, Vec2::new(-2.0, 0.0), health, 2);
+                // Its pad on its island, as on every map (these two
+                // islands are not where the town's are): one gets away
+                // only with a way home to get away by, since 2026-12-15
+                // (`RETREATS_BY_JUMPS`), and at home it has one.
+                let mut spots = scene.squad.spots(&scene.nav);
+                spots[Scene::SEAT % ARENA_TEAMS].pad = Vec2::new(2.0, 0.0);
+                scene.squad.spots = Some(spots);
                 if let Some(bot) = scene.squad.bots[Scene::SEAT].as_mut() {
                     bot.throw_at = f32::INFINITY;
                 }

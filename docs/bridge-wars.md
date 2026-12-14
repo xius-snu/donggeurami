@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+00000000000000000000. On 2026-12-15 the computer's players, hurt, get away over the jumps on their way home, and with no way home fight whoever is on them rather than stand still, which on the volcano they did for ten seconds and more
 0000000000000000000. In the night of 2026-12-14 to 15 every game is on one of three maps, Hajun's third among them, a volcano, and the computer's players play it by leanings and jumps of its own; its lava kills as the void does; and on every map one that has run from a parked RC car waits it out
 000000000000000000. On the evening of 2026-12-14 the computer's players go for amethyst more and are about the middle of the town's map, spend what they hold, buy at the Black Market and use each of its eight things as Hajun said, keep their dynamite for someone on a long bridge, stand their sentries by their anchor and lay their traps on the bridge in; and the Lucky Box is not sold
 00000000000000000. Later on 2026-12-14 a punch is thrown no oftener than seven times a second however fast its button is pressed, and online every swing is told the server, which counts them and takes no blow that is not of one; Hajun's own taps, measured on his phone; and how a fight here stands beside Overwatch's
@@ -94,6 +95,110 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **On 2026-12-15 the computer's players, hurt, get away over the jumps
+  on their way home, and with no way home fight whoever is on them
+  rather than stand still, which on the volcano they did for ten seconds
+  and more** (Hajun, having been on the volcano: "also i noticed just
+  now when im in the volcano map, the bots tend to stand still a lot
+  during faceoff or pvp in a weird way see if theres a problem with that
+  as well.").
+  The brain's alone (`shared/src/bots.rs`, `RETREATS_BY_JUMPS`), one for
+  the server and for offline; nothing sent that was not, **protocol 38
+  still**. Online from the deploy of that day (`docs/online.md`) for
+  every app of protocol 38; offline in APK 96.
+  **Measured before anything was changed**, he having said to see if
+  there is a problem: a tally of its own in the whole games
+  (`server/src/arena/tests/standoff.rs`, printed with `RT_STANDS=1`).
+  Every quarter of a second each of the computer's players that has
+  someone of another team within 9 m, on its level, is looked at: one
+  that has moved under 0.6 m in the last second and a quarter, and is
+  not held, flat or asleep, is going nowhere; 1.5 s of that and more is
+  a stand, told with what it was about, how it fights, whether it could
+  walk straight at them, what it stood on, and whether a blow was given
+  or taken in it. The thresholds are mine.
+  **What it was.** One that is hurt with someone on it gets away
+  (`Goal::Retreat`): home to its pad, to mend. It went only where it
+  could walk the whole way, over land and planks, and otherwise stood
+  where it was until it had its health back or they had gone 16 m off,
+  fighting nobody further off than was on top of it (2.6 m). That was
+  rare while every way anywhere was a bridge. On the volcano the land
+  round the crater is eight pieces a jump apart, and the pillars and the
+  island in the lava are jumps too: most of the times one was hurt
+  there, it had no walked way home. Two that had hurt each other stood
+  so a few metres apart, both of them. Of the 61 s a game they went
+  nowhere on the volcano with someone by them, 17.7 s were this (Mars,
+  whose rocks are a jump from its landings, 4.2 of 40; the town 1.9 of
+  26, which is another thing, below).
+  **What is changed.**
+  - **Its way home is any way there is**: the map's own jumps
+    (`Nav::hops`) and a hole in a bridge it can jump among them, as it
+    goes anywhere else (`Squad::walk_to`, `Nav::crossing`), at the reach
+    the pace it has gives it.
+  - **With no way home at all it is not getting away**
+    (`Squad::way_home`): it is not offered it, goes on with what it was
+    about, and fights whoever is on it, as anyone cornered does.
+  - One that set off and finds no way at the pace it has (a giant's, on
+    a map whose jumps want a run) thinks again at once and does not
+    think of getting away for 3 to 8 s, thrown each time
+    (`NO_WAY_HOME`; mine).
+  **Measured after**, the computer alone, the same seeds before and
+  after (forty games on the town's map and the volcano, seeds 100 to
+  139; a hundred on Mars, 100 to 199):
+
+  | a game | town before | after | Mars before | after | volcano before | after |
+  |---|---|---|---|---|---|---|
+  | going nowhere with someone of another team within 9 m | 26 s (4.1%) | 26 s (4.1%) | 40 s (4.2%) | 36 s (3.8%) | 61 s (7.9%) | 41 s (5.4%) |
+  | of that, getting away | 1.9 s | 1.7 s | 4.2 s | 2.2 s | 17.7 s | 0.7 s |
+  | stands of 1.5 to 3 s (with no blow) | 5.2 (3.3) | 5.6 (3.7) | 8.4 (6.5) | 7.3 (5.7) | 10.9 (8.1) | 7.7 (5.1) |
+  | of 3 to 5 s | 0.8 (0.6) | 0.8 (0.4) | 1.0 (0.8) | 0.8 (0.7) | 1.9 (1.6) | 0.7 (0.5) |
+  | of 5 to 10 s | 0.2 | 0.1 | 0.1 | 0.0 | 0.7 | 0.0 |
+  | longer | 0.00 | 0.00 | 0.06 | 0.00 | 0.47 | 0.00 |
+  | seconds in stands with no blow | 10 | 10 | 19 | 15 | 35 | 13 |
+  | over at | 777 s | 795 s | 803 s | 799 s | 808 s | 815 s |
+  | killed, fell, before the anchors break | 28.0, 14.3 | 29.6, 13.8 | 37.1, 30.8 | 37.6, 30.8 | 23.4, 45.3 | 19.6, 42.8 |
+  | islands of another team stepped onto before ten minutes | 11.8 | 12.2 | 11.5 | 11.7 | 12.0 | 12.4 |
+  | got nowhere | 0.00 | 0.00 | 0.03 | 0.01 | 0.05 | 0.00 |
+
+  **Of five seconds and more there are left**: one in the volcano's
+  forty games (5.2 s), four in Mars's hundred (the longest 9.5 s: one
+  waiting by the middle's pad for its next piece with someone 6.6 m off,
+  as meant since 2026-12-14; and once one idle on its island for 8.7 s
+  while a raider leaned into its anchor 8 m off), three in the town's
+  forty (the longest 6.3 s, one home and hurt by its pad, below). None
+  of ten seconds, where the volcano had one in every two games.
+  None drawn, nobody held fast, before or after. Won by island: the
+  town's 8, 10, 11, 11 and 9, 11, 11, 9; Mars's 26, 19, 33, 22 and 23,
+  19, 37, 21 (green ahead over these hundred seeds either way); the
+  volcano's 13, 9, 11, 7 and 9, 12, 8, 11.
+  **What still stands, and was left**: one at another team's anchor,
+  leaning into it (meant, since 2026-12-01); a wait on a bridge with
+  someone on it; a pause of under three seconds at a channel's edge
+  before a jump; two of a kind that waits for the other to come, a few
+  metres apart, under five seconds; and **one that has got home hurt
+  stands by its pad while whoever raids is at its anchor 6 m off**
+  (under half a time a game on the town's map, as before: the 1.7 s
+  above; not changed, a hurt one going back in dies, and what it should
+  do instead is a call of its own).
+  **Tests.** Two of the whole flow, in the server's
+  (`arena::tests::standoff`): hurt on a piece of the volcano's ring with
+  no walked way home and a person on it, it is over the lava toward home
+  in 10 seeds of 10 and stands a second at the most; hurt on the town's
+  smaller island with nothing bridged, it turns on the other in 10 of 10
+  and stands 1.25 s at the most. Both fail with the switch off (stood 10
+  s; stood 9.25 s). One test of the shared rules had built its bot's
+  home wrongly: two made-up islands, with the bot's pad where the town's
+  is, off both; with no way home it no longer "got away" there and threw
+  back at its chaser 11 times of 32 where the test wants most. Its pad
+  is on its island now, as on every map (`bots::tests::blasts`). **One
+  bar of Mars's eight fixed games moved**: islands stepped onto before
+  ten minutes, 80 and more until now, 69 in these eight with the dice as
+  they fall now; over the hundred games 11.5 a game without the change
+  and 11.7 with it, so the bar is 60 and the reason is beside it.
+  **Checked**: `roundtown_net`'s 593 tests and the server's 336 (two
+  new), the whole games above. **Not checked**: anyone playing against
+  them; a game of them looked on at in the desktop build; a phone.
+  **Mine**: what counts as a stand; that one with no way home fights on
+  rather than, say, bridges home; the 3 to 8 s.
 - **In the night of 2026-12-14 to 15 every game is on one of three
   maps, Hajun's third among them, a volcano, and the computer's players
   play it by leanings and jumps of its own** (Hajun, that evening, while

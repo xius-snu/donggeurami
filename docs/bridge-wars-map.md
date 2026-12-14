@@ -79,8 +79,10 @@ put it in and to tune the players to it):
 - **Lava is not land, and kills** (`island::LAVA_MATERIAL`,
   `Layout::lava`, `bridge_wars::lava_under`, `dead_under`): it is drawn
   as his material has it, a red lit as anything is, with no glow of its
-  own, and is left out of what anyone stands on or bumps into, as water
-  is; whoever
+  own (**until later on 2026-12-15, when he asked for lava that looks
+  molten: `src/lava.rs`, the top entry of
+  `docs/rendering-and-frame-rate.md`**), and is left out of what anyone
+  stands on or bumps into, as water is; whoever
   is a metre under its top is dead, as one who has fallen 30 m into the
   void is, and so is a Knight, a Graveyard's zombie or an RC car
   (`Units::take_under`); and there is no ground there for anything
@@ -129,7 +131,9 @@ middle, dark with red bands. Nothing in either run's log but the
 game's own lines.
 
 **Not done, and his to say**: the lava has no glow and no light of its
-own, by day or night; nothing says "lava" on the screen, and a death in
+own, by day or night (he said, later on 2026-12-15, and it has both
+since: `docs/rendering-and-frame-rate.md`); nothing says "lava" on the
+screen, and a death in
 it reads as one in the void does ("... knocked ... off the world"); the
 zombies and the Black Market's walkers (a Knight, a Graveyard's zombie)
 walk and never jump, so each keeps to the piece of land it is on unless

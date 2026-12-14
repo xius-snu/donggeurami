@@ -49,9 +49,16 @@ committed and pushed, up to APK 95**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's ask of the evening of 2026-12-14** (done in the night to the
-15th; protocol 38, APK 95, deployed; **not seen on a phone, nobody has
-played on it**): every game
+**Hajun's asks of the small hours of 2026-12-15** (`versionCode` 96,
+protocol 38 still; **not seen on a phone**): the volcano's lava drawn as
+lava, a dark crust in plates with glowing cracks that shift slowly, its
+glow on the rock by it and lights over it by night
+(`docs/rendering-and-frame-rate.md`); and the computer's players, hurt,
+getting away over a map's jumps and no longer standing still by whoever
+is on them, which he saw on the volcano (`docs/bridge-wars.md`). Before
+them, **Hajun's ask of the evening of 2026-12-14** (done in the night to
+the 15th; protocol 38, APK 95, deployed; **not seen on a phone from
+here**): every game
 of Bridge Wars on one of three maps, a third each, his third among
 them, a volcano (`pvptownmap3.glb`), whose lava kills and which the
 computer's players play by leanings and jumps of its own
@@ -300,7 +307,7 @@ heading in one of these:
 
 | Before touching | Read | Old sections in it |
 |---|---|---|
-| rendering, sky, lights, see-through, frame rate, what a GPU's driver gets wrong (`drivers`) | `RENDERING.md`, `docs/rendering-and-frame-rate.md` | "Before touching rendering", "It aims for 120 frames a second" |
+| rendering, sky, lights, see-through, lava (`lava`), frame rate, what a GPU's driver gets wrong (`drivers`) | `RENDERING.md`, `docs/rendering-and-frame-rate.md` | "Before touching rendering", "It aims for 120 frames a second" |
 | colours and words on the screen, how a window looks | `docs/ui-style.md` | "Every window is drawn as the friends' panel is", "The screen's colours and words are in `assets/ui.ron`" |
 | building, packaging, APK numbers | `docs/building.md` | "Building" |
 | the players' models, walk and punch | `docs/models.md` | "Models" |
@@ -457,6 +464,15 @@ to try again.
   hand since 2026-11-27, by day too (`working::Lit`), and the chandelier
   always on since that night (`working::SWITCH_CHANDELIER`, off). At
   most 24 point lights (`MOST_LIT`), none by day but those switched on.
+- **Lava is drawn by `src/lava.rs`** (since 2026-12-15, Hajun's: the
+  volcano's read as red rock; not seen on a phone): a part called `lava`
+  has a shader of its own (`lava.wgsl`: a dark crust in plates, glowing
+  cracks that shift slowly; unlit, solid), **its glow on the land by it
+  is a sheet added over the land's own faces** (`lava::SPILL`, built once
+  from the map's triangles: his basalt gives back 2% of the light on it,
+  and no light shows on it), and lights hang over it from dusk to dawn
+  (`lava::LIGHTS`, `lamps::by_night`: twelve on the volcano). Each is
+  behind its own switch.
 - See-through walls (`see_through.rs`) happen only inside a house, and
   never in the town since 2026-11-25 (Hajun's, `see_through::IN_THE_TOWN`,
   off: Blend In only; nor in House Builder since 2026-11-29,
@@ -469,13 +485,16 @@ to try again.
   has its own material back the frame after. What is in the way is looked
   for again only as you or the camera move, and five times a second
   (`Looked`): every frame, it was a tenth of the world's thread.
-- The custom shaders are the fountain's water (`fountain.wgsl`) and the
-  sky's three (`src/sky/*.wgsl`), all built in. **In a shader, nothing is
+- The custom shaders are the fountain's water (`fountain.wgsl`), the
+  sky's three (`src/sky/*.wgsl`) and the lava's (`lava.wgsl`), all built
+  in. **In a shader, nothing is
   raised to a power that may be nothing or less, and nothing
   `normalize`d that may have no length**: the phone makes no number of
   either and draws it black, and the PC shows nothing wrong (the dotted
   line up the sky, 2026-12-02; `RENDERING.md`; a test reads the sky's
-  shaders for it).
+  shaders and the lava's for it). **And the frame's time is taken as its
+  share of the hour**: `globals.time` comes round to nothing every hour,
+  and what moves by it in seconds jumps then (`lava.wgsl`'s `turned`).
 - A mesh with no vertices must not go into `Assets<Mesh>` (Bevy logs a
   use-after-free for each).
 
@@ -659,7 +678,8 @@ to try again.
 - Water is a part whose material is called `water`; a material named with
   `.001` after it is the same material. **Lava is one called `lava`**
   (since 2026-12-15, Bridge Wars' volcano; `island::LAVA_MATERIAL`):
-  drawn, and nothing to stand on or bump into, as water; where it is and
+  drawn as lava whatever it looked like in Blender (`src/lava.rs`), and
+  nothing to stand on or bump into, as water; where it is and
   how high is the map's `Layout::lava`, and whoever is a metre under its
   top is dead. A part with no material loads near
   black. Skinned meshes are not land. Where a map has nothing underfoot
@@ -1209,8 +1229,8 @@ and the game is as that file has it. The rules both sides play by are
   computer's players jump them, and bridge the void and, half the
   teams, the way in to the island in the lava (`Tactics::VOLCANO`,
   `Plan::middle_by_chain`); zombies, a Knight, a Graveyard's zombies and
-  an RC car do not cross lava. Not seen on a phone; nobody has played
-  on it but the computer.
+  an RC car do not cross lava. Hajun has been on it since (2026-12-15);
+  not seen on a phone from here.
 - **Winning**: each island has its team's anchor. With it standing, the dead
   come back in 4 s; with it broken, they are out. Left alone 10 s it mends
   to whole over 5 s (`bridge_wars::Wards`, since later on 2026-11-30). The last team with anyone
@@ -1342,7 +1362,10 @@ and the game is as that file has it. The rules both sides play by are
   (`Squad::scheme`), runs off a bridge that is coming down
   (`Squad::mind_falling`), left with no way home jumps for ground a
   jump off that has one before it would step off (`Squad::jump_home`,
-  since 2026-12-12), and never fights a zombie but runs from one
+  since 2026-12-12), hurt, gets away home over a map's jumps as on foot,
+  and with no way home fights whoever is on it rather than stand there
+  (since 2026-12-15, Hajun's bug on the volcano; `RETREATS_BY_JUMPS`),
+  and never fights a zombie but runs from one
   that comes near, hitting whoever of the players it passes
   (`Squad::mind_zombies`). **Hajun's rule for them: nothing
   is a definite if-then; every threshold is a spread, thrown again.** How

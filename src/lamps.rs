@@ -226,6 +226,28 @@ struct Bulb {
     glow: f32,
 }
 
+/// A light of something that is no lamp of a model's, lit from dusk to
+/// dawn as the street lamps are: the lava's (`lava`, since 2026-12-15). So
+/// much light, in lumens, reaching so far, in metres, from a ball of this
+/// radius, in metres (the wider, the softer its shine on anything glossy),
+/// in this colour; out until [`light_the_lamps`] lights it, among the
+/// [`MOST_LIT`] nearest the camera as every lamp is, while what it is a
+/// child of is drawn.
+pub(crate) fn by_night(lumens: f32, range: f32, radius: f32, color: Color) -> impl Bundle {
+    (
+        Lamp { lumens, on: When::ByNight },
+        PointLight {
+            color,
+            intensity: 0.0,
+            range,
+            radius,
+            shadow_maps_enabled: false,
+            ..default()
+        },
+        Visibility::Hidden,
+    )
+}
+
 pub(crate) fn plugin(app: &mut App) {
     app.add_observer(find_bulbs)
         .add_systems(Update, light_the_lamps.after(sky::DaySystems));

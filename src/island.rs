@@ -99,8 +99,9 @@ const STEEPEST_FLOOR: f32 = 0.643;
 pub(crate) const WATER_MATERIAL: &str = "water";
 /// What a map's lava is called in Blender (since 2026-12-14, Hajun's third
 /// map of Bridge Wars, `pvptownmap3.glb`, whose crater has it). A part with
-/// this material is drawn as he made it and is left out of what players
-/// stand on and bump into, as water is: whoever goes into it is dead
+/// this material is drawn as lava (since 2026-12-15, `lava`; as he made
+/// it, a dark red, until then) and is left out of what players stand on
+/// and bump into, as water is: whoever goes into it is dead
 /// (`roundtown_net::bridge_wars::lava_under`), and a floor of it 5.5 m
 /// down a pit with sheer walls would be somewhere to stand, and to be
 /// thrown things onto, with no way out. Mine, he having said nothing of
@@ -563,8 +564,8 @@ fn read_island(
                 .insert((MeshMaterial3d(water.material.clone()), NotShadowCaster, sky::DrawnFirst));
             continue;
         }
-        // (Lava is drawn as the model has it, and is nothing to stand
-        // on: [`LAVA_MATERIAL`].)
+        // (Lava is nothing to stand on, [`LAVA_MATERIAL`]; how it is
+        // drawn is `lava`'s.)
         if known || skinned || material.is_some_and(|name| is_material(&name.0, LAVA_MATERIAL)) {
             continue;
         }

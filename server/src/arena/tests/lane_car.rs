@@ -438,7 +438,7 @@ const FRAME: f32 = 1.0 / 30.0;
 /// A game on `map`, the fight just begun, with the computer in [`BOT`]
 /// alone and a person in every other seat, each where they arrive (as
 /// `black_bots`' own `alone`).
-fn alone(seed: u64, map: ArenaMap) -> Game {
+pub(super) fn alone(seed: u64, map: ArenaMap) -> Game {
     let mut game = Game::new(4, Entity::PLACEHOLDER, seed.wrapping_mul(0x9e37_79b9_7f4a_7c15), map);
     for seat in (0..ARENA_SEATS).filter(|seat| *seat != BOT) {
         game.put(seat, Entity::from_bits(seat as u64 + 1), person(seat as u64 + 1), false);
@@ -455,7 +455,7 @@ fn alone(seed: u64, map: ArenaMap) -> Game {
 
 /// A bridge of the teammate's laid whole from the land `from` to the land
 /// `to`, straight between their middles, as chain `chain`: its rungs.
-fn bridge(game: &mut Game, chain: u16, from: Region, to: Region) -> Vec<Vec2> {
+pub(super) fn bridge(game: &mut Game, chain: u16, from: Region, to: Region) -> Vec<Vec2> {
     let span = game.nav.grid().span(from, to, 0.0).expect("a span");
     let rungs: Vec<Vec2> = (0..=span.planks()).map(|index| span.rung(index)).collect();
     for (index, at) in rungs.iter().enumerate() {
@@ -465,7 +465,7 @@ fn bridge(game: &mut Game, chain: u16, from: Region, to: Region) -> Vec<Vec2> {
 }
 
 /// Someone stood `at` across the ground, on whatever is under it there.
-fn put_at(game: &mut Game, seat: usize, at: Vec2) {
+pub(super) fn put_at(game: &mut Game, seat: usize, at: Vec2) {
     let ground = game.nav.ground(at).unwrap_or_else(|| panic!("nothing under {at}"));
     game.at[seat] = Vec3::new(at.x, ground, at.y);
     if seat == BOT {
@@ -476,7 +476,7 @@ fn put_at(game: &mut Game, seat: usize, at: Vec2) {
 /// Plays `game` on a frame at a time for `secs` at the most, until `each`
 /// says it has seen what it looks for; whoever is not the computer is put
 /// back where they stood after anything that moves them.
-fn play(game: &mut Game, secs: f32, mut each: impl FnMut(&mut Game) -> bool) -> bool {
+pub(super) fn play(game: &mut Game, secs: f32, mut each: impl FnMut(&mut Game) -> bool) -> bool {
     let stood = game.at.clone();
     let from = game.elapsed;
     while game.playing() && game.elapsed < from + secs {

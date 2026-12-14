@@ -723,6 +723,45 @@ anything here:
 
 ---
 
+## Lava: a shader, a sheet of glow and night lights (2026-12-15)
+
+Bridge Wars' volcano has lava, drawn by `src/lava.rs` since 2026-12-15;
+the whole account is the top entry of `docs/rendering-and-frame-rate.md`
+of that day. **None of it has been drawn by a phone.** What to know
+before touching it, and what to look for on a device:
+
+- **Three things, each behind its own switch**: the lava itself
+  (`lava::MOLTEN`, `lava.wgsl`: solid, unlit, in the phase a phone has
+  always drawn), its glow on the land by it (`lava::SPILL`: one mesh
+  added over the land, `AlphaMode::Add`, in the see-through phase, drawn
+  first there, `sky::DrawnFirst`), and twelve point lights over it from
+  dusk to dawn (`lava::LIGHTS`, lamps as any, `lamps::by_night`).
+- **A rock that is all but black takes no light.** Hajun's `basalt` gives
+  back 2% of what falls on it: lights strong enough to show on it drew
+  everything else by the lava white. That is why the glow on the rock
+  is drawn and not lit. Read a material's base colour out of the `.glb`
+  before expecting a light to show on it.
+- **A shader takes the frame's time as its share of the hour.**
+  `globals.time` comes round to nothing every hour (Bevy's
+  `Time::wrap_period`): anything that moves by it in seconds jumps once
+  an hour. In `lava.wgsl` whatever moves turns a whole number of times
+  an hour (`turned`); `fountain.wgsl`'s streaks and the stars' twinkle
+  still jump, too small to have been seen.
+- **Dice in a shader are whole-number arithmetic** (`lava.wgsl`'s
+  `scatter`): the sine of a big number is a different number on each
+  GPU.
+- **On a phone, look for**: the lava black, or black in patches (a
+  number that is none: the rule about powers, `normalize` and roots,
+  which a test keeps its shader to); the land by the lava plain black
+  while the lava is right (the glow's sheet not drawn: it is in the
+  phase `NoIndirectDrawing` is for); the glow shimmering on the rock as
+  the camera moves (the sheet is 4 cm off the land, `SPILL_OFF`: more,
+  if a phone's depth is coarser than the PC's); and the frames at night
+  at the crater against those by day (`LIGHTS` off is the night's cost
+  gone; then `SPILL`).
+
+---
+
 ## Build gotchas
 
 - Use the **`release-android`** profile, not `release`. NDK + thin LTO is slow

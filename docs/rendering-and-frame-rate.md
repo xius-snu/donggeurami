@@ -7,6 +7,187 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The volcano's lava drawn as lava: a shader of its own, its glow on the land by it, lights over it by night (2026-12-15)
+
+Hajun, having played on the volcano: "ok in the volcano map the lava just
+looks like a solid rock that just happens to be reddish, rather than
+actual melting hot lava visual. try to adjust either the blend file's
+lava material or some code graphic to make it look like actual lava with
+minimal animation if possible as well as glow/illumination that makes
+that region bright, then rebuild apk and push to git."
+
+`src/lava.rs` and `src/lava.wgsl` (both new), `src/lamps.rs`
+(`by_night`), `src/lib.rs`, a comment in `src/island.rs`, the list of
+shaders in `src/drivers.rs`'s test. The app's own: nothing of the rules'
+or the server's. **In APK 96** (`docs/building.md`). **Not seen on a
+phone.**
+
+**What it was.** In his model the lava is one part, a solid of sixteen
+sides, 29.3 m out at its top and 35 m deep, with a material called
+`lava`: a dark red (0.19, 0.02, 0.00, linear), matte. The game drew it as
+it draws any rock, lit by the sun and the moon: red rock by day, dark
+rock at night.
+
+**In code, his model left as he made it** (mine; he offered either). A
+material in Blender can give lava a colour or an even glow, and an even
+glow comes into the game as one flat orange: no cracks, nothing moving,
+and no light on anything by it. A picture of lava would be somebody
+else's art or one more thing baked here, and a tile that shows as one
+across 60 m. So the part called `lava` is found as its map loads
+(`find_lava`, as `island` finds water) and given a material of the
+game's own. **Nothing here knows the volcano**: any map with a part
+called `lava` gets all three things below, wherever its lava is.
+
+**1. The lava itself** (`lava::Molten`, `lava.wgsl`, `lava::MOLTEN`; the
+look all mine, he having said what it should read as):
+
+- A dark crust (`CRUST`) broken into plates some 2.6 m across (`PLATE`),
+  the molten rock in the cracks between them: a deep red at a crack's
+  edge (`EMBER`, drawn at 1.5 times its colour), a yellow glow down its
+  middle (`GLOW`, at 4.2 times: what is unlit is tonemapped as
+  everything is, and only what is drawn well over its own colour reads
+  as light). In broad patches that drift across the lava the cracks
+  widen from 8% of a plate to 62% (`CRACK`), until the plates are
+  islands in it.
+- **The "minimal animation"**: each plate's middle wanders a little
+  about its place at a pace of its own (`WANDER`), so the cracks slowly
+  shift; the hot patches drift (`DRIFT`); and each plate's cracks dim by
+  up to 28% and come back to a slow beat of their own (`BEAT`,
+  `BEAT_TAKES`). By the frame's time alone: nothing is sent to the GPU
+  from one frame to the next.
+- **How**: for each dot drawn, the nine plates about it, each plate's
+  middle placed by dice made of whole-number arithmetic (the same on
+  every GPU, where the sine of a big number is not), and the distance to
+  the nearest two: where they are equal is a crack. The heat is four
+  sines of where the dot is. No picture is read. By where a dot is in
+  the world, so it is one lava whatever shape the part is.
+- Unlit, as bright by night as by day, lava being its own light. Solid:
+  drawn with the solid things, the phase every phone has always drawn;
+  no shadow cast, no prepass, both faces.
+- **The frame's time comes round to nothing every hour** (`globals.time`
+  is Bevy's `elapsed_secs_wrapped`, its `wrap_period` an hour; read in
+  Bevy's source). Written first with the time in seconds, the whole lava
+  would have jumped to another pattern once an hour of the app being
+  open. So the time is taken once, as its share of the hour, and
+  whatever moves turns the whole number of times an hour nearest its
+  pace (`turned`): it is where it began as the hour ends. A test holds
+  the shader to it. (`fountain.wgsl`'s streaks and the stars' twinkle
+  take the time in seconds and do jump once an hour, as they always
+  have: small, and not touched here.)
+- **For a phone** (`RENDERING.md`): nothing raised to a power, nothing
+  `normalize`d, every root that of a sum of squares, the only things
+  divided by numbers handed in; a test reads the shader's text for each,
+  as the sky's is read.
+
+**2. Its glow on the land** (`lava::SPILL`, `Survey::spill`). Why the
+light is not lights alone:
+
+- **Hajun's `basalt`, which all the land of the volcano is, is all but
+  black and glossy**: base colour (0.027, 0.020, 0.019), metallic 0.4,
+  roughness 0.18. Of the light that falls on it 2% comes back; the rest
+  of what shows on it is a mirror's glint (the white patch on the rock
+  by day is the sun's own, and was there before this).
+- **Tried, lights alone**: 0.9, 1.3, 3 and 6 million lumens each, 2 to 5
+  m over the land. At night the rock went from navy to maroon, by day it
+  did not change, and at the strengths that began to show on the rock
+  the pad, the stall and anyone by them were drawn white.
+- So the glow on the rock is drawn: **a sheet laid 4 cm off the land's
+  own faces and added to them** (`AlphaMode::Add`, unlit, never hazed,
+  no shadow), built once as the map loads out of the map's own
+  triangles, each cut into pieces no longer than 1.25 m (`SPILL_CUT`;
+  19,681 triangles on the volcano), each corner as see-through as
+  the glow is faint there. On the tops of the land: 15% of the glow's
+  colour at the lava's edge (`SPILL_TOPS`), fading to nothing 6 m in
+  from it (`SPILL_REACH`). On the walls that stand in the lava or within
+  2.5 m of open lava (`SPILL_WALLS`): 85% at the lava's top
+  (`SPILL_FOOT`), fading up to nothing a metre over the land
+  (`SPILL_OVER`). Its colour an orange at 1.6 times itself
+  (`SPILL_GLOW`).
+- The same by night as by day: by day a warm edge to the rock and a lit
+  pit, at night the brightest thing there is but the lava.
+- It is an entity of its own with the map's `Venue`, not under the
+  model: what is under the model is read for the map's shape
+  (`island::read_island`). Drawn before every other see-through thing
+  (`sky::DrawnFirst`), so a range, a ghost of a plank or a bubble is
+  over it. Nothing of it where no land is lit, and no mesh made with no
+  corners.
+
+**3. Lights over it, by night** (`lava::LIGHTS`, `Survey::spots`,
+`lamps::by_night`). For what is not basalt: whoever stands by the lava,
+a pad, a stall, a bridge over it.
+
+- **Where** (`Survey`): the lava is looked over from above a metre apart
+  (`LOOKED`): a point is open lava where no land is over it. Its shore
+  is whatever is not open with open lava right by it. A light may hang
+  over any open point 0.9 m from land (`CLEAR`); the place that lights
+  the most shore not yet lit within 11 m (`REACH`) is taken, or of the
+  places that light three quarters as much (`NEARLY`) the most open, so
+  that one hangs over the middle of a channel and lights both banks;
+  and so on until all the shore is lit, twelve at the most (`MOST`).
+  **On the volcano twelve**: four in the crater, 12 to 13 m out, between
+  the island in the lava and the land round it, and eight 18 to 27 m
+  out, by the channels; 97% of the shore and more has one within 11 m
+  (a test, which reads the model).
+- **Each**: 2.5 million lumens, half a street lamp's (`LUMENS`),
+  reaching 15 m (`RANGE`), an orange (`COLOR`), 5 m over the land
+  (`LIFT`: down on the lava one would light the pit's walls and nothing
+  seen from overhead), a ball 6 m in radius (`BALL`) so that its shine
+  on the glossy rock is a wide sheen and no dot. No shadows.
+- **From dusk to dawn, as the street lamps are**: by day, beside the
+  sun, a picture with them and a picture without were the same to the
+  eye at the four places compared; and lit, they would have had the
+  camera sort lights into Bevy's few thousand cells all day, which it is
+  spared while no lamp is lit (`lamps::cells`). At night an anchor's
+  lamp has that on already. With the four anchors, sixteen lights at
+  night of the 24 that light at once (`lamps::MOST_LIT`).
+
+**Two things about his model that this ran into**, for whoever touches
+it next: the lava is a solid whose sides flare out below its top, and
+its sides are no lava to hang a light over (the first lights hung 29 to
+32 m out for it: only what is within half a metre of its top counts,
+`LEVEL`); and **Bridge Wars' waiting room, 200 m up, is part of the
+map's model and is over the crater**, so that nothing was "open" until
+what stands more than 20 m over the lava was left out (`OVERHEAD`).
+
+**Not tried**: bloom (the world is drawn in one pass with no picture of
+it kept to blur, `ONE_PASS`, and a blur is a phone's whole screen
+again); a glow given in Blender (above).
+
+**What it costs, on this PC** (hidden, at the crater from the island in
+the lava, 960 frames each, the game holding 120 a second, so the GPU's
+own time is not in these): by day the main world's work 1.69 to 1.72 ms
+a frame and the render world's 1.96 to 2.00, no more than the same place
+with none of this (1.75 to 1.85 and 2.07, measured at night with the
+four anchors' lights). At night, with the twelve lights: 2.10 to 2.11
+and 2.24 to 2.27, about 0.3 and 0.2 ms more. **On a phone: not
+measured.** If one minds: `lava::LIGHTS` off first (the night's cost),
+then `lava::SPILL`; `lava::MOLTEN` off is the red rock again.
+
+**Checked.** The lava's five unit tests (where the lights hang on the
+volcano, read from the model; a made-up pool, its one light and its
+glow; the glow's sheet on the volcano, on the tops and up the walls; the
+shader's text; that it is drawn bright enough), `drivers`' test of the
+game's shaders with the lava's in its list, the game's 814. Hidden, the
+desktop build with the scripted driver (never committed): the crater
+from overhead at nine places by day and four by night and at sunset,
+enlarged; with the lights and without, by day and by night; drawn as the
+phones draw (`RT_PREPROCESSING=gpu`) and as an Adreno 730 does (`=cpu`)
+at night, the same picture; nothing in any run's log but the game's own
+lines. The iPhone's type-check.
+
+**Not checked.** A phone: none of it has been drawn by one. The solid
+lava is in the phase a phone has always drawn and its shader keeps the
+phones' rules, but only a phone shows what a phone draws; the glow's
+sheet is in the see-through phase, with the water and the clouds
+(`NoIndirectDrawing`). An iPhone. A game with people in it.
+
+**Not done.** The minimap has no colour for lava; a death in it reads as
+one in the void does; nothing walks across it that could not before.
+
+**Mine**: doing it in code; the whole look; the glow as a drawn sheet;
+the lights by night alone; every number. His: that it should read as
+molten, move a little, and light the place.
+
 ## Everyone's body drawn on the Galaxy Tab S8 and every GPU of its kind: Bevy's skinning shader mended as it loads; the desktop draws as any phone does when asked (2026-12-10)
 
 Hajun, with APK 86 on his Galaxy Tab S8 Ultra: "i tried downloading the

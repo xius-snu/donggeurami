@@ -551,6 +551,30 @@ const LEAN_GRIP: f32 = 0.8;
 /// ([`Squad::mind_comers`]). Both off, a bot at an anchor is as it was.
 pub const LEANS_IN: bool = true;
 pub const TURNS_ON_COMERS: bool = true;
+/// **One that is getting away goes home over the jumps on its way** (since
+/// 2026-12-15; Hajun, of the volcano: "the bots tend to stand still a lot
+/// during faceoff or pvp in a weird way"). Until then one that was hurt,
+/// with someone on it, went home only where it could walk the whole way,
+/// over land and planks, and otherwise stood where it was until it had its
+/// health back or they had gone 16 m off, fighting nobody further off than
+/// was on top of it: which was rare while every way anywhere was a bridge,
+/// and on the volcano, where the land round the crater is in eight pieces
+/// a jump apart, was most of the times one was hurt there. Two of them
+/// that had hurt each other stood so a few metres apart, both of them,
+/// for ten seconds and more (the computer alone: 17.7 s a game of
+/// standing so over forty games on the volcano; 4.2 over a hundred on
+/// Mars, whose rocks are a jump from its landings; 1.9 over forty on the
+/// town's, which is one home and hurt by its pad). Now its way home
+/// is any way [`Squad::walk_to`] finds, the map's own jumps and a hole in
+/// a bridge it can jump among them ([`Nav::crossing`]); and **with no way
+/// home at all it is not getting away** ([`Squad::way_home`]): it goes on
+/// with what it was about, and fights whoever is on it as anyone cornered
+/// does. Off, it is as it was.
+pub const RETREATS_BY_JUMPS: bool = true;
+/// One that set off to get away and found no way home at the pace it has
+/// (a giant's, on a map whose jumps want a run) thinks of getting away
+/// again after so long, in seconds: thrown for each time. Mine.
+const NO_WAY_HOME: (f32, f32) = (3.0, 8.0);
 /// And someone of another team coming at a bot at an anchor
 /// ([`Squad::mind_comers`]; the other half of Hajun's words): from how far
 /// off it takes in anyone coming at it, in metres, thrown each time it is
@@ -4288,6 +4312,15 @@ impl Squad {
         if high { pace * LEAP_SECS_ALOFT - LEAP_SPARE } else { pace * JUMP_SECS - JUMP_SPARE }
     }
 
+    /// Whether one standing `here` has a way to its pad, `home`, to get
+    /// away by ([`RETREATS_BY_JUMPS`]): the whole of it walked, over land
+    /// and planks, or with jumps on it that it can make at a run, the
+    /// map's own and a hole in a bridge ([`Nav::crossing`]); `high` with
+    /// a leap potion on it.
+    fn way_home(nav: &Nav, here: Vec2, home: Vec2, high: bool) -> bool {
+        nav.connected(here, home) || nav.crossing(here, home, Self::reach_of_a_jump(RUN_SPEED, high)).is_some()
+    }
+
     /// Ground a jump away from `here`, over the void, that a bot can get
     /// to `home` from, if there is any: where it comes down, the nearest,
     /// the way to the edge it jumps from walked all along to the rim,
@@ -6153,10 +6186,12 @@ impl Squad {
         let outnumbered = if near.len() >= 2 { 0.15 * wits } else { 0.0 };
         let give_way = (if mortal { skill.careful_below } else { skill.retreat_below }) + (1.0 - bot.temper.bold) * 0.15 + bot.nerve + outnumbered;
         let stays = (winning || finishing || self.fight_stays(bot, view)) && me.health > 0.12;
-        if me.health < give_way && pressed && !stays {
-            offers.push((0.95, Goal::Retreat));
-        } else if bot.goal == Goal::Retreat && me.health < skill.recovered + bot.nerve && nearest_foe < 16.0 && !stays {
-            offers.push((0.9, Goal::Retreat));
+        // (And only with a way home to get away by: since 2026-12-15,
+        // [`RETREATS_BY_JUMPS`].)
+        let hurt = me.health < give_way && pressed && !stays;
+        let still_hurt = bot.goal == Goal::Retreat && me.health < skill.recovered + bot.nerve && nearest_foe < 16.0 && !stays;
+        if (hurt || still_hurt) && (!RETREATS_BY_JUMPS || Self::way_home(nav, here, spots.pad, bot.body.high)) {
+            offers.push((if hurt { 0.95 } else { 0.9 }, Goal::Retreat));
         }
 
         // Someone of another team on its island, standing on the land of
@@ -8154,6 +8189,18 @@ impl Squad {
                 }
                 if nav.connected(here, spots.pad) {
                     self.walk_to(bot, view, spots.pad, pace, 2.0)
+                } else if RETREATS_BY_JUMPS {
+                    // Over the jumps on the way, if there are any it
+                    // can make at the pace it has; and with none, it
+                    // is not getting away for a while: it thinks of
+                    // something else at once, and fights whoever is on
+                    // it as anyone cornered does.
+                    let walk = self.walk_to(bot, view, spots.pad, pace, 2.0);
+                    if walk == Vec2::ZERO && bot.path.is_empty() && bot.cross.is_none() && bot.leaping.is_none() && bot.drinking.is_none() {
+                        bot.barred = Some((Goal::Retreat, now + self.dice.around(NO_WAY_HOME.0, NO_WAY_HOME.1)));
+                        bot.think_at = now;
+                    }
+                    walk
                 } else {
                     Vec2::ZERO
                 }
