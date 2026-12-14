@@ -17,6 +17,15 @@ computer's players were taught to go for amethyst, to spend it, to buy at the st
 to use each of the eight as he said** (seven files here, `1214-*.md`; the account of the
 whole is the entry of that day at the top of `docs/bridge-wars.md`).
 
+**Since the night of 2026-12-14 to 15 there is a third map, the volcano, with a stall of
+its own** on the island in its lava (`Layout::VOLCANO`'s `black_market`;
+`docs/bridge-wars-map.md`, at its top). Wherever this file and the ones beside it say
+"both maps" or "the two maps", the third has what they have. What is different there for
+the stall's things is in the entry of that night at the top of `docs/bridge-wars.md`: a
+Knight, a Graveyard's zombies and an RC car do not cross lava, the computer's players
+take no notice of a walker across it, and on every map one that has run from a parked RC
+car waits it out.
+
 This file is the account of the whole of it. Each part has its own file here, written by
 whoever built it and added to by whoever checked it:
 

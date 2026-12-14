@@ -141,6 +141,22 @@ pub struct Tally {
     pub summons: summons::Counts,
 }
 
+/// Whether one that has run from another team's RC car waits a little way
+/// out of its sight of it ([`CAR_WAIT`]) while its way lies toward the
+/// car, rather than walk back into its sight and run again (since later
+/// on 2026-12-14, mine): on Hajun's third map a car driven onto the island
+/// in the lava sat there, which a car cannot get off but by the bridge it
+/// came by, and one whose way to an amethyst pad lay over that island ran
+/// from it and walked back at it frame by frame, a creep of a third of a
+/// metre a second on a bridge, for as long as the car had left. It waits
+/// as long as it keeps to how it stands toward that car (four to nine
+/// seconds, [`Squad::regard`]) and then makes up its mind afresh as it
+/// sees it: past it, at it, or away again. No throw of its own.
+pub(super) const CARS_WAITED_OUT: bool = true;
+/// How much further off than it sees a car it has run from ([`Nerves`]'
+/// `car_sight`, thrown a life) one waits for it, as a share of that.
+const CAR_WAIT: f32 = 0.25;
+
 /// How a bot stands toward a unit of another team's it has seen
 /// ([`Squad::mind_units`], [`Squad::mind_cars`]): made up once for each,
 /// by a throw, and kept to for a while.
@@ -1987,6 +2003,16 @@ impl Squad {
         if foe_away.is_some_and(|foe| foe <= away) {
             return None;
         }
+        // (On a map whose land is in pieces a jump apart, one with no
+        // way to walk to the bot is nothing to it, out of reach: a
+        // Knight and a Graveyard's zombie walk and never jump, and on
+        // the volcano, since later on 2026-12-14, one that ran from
+        // such a one across the lava ran out of its sight, went back to
+        // what it was about, into its sight again, and so to and fro on
+        // the spot.)
+        if nav.layout().leaps.is_some() && away > REACH + UNIT_RADIUS && !nav.connected(there, here) {
+            return None;
+        }
         let me = view.seats[bot.seat];
         let backed = view.seats.get(mate_of(bot.seat)).is_some_and(|mate| mate.alive && mate.in_play && mate.at.xz().distance(here) < 8.0);
         let temper = bot.temper;
@@ -2085,13 +2111,27 @@ impl Squad {
             return walk;
         }
         let nerves = self.nerves(bot);
-        let Some(car) = view
+        let nearest = view
             .units
             .iter()
             .filter(theirs)
-            .filter(|unit| unit.at().xz().distance(here) < nerves.car_sight)
-            .min_by(|a, b| a.at().xz().distance_squared(here).total_cmp(&b.at().xz().distance_squared(here)))
-        else {
+            .min_by(|a, b| a.at().xz().distance_squared(here).total_cmp(&b.at().xz().distance_squared(here)));
+        let Some(car) = nearest.filter(|unit| unit.at().xz().distance(here) < nerves.car_sight) else {
+            // One it has run from, a little way out of its sight still
+            // and where it was going: it waits there, looking at it,
+            // until the car is gone or it has made up its mind afresh
+            // ([`CARS_WAITED_OUT`]).
+            if CARS_WAITED_OUT && let Some(car) = nearest {
+                let off = car.at().xz() - here;
+                let ran = bot.black.units.iter().any(|&(minded, stance, until)| minded == car.id && stance == Regard::Runs && now < until);
+                if ran && off.length() < nerves.car_sight * (1.0 + CAR_WAIT) && walk.dot(off) > 0.0 {
+                    if off.length() > 0.05 {
+                        bot.face = Some(heading(off));
+                    }
+                    bot.progress = (here, now);
+                    return Vec2::ZERO;
+                }
+            }
             return walk;
         };
         let there = car.at().xz();

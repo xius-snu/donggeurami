@@ -232,12 +232,15 @@ impl Kind {
         }
         let theirs = lands.iter().any(|land| matches!(land, Region::Team(other) if *other != team));
         let middle = any(|land| matches!(land, Region::Middle | Region::Landing(_)));
-        let sapphire = any(|land| matches!(land, Region::Sapphire(_)));
+        // (The volcano's rows of small islands, from a smaller island in
+        // to the ring, are of the way between the two, every bridge of
+        // them; since later on 2026-12-14.)
+        let sapphire = any(|land| matches!(land, Region::Sapphire(_) | Region::Chain(_)));
         if theirs && middle {
             Kind::TheirsToMiddle
         } else if theirs && sapphire {
             Kind::SapphireToTheirs
-        } else if sapphire && any(|land| matches!(land, Region::Middle | Region::Stone(_))) {
+        } else if sapphire && any(|land| matches!(land, Region::Middle | Region::Stone(_) | Region::Chain(_))) {
             Kind::MiddleToSapphire
         } else if any(|land| matches!(land, Region::Core | Region::Step(_))) {
             Kind::InTheVoid

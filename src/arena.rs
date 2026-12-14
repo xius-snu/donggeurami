@@ -5381,7 +5381,9 @@ fn anchor_warned(playing: bool, was: f32, left: f32, since: f32) -> bool {
 
 /// Whoever has fallen far enough into the void is dead ([`void_y`]): you,
 /// or a bot knocked off its island. Online your fall is told to the server,
-/// which decides whether you come back; everyone else's is theirs.
+/// which decides whether you come back; everyone else's is theirs. And
+/// whoever is in the lava, where the map has it (since 2026-12-14, Hajun's
+/// third map; `rules::dead_under`): sooner, a metre under its top.
 fn reap(
     game: Option<ResMut<Game>>,
     fallen: Query<(Entity, &Transform, &Venue, &Seat, Has<Player>, Has<Remote>), (With<WalkCycle>, Without<Dead>)>,
@@ -5397,7 +5399,10 @@ fn reap(
     }
     let void = void_y();
     for (body, transform, &venue, seat, mine, remote) in &fallen {
-        if !venue.is_arena() || transform.translation.y >= void {
+        let Venue::Arena(map) = venue else {
+            continue;
+        };
+        if transform.translation.y >= rules::dead_under(map.layout(), transform.translation.xz(), void) {
             continue;
         }
         if game.online {

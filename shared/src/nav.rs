@@ -34,6 +34,15 @@
 //! lands of their own ([`Region::Landing`]); and since Hajun's export of
 //! 2026-12-12 four landings more, each with a rock on it, between the
 //! middle and each smaller island ([`Region::Stone`]).
+//!
+//! Since later on 2026-12-14 there is a third, the volcano (`volcano.nav`,
+//! Hajun's `pvptownmap3.glb`), of thirty-four lands: a team's island, the
+//! smaller island beside it, the island half way from it to the ring
+//! round the crater ([`Region::Landing`]), the ring itself
+//! ([`Region::Middle`]), the island in the lava ([`Region::Core`]), eight
+//! pillars round that ([`Region::Step`]) and three small islands in a row
+//! from each smaller island in to the ring ([`Region::Chain`]). The lava
+//! is no ground: it is the void there, and nearer.
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -144,7 +153,22 @@ pub enum Region {
     /// from the nearest corner of the path round the void (a bridge).
     /// Its middle is kept where a grid keeps a stone's ([`Region::slot`]):
     /// no map has both. Mine, the name.
+    ///
+    /// And the volcano's eight pillars in its lava (since later on
+    /// 2026-12-14, [`Layout::steps`]): the first four, in line with the
+    /// smaller islands, a jump from the ring round the crater and a jump
+    /// from the island in the lava ([`Nav::hops`]), so that the island
+    /// is reached with nothing built; the next four, numbered from four,
+    /// a short jump from the ring and further from the island than the
+    /// computer's players jump.
     Step(u8),
+    /// One of the volcano's twelve small islands, three in a row from
+    /// each smaller island in to the ring round the crater (since later
+    /// on 2026-12-14, [`Layout::chains`]): numbered three to a smaller
+    /// island, by its number, and from it inward. Each some 10 m of void
+    /// from the next: a bridge of a few metres, four of them from the
+    /// smaller island to the ring. Mine, the name.
+    Chain(u8),
 }
 
 impl Region {
@@ -191,11 +215,53 @@ impl Region {
         Region::Stone(3),
     ];
 
+    /// Every piece of land a body can walk about on, on the volcano: its
+    /// ring round the crater is [`Region::Middle`], the island in its lava
+    /// [`Region::Core`], the island half way out to each team's a
+    /// [`Region::Landing`].
+    pub const VOLCANO_LANDS: [Region; 34] = [
+        Region::Team(0),
+        Region::Team(1),
+        Region::Team(2),
+        Region::Team(3),
+        Region::Sapphire(0),
+        Region::Sapphire(1),
+        Region::Sapphire(2),
+        Region::Sapphire(3),
+        Region::Middle,
+        Region::Core,
+        Region::Landing(0),
+        Region::Landing(1),
+        Region::Landing(2),
+        Region::Landing(3),
+        Region::Step(0),
+        Region::Step(1),
+        Region::Step(2),
+        Region::Step(3),
+        Region::Step(4),
+        Region::Step(5),
+        Region::Step(6),
+        Region::Step(7),
+        Region::Chain(0),
+        Region::Chain(1),
+        Region::Chain(2),
+        Region::Chain(3),
+        Region::Chain(4),
+        Region::Chain(5),
+        Region::Chain(6),
+        Region::Chain(7),
+        Region::Chain(8),
+        Region::Chain(9),
+        Region::Chain(10),
+        Region::Chain(11),
+    ];
+
     /// Every piece of land on `map`.
     pub fn lands(map: ArenaMap) -> &'static [Region] {
         match map {
             ArenaMap::Town => &Self::LANDS,
             ArenaMap::Mars => &Self::MARS_LANDS,
+            ArenaMap::Volcano => &Self::VOLCANO_LANDS,
         }
     }
 
@@ -203,7 +269,9 @@ impl Region {
     /// half of its flags, and [`Region::Stone`]'s from 16 on, which spill
     /// into the two bits of the lower half that nothing else uses
     /// ([`Grid::set`], [`region_of`]; since 2026-12-12, every number under
-    /// 16 being taken); and [`Region::Step`]'s from 20 (since 2026-12-13).
+    /// 16 being taken); and [`Region::Step`]'s from 20 (since 2026-12-13),
+    /// eight of them since later on 2026-12-14, and [`Region::Chain`]'s
+    /// from 28.
     pub fn code(self) -> u8 {
         match self {
             Region::Team(team) => 1 + team % 4,
@@ -213,14 +281,17 @@ impl Region {
             Region::Landing(island) => 11 + island % 4,
             Region::Pocket => 15,
             Region::Stone(island) => 16 + island % 4,
-            Region::Step(island) => 20 + island % 4,
+            Region::Step(island) => 20 + island % 8,
+            Region::Chain(island) => 28 + island % 12,
         }
     }
 
     /// Which of the lands a grid keeps the middle of it is, if it is one
     /// ([`LANDS`]): the town's steps ([`Region::Step`]) where Mars's
     /// stones are, no map having both (since 2026-12-14; so that no grid
-    /// needs room for more, and Mars's is as it was baked).
+    /// needs room for more, and Mars's is as it was baked); the
+    /// volcano's four further steps and its twelve small islands after
+    /// them (since later on 2026-12-14).
     fn slot(self) -> Option<usize> {
         match self {
             Region::Team(team) => Some(usize::from(team) % 4),
@@ -228,7 +299,9 @@ impl Region {
             Region::Middle => Some(8),
             Region::Core => Some(9),
             Region::Landing(island) => Some(10 + usize::from(island) % 4),
+            Region::Step(island) if island % 8 >= 4 => Some(14 + usize::from(island) % 8),
             Region::Stone(island) | Region::Step(island) => Some(14 + usize::from(island) % 4),
+            Region::Chain(island) => Some(22 + usize::from(island) % 12),
             Region::Pocket => None,
         }
     }
@@ -242,7 +315,8 @@ impl Region {
             11..=14 => Some(Region::Landing(code - 11)),
             15 => Some(Region::Pocket),
             16..=19 => Some(Region::Stone(code - 16)),
-            20..=23 => Some(Region::Step(code - 20)),
+            20..=27 => Some(Region::Step(code - 20)),
+            28..=39 => Some(Region::Chain(code - 28)),
             _ => None,
         }
     }
@@ -252,9 +326,13 @@ impl Region {
         match self {
             Region::Team(team) => layout.islands[usize::from(team) % 4],
             Region::Sapphire(island) => layout.sapphire_pads[usize::from(island) % 4],
-            Region::Landing(island) => layout.amethyst_pads[usize::from(island) % 4],
+            Region::Landing(island) => {
+                let island = usize::from(island) % 4;
+                layout.landing(island).unwrap_or(layout.amethyst_pads[island])
+            }
             Region::Stone(island) => layout.stones.get(usize::from(island) % 4).copied().unwrap_or(Vec2::ZERO),
-            Region::Step(island) => layout.steps.get(usize::from(island) % 4).copied().unwrap_or(Vec2::ZERO),
+            Region::Step(island) => layout.steps.get(usize::from(island) % 8).copied().unwrap_or(Vec2::ZERO),
+            Region::Chain(island) => layout.chains.get(usize::from(island) % 12).copied().unwrap_or(Vec2::ZERO),
             Region::Middle | Region::Pocket | Region::Core => Vec2::ZERO,
         }
     }
@@ -274,7 +352,10 @@ fn region_of(flags: u8) -> Option<Region> {
 /// ([`Region::lands`]); fourteen until then, ten until later on
 /// 2026-12-11, and nine until Hajun's map of 2026-12-11, which is how
 /// many the grids baked before keep ([`Grid::decode`]).
-pub const LANDS: usize = 18;
+pub const LANDS: usize = 34;
+/// How many a grid baked from 2026-12-12, with Mars's stones, keeps: so
+/// until later on 2026-12-14, when the volcano's thirty-four came.
+const LANDS_EIGHTEEN: usize = 18;
 /// How many a grid baked later on 2026-12-11, with Mars, keeps.
 const LANDS_FOURTEEN: usize = 14;
 /// How many lands a grid baked before 2026-12-11 keeps the middles of.
@@ -291,15 +372,17 @@ const CLEAR: u8 = 1;
 /// The square has a floor: it holds a body knocked onto it.
 const GROUND: u8 = 2;
 /// What a baked grid begins with: one with which map it is and the
-/// middles of all eighteen lands ([`LANDS`]), as every grid is baked since
-/// 2026-12-12; one with fourteen, as they were baked from later on
+/// middles of all thirty-four lands ([`LANDS`]), as every grid is baked
+/// since later on 2026-12-14; one with eighteen, as they were from
+/// 2026-12-12 ([`MAGIC_EIGHTEEN`]); one with fourteen, as they were baked from later on
 /// 2026-12-11 ([`MAGIC_FOURTEEN`]); one baked earlier that day, with the
 /// town's ten;
 /// and one baked before that, with nine, which Bridge Race's and the
 /// town's still are, and are read as they are, the lands they do not keep
 /// the town's map's own ([`Region::centre`]), as a grid baked now has it
 /// unless it is told otherwise. The two older are the town's map's.
-const MAGIC: &[u8; 8] = b"RTNAV4\0\0";
+const MAGIC: &[u8; 8] = b"RTNAV5\0\0";
+const MAGIC_EIGHTEEN: &[u8; 8] = b"RTNAV4\0\0";
 const MAGIC_FOURTEEN: &[u8; 8] = b"RTNAV3\0\0";
 const MAGIC_TEN: &[u8; 8] = b"RTNAV2\0\0";
 const MAGIC_BEFORE: &[u8; 8] = b"RTNAV1\0\0";
@@ -331,14 +414,18 @@ static ARENA: LazyLock<Arc<Grid>> = LazyLock::new(|| {
 static MARS: LazyLock<Arc<Grid>> = LazyLock::new(|| {
     Arc::new(Grid::decode(include_bytes!("mars.nav")).expect("mars.nav is a baked grid: bake it again (RT_BAKE_NAV=1)"))
 });
+static VOLCANO: LazyLock<Arc<Grid>> = LazyLock::new(|| {
+    Arc::new(Grid::decode(include_bytes!("volcano.nav")).expect("volcano.nav is a baked grid: bake it again (RT_BAKE_NAV=1)"))
+});
 
 impl Grid {
-    /// The grid of `map`, as last baked: Hajun's `pvptownmap.glb` or
-    /// `pvptownmap2.glb`.
+    /// The grid of `map`, as last baked: Hajun's `pvptownmap.glb`,
+    /// `pvptownmap2.glb` or `pvptownmap3.glb`.
     pub fn arena(map: ArenaMap) -> Arc<Grid> {
         match map {
             ArenaMap::Town => ARENA.clone(),
             ArenaMap::Mars => MARS.clone(),
+            ArenaMap::Volcano => VOLCANO.clone(),
         }
     }
 
@@ -349,17 +436,14 @@ impl Grid {
     }
 
     /// A grid of `map` of `width` by `height` squares from `corner`, all
-    /// void, its lands where `map` has them: the other map's first, so
+    /// void, its lands where `map` has them: the other maps' first, so
     /// that where a land of each is kept in one place (the town's steps,
     /// Mars's stones: [`Region::slot`]) it is `map`'s.
     pub fn blank_on(map: ArenaMap, width: usize, height: usize, corner: Vec2) -> Self {
         let layout = map.layout();
         let mut lands = [Vec2::ZERO; LANDS];
-        let other = match map {
-            ArenaMap::Town => ArenaMap::Mars,
-            ArenaMap::Mars => ArenaMap::Town,
-        };
-        for &region in Region::lands(other).iter().chain(Region::lands(map)) {
+        let others = ArenaMap::ALL.into_iter().filter(|&other| other != map).flat_map(|other| Region::lands(other).iter());
+        for &region in others.chain(Region::lands(map)) {
             if let Some(slot) = region.slot() {
                 lands[slot] = region.centre(layout);
             }
@@ -424,6 +508,7 @@ impl Grid {
         bytes.push(match self.map {
             ArenaMap::Town => 0,
             ArenaMap::Mars => 1,
+            ArenaMap::Volcano => 2,
         });
         for land in self.lands {
             bytes.extend(land.x.to_le_bytes());
@@ -450,6 +535,8 @@ impl Grid {
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         let (rest, kept, keeps_map) = if let Some(rest) = bytes.strip_prefix(MAGIC.as_slice()) {
             (rest, LANDS, true)
+        } else if let Some(rest) = bytes.strip_prefix(MAGIC_EIGHTEEN.as_slice()) {
+            (rest, LANDS_EIGHTEEN, true)
         } else if let Some(rest) = bytes.strip_prefix(MAGIC_FOURTEEN.as_slice()) {
             (rest, LANDS_FOURTEEN, true)
         } else if let Some(rest) = bytes.strip_prefix(MAGIC_TEN.as_slice()) {
@@ -463,6 +550,7 @@ impl Grid {
             let map = match map {
                 0 => ArenaMap::Town,
                 1 => ArenaMap::Mars,
+                2 => ArenaMap::Volcano,
                 _ => return None,
             };
             (map, rest)
@@ -813,12 +901,26 @@ impl Gap {
 /// How far back from the end of what stands, either side of a hole, a
 /// body stands to jump it or to begin mending it, in metres ([`Gap`]).
 const GAP_STEP_BACK: f32 = 0.9;
+/// How many gaps a way may go over, one after another
+/// ([`Nav::crossing_far`]): on the volcano, half way round its middle is
+/// four channels of lava, and in to the island in its lava two jumps
+/// more.
+const GAPS_ON_A_WAY: usize = 7;
 
 /// The most void there is between two lands for the map to have a jump
 /// between them ([`Nav::hops`]), in metres: the town's steps are 2.05 m
 /// from the island in the void at the least, and a body at a run clears
 /// six. Mine.
 const HOP_MOST: f32 = 3.5;
+/// How many squares a piece of a land is at the least to be one of its
+/// pieces ([`Nav::walked_between`]): 10 m2, and not the corner a body
+/// can stand in behind a stall.
+const PIECE_LEAST: usize = 40;
+/// How far apart along a shore two of a map's own jumps between the same
+/// two pieces of land are at the least, in metres ([`Nav::leaps_between`]):
+/// so many places to cross one of the volcano's channels of lava, 12 m
+/// long, as three. Mine.
+const LEAPS_APART: f32 = 4.5;
 
 /// Whether the plank between the rungs `a` and `b` goes with a blast at
 /// `at` that reaches `radius` across the ground: its middle is within the
@@ -972,6 +1074,13 @@ pub struct Nav {
     /// Somewhere to stand on each land ([`LANDS`]): the square a body can
     /// walk that is nearest its middle.
     hearts: [Option<usize>; LANDS],
+    /// Somewhere to stand on each piece of each land, as the map stands
+    /// with nothing built ([`Nav::walked_between`]): one square for a
+    /// land that is all walked between, and one for each piece of one
+    /// that is not (the volcano's middle, eight pieces with lava
+    /// between, since later on 2026-12-14), of [`PIECE_LEAST`] squares
+    /// and more.
+    parts: [Vec<usize>; LANDS],
 }
 
 impl Nav {
@@ -993,6 +1102,7 @@ impl Nav {
             clock: 0.0,
             doom_touched: false,
             hearts: [None; LANDS],
+            parts: std::array::from_fn(|_| Vec::new()),
             hops: Vec::new(),
         };
         for index in 0..squares {
@@ -1010,19 +1120,46 @@ impl Nav {
                 nav.hearts[slot] = Some(index);
             }
         }
-        nav.hops = nav.find_hops();
+        // (What is walked between first: a map's jumps between any two
+        // pieces of its land go by it, [`Nav::leaps_between`].)
         nav.relabel();
+        nav.hops = nav.find_hops();
+        // The pieces of each land: its heart's first.
+        let mut sizes: HashMap<(usize, u16), (usize, usize)> = HashMap::new();
+        for index in 0..squares {
+            if nav.grid.clear_index(index)
+                && let Some(slot) = region_of(nav.grid.flags[index]).and_then(Region::slot)
+            {
+                sizes.entry((slot, nav.label[index])).or_insert((0, index)).0 += 1;
+            }
+        }
+        let mut pieces: Vec<((usize, u16), (usize, usize))> = sizes.into_iter().collect();
+        pieces.sort_unstable();
+        for ((slot, label), (size, first)) in pieces {
+            let heart = nav.hearts[slot].filter(|&heart| nav.label[heart] == label);
+            if let Some(heart) = heart {
+                nav.parts[slot].insert(0, heart);
+            } else if size >= PIECE_LEAST {
+                nav.parts[slot].push(first);
+            }
+        }
         nav
     }
 
-    /// The map's own gaps a body jumps ([`Nav::hops`]): from each of the
-    /// town's stone steps, straight in toward the middle of the map, to the
-    /// island in the void, where the grid has the step and the island
-    /// with no more void between them than [`HOP_MOST`]; each a little
-    /// in from both edges, where a body walks, to run from and to come
-    /// down on ([`GAP_STEP_BACK`]).
+    /// The map's own gaps a body jumps ([`Nav::hops`]): between any two
+    /// pieces of its land no further apart than the map has it
+    /// ([`Layout::leaps`](crate::Layout::leaps), [`Nav::leaps_between`]:
+    /// the volcano's, since later on 2026-12-14); or, on a map that has
+    /// none of those, from each of its stone steps straight in toward the
+    /// middle of the map to the island in the void, where the grid has
+    /// the step and the island with no more void between them than
+    /// [`HOP_MOST`] (the town's); each a little in from both edges, where
+    /// a body walks, to run from and to come down on ([`GAP_STEP_BACK`]).
     fn find_hops(&self) -> Vec<Gap> {
         let grid = &self.grid;
+        if let Some(most) = grid.layout().leaps {
+            return self.leaps_between(most);
+        }
         let mut hops = Vec::new();
         for (island, &middle) in grid.layout().steps.iter().enumerate() {
             let step = Region::Step(island as u8);
@@ -1057,6 +1194,113 @@ impl Nav {
         hops
     }
 
+    /// The jumps of a map that has them between any two pieces of its
+    /// land ([`Nav::find_hops`]; since later on 2026-12-14, the volcano,
+    /// whose middle is eight pieces of land with channels of lava 2.4 to
+    /// 3.9 m wide between them, eight pillars in the lava of its crater
+    /// and an island in the middle of that): from the brink of each piece
+    /// a body walks, straight over to the nearest brink of every other
+    /// that is no more than `most` metres of nothing off, the nearest
+    /// such crossing of each two pieces and then any others at least
+    /// [`LEAPS_APART`] along from those already taken, so that a long
+    /// channel is crossed in several places; each from a little in from
+    /// the one edge, where a body walks, to a little in from the other
+    /// ([`GAP_STEP_BACK`]). As the map stands, with nothing built: what
+    /// is walked between is worked out first ([`Nav::relabel`]).
+    fn leaps_between(&self, most: f32) -> Vec<Gap> {
+        let grid = &self.grid;
+        let (width, height) = grid.size();
+        let piece = |index: usize| self.label[index];
+        // The squares on the brink of each piece: walked, with something
+        // beside them that is not.
+        let brink: Vec<usize> = (0..grid.squares())
+            .filter(|&index| grid.clear_index(index) && piece(index) != 0)
+            .filter(|&index| {
+                let (column, row) = ((index % width) as i32, (index / width) as i32);
+                (-1..=1).any(|dr| {
+                    (-1..=1).any(|dc| {
+                        let (c, r) = (column + dc, row + dr);
+                        c < 0 || r < 0 || c as usize >= width || r as usize >= height || !grid.clear_index(r as usize * width + c as usize)
+                    })
+                })
+            })
+            .collect();
+        // By where they are, in squares as wide as a jump is looked for.
+        let looks = most + 2.5;
+        let bucket = |at: Vec2| ((at.x / looks).floor() as i32, (at.y / looks).floor() as i32);
+        let mut by_place: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+        for &index in &brink {
+            by_place.entry(bucket(grid.centre(index))).or_default().push(index);
+        }
+        // Every crossing there is, from each brink square to the nearest
+        // of each other piece: how wide, and its four places.
+        let mut found: HashMap<(u16, u16), Vec<(f32, Gap)>> = HashMap::new();
+        for &from in &brink {
+            let here = grid.centre(from);
+            let (column, row) = bucket(here);
+            let mut nearest: HashMap<u16, (f32, usize)> = HashMap::new();
+            for dr in -1..=1 {
+                for dc in -1..=1 {
+                    for &to in by_place.get(&(column + dc, row + dr)).map_or(&[][..], Vec::as_slice) {
+                        if piece(to) <= piece(from) {
+                            continue;
+                        }
+                        let far = grid.centre(to).distance(here);
+                        if far <= looks && nearest.get(&piece(to)).is_none_or(|&(least, _)| far < least) {
+                            nearest.insert(piece(to), (far, to));
+                        }
+                    }
+                }
+            }
+            for (other, (far, to)) in nearest {
+                let way = (grid.centre(to) - here) / far;
+                let along = |gone: f32| here + way * gone;
+                let ground = |gone: f32| grid.height(along(gone)).is_some();
+                // The last ground on this side, and the first on that
+                // after which there is ground all the way: a notch in a
+                // shore on the way is part of what is jumped.
+                let steps = (far / 0.05).ceil() as usize;
+                let mut bare = (1..steps).map(|k| k as f32 * 0.05).filter(|&gone| !ground(gone));
+                let Some(off) = bare.next() else {
+                    continue;
+                };
+                let on = bare.last().unwrap_or(off) + 0.05;
+                if on - off > most {
+                    continue;
+                }
+                let (a, b) = (along(off - 0.05), along(on));
+                let walked = |from: Vec2, back: Vec2| (0..12).map(|k| from + back * (GAP_STEP_BACK + k as f32 * 0.25)).find(|&at| grid.clear(at));
+                let (Some(a_in), Some(b_in)) = (walked(a, -way), walked(b, way)) else {
+                    continue;
+                };
+                // (From this piece and onto that one: no jump that comes
+                // down on a third.)
+                let on_piece = |at: Vec2| grid.index(at).map(piece);
+                if on_piece(a_in) != Some(piece(from)) || on_piece(b_in) != Some(other) {
+                    continue;
+                }
+                found.entry((piece(from), other)).or_default().push((on - off, Gap { a, b, a_in, b_in }));
+            }
+        }
+        // Of each two pieces' crossings, the narrowest, and the next
+        // narrowest of those far enough along from every one taken.
+        let mut pairs: Vec<(u16, u16)> = found.keys().copied().collect();
+        pairs.sort_unstable();
+        let mut hops = Vec::new();
+        for pair in pairs {
+            let mut crossings = found.remove(&pair).unwrap_or_default();
+            crossings.sort_by(|one, other| one.0.total_cmp(&other.0).then(one.1.a.x.total_cmp(&other.1.a.x)).then(one.1.a.y.total_cmp(&other.1.a.y)));
+            let mut taken: Vec<Gap> = Vec::new();
+            for (_, gap) in crossings {
+                if taken.iter().all(|other| other.a.distance(gap.a) >= LEAPS_APART && other.b.distance(gap.b) >= LEAPS_APART) {
+                    taken.push(gap);
+                }
+            }
+            hops.extend(taken);
+        }
+        hops
+    }
+
     /// The map's own gaps a body jumps across, with nothing built over
     /// them: since Hajun's last export of 2026-12-13, from each of the
     /// town's stone steps ([`Region::Step`]) to the island in the void,
@@ -1065,7 +1309,13 @@ impl Nav {
     /// ([`Nav::crossing`]), and the two lands are joined by it
     /// ([`Nav::joined`]); but there is nothing to mend
     /// ([`Nav::hole`]). None on Mars, whose lands a jump apart the
-    /// computer's players bridge, as they always have.
+    /// computer's players bridge, as they always have. On the volcano
+    /// (since later on 2026-12-14), over each of the eight channels of
+    /// lava between the eight pieces of land round its crater, in two
+    /// or three places each, from those pieces to its pillars, between
+    /// pillars, and from the nearer pillars on to the island in its
+    /// lava: jumps one after another, which a way there goes over as it
+    /// does one ([`Nav::crossing`], [`Nav::joined`]).
     pub fn hops(&self) -> &[Gap] {
         &self.hops
     }
@@ -1762,8 +2012,72 @@ impl Nav {
     /// that `a` is the side `here` is on; the shortest way round by it,
     /// if there are several. None if they can be walked between already,
     /// or no one gap lies between them.
+    ///
+    /// On a map with jumps of its own between any two pieces of its land
+    /// (the volcano, since later on 2026-12-14), where no one gap has
+    /// `to` walked to from its far side, the first of several, each as
+    /// near across, the rest of them the map's own jumps: of the
+    /// shortest such way, no more of them than [`GAPS_ON_A_WAY`]
+    /// ([`Nav::crossing_far`]). From its middle's pieces to the island in
+    /// its lava is two jumps and more, by a pillar.
     pub fn crossing(&self, here: Vec2, to: Vec2, most: f32) -> Option<Gap> {
-        self.crossing_over(self.gaps.iter().chain(&self.hops), here, to, most)
+        self.crossing_over(self.gaps.iter().chain(&self.hops), here, to, most).or_else(|| self.crossing_far(here, to, most))
+    }
+
+    /// The first gap of the shortest way from `here` to `to` that goes
+    /// over several, one after another ([`Nav::crossing`]): a hole in a
+    /// bridge or one of the map's own jumps first, and the map's own
+    /// after it. None on a map without jumps between any two pieces of
+    /// its land, or where they are walked between.
+    fn crossing_far(&self, here: Vec2, to: Vec2, most: f32) -> Option<Gap> {
+        self.grid.layout().leaps?;
+        let (from, goal) = (self.piece(self.label[self.foothold(here)?]), self.piece(self.label[self.foothold(to)?]));
+        if from == goal {
+            return None;
+        }
+        let piece_at = |at: Vec2| self.foothold(at).map(|index| self.piece(self.label[index]));
+        // Every gap there is, both ways, with the pieces of land at its
+        // two ends: the holes first.
+        let holes = self.gaps.len() * 2;
+        let gaps: Vec<(Gap, u16, u16)> = self
+            .gaps
+            .iter()
+            .chain(&self.hops)
+            .flat_map(|gap| [*gap, gap.turned()])
+            .filter_map(|gap| Some((gap, piece_at(gap.a_in)?, piece_at(gap.b_in)?)))
+            .collect();
+        let fit = |index: usize| {
+            let (gap, a, b) = &gaps[index];
+            gap.length() <= most && a != b
+        };
+        // How far it is to `to` from the far side of each, over as few
+        // more as lie on the way: none where there is no way on.
+        let mut onward: Vec<Option<f32>> = (0..gaps.len()).map(|index| (fit(index) && gaps[index].2 == goal).then(|| gaps[index].0.b_in.distance(to))).collect();
+        for _ in 1..GAPS_ON_A_WAY {
+            let before = onward.clone();
+            for first in (0..gaps.len()).filter(|&first| fit(first)) {
+                for next in holes.min(gaps.len())..gaps.len() {
+                    let Some(rest) = before[next] else {
+                        continue;
+                    };
+                    if gaps[first].2 != gaps[next].1 || first == next {
+                        continue;
+                    }
+                    let far = gaps[first].0.b_in.distance(gaps[next].0.a_in) + gaps[next].0.length() + rest;
+                    if onward[first].is_none_or(|least| far < least) {
+                        onward[first] = Some(far);
+                    }
+                }
+            }
+            if onward == before {
+                break;
+            }
+        }
+        (0..gaps.len())
+            .filter(|&index| gaps[index].1 == from)
+            .filter_map(|index| Some((here.distance(gaps[index].0.a_in) + gaps[index].0.length() + onward[index]?, index)))
+            .min_by(|one, other| one.0.total_cmp(&other.0))
+            .map(|(_, index)| gaps[index].0)
     }
 
     /// A hole a blast has left in a bridge on the way from `here` to `to`,
@@ -2125,14 +2439,67 @@ impl Nav {
     /// by several through other land; or, since 2026-12-14, so and by one
     /// of the map's own jumps on the way ([`Nav::hops`]: each of the
     /// town's stone steps and the island in the void are joined as they
-    /// are, and so is the island to whatever a step is bridged to).
+    /// are, and so is the island to whatever a step is bridged to). On a
+    /// map with jumps of its own between any two pieces of its land (the
+    /// volcano, since later that day), by as many of them one after
+    /// another as it takes: its middle's eight pieces, its pillars and
+    /// the island in its lava are all joined as the map stands.
     pub fn joined(&self, a: Region, b: Region) -> bool {
         if a == b {
             return true;
         }
         let (a, b) = (self.heart(a), self.heart(b));
-        self.connected(a, b)
-            || self.hops.iter().flat_map(|hop| [*hop, hop.turned()]).any(|hop| self.connected(a, hop.a_in) && self.connected(hop.b_in, b))
+        if self.connected(a, b) {
+            return true;
+        }
+        if self.grid.layout().leaps.is_none() {
+            return self.hops.iter().flat_map(|hop| [*hop, hop.turned()]).any(|hop| self.connected(a, hop.a_in) && self.connected(hop.b_in, b));
+        }
+        let piece_at = |at: Vec2| self.foothold(at).map(|index| self.piece(self.label[index]));
+        let (Some(from), Some(goal)) = (piece_at(a), piece_at(b)) else {
+            return false;
+        };
+        let hops: Vec<(u16, u16)> = self.hops.iter().filter_map(|hop| Some((piece_at(hop.a_in)?, piece_at(hop.b_in)?))).collect();
+        let mut reached = vec![from];
+        let mut next = 0;
+        while let Some(&at) = reached.get(next) {
+            next += 1;
+            for &(one, other) in &hops {
+                let over = if one == at {
+                    other
+                } else if other == at {
+                    one
+                } else {
+                    continue;
+                };
+                if over == goal {
+                    return true;
+                }
+                if !reached.contains(&over) {
+                    reached.push(over);
+                }
+            }
+        }
+        false
+    }
+
+    /// Whether the lands `a` and `b` are joined by what can be walked,
+    /// with none of the map's own jumps on the way ([`Nav::joined`]): a
+    /// bridge, or several through other land. Of a land that is in
+    /// pieces as the map stands (the volcano's middle), any piece of it.
+    pub fn walked_between(&self, a: Region, b: Region) -> bool {
+        if a == b {
+            return true;
+        }
+        let pieces = |region: Region| region.slot().map_or(&[][..], |slot| &self.parts[slot][..]).iter().map(|&square| self.piece(self.label[square]));
+        pieces(a).any(|one| pieces(b).any(|other| one == other))
+    }
+
+    /// How many pieces the land `region` is in as the map stands, none
+    /// walked to from another ([`Nav::walked_between`]): one, but the
+    /// volcano's middle, eight.
+    pub fn pieces_of(&self, region: Region) -> usize {
+        region.slot().map_or(0, |slot| self.parts[slot].len())
     }
 
     /// Somewhere to stand on the land `region`: the place a body can walk

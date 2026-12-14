@@ -7,6 +7,26 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Lava is a material: drawn, and nothing to stand on (2026-12-15)
+
+Hajun's third map of Bridge Wars, `pvptownmap3.glb`, has a crater of
+lava: one flat part with a material called `lava`, 5.5 m under the tops
+of the land round it. A part with that material (`island::LAVA_MATERIAL`,
+by `is_material`, so `lava.001` too) is drawn as the model has it and is
+left out of the map's shape, as water is: nothing stands on it, bumps
+into it or lands on it. Where it is and how high is the map's own
+`roundtown_net::Layout::lava` (a disc: how far round the middle of the
+map and its top; a test in the game reads the model against it), and
+whoever is a metre under its top is dead, as one who has fallen into the
+void is (`bridge_wars::lava_under`, `dead_under`). Mine, Hajun having
+said nothing of what lava does: left as ground it was a floor at the
+bottom of a pit with sheer walls, somewhere to stand, and to throw
+things onto, with no way out. Unlike water it is not see-through and is
+not `sky::DrawnFirst`: a solid colour, lit as anything is, with no glow.
+**Lava that is not one round sheet about the middle of its map wants
+`Layout::lava` thought again.** The whole account is at the top of
+`docs/bridge-wars-map.md`.
+
 ## Under the roof of a shop's stand a body keeps to the ground (2026-12-14)
 
 Hajun: "one quick problem. jumping while inside the black marketstall or

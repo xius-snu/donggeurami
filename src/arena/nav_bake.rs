@@ -22,9 +22,19 @@
 //! the landing before each team's island, which has its amethyst pad
 //! (`Region::Landing`), and the domed island in the middle.
 //!
-//! **After Hajun exports either map again**, `cargo test --lib` fails here
+//! Since later on 2026-12-14 there is a third, `pvptownmap3.glb`, the
+//! volcano, baked into `shared/src/volcano.nav`: its lands the teams'
+//! islands, each one's smaller island, the island half way from each to
+//! the ring round the crater (`Region::Landing`), the ring
+//! (`Region::Middle`), the island in the lava (`Region::Core`), the eight
+//! pillars round it (`Region::Step`) and the twelve small islands in rows
+//! of three from the smaller islands in to the ring (`Region::Chain`).
+//! Its lava is left out of the shape, as water is
+//! (`island::LAVA_MATERIAL`): no floor, the void and nearer.
+//!
+//! **After Hajun exports any of the maps again**, `cargo test --lib` fails here
 //! until its grid is baked again: `RT_BAKE_NAV=1 cargo test --lib nav_bake`
-//! writes `shared/src/arena.nav` and `mars.nav`, the next build has them
+//! writes `shared/src/arena.nav`, `mars.nav` and `volcano.nav`, the next build has them
 //! built in, and the server has to be deployed with them, as with any other
 //! of the maps' numbers it goes by.
 
@@ -35,7 +45,7 @@ use roundtown_net::{ArenaMap, Layout, MIDDLE_PAD};
 
 use super::*;
 use crate::LAND_STEP_UP;
-use crate::island::{LATTICE, WATER_MATERIAL, glb};
+use crate::island::{LATTICE, LAVA_MATERIAL, WATER_MATERIAL, glb};
 /// How much room a body is left beyond its own width, in metres, by what
 /// stands on the map, for a bot to walk past it without brushing it.
 const ROOM: f32 = 0.1;
@@ -49,14 +59,14 @@ const FOOTING: f32 = 0.3;
 const NAMED_WITHIN: f32 = 1.5;
 
 /// The shape of the map `arena` as the game has it, stood as high as the
-/// game stands it: every mesh of it but the water, which a body goes
-/// through, and the skinned, which are bodies.
+/// game stands it: every mesh of it but the water and the lava, which a
+/// body goes through, and the skinned, which are bodies.
 fn map(arena: ArenaMap) -> Island {
     let parts = glb::read_venue(Venue::Arena(arena));
     let corners: Vec<[Vec3; 3]> = parts
         .iter()
         .filter(|part| !part.skinned)
-        .filter(|part| !part.material.as_deref().is_some_and(|material| is_material(material, WATER_MATERIAL)))
+        .filter(|part| !part.material.as_deref().is_some_and(|material| is_material(material, WATER_MATERIAL) || is_material(material, LAVA_MATERIAL)))
         .flat_map(|part| part.triangles.iter().copied())
         .collect();
     Island::new(&corners)
@@ -116,7 +126,11 @@ fn bake(arena: ArenaMap) -> Grid {
     // dome (since Hajun's export of 2026-12-12; its middle is the rock's);
     // and on the town's map, since Hajun's last export of 2026-12-13
     // (23:59), each of its four stone steps round the island in the void,
-    // on the diagonals, by its middle.
+    // on the diagonals, by its middle. On the volcano (since later on
+    // 2026-12-14): each of the eight pieces of land round its crater,
+    // half way across it; the island in its lava by its pad; each of
+    // its eight pillars, its four islands half way and its twelve small
+    // islands by its middle.
     let mut seeds: Vec<(Vec2, Region)> = Vec::new();
     for seat in 0..ARENA_SEATS {
         let at = island::arrival(Venue::Arena(arena), seat).translation.xz();
@@ -139,11 +153,24 @@ fn bake(arena: ArenaMap) -> Grid {
                 let stone = layout.stones[island];
                 seeds.push((stone - stone.normalize() * 6.0, Region::Stone(island as u8)));
             }
+            ArenaMap::Volcano => {
+                // (Its middle is eight pieces of land, the channels of
+                // lava between them: the four toward the teams' islands,
+                // and the four between, each by its amethyst pad.)
+                let angle = island as f32 * std::f32::consts::TAU / 4.0;
+                seeds.push((Vec2::from_angle(angle) * rules::VOLCANO_ZOMBIE_RING, Region::Middle));
+                seeds.push((layout.amethyst_pads[island], Region::Middle));
+                seeds.push((layout.halfway[island], Region::Landing(island as u8)));
+            }
         }
+    }
+    if arena == ArenaMap::Volcano {
+        seeds.extend(layout.steps.iter().enumerate().map(|(step, &at)| (at, Region::Step(step as u8))));
+        seeds.extend(layout.chains.iter().enumerate().map(|(place, &at)| (at, Region::Chain(place as u8))));
     }
     seeds.push((
         layout.amethyst_pads[MIDDLE_PAD],
-        if arena == ArenaMap::Town { Region::Core } else { Region::Middle },
+        if arena == ArenaMap::Mars { Region::Middle } else { Region::Core },
     ));
 
     let mut walked: Vec<Option<(f32, Region)>> = vec![None; side * side];
@@ -228,6 +255,7 @@ fn the_grid_built_in_is_the_map_s_as_it_is() {
         let name = match arena {
             ArenaMap::Town => "arena.nav",
             ArenaMap::Mars => "mars.nav",
+            ArenaMap::Volcano => "volcano.nav",
         };
         let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("shared/src").join(name);
         if std::env::var_os("RT_BAKE_NAV").is_some() {
@@ -334,6 +362,7 @@ fn the_map_baked_is_fourteen_lands_a_body_walks_with_a_void_in_the_middle() {
         for &b in &Region::LANDS[n + 1..] {
             let hop = matches!((a, b), (Region::Core, Region::Step(_)));
             assert_eq!(nav.joined(a, b), hop, "{a:?} and {b:?}");
+            assert!(!nav.walked_between(a, b), "{a:?} and {b:?} are walked between");
         }
         assert_eq!(grid.region(nav.heart(a)), Some(a));
     }
@@ -663,5 +692,292 @@ fn mars_is_seventeen_lands_a_body_walks_with_the_void_between_them() {
         area(Region::Landing(0)),
         area(Region::Stone(0)),
         middle,
+    );
+}
+
+#[test]
+fn the_volcano_is_thirty_four_lands_with_lava_in_its_crater() {
+    // Hajun's third map (since later on 2026-12-14): the four teams'
+    // islands on the axes, 20 m across, less their edges, their stands,
+    // slabs and barrels; each one's smaller island, 11 to 12 m across;
+    // the island half way from each to the middle, 9 m; the land round
+    // the crater, from 17.3 to 30 m out, in eight pieces, a channel of
+    // lava between each two; the island in the lava, 12.5 m, less the
+    // stall and the walls round its pad; eight pillars, 2.3 to 3.1 m;
+    // and twelve small islands, 6.6 to 8.2 m.
+    let layout = &Layout::VOLCANO;
+    let grid = bake(ArenaMap::Volcano);
+    assert_eq!(grid.map(), ArenaMap::Volcano);
+    let nav = Nav::new(std::sync::Arc::new(grid.clone()));
+    let (width, height) = grid.size();
+    let mut squares: HashMap<Region, usize> = HashMap::new();
+    for row in 0..height {
+        for column in 0..width {
+            let at = grid.centre_of(column, row);
+            if grid.clear(at) {
+                *squares.entry(grid.region(at).expect("walked land has a name")).or_default() += 1;
+            }
+        }
+    }
+    let area = |region: Region| squares.get(&region).copied().unwrap_or(0) as f32 * CELL * CELL;
+    let lands = Region::lands(ArenaMap::Volcano);
+    println!("walked: {:?}", lands.iter().map(|&land| (land, area(land))).collect::<Vec<_>>());
+    for team in 0..4 {
+        let walked = area(Region::Team(team));
+        assert!((240.0..335.0).contains(&walked), "team {team}'s island: {walked} m2 walked");
+        let smaller = area(Region::Sapphire(team));
+        assert!((60.0..110.0).contains(&smaller), "sapphire island {team}: {smaller} m2 walked");
+        let halfway = area(Region::Landing(team));
+        assert!((35.0..70.0).contains(&halfway), "the island half way to team {team}'s: {halfway} m2 walked");
+    }
+    for step in 0..8 {
+        let walked = area(Region::Step(step));
+        assert!((1.0..8.0).contains(&walked), "pillar {step}: {walked} m2 walked");
+    }
+    for place in 0..12 {
+        let walked = area(Region::Chain(place));
+        assert!((15.0..55.0).contains(&walked), "small island {place}: {walked} m2 walked");
+    }
+    let (middle, core) = (area(Region::Middle), area(Region::Core));
+    println!("the middle {middle} m2, the island in the lava {core}");
+    assert!((1000.0..1900.0).contains(&middle), "the middle: {middle} m2 walked");
+    assert!((60.0..125.0).contains(&core), "the island in the lava: {core} m2 walked");
+    assert_eq!(area(Region::Pocket), 0.0, "nothing walked that cannot be walked out of");
+    assert_eq!(squares.len(), 34, "{:?}", squares.keys().collect::<Vec<_>>());
+    assert_eq!(lands.len(), 34);
+    for &land in lands {
+        assert_eq!(nav.pieces_of(land), if land == Region::Middle { 8 } else { 1 }, "{land:?}");
+        assert_eq!(grid.region(nav.heart(land)), Some(land));
+        assert!(grid.land(land).distance(land.centre(layout)) < 1e-3, "{land:?} kept at {}", grid.land(land));
+    }
+    // The lava is no floor: nothing between the ring and the island in it
+    // but the pillars, and nothing under the lava's own top anywhere.
+    let lava = layout.lava.expect("the volcano has lava");
+    let mut bare = 0;
+    for row in 0..height {
+        for column in 0..width {
+            let at = grid.centre_of(column, row);
+            if let Some(floor) = grid.height(at) {
+                assert!(floor > lava.top + 1.0, "a floor {floor} m up at {at}, in the lava");
+            } else if at.length() < lava.radius {
+                bare += 1;
+                assert_eq!(rules::lava_under(layout, at), Some(lava.top - rules::LAVA_DEEP));
+            }
+        }
+    }
+    assert!(bare as f32 * CELL * CELL > 700.0, "{bare} squares of lava");
+    assert_eq!(rules::lava_under(layout, layout.islands[0]), None);
+    assert_eq!(rules::lava_under(&Layout::TOWN, Vec2::new(10.0, 0.0)), None);
+    assert!(rules::dead_under(layout, Vec2::new(10.0, 0.0), -29.75) > -7.0 && rules::dead_under(layout, Vec2::new(60.0, 0.0), -29.75) == -29.75);
+    // The land round the crater is eight pieces, one toward each team's
+    // island and one between each two of those, with an amethyst pad on
+    // it: none walked to from another, and each a jump from the next, over
+    // a channel of lava no wider than 4.2 m.
+    let round: Vec<Vec2> = (0..8).map(|piece| Vec2::from_angle(piece as f32 * std::f32::consts::TAU / 8.0) * rules::VOLCANO_ZOMBIE_RING).collect();
+    for (piece, &here) in round.iter().enumerate() {
+        assert!(grid.clear(here) && grid.region(here) == Some(Region::Middle), "piece {piece} at {here}");
+        for &other in &round[piece + 1..] {
+            assert!(!nav.connected(here, other) && nav.path(here, other).is_none(), "{here} and {other} are walked between");
+        }
+        let next = round[(piece + 1) % 8];
+        let over = nav.crossing(here, next, 4.2).unwrap_or_else(|| panic!("no jump from piece {piece} to the next"));
+        assert!(nav.connected(here, over.a_in) && nav.connected(over.b_in, next) && (2.0..=4.2).contains(&over.length()), "{over:?}");
+        // (A channel is crossed in two places or three.)
+        let places = nav.hops().iter().filter(|hop| [(hop.a_in, hop.b_in), (hop.b_in, hop.a_in)].into_iter().any(|(a, b)| nav.connected(a, here) && nav.connected(b, next))).count();
+        assert!((2..=3).contains(&places), "piece {piece} to the next in {places} places");
+    }
+    for team in 0..ARENA_TEAMS {
+        // (Each pad of the middle on the piece between two teams' ways
+        // in, its own team's a quarter way round from it.)
+        let pad = layout.amethyst_pads[team];
+        assert!(round.iter().step_by(2).all(|&arm| !nav.connected(pad, arm)));
+        assert_eq!(round.iter().skip(1).step_by(2).filter(|&&wedge| nav.connected(pad, wedge)).count(), 1);
+    }
+    // The map's own jumps: those, from the land round the crater to its
+    // pillars, and from the nearer pillars on to the island in the lava;
+    // so the middle, the island and every pillar are joined as the map
+    // stands, and nothing else is, and nothing at all by what can be
+    // walked.
+    let hops = nav.hops();
+    println!("hops: {:?}", hops.iter().map(|hop| (grid.region(hop.a_in), grid.region(hop.b_in), hop.length())).collect::<Vec<_>>());
+    let jumped = |region: Region| matches!(region, Region::Middle | Region::Core | Region::Step(_));
+    for (n, &a) in lands.iter().enumerate() {
+        for &b in &lands[n + 1..] {
+            assert_eq!(nav.joined(a, b), jumped(a) && jumped(b), "{a:?} and {b:?}");
+            assert!(!nav.walked_between(a, b), "{a:?} and {b:?} are walked between");
+        }
+    }
+    for hop in hops {
+        let (from, to) = (grid.region(hop.a_in).expect("a jump from land"), grid.region(hop.b_in).expect("a jump to land"));
+        assert!(jumped(from) && jumped(to) && !nav.connected(hop.a_in, hop.b_in), "{hop:?}");
+        assert!((2.0..=5.1).contains(&hop.length()), "{from:?} to {to:?}: {} m", hop.length());
+        // (No further from where it is run from to where it is come
+        // down on than a body at a run goes in the air.)
+        assert!(hop.a_in.distance(hop.b_in) < 6.95, "{from:?} to {to:?}: {} m from run to landing", hop.a_in.distance(hop.b_in));
+    }
+    assert!((36..=48).contains(&hops.len()), "{} jumps", hops.len());
+    let to_the_island: Vec<u8> = hops
+        .iter()
+        .filter_map(|hop| match (grid.region(hop.a_in), grid.region(hop.b_in)) {
+            (Some(Region::Step(step)), Some(Region::Core)) | (Some(Region::Core), Some(Region::Step(step))) => Some(step),
+            _ => None,
+        })
+        .collect();
+    assert!(to_the_island.len() == 4 && (0..4).all(|step| to_the_island.contains(&step)), "{to_the_island:?}");
+    // A way from each pad of the middle to the pad on the island in the
+    // lava: jumps one after another, by one of the nearer pillars at the
+    // last, each no longer than a body at a run clears; and back.
+    let pad = layout.amethyst_pads[MIDDLE_PAD];
+    for team in 0..ARENA_TEAMS {
+        let from = layout.amethyst_pads[team];
+        assert!(nav.path(from, pad).is_none() && !nav.connected(from, pad));
+        for (start, goal) in [(from, pad), (pad, from)] {
+            let mut here = start;
+            let mut jumps = Vec::new();
+            while !nav.connected(here, goal) {
+                let gap = nav.crossing(here, goal, 6.1).unwrap_or_else(|| panic!("no jump on the way from {here} to {goal}, after {jumps:?}"));
+                assert!(nav.connected(here, gap.a_in) && gap.length() <= 6.1, "{gap:?}");
+                jumps.push((grid.region(gap.a_in).expect("land"), grid.region(gap.b_in).expect("land")));
+                here = gap.b_in;
+                assert!(jumps.len() <= 5, "{start} to {goal}: {jumps:?}");
+            }
+            println!("{start} to {goal}: {jumps:?}");
+            assert!(jumps.len() >= 2, "{jumps:?}");
+            let (first, last) = (jumps[0], jumps[jumps.len() - 1]);
+            if goal == pad {
+                assert!(matches!(last, (Region::Step(step), Region::Core) if step < 4), "{jumps:?}");
+            } else {
+                assert!(matches!(first, (Region::Core, Region::Step(step)) if step < 4), "{jumps:?}");
+            }
+        }
+        // (And none for one that jumps no further than 3 m.)
+        assert_eq!(nav.crossing(from, pad, 3.0), None);
+    }
+    // Where the middle's zombies come up, each round's place round from
+    // each team's side: on land a body walks, clear of the lava and of
+    // the amethyst pads.
+    for team in 0..ARENA_TEAMS {
+        for round in 0..rules::VOLCANO_ARC_SPOTS.len() {
+            let angle = team as f32 * std::f32::consts::TAU / 4.0 + rules::VOLCANO_ARC_SPOTS[round];
+            let at = Vec2::from_angle(angle) * rules::VOLCANO_ZOMBIE_RING;
+            assert!(grid.clear(at) && grid.region(at) == Some(Region::Middle), "a zombie at {at}");
+            for far in [1.5f32, 2.5] {
+                for turn in 0..8 {
+                    let beside = at + Vec2::from_angle(turn as f32 * std::f32::consts::TAU / 8.0) * far;
+                    assert!(grid.height(beside).is_some(), "a zombie at {at} is {far} m from the lava, at {beside}");
+                }
+            }
+            assert!(layout.amethyst_pads.iter().all(|pad| pad.distance(at) > 4.0), "a zombie at {at}, by a pad");
+        }
+    }
+    // Everywhere the game sends a body, it can walk: where everyone
+    // arrives, every pad, beside every shop and every anchor.
+    for seat in 0..ARENA_SEATS {
+        let at = island::arrival(Venue::Arena(ArenaMap::Volcano), seat).translation.xz();
+        assert!(grid.clear(at), "seat {seat} arrives at {at}, which is not walked");
+        let floor = grid.height(at).expect("a floor where a body walks");
+        assert!((floor - island::LAND_TOP_OF_THE_ISLANDS).abs() < 0.03, "seat {seat} arrives {floor} m up");
+        assert_eq!(grid.region(at), Some(Region::Team(arena_team(seat))));
+    }
+    for (pads, name) in [(&layout.pads[..], "a team's"), (&layout.sapphire_pads[..], "a sapphire"), (&layout.amethyst_pads[..], "an amethyst")] {
+        for &pad in pads {
+            assert!(grid.clear(pad), "{name} pad at {pad} is not walked");
+            assert_eq!(grid.height(pad), Some(PAD_TOP));
+        }
+    }
+    assert_eq!(grid.region(layout.amethyst_pads[MIDDLE_PAD]), Some(Region::Core));
+    for team in 0..ARENA_TEAMS {
+        assert_eq!(grid.region(layout.amethyst_pads[team]), Some(Region::Middle));
+        assert_eq!(grid.region(layout.sapphire_pads[team]), Some(Region::Sapphire(team as u8)));
+        assert_eq!(layout.landing(team), Some(layout.halfway[team]));
+        for shop in [layout.shops[team], layout.upgrade_shops[team]] {
+            let stand = grid.nearest_clear(shop, 3.0).unwrap_or_else(|| panic!("nowhere to stand by the shop at {shop}"));
+            assert!(stand.distance(shop) < rules::SHOP_SLACK - 1.0, "the shop at {shop} is served from {stand}");
+            assert_eq!(grid.region(stand), Some(Region::Team(team as u8)));
+            let from = island::arrival(Venue::Arena(ArenaMap::Volcano), team).translation.xz();
+            for to in [stand, layout.pads[team]] {
+                let way = nav.path(from, to).unwrap_or_else(|| panic!("no way from {from} to {to}"));
+                assert_eq!(way.last(), Some(&to));
+            }
+        }
+        let anchor = layout.anchors[team];
+        assert!(!grid.clear(anchor), "team {team}'s anchor is walked through");
+        let beside = grid.nearest_clear(anchor, 3.0).unwrap_or_else(|| panic!("nowhere to stand by the anchor at {anchor}"));
+        assert!(beside.distance(anchor) < rules::REACH + ANCHOR_RADIUS, "the anchor at {anchor} is {} m from {beside}", beside.distance(anchor));
+    }
+    // The black stall is served from the island in the lava.
+    let stall = grid.nearest_clear(layout.black_market, 3.0).expect("somewhere to stand by the black stall");
+    assert!(stall.distance(layout.black_market) < rules::SHOP_SLACK - 1.0 && grid.region(stall) == Some(Region::Core), "served from {stall}");
+    // The spans a team builds: straight in over the island half way, 29.7
+    // m of void and 15.7; to its smaller island, 25.3; and from that in
+    // over the row of three small islands, 10.6, 10.3, 9.2 and 10.1; each
+    // with its ends on land, and none of the short ones over a buy.
+    let mut lengths = Vec::new();
+    for team in 0..4u8 {
+        let out = grid.span(Region::Team(team), Region::Landing(team), 0.0).expect("a span to the island half way");
+        assert_eq!((grid.region(out.from), grid.region(out.to)), (Some(Region::Team(team)), Some(Region::Landing(team))));
+        assert!((29.0..33.5).contains(&out.length()), "team {team}: {} m to the island half way", out.length());
+        let on = grid.span(Region::Landing(team), Region::Middle, 0.0).expect("a span from the island half way to the ring");
+        assert_eq!(grid.region(on.to), Some(Region::Middle));
+        assert!((15.0..19.5).contains(&on.length()), "team {team}: {} m from the island half way to the ring", on.length());
+        let smaller = grid.span(Region::Team(team), Region::Sapphire(team), 0.0).expect("a span to its smaller island");
+        assert!((24.5..29.5).contains(&smaller.length()), "team {team}: {} m to its smaller island", smaller.length());
+        let mut row = vec![Region::Sapphire(team)];
+        row.extend((0..3).map(|place| Region::Chain(team * 3 + place)));
+        row.push(Region::Middle);
+        let links: Vec<f32> = row
+            .windows(2)
+            .map(|pair| {
+                let span = grid.span(pair[0], pair[1], 0.0).unwrap_or_else(|| panic!("no span from {:?} to {:?}", pair[0], pair[1]));
+                assert_eq!((grid.region(span.from), grid.region(span.to)), (Some(pair[0]), Some(pair[1])));
+                assert!((8.5..14.5).contains(&span.length()) && span.length() <= rules::BRIDGE_A_BUY, "{:?} to {:?}: {} m", pair[0], pair[1], span.length());
+                span.length()
+            })
+            .collect();
+        // In off the ring to the island in the lava, on the team's side.
+        let side = layout.islands[usize::from(team)];
+        let inward = grid.span_on(Region::Middle, Region::Core, side, Vec2::ZERO, 0.0).expect("a span to the island in the lava");
+        assert_eq!((grid.region(inward.from), grid.region(inward.to)), (Some(Region::Middle), Some(Region::Core)));
+        assert!((10.5..14.5).contains(&inward.length()), "team {team}: {} m in to the island", inward.length());
+        lengths.push((out.length(), on.length(), smaller.length(), links, inward.length()));
+    }
+    // Laid, the way from a team's island over the island half way joins
+    // it to the piece of the middle on its side, and so by the map's own
+    // jumps to the rest of the middle and to the island in the lava; and
+    // a bridge in from there is a way that is walked.
+    let mut built = nav.clone();
+    let out = grid.span(Region::Team(0), Region::Landing(0), 0.0).unwrap();
+    for index in 0..=out.planks() {
+        built.hear(4, 0, index as u16, out.rung(index));
+    }
+    assert!(built.joined(Region::Team(0), Region::Landing(0)) && !built.joined(Region::Team(0), Region::Middle));
+    let on = grid.span(Region::Landing(0), Region::Middle, 0.0).unwrap();
+    for index in 0..=on.planks() {
+        built.hear(4, 1, index as u16, on.rung(index));
+    }
+    assert!(built.joined(Region::Team(0), Region::Middle) && built.joined(Region::Team(0), Region::Core));
+    assert!(built.walked_between(Region::Team(0), Region::Middle) && !built.walked_between(Region::Team(0), Region::Core));
+    let from = island::arrival(Venue::Arena(ArenaMap::Volcano), 0).translation.xz();
+    assert!(built.path(from, pad).is_none());
+    let first = built.crossing(from, pad, 6.1).expect("a jump on the way from home to the island in the lava");
+    assert_eq!(grid.region(first.a_in), Some(Region::Middle));
+    // (And to the amethyst pad a quarter way round, its team's: one
+    // jump, over the channel of lava between.)
+    let over = built.crossing(from, layout.amethyst_pads[0], 4.2).expect("a jump on the way to its amethyst pad");
+    assert!(built.connected(from, over.a_in) && built.connected(over.b_in, layout.amethyst_pads[0]));
+    let inward = grid.span_on(Region::Middle, Region::Core, layout.islands[0], Vec2::ZERO, 0.0).unwrap();
+    for index in 0..=inward.planks() {
+        built.hear(4, 2, index as u16, inward.rung(index));
+    }
+    assert!(built.walked_between(Region::Team(0), Region::Core));
+    let way = built.path(from, pad).expect("a way to the pad in the lava");
+    let walked: f32 = std::iter::once(from).chain(way.iter().copied()).collect::<Vec<_>>().windows(2).map(|pair| pair[0].distance(pair[1])).sum();
+    assert!((88.0..110.0).contains(&walked), "{walked} m from home to the pad in the lava");
+    println!(
+        "the volcano: {} bytes baked; a team's island {:.0} m2, its smaller one {:.0}, the island half way {:.0}, the middle {middle:.0}, the island in the lava {core:.0}, {bare} squares of lava; spans (out, on, smaller, the row, in) {lengths:?}; {walked:.0} m from home to the pad in the lava",
+        grid.encode().len(),
+        area(Region::Team(0)),
+        area(Region::Sapphire(0)),
+        area(Region::Landing(0)),
     );
 }

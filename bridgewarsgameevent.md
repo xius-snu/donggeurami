@@ -38,6 +38,8 @@ Amethyst spawn in the center map’s 4 square pads, and in a 5th on the small is
 
 Since later on 2026-12-11 each game is played on one of two maps, thrown for each game: pvptownmap (above) or pvptownmap2 (Mars). On Mars, silver and gold spawn on each team's own pad as above; sapphire on the 4 smaller islands between the teams' islands; amethyst on the landing island in front of each team's island and in a 5th in the middle under the dome; the 4 landings with a rock on each, between the middle and the smaller islands (since 2026-12-12), have none. Mars has no buses.
 
+Since 2026-12-15 there are three maps, each thrown for a third of the games: pvptownmap3 (the volcano) too. On the volcano, silver and gold spawn on each team's own pad as above; sapphire on the smaller island beside each team's island, one to a team; amethyst on the 4 pieces of the land round the crater that lie between the teams' ways in, and in a 5th on the island in the lava, where the Black Market is. The lava kills whoever falls into it, as the void does. The volcano has no buses.
+
 
 
 ###### Item Shop (Red) (all items are lost upon death):

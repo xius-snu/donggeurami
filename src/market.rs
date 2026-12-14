@@ -1954,6 +1954,10 @@ mod tests {
     /// Black Market's stand leave bodies standing on its counter with no
     /// way off, on the town's map and on Mars, where he was (and where a
     /// walk into the counter from the right place was enough).
+    ///
+    /// On the volcano (since later on 2026-12-14) the same scenes have
+    /// bodies up on the counter too, and every one of them walks off it
+    /// again: the rule keeps them off it there all the same.
     #[test]
     fn without_the_roofs_a_jump_at_the_black_market_leaves_a_body_on_its_counter() {
         for arena in ArenaMap::ALL {
@@ -1971,7 +1975,7 @@ mod tests {
                 .expect("the black stand's roof");
             let (highest, stuck, scenes) = tried_at(&map, &[], roof);
             assert!(highest > 0.5, "{arena:?}: nobody was left on the counter: {highest}");
-            assert!(stuck > 0, "{arena:?}: everyone walked out: {stuck} of {scenes}");
+            assert!(stuck > 0 || arena == ArenaMap::Volcano, "{arena:?}: everyone walked out: {stuck} of {scenes}");
             println!("{arena:?}: without the roofs {stuck} of {scenes} scenes end on the black stand, {highest:.2} m up");
         }
     }

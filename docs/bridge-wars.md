@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+0000000000000000000. In the night of 2026-12-14 to 15 every game is on one of three maps, Hajun's third among them, a volcano, and the computer's players play it by leanings and jumps of its own; its lava kills as the void does; and on every map one that has run from a parked RC car waits it out
 000000000000000000. On the evening of 2026-12-14 the computer's players go for amethyst more and are about the middle of the town's map, spend what they hold, buy at the Black Market and use each of its eight things as Hajun said, keep their dynamite for someone on a long bridge, stand their sentries by their anchor and lay their traps on the bridge in; and the Lucky Box is not sold
 00000000000000000. Later on 2026-12-14 a punch is thrown no oftener than seven times a second however fast its button is pressed, and online every swing is told the server, which counts them and takes no blow that is not of one; Hajun's own taps, measured on his phone; and how a fight here stands beside Overwatch's
 0000000000000000. On 2026-12-14 a body keeps to the ground under the roof of a shop's stand: no jump begins there and a blow lifts nobody, so that nobody is left standing on a stand's counter with no way off
@@ -93,6 +94,138 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **In the night of 2026-12-14 to 15 every game is on one of three
+  maps, Hajun's third among them, a volcano, and the computer's players
+  play it by leanings and jumps of its own** (Hajun, that evening, while
+  the round below was still building: "after ur done building apk and
+  pushing to git and deploying server, work on the next step: adding
+  pvptownmap3.glb to the bridgewars random map selection, and making
+  this map specific bot tweaks, then build apk and push to git once u
+  done with that").
+  **The map** is in `docs/bridge-wars-map.md`, at its top: his export of
+  21:29 that evening, a crater of lava with land round it cut into eight
+  pieces by channels of lava a jump wide, an island in the lava with the
+  fifth amethyst pad and the black stall, eight pillars about it, a
+  team's island on each axis with an island half way in, and beside each
+  a smaller island with a row of three small ones curving in to the
+  middle. It is `ArenaMap::Volcano` (the name mine, after his materials,
+  and said nowhere on the screen), **thrown a third of the time**, as
+  each of the others is (`ArenaMap::thrown`: mine, the even odds), and
+  **lava kills as the void does** (mine: he said nothing of what it
+  does). **`PROTOCOL_VERSION` 38**: an app from before does not know the
+  map, so APK 94 and older are told to update once this is deployed.
+  `versionCode` 95; the APK and the deploy are in `docs/building.md` and
+  `docs/online.md`. **Not seen on a phone, and nobody has played on it
+  but the computer.**
+  **How the computer's players play it** (`bots::Tactics::VOLCANO`; all
+  of it mine, by what his map is, and each a leaning thrown for a team or
+  a bot, as his rule for them has it):
+  - **More of them go to their own smaller island first**, always from
+    home (it is 27 m off, a buy or two of bridge, where the middle is
+    three), and **four teams in ten make their way to the middle along
+    its row of three small islands** (`Plan::middle_by_chain`,
+    `by_the_chain`), the rest straight in over the island half way.
+  - **They jump the lava.** A channel between two pieces of the land
+    round the crater, a pillar, and from the nearer pillars the island in
+    the lava are jumps the map has of its own (`Layout::leaps`,
+    `Nav::hops`), and a bot's way goes over as many as it takes
+    (`Nav::crossing`, up to seven on a way), at a run; a giant, at four
+    fifths of a run, jumps what that clears on this map rather than stand
+    before 3 m of lava for its ten seconds. To the island in the lava,
+    with the stall and the fifth pad, **half the teams make do with the
+    pillars and the rest bridge** (`core_by_step`), from a time thrown
+    for each team as on the town's map (`core_from`).
+  - **No side doors**: no smaller island lies beside another team's, so
+    a way onto one is from the land round the crater, and a second way
+    in to their own from their island half way (`schemes`, `flank`).
+    Another team's amethyst pad is fair sooner than on the town's
+    (`others_from`), every pad being two jumps from the next; no raid is
+    sent by the centre, every way running by it already
+    (`by_the_centre`).
+  - **About the middle** means on the land round the crater, a pillar or
+    the island in the lava, not the island half way out
+    (`centre::about_the_ring`); a Giant Potion is for any of the five
+    pads there (`fight::of_the_middle`); and a stick of dynamite at
+    someone on a long bridge counts the rows of small islands as the way
+    between a smaller island and the middle (`blasts::Kind::of`).
+  - **A Knight or a Graveyard's zombie across the lava is nothing to
+    them** (`black::mind_units`): those walk and never jump, and one that
+    ran from such a one ran out of its sight, turned back, and so to and
+    fro on the spot.
+  **And on every map, found here**: one that has run from another team's
+  RC car waits a little way out of its sight of it, looking at it, while
+  its way lies toward the car, rather than walk back in and run again
+  frame by frame (`black::CARS_WAITED_OUT`, `CAR_WAIT`; no throw of its
+  own): on the volcano a car driven onto the island in the lava sat
+  there, and one whose way lay over that island crept a third of a metre
+  a second on its bridge for as long as the car had left.
+  **Measured**, by whole games of the computer alone
+  (`many_games_of_bots`, `RT_MAP=volcano`), forty on the volcano with
+  all of it in: over at 808 s on average (the town's 770 and Mars's 803
+  on the same code), none drawn, won by island 13, 9, 11 and 7; all four
+  teams on the land round the crater, the latest by 283 s in the eight
+  fixed games; got nowhere twice in the forty, both in a fight, nobody
+  held fast, nobody walked off an edge; amethyst off the pads 82.1 a
+  game (64.7 and 85.0), 15.7 to 17.8 off each of the five, the island
+  in the lava bridged to in 35 of the forty, at 145 s on average;
+  sapphire off the pads 140.7 a game (56.9 and 93.0), each team's
+  smaller island being its own and 26 m from home; something bought at
+  the black stall in every game, the first at 105 s at the middling,
+  14.6 things a game by 5.2 of the eight (9.8 by 4.2 and 12.4 by 4.8);
+  34.3 raids a game, 10.0 of them landed; 1.02 anchors broken by punches
+  before ten minutes (1.68 and 1.07); sentries 93% on their own island 2
+  to 14 m from their anchor, traps 90% on the way in and none of 91
+  where one held could hit the anchor; two sticks of dynamite in the
+  forty, both at someone on a long bridge. **They fall more**: before
+  the anchors break, 45.3 falls a game and 23.4 killed, where the town's
+  are 14.4 and 28.8 and Mars's 30.8 and 37.1; every one of them within
+  three seconds of a blow or a blast (none walked off an edge or jumped
+  short unhit, and three in the forty games went down with a bridge),
+  with lava under every fight in the middle and under every jump.
+  **The other two maps play as they did**: a hundred games each before
+  this and after, the town's over at 770 s both times, 64.7 amethyst and
+  56.7 and 56.9 sapphire off the pads, 9.8 things at the stall; Mars's
+  at 804 s and 803, 85.2 and 85.0, 93.0, 12.5 and 12.4, one stall of its
+  four gone with the car's wait; their eight fixed games pass with no
+  bar moved.
+  **The volcano has eight fixed games of its own**
+  (`the_computer_s_players_play_whole_games_on_the_volcano_sensibly`),
+  with bars from those forty: every team on the land within seven
+  minutes and one within two, sapphire, a sword and an upgrade early,
+  nobody walked off or held fast, the island in the lava reached in six
+  games of the eight and its amethyst taken, people on it and on the
+  pillars, three winners at the least, raids landing and anchors
+  broken.
+  **Four of the game's tests wanted the volcano allowed for**: the
+  zombies' spots on the smaller islands (4 m from the pad was off an
+  island 11 m across); the minimap's marks; the left-out list of the
+  APK, which named the map while nothing loaded it (it names his fourth
+  now, `pvptownmap4.glb`, a `.blend` alone so far); and the test that a
+  jump at a stand without its roof's rule leaves someone on its counter,
+  which on the volcano's stands leaves nobody (they get up on it and
+  walk off again), so that map is let off that one line.
+  **Checked**: `roundtown_net`'s 593 tests, the server's 334 (one new),
+  the game's 809 (which read the model against the layout, the baked
+  map against the model, and what the APK leaves out), the iPhone's
+  type-check; the whole games above; and hidden, the desktop build with
+  the scripted driver (taken out again): the map stood on place by
+  place and a game of the computer alone looked on at for five minutes
+  (`docs/bridge-wars-map.md`). **Not checked**: a phone; anyone playing
+  on it; two devices on it against a server; an iPhone.
+  **Mine, he having said to add the map and tune the players to it**:
+  the name; a third each; lava as death and as no ground; the jumps as
+  the map's own, and 5 m the most of them; every leaning of
+  `Tactics::VOLCANO`; a giant jumping at four fifths of a run on this
+  map; walkers across the lava ignored; the car's wait, on every map;
+  the zombies' spots; the minimap's picture and marks; the protocol's
+  number; the bars of the new test. **Not done**: the zombies, a Knight
+  and a Graveyard's zombies never jump the lava, and an RC car cannot
+  cross it, so each keeps to its piece of land unless a bridge leads off
+  it (a person may stand a channel away from sudden death's zombies; the
+  computer's players do not make use of that); the lava's edge is an
+  edge to the brain as the void's is, and nothing of it is new for
+  knocking anyone in; and nothing tells a person the pillars' tops from
+  their sides but their shade.
 - **On the evening of 2026-12-14 the computer's players go for amethyst
   more and are about the middle of the town's map, spend what they hold,
   buy at the Black Market and use each of its eight things as Hajun said,

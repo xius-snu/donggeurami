@@ -75,11 +75,13 @@ const SIZE: u32 = 256;
 /// Hajun's export of 2026-12-13; 140.4 until then, and 150 m drawn); on
 /// Mars, the smaller islands' 77.1 and the teams' 76.6 (since Hajun's
 /// export of 2026-12-12, 67.1 and 66.6 until then, and 72 m drawn), and
-/// each picture has as much room round them as the town's had (mine).
+/// each picture has as much room round them as the town's had (mine); on
+/// the volcano (since later on 2026-12-14), the teams' islands' 104.4.
 fn half(map: ArenaMap) -> f32 {
     match map {
         ArenaMap::Town => 145.0,
         ArenaMap::Mars => 82.0,
+        ArenaMap::Volcano => 112.0,
     }
 }
 /// How high over the ground a triangle may be and still be drawn as land,
@@ -98,6 +100,38 @@ const DOT: f32 = 6.0;
 /// five- and a six-sided dot of the item's colour, the stone its count
 /// has top left, drawn for this size (`hud::item_mark`).
 const MARK: f32 = 5.5;
+/// [`MARK`] on `map`: on the volcano (since later on 2026-12-14), whose
+/// smaller islands are 11 m across, 5 of its picture's 100, and the
+/// island in its lava 12.5, a mark of 3.5, so that each still sits
+/// inside its island with the island showing round it (Hajun, of a mark
+/// that covered the town's island in the void, 2026-12-11: "it seems
+/// like its floating in the air but there is an isalnd"). Mine: the
+/// islands are drawn as big as they are, and the marks smaller.
+fn mark(map: ArenaMap) -> f32 {
+    match map {
+        ArenaMap::Town | ArenaMap::Mars => MARK,
+        ArenaMap::Volcano => 3.5,
+    }
+}
+/// How low a triangle may reach and still be drawn as land on `map`, in
+/// metres over the sea's level: on the volcano, a metre under the
+/// islands' tops. The eight pieces of land round its crater, the pillars
+/// in it and the island in the lava all widen downward, their sides
+/// facing up as land does: drawn with those sides the pieces reached 15
+/// to 37 m out where their tops are 17.5 to 30, the channels of lava
+/// between them were all but closed and the pillars ran into the island
+/// (looked at in pictures drawn as this draws them, with and without).
+/// From their tops alone they show as they are, the lava between them
+/// clear as the void is, which is what it is to whoever goes into it
+/// (the lava itself is no land and is not among what is drawn:
+/// `island::LAVA_MATERIAL`). The other two maps are drawn as they were,
+/// from everything low that faces up.
+fn land_from(map: ArenaMap) -> f32 {
+    match map {
+        ArenaMap::Town | ArenaMap::Mars => f32::NEG_INFINITY,
+        ArenaMap::Volcano => -0.75,
+    }
+}
 /// How thick the line round each team's island is, outward from the
 /// island's edge, in pixels of the picture ([`outline_islands`]): a pixel
 /// of the picture is a little over a pixel of a screen 1,080 high, and an
@@ -259,7 +293,7 @@ fn land_picture(map: ArenaMap, corners: &[[Vec3; 3]], land: [u8; 4], team: impl 
     let mut data = [land[0], land[1], land[2], 0].repeat((SIZE * SIZE) as usize);
     for [a, b, c] in corners {
         let normal = (*b - *a).cross(*c - *a);
-        if normal.y <= 0.0 || a.y.max(b.y).max(c.y) > LAND_TOP {
+        if normal.y <= 0.0 || a.y.max(b.y).max(c.y) > LAND_TOP || a.y.min(b.y).min(c.y) < land_from(map) {
             continue;
         }
         fill(&mut data, &[pixel(map, a.xz()), pixel(map, b.xz()), pixel(map, c.xz())], land);
@@ -466,15 +500,16 @@ fn mark_generators(
                 }
             };
             let place = share(map, pad);
+            let mark = mark(map);
             commands.entity(node).with_child((
                 GeneratorMark,
                 ImageNode::new(picture).with_color(colours.item(item)),
                 Node {
                     position_type: PositionType::Absolute,
-                    left: Val::Percent(place.x - MARK * 0.5),
-                    top: Val::Percent(place.y - MARK * 0.5),
-                    width: Val::Percent(MARK),
-                    height: Val::Percent(MARK),
+                    left: Val::Percent(place.x - mark * 0.5),
+                    top: Val::Percent(place.y - mark * 0.5),
+                    width: Val::Percent(mark),
+                    height: Val::Percent(mark),
                     ..default()
                 },
                 Pickable::IGNORE,
@@ -702,17 +737,18 @@ mod tests {
             let place = share(arena, *pad);
             assert!(place.min_element() > MARK && place.max_element() < 100.0 - MARK, "{item:?} at {place}");
         }
+        let mark = mark(arena);
         assert!(layout.sapphire_pads.iter().chain(&layout.amethyst_pads).all(|pad| marked.iter().any(|(_, at)| at == pad)));
         // A mark is smaller than the smaller islands are on the map, with
         // some of the island showing all round it, and no bigger than a
         // player's dot.
         let island = 2.0 * layout.sapphire_radius / (2.0 * half(arena)) * 100.0;
-        assert!(MARK < island * 0.75 && MARK > island * 0.5, "a mark {MARK} on an island {island} across");
-        assert!(MARK <= DOT);
+        assert!(mark < island * 0.75 && mark > island * 0.5, "a mark {mark} on an island {island} across");
+        assert!(mark <= DOT && mark <= MARK);
         // The amethyst generators' marks stand clear of each other.
         for (k, a) in layout.amethyst_pads.iter().enumerate() {
             for b in &layout.amethyst_pads[k + 1..] {
-                assert!(share(arena, *a).distance(share(arena, *b)) > 2.0 * MARK);
+                assert!(share(arena, *a).distance(share(arena, *b)) > 2.0 * mark);
             }
         }
     }

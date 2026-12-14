@@ -13,6 +13,129 @@
 object was taken out of `pvptownmap.blend`, and every bridge is built by
 walking, "Games" above. What follows describes the bridges as they were.)
 
+**Hajun's third map, the volcano, is thrown with the other two** (Hajun,
+on the evening of 2026-12-14, while the round of that afternoon was
+still building: "after ur done building apk and pushing to git and
+deploying server, work on the next step: adding pvptownmap3.glb to the
+bridgewars random map selection, and making this map specific bot
+tweaks, then build apk and push to git once u done with that"; done in
+the night of 2026-12-14 to 15). His export of 21:29:36 that evening
+(`pvptownmap3.glb`, 990,064 bytes, sha256 6cc32aaa...; the `.blend`
+saved 19 s before it; both in git from this commit, his own as the other
+two maps are): 79 objects, 16,984 triangles, 15 materials, no pictures,
+no water. Read part by part in the game's coordinates and stood 0.25 m
+up as it loads, as Mars is (`island::lift`), so that every top is at
+0.25:
+
+- **A team's island on each axis**, its middle 94.1 m out and 20 m
+  across: red's at (-94.1, 0), then blue, green and yellow a quarter
+  turn on each, as on the other maps (team 0's the one his `gen1` is
+  on). The anchor 6 m from its middle toward the middle of the map, the
+  pad 6 m the other way, the red stand's outline and the blue's 5 m to
+  either side.
+- **An island half way in on each axis**, 50 m out and some 9 m across
+  (`Layout::halfway`, `nav::Region::Landing`): 29.8 m of void from the
+  team's island and 16.2 m on to the land round the crater. The way
+  straight in, 46 m of bridge.
+- **A smaller island with a sapphire pad beside each team's island**,
+  78.8 m out and 25.6 degrees round from it (red's pad at (-71.0,
+  34.1)), some 11.5 m across, 25.7 m of void from home: each team has
+  one of its own, the next nearest team's island 77 m from it. **From it
+  a row of three small islands curves in to the middle**
+  (`Layout::chains`, `nav::Region::Chain`: 68.8, 57.7 and 44.1 m out,
+  6.5 to 8 m across): four bridges of 9.2 to 10.7 m, 40.8 m in all,
+  from the smaller island to the land round the crater.
+- **The middle is a crater of lava with land round it.** The lava
+  (material `lava`) is a flat sheet 29.3 m round, 5.5 m under the tops.
+  The land (black rock, `basalt`) lies 17.4 to 30 m out and is **cut
+  right through by eight channels of lava into eight pieces**: four on
+  the axes, where a team's way straight in comes ashore, and four on
+  the diagonals between them, **each of those with an amethyst pad** at
+  (±16.5, ±16.5), and each where one team's row of small islands comes
+  in. A channel is 2.1 to 4.1 m of lava across: a jump. Under the land
+  the rock goes down 41 m, widening, a mountain seen from every island
+  round it.
+- **In the crater, eight pillars** 2.3 to 3.1 m across
+  (`Layout::steps`, `Region::Step`): four 11.3 to 12.3 m out, each 3.9
+  to 4.9 m of lava from the island in the lava and 3.8 to 5.1 from the
+  land, and four 13.4 to 13.6 m out, 2.8 to 3.3 m from the land and
+  over 6 m from the island. He put them by hand: no two are a quarter
+  turn apart.
+- **The island in the lava**, 12.5 m across, in the very middle, 11 m
+  from the land: the fifth amethyst pad a hand's breadth off the middle,
+  and **the black stall** beside it (`Layout::black_market`).
+- A glass waiting room 200 m over the map, as the other two have. No
+  roads and no buses.
+
+**What the game makes of it** (all of these mine, he having said only to
+put it in and to tune the players to it):
+
+- **It is `ArenaMap::Volcano`**, after its materials (`basalt`, `lava`):
+  a name for the code and the test knob (`RT_ARENA_MAP=volcano`, or `3`),
+  said nowhere on the screen. **Each game is on one of the three, a third
+  each** (`ArenaMap::thrown`; half and half until then). An app from
+  before does not know the map, so **`PROTOCOL_VERSION` is 38** and APK
+  94 and older are told to update.
+- **Lava is not land, and kills** (`island::LAVA_MATERIAL`,
+  `Layout::lava`, `bridge_wars::lava_under`, `dead_under`): it is drawn
+  as his material has it, a red lit as anything is, with no glow of its
+  own, and is left out of what anyone stands on or bumps into, as water
+  is; whoever
+  is a metre under its top is dead, as one who has fallen 30 m into the
+  void is, and so is a Knight, a Graveyard's zombie or an RC car
+  (`Units::take_under`); and there is no ground there for anything
+  thrown to land on, as over the void. A sheet of it 5.5 m down a pit
+  with sheer walls would otherwise be somewhere to stand with no way
+  out. Nothing else of the model below its tops can be stood on (read
+  off its triangles: no face under 50 degrees but the tops, the pads,
+  the stands and the waiting room).
+- **A channel of lava, and the gaps between the pillars, the land and
+  the island in the lava, are jumps the map has of its own**
+  (`Layout::leaps`, 5 m at the most; `Nav::hops`, found as the map is
+  baked: 39 of them, 2.1 to 5.05 m), as the town's four stone steps are:
+  the eight pieces of land are one `Region::Middle`, the computer's
+  players find their way over as many jumps as it takes
+  (`Nav::crossing`), and a person jumps them as they jump anything.
+- **`Layout::VOLCANO`** has every place read off the model, and tests in
+  the game read the model against it (the anchors, the pads, the shops'
+  outlines and their roofs, the black stall, the waiting room, where
+  everyone arrives, where the zombies rise). `volcano.nav` (12,601
+  bytes; `RTNAV5`, the other two baked again in that format, their
+  content as it was) is baked by `RT_BAKE_NAV=1 cargo test --lib
+  nav_bake`.
+- **The zombies of sudden death** rise on the land round the crater, on
+  every piece of it by turns, 23.6 m out, half way across it
+  (`VOLCANO_ARC_SPOTS`, `VOLCANO_ZOMBIE_RING`); on the smaller islands
+  2.6 m from the pad, not the 4 m of the other maps, theirs being
+  smaller (`zombie_spot`); on the teams' islands as ever.
+- **The minimap** draws 112 m each way (`minimap::half`); its picture is
+  of the tops alone (`minimap::land_from`: the pieces of land round the
+  crater, the pillars and the island in the lava widen downward, and
+  drawn with their sides the channels all but closed), the lava clear as
+  the void is; and its marks are 3.5 of the picture's 100 where the other
+  maps' are 5.5 (`minimap::mark`), the smaller islands being 5 of it.
+
+**Looked at**, hidden, in the desktop build with the scripted driver
+(taken out again): an offline game on it stood at thirteen places in
+turn (home, the anchor, the pad, the island half way, the smaller
+island, the row's first and last, two pieces of the land, a channel,
+two pillars, and the island in the lava with the stall), each from
+overhead, and the minimap enlarged; then a game the computer played
+alone, looked on at for five minutes. The lava shows a clear orange red
+between the black rock; the pillars, seen from over the island, lean
+out as columns do from above, their tops the lighter end; from a team's
+island the mountain's side fills the edge of the screen toward the
+middle, dark with red bands. Nothing in either run's log but the
+game's own lines.
+
+**Not done, and his to say**: the lava has no glow and no light of its
+own, by day or night; nothing says "lava" on the screen, and a death in
+it reads as one in the void does ("... knocked ... off the world"); the
+zombies and the Black Market's walkers (a Knight, a Graveyard's zombie)
+walk and never jump, so each keeps to the piece of land it is on unless
+a bridge leads off it, and an RC car likewise; the minimap has no colour
+for lava. **Not seen on a phone.**
+
 **The town's map as Hajun changed it in the night of 2026-12-13 to 14,
 with the Black Market's stall on both maps** (Hajun: "i made some change
 to pvptownmap like moving the islands a bit closer to center and also

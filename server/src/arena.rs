@@ -1160,6 +1160,14 @@ impl Game {
         self.map.layout()
     }
 
+    /// Whether a body at `at` has fallen to its death: [`FALL_TO_DIE`]
+    /// under the islands' tops, or into the lava where the map has it,
+    /// which is nearer (`bridge_wars::dead_under`; since 2026-12-14,
+    /// Hajun's third map).
+    fn fallen(&self, at: Vec3) -> bool {
+        at.y < roundtown_net::bridge_wars::dead_under(self.layout(), at.xz(), ISLAND_TOP - FALL_TO_DIE)
+    }
+
     /// Its venue: its map.
     fn venue(&self) -> Venue {
         Venue::Arena(self.map)
@@ -2237,6 +2245,9 @@ impl Game {
         self.drive_buses(now);
         self.jams.tick(self.now());
         self.units.tick(dt, self.now(), ISLAND_TOP - FALL_TO_DIE);
+        // (And into the lava, where the map has it: since 2026-12-14.)
+        let layout = self.layout();
+        self.units.take_under(|at| roundtown_net::bridge_wars::lava_under(layout, at));
         let stood = self.at.clone();
         self.mint_step();
         self.crumble(dt);
@@ -2448,7 +2459,7 @@ impl Game {
                 if let Some(victim) = hit {
                     self.wound(victim, seat, was, false);
                 }
-                if self.at[seat].y < ISLAND_TOP - FALL_TO_DIE {
+                if self.fallen(self.at[seat]) {
                     self.fall(seat);
                 }
                 continue;
@@ -2466,7 +2477,7 @@ impl Game {
                 // A bot's punch is thrown on the run.
                 self.wound(victim, seat, was, true);
             }
-            if self.minds[seat].falling.is_some() && self.at[seat].y < ISLAND_TOP - FALL_TO_DIE {
+            if self.minds[seat].falling.is_some() && self.fallen(self.at[seat]) {
                 self.fall(seat);
             }
         }
@@ -2674,7 +2685,7 @@ impl Game {
             // 2026-12-13, `black::giant::mended`.)
             self.health[seat] = giant::mended(self.health[seat], HEALTH * HEALING);
         }
-        if self.at[seat].y < ISLAND_TOP - FALL_TO_DIE {
+        if self.fallen(self.at[seat]) {
             self.fall(seat);
         }
     }
@@ -8690,7 +8701,8 @@ mod tests {
         let mut hitters: [Vec<usize>; ARENA_TEAMS] = Default::default();
         let mut defended = [0u32; ARENA_TEAMS];
         // One of them followed, for finding what it was about where it
-        // got nowhere: `RT_TRACE=<seat>,<from>,<until>`, in seconds.
+        // got nowhere: `RT_TRACE=<seat>,<from>,<until>`, in seconds
+        // (and with `RT_TRACE_WALK` set, how it was walking).
         let trace: Option<(usize, f32, f32)> = std::env::var("RT_TRACE").ok().and_then(|trace| {
             let mut parts = trace.split(',');
             Some((parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
@@ -8883,7 +8895,8 @@ mod tests {
                 && (from..until).contains(&game.elapsed)
                 && game.elapsed >= traced
             {
-                traced = game.elapsed + 0.25;
+                // (`RT_TRACE_EVERY`: every frame, not four times a second.)
+                traced = game.elapsed + if std::env::var("RT_TRACE_EVERY").is_ok() { 0.0 } else { 0.25 };
                 let bot = game.squad.bot(seat).expect("the computer's");
                 let here = game.at[seat];
                 let others: Vec<String> = (0..ARENA_SEATS)
@@ -8922,6 +8935,9 @@ mod tests {
                     .filter(|unit| unit.at().xz().distance(here.xz()) < 25.0)
                     .map(|unit| format!("{:?}{}@({:.1},{:.1})", unit.kind, unit.owner, unit.at().x, unit.at().z))
                     .collect();
+                if std::env::var("RT_TRACE_WALK").is_ok() {
+                    println!("           {}", game.squad.bot(seat).map(|bot| bot.walking()).unwrap_or_default());
+                }
                 if std::env::var("RT_TRACE_GROUND").is_ok() {
                     let probe: Vec<String> = [0.0f32, -0.25, -0.5, -1.0, -2.0, -4.0]
                         .iter()
@@ -9033,6 +9049,10 @@ mod tests {
                 ArenaMap::Mars => (0..4).any(|landing| {
                     game.nav.joined(Region::Landing(landing), Region::Middle) || game.nav.joined(Region::Stone(landing), Region::Middle)
                 }),
+                // (On the volcano, the island in its lava is joined to
+                // the middle by the map's own jumps from the first: a
+                // way to it that is walked.)
+                ArenaMap::Volcano => game.nav.walked_between(Region::Core, Region::Middle),
             };
             if told.core.is_none() && cored {
                 told.core = Some(now);
@@ -9093,7 +9113,7 @@ mod tests {
                     } else {
                         count.1 += 1;
                     }
-                    if fallen && game.map == ArenaMap::Town && footing[seat].length() < 16.0 {
+                    if fallen && matches!(game.map, ArenaMap::Town | ArenaMap::Volcano) && footing[seat].length() < 16.0 {
                         told.void_island.fell_there += 1;
                     }
                     if fallen && now - dropped[seat] < 4.0 {
@@ -9134,11 +9154,13 @@ mod tests {
                     footing[seat] = game.at[seat].xz();
                 }
                 // The island in the void and the steps round it, on the
-                // town's map ([`VoidIsland`]): what each comes onto them
-                // from, standing on something (not in the air over it).
+                // town's map, and the island in the lava and the pillars
+                // round it on the volcano ([`VoidIsland`]): what each
+                // comes onto them from, standing on something (not in the
+                // air over it).
                 let feet = game.at[seat];
                 let grounded = standing && game.nav.ground(feet.xz()).is_some_and(|ground| (feet.y - ground).abs() < 0.1);
-                if game.map == ArenaMap::Town && grounded {
+                if matches!(game.map, ArenaMap::Town | ArenaMap::Volcano) && grounded {
                     let grid = game.nav.grid();
                     let on = grid.height(feet.xz()).and_then(|_| grid.region(feet.xz()));
                     let void = &mut told.void_island;
@@ -9181,7 +9203,8 @@ mod tests {
                 cutting[seat] = bot.cutting().is_some();
                 // Got nowhere on its way somewhere, and whether something
                 // held it: said, with `RT_STALLS` set, for finding what
-                // did, and with `RT_STALLS=2` the squares round it too.
+                // did, with `RT_STALLS=2` the squares round it too, and
+                // with `RT_STALLS=3` the planks by it as well.
                 let (count, last) = bot.stalls();
                 if count > stalls[seat] {
                     stalls[seat] = count;
@@ -9216,8 +9239,24 @@ mod tests {
                             game.nav.falls_in(here),
                             bot.fleeing(),
                         );
-                        if how == "2" {
+                        if how == "2" || how == "3" {
                             println!("{}", squares_round(&game.nav, here, next));
+                        }
+                        // (`RT_STALLS=3`: the planks by it too, end to
+                        // end, and the ground along its way, a tenth of
+                        // a metre at a time.)
+                        if how == "3" {
+                            for (a, b) in game.nav.planks().filter(|(a, b)| a.distance(here).min(b.distance(here)) < 5.0) {
+                                println!("  a plank ({:.2}, {:.2}) to ({:.2}, {:.2})", a.x, a.y, b.x, b.y);
+                            }
+                            let way = (next - here).normalize_or_zero();
+                            let along: Vec<String> = (0..25)
+                                .map(|k| {
+                                    let at = here + way * k as f32 * 0.1;
+                                    format!("{}{}", if game.nav.ground(at).is_some() { '_' } else { ' ' }, if game.nav.walkable_at(at) { 'w' } else { 'x' })
+                                })
+                                .collect();
+                            println!("  the ground along its way ('_' ground, 'w' walked): {}; its body at {:?}", along.join(""), game.at[seat]);
                         }
                     }
                 }
@@ -9255,7 +9294,11 @@ mod tests {
                         Some(Region::Middle) if mars => habits.core[role] += dt,
                         // (And the town's stones and steps on the way
                         // to its island in the void, since 2026-12-13.)
-                        Some(Region::Middle | Region::Pocket | Region::Landing(_) | Region::Stone(_) | Region::Step(_)) => habits.middle[role] += dt,
+                        // (And the volcano's small islands, since
+                        // later on 2026-12-14.)
+                        Some(Region::Middle | Region::Pocket | Region::Landing(_) | Region::Stone(_) | Region::Step(_) | Region::Chain(_)) => {
+                            habits.middle[role] += dt
+                        }
                         Some(Region::Core) => habits.core[role] += dt,
                         Some(Region::Sapphire(_)) => habits.sapphire[role] += dt,
                         None => habits.bridge[role] += dt,
@@ -9697,6 +9740,119 @@ mod tests {
         assert!(games.iter().all(|game| game.squashes[0] == 0), "run over on a map with no buses");
         // The same dice, the same game.
         let (one, other) = (chronicle_on(5, ArenaMap::Mars), chronicle_on(5, ArenaMap::Mars));
+        assert_eq!((one.over, one.winner, one.killed, one.fell), (other.over, other.winner, other.killed, other.fell));
+    }
+
+    #[test]
+    fn the_computer_s_players_play_whole_games_on_the_volcano_sensibly() {
+        // Hajun's third map (since later on 2026-12-14), held as the other
+        // two are, to its own numbers: what is good there is not what is
+        // good on them ([`roundtown_net::bots::Tactics::VOLCANO`]). Over
+        // 40 games (seeds 100 to 139) as this was written: over at 808 s
+        // on average, none drawn, won by island 13, 9, 11 and 7; the
+        // first team across to the middle at about 30 s in most games,
+        // straight over its island half way (44 s the latest of the
+        // forty, 68 s in one of these eight, whose four all went
+        // another way first), and the slowest by 300 s;
+        // 82 amethyst a game off the five pads, 17.8 of them off the one
+        // in the lava; its island bridged to in 35 games, at 145 s on
+        // average, and come onto by a jump from a pillar twice as often
+        // as over planks; 14.6 things a game bought at the black stall
+        // on it; 23 killed and 45 fallen a game before the anchors break
+        // (on Mars 37 and 31, on the town's map 29 and 14: every fight in
+        // its middle is a blow or two from lava), none of them walked
+        // off an edge; got nowhere twice in the forty, both in a fight.
+        let games = told_on(1..9, ArenaMap::Volcano);
+        tell_habits(&games);
+        let mut winners = [0u32; ARENA_TEAMS];
+        for game in &games {
+            let seed = game.seed;
+            // Every team's island is joined to the middle before long,
+            // over its island half way or along its row of small ones, by
+            // its own bridges or someone else's (283 s the latest in these
+            // eight, 299 in the forty); a smaller island is reached, arms
+            // bought and the teams' upgrades begun.
+            for team in 0..ARENA_TEAMS {
+                assert!(game.joined[team].is_some_and(|at| at < 420.0), "seed {seed}: team {team} joined at {:?}", game.joined[team]);
+            }
+            assert!(game.joined.iter().flatten().any(|at| *at < 120.0), "seed {seed}: nobody across in the first two minutes");
+            assert!(game.sapphire.is_some_and(|at| at < 240.0), "seed {seed}: a smaller island at {:?}", game.sapphire);
+            assert!(game.sword.is_some_and(|at| at < 120.0), "seed {seed}: a sword at {:?}", game.sword);
+            assert!(game.upgrade.is_some_and(|at| at < 300.0), "seed {seed}: an upgrade at {:?}", game.upgrade);
+            // Nobody walks off an edge, into the lava or the void, and
+            // nothing holds anybody fast: the channels of lava between
+            // the middle's eight pieces, the pillars, the small islands.
+            assert_eq!(game.walked_off, 0, "seed {seed}");
+            assert_eq!(game.pinned, 0, "seed {seed}: one of them was held fast");
+            assert!(game.stalls <= 1, "seed {seed}: they got nowhere {} times", game.stalls);
+            for team in 0..ARENA_TEAMS {
+                assert!(game.anchor[team].is_none_or(|at| at >= 60.0), "seed {seed}: team {team}'s anchor at {:?}", game.anchor[team]);
+                assert!(game.out[team].is_none_or(|at| at >= 60.0), "seed {seed}: team {team} out at {:?}", game.out[team]);
+            }
+            assert!(game.over < 1200.0, "seed {seed}: over at {}", game.over);
+            if let Some(winner) = game.winner {
+                winners[usize::from(winner)] += 1;
+            }
+        }
+        // The island in the lava is bridged to in most games and its
+        // amethyst taken (in all eight of these, at 110 to 194 s, and 150
+        // amethyst between them), and they come onto it both ways: over
+        // planks (122 times in these) and by a jump from one of the four
+        // pillars a jump from it (240), as a person would who has no
+        // bridge there yet; and onto the pillars from the land round the
+        // crater (339) and from the island (186).
+        let cored = games.iter().filter(|game| game.core.is_some_and(|at| at < 600.0)).count();
+        let taken: u32 = games.iter().map(|game| game.core_taken).sum();
+        assert!(cored >= 6 && taken >= 64, "the island in the lava bridged to in {cored} games of eight, {taken} amethyst taken off its pad");
+        let arrivals: [u32; 3] = std::array::from_fn(|how| games.iter().map(|game| game.void_island.arrivals[how]).sum());
+        let onto: [u32; 3] = std::array::from_fn(|how| games.iter().map(|game| game.void_island.onto_steps[how]).sum());
+        println!("onto the island in the lava over planks, from a pillar, otherwise: {arrivals:?}; onto a pillar over planks, from the island, otherwise: {onto:?}");
+        assert!(arrivals[0] >= 30 && arrivals[1] >= 60, "onto the island in the lava over planks {} times and from a pillar {}", arrivals[0], arrivals[1]);
+        assert!(onto[1] >= 40 && onto[2] >= 80, "onto a pillar from the island {} times and from the land round the crater {}", onto[1], onto[2]);
+        println!("wins by team: {winners:?}");
+        assert!(winners.iter().filter(|wins| **wins > 0).count() >= 3, "{winners:?}");
+        // Out and about, as on the other two (by their pads 5% of the
+        // time in these, on their islands 44% of it once they have a way
+        // off, at their stands 16%, out looking about 2%).
+        let sum = |pick: &dyn Fn(&Habits) -> [f32; 2]| games.iter().map(|game| pick(&game.habits)).fold(0.0, |sum, spent| sum + spent[0] + spent[1]);
+        let alive = sum(&|habits| habits.alive);
+        let pair = games.iter().map(|game| game.habits.pair).sum::<f32>();
+        let pair_pad = games.iter().map(|game| game.habits.pair_pad).sum::<f32>();
+        assert!(sum(&|habits| habits.pad) < 0.12 * alive, "by their pads {:.0}% of the time", 100.0 * sum(&|habits| habits.pad) / alive);
+        assert!(pair_pad < 0.03 * pair, "a team's two both by their pad {:.0}% of the time", 100.0 * pair_pad / pair);
+        let (home, bridged) = (sum(&|habits| habits.bridged_home), sum(&|habits| habits.bridged));
+        assert!(home < 0.6 * bridged, "on their islands {:.0}% of the time, with a way off them", 100.0 * home / bridged);
+        assert!(sum(&|habits| habits.browsing) > 0.06 * alive, "at their stands {:.0}% of the time", 100.0 * sum(&|habits| habits.browsing) / alive);
+        println!("out looking about {:.1}% of the time", 100.0 * sum(&|habits| habits.scouting) / alive);
+        assert!(sum(&|habits| habits.scouting) > 0.008 * alive, "out looking about {:.1}% of the time", 100.0 * sum(&|habits| habits.scouting) / alive);
+        // What one goes for on an island it raids varies (in these eight,
+        // of 93 islands stepped onto: someone hit first 44 times, the
+        // anchor 22, the pad 2, too seldom for eight games to hold them
+        // to it; 12.0 islands a game over the forty).
+        let count = |pick: &dyn Fn(&Habits) -> u32| games.iter().map(|game| pick(&game.habits)).sum::<u32>();
+        let landings = count(&|habits| habits.landings);
+        let [hit, anchor, pad, _] = [0, 1, 2, 3].map(|which| count(&|habits| habits.first[which]));
+        assert!(landings >= 60, "{landings} islands stepped onto");
+        assert!(5 * hit >= landings && 20 * anchor >= landings, "of {landings}: someone hit {hit}, the anchor {anchor}, on the pad {pad}");
+        // Anchors go to punches before they all break (7 in these eight
+        // games, as their dice have it; 58 in the forty, 11.6 an eight),
+        // and not all of them in every game.
+        let broken = games.iter().map(|game| game.anchor.iter().filter(|at| at.is_some_and(|at| at < ANCHORS_BREAK - 1.0)).count()).sum::<usize>();
+        assert!((4..=26).contains(&broken), "{broken} anchors broken by punches in eight games");
+        // Their schemes as the volcano has them: ways onto another team's
+        // island from the land round the crater (11 in these, 0.8 a game
+        // over the forty), never straight across from home, which is 133
+        // m of nothing; their building quickened, and the leap potions
+        // they buy drunk.
+        assert_eq!(count(&|habits| habits.bridges[5]), 0, "bridges straight across from one team's island to another's");
+        let schemes = count(&|habits| habits.bridges[3] + habits.bridges[4]);
+        assert!(schemes >= 4, "{schemes} bridges onto other teams' islands begun");
+        assert!(count(&|habits| habits.build_speed) >= 2, "their building quickened {} steps", count(&|habits| habits.build_speed));
+        assert!(count(&|habits| habits.leaps.1) >= 4, "{} leap potions drunk", count(&|habits| habits.leaps.1));
+        // No buses on the volcano, and nobody run over.
+        assert!(games.iter().all(|game| game.squashes[0] == 0), "run over on a map with no buses");
+        // The same dice, the same game.
+        let (one, other) = (chronicle_on(5, ArenaMap::Volcano), chronicle_on(5, ArenaMap::Volcano));
         assert_eq!((one.over, one.winner, one.killed, one.fell), (other.over, other.winner, other.killed, other.fell));
     }
 

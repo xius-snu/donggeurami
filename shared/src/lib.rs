@@ -401,7 +401,13 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// that is not of a swing told. An app from before throws a punch for
 /// every press, as fast as it is tapped, and tells only those that
 /// landed: none of its blows would count.
-pub const PROTOCOL_VERSION: u32 = 37;
+///
+/// 38 since later on 2026-12-14 (Hajun: "adding pvptownmap3.glb to the
+/// bridgewars random map selection"): a third map a game of Bridge Wars
+/// may be thrown onto ([`ArenaMap::Volcano`]), which an app from before
+/// has no word for, nor the model of: told that a game is on it, it could
+/// not read what it was told.
+pub const PROTOCOL_VERSION: u32 = 38;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -1133,9 +1139,11 @@ const TOWN_UPGRADE_SHOPS: [Vec2; ARENA_TEAMS] = [
 /// on 2026-12-11; Hajun: "i also added pvptownmap2 for bridgewars. make
 /// every gen/spawnpoint work similar to pvptownmap. and make it so that
 /// each bridgewar game, it will choose random between pvptownmap or
-/// pvptownmap2, and also make the bots work for this map too"): thrown
-/// for each game, by the server online and by the device offline, as
-/// likely the one as the other ([`ArenaMap::thrown`]). Everything of a
+/// pvptownmap2, and also make the bots work for this map too"; and on
+/// 2026-12-14, "adding pvptownmap3.glb to the bridgewars random map
+/// selection, and making this map specific bot tweaks"): thrown
+/// for each game, by the server online and by the device offline, each
+/// as likely as any other ([`ArenaMap::thrown`]). Everything of a
 /// map that the rules go by is its [`Layout`]; the venue a game is played
 /// on says which ([`Venue::Arena`]).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -1159,33 +1167,64 @@ pub enum ArenaMap {
     /// that much higher as it loads (the game's `island::lift`), so that
     /// every height of the rules is the same on both.
     Mars,
+    /// `pvptownmap3.glb`, Hajun's third (2026-12-14; its materials
+    /// `basalt` and `lava`, whence its name here, mine): in the middle a
+    /// crater, a ring of black rock 17 to 30 m out which eight channels
+    /// of lava cut into eight pieces, four of them with an amethyst pad,
+    /// and lava 5.5 m down inside it, out of which stand an island with
+    /// the fifth pad and the black stall and eight pillars round it,
+    /// four a jump from the island and four from the ring
+    /// ([`Layout::steps`], [`Layout::leaps`]); four
+    /// islands 94 m out on the axes; a small island half way from each
+    /// to the ring ([`Layout::halfway`]); beside each team's island, 25 m
+    /// off and a little round from it, a smaller island with a sapphire
+    /// pad, and from that three small islands in a row curving in to the
+    /// ring ([`Layout::chains`]). No roads and no buses. Whoever falls
+    /// into the lava is dead as in the void ([`Layout::lava`]). Made at
+    /// 0, as Mars is, and stood as much higher as it loads.
+    Volcano,
 }
 
 impl ArenaMap {
-    /// Both maps, in the order they were made.
-    pub const ALL: [ArenaMap; 2] = [ArenaMap::Town, ArenaMap::Mars];
+    /// Every map, in the order they were made.
+    pub const ALL: [ArenaMap; 3] = [ArenaMap::Town, ArenaMap::Mars, ArenaMap::Volcano];
 
     /// Where everything of it is.
     pub fn layout(self) -> &'static Layout {
         match self {
             ArenaMap::Town => &Layout::TOWN,
             ArenaMap::Mars => &Layout::MARS,
+            ArenaMap::Volcano => &Layout::VOLCANO,
         }
     }
 
-    /// The map of a game a throw of `roll` (0 to 1) gives: either, as
-    /// likely as the other.
+    /// The map of a game a throw of `roll` (0 to 1) gives: any of them,
+    /// each as likely as another (a third each since 2026-12-14, Hajun's
+    /// third map; half and half until then). Mine, the even odds.
     pub fn thrown(roll: f32) -> ArenaMap {
-        if roll < 0.5 { ArenaMap::Town } else { ArenaMap::Mars }
+        let maps = Self::ALL.len();
+        let which = (roll.clamp(0.0, 1.0) * maps as f32) as usize;
+        Self::ALL[which.min(maps - 1)]
     }
 
-    /// The map named `name` (`town`, `mars`; or `1`, `2`, as Hajun's files
-    /// are numbered), for trying one out (`RT_ARENA_MAP`).
+    /// The map named `name` (`town`, `mars`, `volcano`; or `1`, `2`, `3`,
+    /// as Hajun's files are numbered), for trying one out
+    /// (`RT_ARENA_MAP`).
     pub fn named(name: &str) -> Option<ArenaMap> {
         match name.trim().to_ascii_lowercase().as_str() {
             "town" | "1" | "pvptownmap" => Some(ArenaMap::Town),
             "mars" | "2" | "pvptownmap2" => Some(ArenaMap::Mars),
+            "volcano" | "3" | "pvptownmap3" => Some(ArenaMap::Volcano),
             _ => None,
+        }
+    }
+
+    /// What it is called where one is named ([`ArenaMap::named`]).
+    pub fn name(self) -> &'static str {
+        match self {
+            ArenaMap::Town => "town",
+            ArenaMap::Mars => "mars",
+            ArenaMap::Volcano => "volcano",
         }
     }
 
@@ -1194,6 +1233,7 @@ impl ArenaMap {
         match self {
             ArenaMap::Town => 0,
             ArenaMap::Mars => 1,
+            ArenaMap::Volcano => 2,
         }
     }
 
@@ -1201,14 +1241,73 @@ impl ArenaMap {
     /// Mars's land at 0 where the town's is at [`PAD_TOP`] less a pad's
     /// height, 0.25, and every rule goes by the town's heights (a plank's
     /// top, a pad's, the waiting room's floor), as Bridge Race's and Last
-    /// Stand's maps are lifted to them.
+    /// Stand's maps are lifted to them. So too the volcano's.
     pub fn lift(self) -> f32 {
         match self {
             ArenaMap::Town => 0.0,
-            ArenaMap::Mars => 0.25,
+            ArenaMap::Mars | ArenaMap::Volcano => 0.25,
         }
     }
 }
+
+/// Lava in the middle of a map of Bridge Wars (since 2026-12-14, Hajun's
+/// third map, whose crater and channels have it, the material `lava` of
+/// his model, one flat sheet under all of its middle): a
+/// pool about the middle of the map, as how far it reaches from there
+/// across the ground and how high its top is, in metres, the map stood as
+/// it is played. Nothing stands on it, nothing thrown or dropped lies on
+/// it, and **whoever falls into it is dead as in the void, as soon as
+/// they are in it** ([`bridge_wars::lava_under`]): the genre's, and mine,
+/// he having said nothing of it; a pit 5.5 m deep with sheer walls would
+/// hold whoever fell in for good otherwise.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Lava {
+    pub radius: f32,
+    pub top: f32,
+}
+
+/// The volcano's eight pillars in its lava (`Circle.005`, `.028` to
+/// `.034`), the middles of their tops, which are level with the ring's
+/// and the island's and 2.3 to 3.1 m across: the first four 11.3 to 12.3
+/// m out, each in line with the smaller island of its number, 3.4 to 4.5
+/// m of void from the ring and 3.8 to 4.7 from the island in the lava,
+/// both a jump at a run; the next four 13.5 to 13.7 m out, each 15
+/// degrees round from the island of the team of its number, 2.3 to 2.6 m
+/// from the ring and 6.0 to 6.3 from the island, which is further than
+/// the computer's players jump. He put them by hand: no two are quite a
+/// quarter turn apart.
+const VOLCANO_STEPS: [Vec2; 8] = [
+    Vec2::new(-10.648, 5.127),
+    Vec2::new(-5.674, -10.916),
+    Vec2::new(10.159, -5.012),
+    Vec2::new(4.97, 10.28),
+    Vec2::new(-13.192, -3.552),
+    Vec2::new(3.92, -12.876),
+    Vec2::new(13.034, 3.605),
+    Vec2::new(-3.745, 13.06),
+];
+
+/// The volcano's twelve small islands in rows of three (`Circle.010` to
+/// `.012`, `.015` to `.017`, `.019` to `.021`, `.023` to `.025`), by the
+/// smaller island each row leaves and then inward: 68.9, 57.7 and 44.1 m
+/// out, 6.4 to 8 m across, each row curving round toward the next team's
+/// side as it comes in. 10.6 m of void from the smaller island to the
+/// first, 10.3 and 9.2 between them, and 10.1 from the last to the ring:
+/// four short bridges where one straight in would be 43 m.
+const VOLCANO_CHAINS: [Vec2; 12] = [
+    Vec2::new(-53.608, 43.236),
+    Vec2::new(-36.678, 44.518),
+    Vec2::new(-21.029, 38.786),
+    Vec2::new(-43.236, -53.608),
+    Vec2::new(-44.518, -36.678),
+    Vec2::new(-38.786, -21.029),
+    Vec2::new(53.608, -43.236),
+    Vec2::new(36.678, -44.518),
+    Vec2::new(21.029, -38.786),
+    Vec2::new(43.236, 53.608),
+    Vec2::new(44.518, 36.678),
+    Vec2::new(38.786, 21.029),
+];
 
 /// Where everything on a map of Bridge Wars is that the rules go by, in
 /// metres from the middle of the map across the ground, as Hajun's model
@@ -1274,8 +1373,45 @@ pub struct Layout {
     /// smaller island out along each, where a map has them
     /// (`nav::Region::Step`): the town's four since Hajun's last export of
     /// 2026-12-13 ([`TOWN_STEPS`]), each a jump from the island and a
-    /// bridge from the path round the void; none on Mars.
+    /// bridge from the path round the void; none on Mars; and the
+    /// volcano's eight pillars in its lava ([`VOLCANO_STEPS`]), the first
+    /// four by the smaller island each is in line with, each a jump from
+    /// the island in the lava, the next four by the team whose island
+    /// each is toward, each a jump from the land round the crater.
     pub steps: &'static [Vec2],
+    /// The middles of the islands that lie half way between each team's
+    /// island and the middle of the map, by team, where a map has them
+    /// and they are not its amethyst pads' own, as Mars's landings are
+    /// ([`Layout::landings`], [`Layout::landing`]; `nav::Region::Landing`
+    /// either way): the volcano's four, 50 m out on the axes, about 9 m
+    /// across, 29.7 m of void from the team's island and 15.7 from the
+    /// ring. None on the other two.
+    pub halfway: &'static [Vec2],
+    /// The middles of the small islands that lie in a row between each
+    /// smaller island and the middle of the map, three to a row, by the
+    /// smaller island's number ([`Layout::sapphire_pads`]) and then from
+    /// it inward (`nav::Region::Chain`): the volcano's twelve
+    /// ([`VOLCANO_CHAINS`]). None on the other two.
+    pub chains: &'static [Vec2],
+    /// The lava in the middle of the map, where a map has it
+    /// ([`Lava`], [`bridge_wars::lava_under`]): the volcano's.
+    pub lava: Option<Lava>,
+    /// How far apart two pieces of the map's land may be, in metres of
+    /// nothing to stand on, for the map to have a jump between them as
+    /// it stands (`nav::Nav::hops`), where it has such jumps between any
+    /// two pieces: the volcano's, 5 m, whose middle is eight pieces of
+    /// land with channels of lava 2.4 to 3.9 m wide between them, and
+    /// whose pillars are 2 to 4.7 m from those, from each other and from
+    /// the island in the lava. None on the town's map, whose only jumps
+    /// are from its stone steps in to the island in the void, nor on
+    /// Mars, whose lands a jump apart are bridged.
+    pub leaps: Option<f32>,
+    /// How far round from each team's side each round of the middle's
+    /// zombies comes up, in radians, where they come up on a ring
+    /// ([`Layout::middle_ring`], [`bridge_wars::zombie_spot`]): the
+    /// town's ([`bridge_wars::ARC_SPOTS`]) and the volcano's
+    /// ([`bridge_wars::VOLCANO_ARC_SPOTS`]).
+    pub middle_arcs: &'static [f32],
     /// How far from the middle of the map the zombies of the middle come
     /// up, where they come up there: the path round the void, on the
     /// town's, between its rim and its inner ring of benches since its
@@ -1320,6 +1456,11 @@ impl Layout {
         middle_radius: bridge_wars::TOWN_RADIUS,
         stones: &[],
         steps: &TOWN_STEPS,
+        halfway: &[],
+        chains: &[],
+        lava: None,
+        leaps: None,
+        middle_arcs: &bridge_wars::ARC_SPOTS,
         middle_ring: Some(bridge_wars::TOWN_ZOMBIE_RING),
         buses: true,
         reach: 136.0,
@@ -1402,10 +1543,119 @@ impl Layout {
             Vec2::new(0.339, 27.584),
         ],
         steps: &[],
+        halfway: &[],
+        chains: &[],
+        lava: None,
+        leaps: None,
+        middle_arcs: &[],
         middle_ring: None,
         buses: false,
         reach: 82.0,
     };
+
+    /// `pvptownmap3.glb`'s (since 2026-12-14), as Hajun's export of 21:29
+    /// that day has them, stood 0.25 m up. Its teams go round as the
+    /// other maps' do, a quarter turn on each, team 0's island the one
+    /// his `gen1` is on (mine, as on Mars): on the axes, 94.1 m out, each
+    /// the town's island, its anchor 6 m from its middle toward the
+    /// middle of the map and its pad 6 m the other way, the item shop's
+    /// outline to the right of whoever arrives facing the middle and the
+    /// upgrade shop's to the left, 5 m from the island's middle each.
+    /// **Each team has a smaller island of its own**, 25.3 m of void from
+    /// its island and 25.6 degrees round from it, on the side away from
+    /// the team after it (the one of its number, as on the other maps);
+    /// the next nearest is 77 m off. **Its middle is a crater of lava
+    /// with land round it out to 30 m, cut by eight channels of lava,
+    /// 2.4 to 3.9 m wide, into eight pieces**: one toward each team's
+    /// island, where a way straight in comes ashore, and one on each
+    /// diagonal between, with an amethyst pad on it, each pad numbered
+    /// by the team on whose smaller island's side it lies, 45 degrees
+    /// round from its island, on the piece where that island's row of
+    /// three comes in ([`Layout::chains`]). A channel is a jump; so are
+    /// the pillars in the crater, and from the nearer four the island in
+    /// the lava, which has the fifth pad, a hand's breadth off the very
+    /// middle, as he put it, and the black stall
+    /// ([`Layout::leaps`]).
+    pub const VOLCANO: Layout = Layout {
+        map: ArenaMap::Volcano,
+        islands: [
+            Vec2::new(-94.142, 0.0),
+            Vec2::new(0.0, -94.142),
+            Vec2::new(94.142, 0.0),
+            Vec2::new(0.0, 94.142),
+        ],
+        island_radius: 10.0,
+        anchors: [
+            Vec2::new(-88.14, 0.162),
+            Vec2::new(-0.162, -88.14),
+            Vec2::new(88.14, -0.162),
+            Vec2::new(0.162, 88.14),
+        ],
+        pads: [
+            Vec2::new(-100.06, 0.162),
+            Vec2::new(-0.162, -100.06),
+            Vec2::new(100.06, -0.162),
+            Vec2::new(0.162, 100.06),
+        ],
+        pad_turn: Vec2::X,
+        sapphire_pads: [
+            Vec2::new(-71.021, 34.053),
+            Vec2::new(-34.053, -71.021),
+            Vec2::new(71.021, -34.053),
+            Vec2::new(34.053, 71.021),
+        ],
+        sapphire_radius: 5.6,
+        amethyst_pads: [
+            Vec2::new(-16.5, 16.5),
+            Vec2::new(-16.5, -16.5),
+            Vec2::new(16.5, -16.5),
+            Vec2::new(16.5, 16.5),
+            Vec2::new(-0.043, -0.03),
+        ],
+        landings: None,
+        shops: [
+            Vec2::new(-94.276, 4.995),
+            Vec2::new(-4.995, -94.276),
+            Vec2::new(94.276, -4.995),
+            Vec2::new(4.995, 94.276),
+        ],
+        upgrade_shops: [
+            Vec2::new(-94.276, -4.995),
+            Vec2::new(4.995, -94.276),
+            Vec2::new(94.276, 4.995),
+            Vec2::new(-4.995, 94.276),
+        ],
+        // On the island in the lava, beside its amethyst pad (a test in
+        // the game reads it).
+        black_market: Vec2::new(-3.242, 2.422),
+        middle_radius: 29.0,
+        stones: &[],
+        steps: &VOLCANO_STEPS,
+        halfway: &[
+            Vec2::new(-50.0, 0.0),
+            Vec2::new(0.0, -50.0),
+            Vec2::new(50.0, 0.0),
+            Vec2::new(0.0, 50.0),
+        ],
+        chains: &VOLCANO_CHAINS,
+        lava: Some(Lava { radius: 29.32, top: -5.27 }),
+        leaps: Some(5.0),
+        middle_arcs: &bridge_wars::VOLCANO_ARC_SPOTS,
+        middle_ring: Some(bridge_wars::VOLCANO_ZOMBIE_RING),
+        buses: false,
+        reach: 110.0,
+    };
+
+    /// The middle of the island that lies between `team`'s island and
+    /// the middle of the map, where the map has one (`nav::Region::Landing`):
+    /// Mars's landing with its amethyst pad, the volcano's island half
+    /// way ([`Layout::halfway`]); none on the town's map.
+    pub fn landing(&self, team: usize) -> Option<Vec2> {
+        match self.landings {
+            Some(_) => Some(self.amethyst_pads[team % ARENA_TEAMS]),
+            None => self.halfway.get(team % ARENA_TEAMS).copied(),
+        }
+    }
 
     /// Which team's island `at` is on, across the ground, if any.
     pub fn island_of(&self, at: Vec2) -> Option<usize> {
@@ -2125,6 +2375,32 @@ pub mod bridge_wars {
     /// How far below the map a body has fallen before it is dead, in
     /// metres.
     pub const FALL_TO_DIE: f32 = 30.0;
+    /// How far under the top of a pool of lava a body's feet are when it
+    /// is dead, in metres ([`lava_under`]): most of the way in, so that
+    /// it is seen to go into it, and not to stop at its skin. Mine.
+    pub const LAVA_DEEP: f32 = 1.0;
+
+    /// How low the feet of a body at `at`, across the ground, are when
+    /// the lava has it, on the map `layout` is: [`LAVA_DEEP`] under the
+    /// lava's top where it is over lava ([`Lava`](super::Lava)), which
+    /// only the inside of the volcano's crater is, the rest of that disc
+    /// being rock and land; none anywhere else, where a body is dead
+    /// [`FALL_TO_DIE`] under the islands' tops. One rule for a device,
+    /// which says its own fall, and the server, which says the fall of
+    /// the computer's players (since 2026-12-14).
+    pub fn lava_under(layout: &Layout, at: Vec2) -> Option<f32> {
+        let lava = layout.lava?;
+        (at.length() < lava.radius).then_some(lava.top - LAVA_DEEP)
+    }
+
+    /// How low the feet of a body at `at` are when it has fallen to its
+    /// death, on the map `layout` is, where it is dead in the void at
+    /// `void`, as its host has that ([`FALL_TO_DIE`] under the islands'
+    /// tops): there, or in the lava ([`lava_under`]), whichever it comes
+    /// to first.
+    pub fn dead_under(layout: &Layout, at: Vec2, void: f32) -> f32 {
+        lava_under(layout, at).map_or(void, |lava| lava.max(void))
+    }
     /// How hard a punch knocks, in metres a second, away from the puncher,
     /// and that much more from a puncher on the move; and what is left of
     /// the knock each twentieth of a second on the ground: the game's
@@ -5173,6 +5449,21 @@ pub mod bridge_wars {
     /// void there. Mine.
     pub const TOWN_ZOMBIE_RING: f32 = 30.5;
 
+    /// How far from the middle of the volcano's map its zombies of the
+    /// middle come up ([`Layout::middle_ring`]): on the land round the
+    /// crater, whose top runs from 17.3 to 30 m out, half way across it,
+    /// 6 m from the crater and from the void. Mine.
+    pub const VOLCANO_ZOMBIE_RING: f32 = 23.6;
+    /// How far round from each team's side each round of the volcano's
+    /// zombies of the middle comes up, in radians ([`zombie_spot`]): on
+    /// the piece of land toward the team's island, which reaches 17
+    /// degrees and more either side of its line, in its middle and 9
+    /// degrees to each side; and on the piece after it, which has an
+    /// amethyst pad in its middle, 45 degrees round, 10.6 degrees to
+    /// either side of the pad, 4.4 m from it and 2.8 m or more from the
+    /// channels of lava. No two within 3.7 m. Mine.
+    pub const VOLCANO_ARC_SPOTS: [f32; 5] = [0.0, 0.6, -0.16, 0.16, 0.97];
+
     /// How far round from the middle of the arc of the town's path it
     /// comes up on each round of the middle's zombies does ([`zombie_spot`]),
     /// in radians, by the round: either side of the amethyst pad in the
@@ -5180,7 +5471,7 @@ pub mod bridge_wars {
     /// none is within 10 m of the pad nor 3 m of another, and every one
     /// is 4 m or more from the void between the arcs, which is 39.5
     /// degrees round at that ring. Mine.
-    const ARC_SPOTS: [f32; 5] = [0.314, -0.314, 0.559, -0.559, 0.436];
+    pub const ARC_SPOTS: [f32; 5] = [0.314, -0.314, 0.559, -0.559, 0.436];
 
     /// Where the zombie numbered `index` comes up, and comes up again from
     /// the void: "all over the map". The first four in the middle, on the
@@ -5188,7 +5479,8 @@ pub mod bridge_wars {
     /// between the roads out until Hajun's export of 2026-12-13, which
     /// has the void there; [`ARC_SPOTS`]); the next four on the
     /// smaller islands, 4 m from each one's pad, toward the middle of the
-    /// map; the next on the teams' islands, 4 m to one side of each one's
+    /// map (2.6 m on the volcano's, which are 11 m across, since later
+    /// on 2026-12-14); the next on the teams' islands, 4 m to one side of each one's
     /// middle; and so on round again, each round a little further along
     /// the path, or a fifth of the way round the pad or the island's
     /// middle, so that no two come up in one place.
@@ -5206,11 +5498,16 @@ pub mod bridge_wars {
         let turned = Vec2::from_angle(round as f32 * TAU / 5.0);
         match (place / 4, layout.middle_ring) {
             (0, Some(ring)) => {
-                let angle = which as f32 * TAU / 4.0 + ARC_SPOTS[round % ARC_SPOTS.len()];
+                // (As the map has them: the town's arcs of path, the
+                // volcano's pieces of land round its crater.)
+                let arcs = if layout.middle_arcs.is_empty() { &ARC_SPOTS[..] } else { layout.middle_arcs };
+                let angle = which as f32 * TAU / 4.0 + arcs[round % arcs.len()];
                 Vec2::from_angle(angle) * ring
             }
             (0, None) => home + turned.rotate(-home.normalize() * 3.0),
-            (1, _) => home + turned.rotate(-home.normalize() * 4.0),
+            // (No further from the pad than leaves 3 m of the island
+            // beyond it: 2.6 m on the volcano's, 11 m across.)
+            (1, _) => home + turned.rotate(-home.normalize() * (layout.sapphire_radius - 3.0).min(4.0)),
             _ => home + turned.rotate(Vec2::new(home.y, -home.x).normalize() * -4.0),
         }
     }

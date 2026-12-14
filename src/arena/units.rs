@@ -336,6 +336,9 @@ fn step_offline(
         game.standing = standing;
     }
     game.units.tick(dt, town.now(), void_y());
+    // (And into the lava, where the map has it: since 2026-12-14.)
+    let layout = game.map.layout();
+    game.units.take_under(|at| rules::lava_under(layout, at));
     if let Some(brains) = game.brains.as_deref() {
         let walkers: Vec<(u32, UnitKind)> = game.units.all().iter().filter(|unit| unit.kind.walks()).map(|unit| (unit.id, unit.kind)).collect();
         for (id, kind) in walkers {

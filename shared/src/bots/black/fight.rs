@@ -386,6 +386,15 @@ const COMING: (f32, f32) = (12.0, 20.0);
 /// reach (`Layout::middle_radius`), an amethyst pad is one of the middle's.
 /// Mine.
 const MIDDLE_PADS: f32 = 0.6;
+
+/// Whether `pad` is one of the middle's amethyst pads on the map `layout`
+/// is ([`MIDDLE_PADS`]). On the volcano (since later on 2026-12-14) every
+/// one within the middle's reach is: its four on the pieces of land round
+/// the crater are 23 m out of that land's 29, and the fifth is in the
+/// lava.
+fn of_the_middle(layout: &Layout, pad: Vec2) -> bool {
+    pad.length() < layout.middle_radius * if layout.lava.is_some() { 1.0 } else { MIDDLE_PADS }
+}
 /// How near someone of another team on its island has to be for a bot at
 /// home to drink against them, in metres, thrown a life. Mine (12 for every
 /// bot until the check of 2026-12-14).
@@ -791,7 +800,7 @@ impl Squad {
             // (The pads of the middle: on the town's map the five round the
             // void and on the island in it, on Mars the one under the dome,
             // not those on the landings before the teams' islands.)
-            for &pad in layout.amethyst_pads.iter().filter(|pad| pad.length() < layout.middle_radius * MIDDLE_PADS) {
+            for &pad in layout.amethyst_pads.iter().filter(|pad| of_the_middle(layout, **pad)) {
                 // (Holding its place there, whatever it is about there but
                 // passing by on a raid or laying a bridge.)
                 let by_it = here.distance(pad) < numbers.pad_near + 8.0 && !matches!(bot.goal, Goal::Raid(_) | Goal::Lay(..));

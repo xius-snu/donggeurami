@@ -1261,8 +1261,19 @@ pub struct Plan {
     /// from there, and not a bridge all the way: thrown for each team each
     /// game, as likely as the map and who goes out of it have it
     /// ([`Tactics::core_by_step`], [`Persona::bouncy`]; since 2026-12-14,
-    /// the town's alone).
+    /// the town's alone). On the volcano (since later that day), whose
+    /// pillars are a jump from the ring round its crater and from the
+    /// island in its lava as they stand, whether it makes do with those
+    /// jumps and bridges nothing: one that does not lays a bridge of its
+    /// own in, to walk.
     pub core_by_step: bool,
+    /// Whether its way to the middle is by its smaller island and the
+    /// row of small islands from it in to the ring
+    /// ([`Region::Chain`]), and not straight in over the island half
+    /// way: thrown for each team each game, as likely as the map has it
+    /// ([`Tactics::by_the_chain`]; since later on 2026-12-14, the
+    /// volcano's alone). Never a team that rushes.
+    pub middle_by_chain: bool,
 }
 
 impl Plan {
@@ -1276,6 +1287,7 @@ impl Plan {
         core_from: (CORE_FROM.0 + CORE_FROM.1) * 0.5,
         sapphire_from_home: false,
         core_by_step: false,
+        middle_by_chain: false,
     };
 }
 
@@ -1374,6 +1386,12 @@ pub struct Tactics {
     /// the ring and the middle island", the stall being there too. Mars,
     /// whose middle is on the way, does not use it.
     pub core_from: (f32, f32),
+    /// How likely a team's way to the middle is by its smaller island and
+    /// the row of small islands from it in ([`Plan::middle_by_chain`]):
+    /// the volcano's alone, where that is five short bridges, 65 m in
+    /// all with its sapphire on the way, against 45 m straight in over
+    /// the island half way and 25 more to the smaller island.
+    pub by_the_chain: f32,
 }
 
 impl Tactics {
@@ -1398,6 +1416,7 @@ impl Tactics {
         ring_waits: 1.0,
         by_the_centre: 0.8,
         core_from: (60.0, 180.0),
+        by_the_chain: 0.0,
     };
     /// Mars's ([`ArenaMap::Mars`]).
     pub const MARS: Tactics = Tactics {
@@ -1416,6 +1435,42 @@ impl Tactics {
         ring_waits: 0.7,
         by_the_centre: 0.0,
         core_from: CORE_FROM,
+        by_the_chain: 0.0,
+    };
+    /// The volcano's ([`ArenaMap::Volcano`]; since later on 2026-12-14,
+    /// Hajun: "making this map specific bot tweaks"). Mine, all of them,
+    /// by what his map is: each team has a smaller island of its own 25
+    /// m from home, a buy or two of bridge where the middle is three, so
+    /// more of them go there first, and always from home; from it a row
+    /// of three small islands runs in to the ring, by which a share of
+    /// the teams make their way to the middle, the rest going straight
+    /// in over the island half way; no smaller island lies beside
+    /// another team's island, so there is no side door, and nothing
+    /// straight across; a second way in is from their island half way,
+    /// which is 9 m across, so it comes ashore nearer the first than on
+    /// the other maps; the island in the lava, with the stall and the
+    /// fifth pad, is two jumps from the ring by a pillar as the map
+    /// stands, which half the teams make do with and the rest bridge
+    /// past, 11 m; the land round the crater is in eight pieces with 2
+    /// to 4 m of lava between each two, which one at a run jumps
+    /// (`Layout::leaps`, `Nav::hops`), so every pad of it is two jumps
+    /// from the next and another team's pad is fair sooner than on the
+    /// town's, and waiting by a pad is as likely as there; and every way
+    /// anywhere runs by that land, so that no raid is sent by it.
+    pub const VOLCANO: Tactics = Tactics {
+        openings: [1.0, 1.5, 0.8],
+        sapphire_from_home: 1.0,
+        schemes: [0.0, 0.7, 0.0],
+        flank: (2.0, 3.2),
+        core_by_step: 0.5,
+        amethyst_each: 0.1,
+        amethyst_far: 420.0,
+        others_from: (90.0, 260.0),
+        keeper_errands: 0.4,
+        ring_waits: 1.0,
+        by_the_centre: 0.0,
+        core_from: (60.0, 180.0),
+        by_the_chain: 0.4,
     };
 
     /// How they play `map`.
@@ -1423,6 +1478,7 @@ impl Tactics {
         match map {
             ArenaMap::Town => Self::TOWN,
             ArenaMap::Mars => Self::MARS,
+            ArenaMap::Volcano => Self::VOLCANO,
         }
     }
 }
@@ -1665,6 +1721,12 @@ impl Persona {
         let sided = dice.roll() * 2.0;
         let aimed = dice.roll() * 3.0;
         let by_step = (tactics.core_by_step * (0.6 + 0.8 * self.bouncy)).clamp(0.0, 0.95);
+        // (A roll of its own where the map has the row of small islands
+        // at all, the volcano: no other map's dice are moved by it. The
+        // likelier the more it is one for schemes, mine.)
+        let by_chain = tactics.by_the_chain > 0.0
+            && opening != Opening::Rush
+            && dice.roll() < (tactics.by_the_chain * (0.7 + 0.6 * self.schemes)).clamp(0.0, 0.95);
         Plan {
             opening,
             bridge_from,
@@ -1677,6 +1739,7 @@ impl Persona {
             },
             sapphire_from_home: aimed.fract() < tactics.sapphire_from_home,
             core_by_step: aimed.fract() < by_step,
+            middle_by_chain: by_chain,
         }
     }
 }
@@ -3056,6 +3119,23 @@ impl Bot {
         (self.stalls, self.stalled)
     }
 
+    /// How it is walking, in words, for looking into where one got
+    /// nowhere (the whole games' `RT_TRACE_WALK`): the next of its way,
+    /// where that leads, the gap it means to jump and the jump it is in.
+    pub fn walking(&self) -> String {
+        format!(
+            "way {:?} to {:?}, over {:?}, jumping {:?}, waits {}, lift {:.2}, carried {:?}, turned {:.0} degrees",
+            self.path.iter().take(2).collect::<Vec<_>>(),
+            self.path_to,
+            self.cross.map(|gap| (gap.a_in, gap.b_in)),
+            self.leaping.as_ref().map(|leap| (leap.to, leap.aloft)),
+            self.awaits,
+            self.body.lift,
+            self.body.shove,
+            self.body.yaw.to_degrees()
+        )
+    }
+
     /// How many of those times something held it: the next step of its
     /// way could not be taken. What must never be.
     pub fn pinned(&self) -> u32 {
@@ -3909,9 +3989,8 @@ impl Squad {
                 .find(|at| grid.region(*at) == Some(Region::Middle))
                 .and_then(|shore| grid.nearest_clear(shore + toward * 4.0, 4.0))
                 .unwrap_or(middle);
-            spot.cut = match layout.landings {
-                Some(_) => {
-                    let landing = layout.amethyst_pads[team];
+            spot.cut = match layout.landing(team) {
+                Some(landing) => {
                     let out = (island - landing).normalize_or_zero();
                     (0..40)
                         .map(|step| landing + out * (step as f32 * 0.5))
@@ -4585,7 +4664,7 @@ impl Squad {
         let fair = |other: usize| other != team && of(other).any(|(_, seen)| seen.in_play) && !of(other).any(|(_, seen)| seen.person && seen.in_play);
         let ashore = |end: Vec2| grid.height(end).is_some();
         let mut ways: Vec<(u8, Vec2, Vec2)> = Vec::new();
-        let landings = nav.layout().landings.is_some();
+        let landings = nav.layout().landing(0).is_some();
         for other in (0..ARENA_TEAMS).filter(|&other| fair(other)) {
             let rim = spots[other].cut;
             let shore = if landings { grid.region(rim) } else { Some(Region::Middle) };
@@ -7099,12 +7178,17 @@ impl Squad {
         } else {
             (Region::Middle, Region::Core)
         };
-        let core = (layout.landings.is_none()
-            && to_middle
-            && to_sapphire
-            && now >= plan.core_from
-            && !nav.joined(Region::Middle, Region::Core))
-        .then_some(way_in);
+        // (On the volcano, since later on 2026-12-14, the island in the
+        // lava is two jumps from the ring by a pillar as the map stands:
+        // a team that makes do with them has its way in already, and one
+        // that does not wants a way that can be walked, anyone's.)
+        let jumped_to = nav.hops().iter().any(|hop| nav.grid().region(hop.b_in) == Some(Region::Middle));
+        let in_already = if jumped_to && !plan.core_by_step {
+            nav.walked_between(Region::Middle, Region::Core)
+        } else {
+            nav.joined(Region::Middle, Region::Core)
+        };
+        let core = (layout.landings.is_none() && to_middle && to_sapphire && now >= plan.core_from && !in_already).then_some(way_in);
         // A hole blown in its team's way to the middle is either of the
         // team's to mend, whichever of them goes out and whoever is
         // beside it, from whichever side of it they stand on: a few
@@ -7134,8 +7218,14 @@ impl Squad {
             if !runner || now < plan.bridge_from {
                 return None;
             }
-            let direct = (plan.opening == Opening::Sapphire && !to_sapphire && !to_middle).then_some((home, own));
-            let middle = (!to_middle && now >= plan.middle_from).then_some((home, Region::Middle));
+            // (A team whose way to the middle is by the row of small
+            // islands from its smaller island, on the volcano since later
+            // on 2026-12-14: to that island first, whatever it opened
+            // with, and on from it, [`way_on`].)
+            let by_chain = plan.middle_by_chain && !layout.chains.is_empty();
+            let direct = ((plan.opening == Opening::Sapphire || by_chain) && !to_sapphire && !to_middle).then_some((home, own));
+            let middle =
+                (!to_middle && now >= plan.middle_from).then_some(if by_chain && to_sapphire { (own, Region::Middle) } else { (home, Region::Middle) });
             // On a rush, from the middle straight on to the island of the
             // team it means to rush, unless a way of theirs is there to
             // walk over already.
@@ -7301,7 +7391,7 @@ impl Squad {
         if nav.joined(home, Region::Middle) {
             for other in (0..ARENA_TEAMS as u8).filter(|&other| other != team && in_play(other)) {
                 let theirs = Region::Team(other);
-                let from = if layout.landings.is_some() { Region::Landing(other) } else { Region::Middle };
+                let from = if layout.landing(usize::from(other)).is_some() { Region::Landing(other) } else { Region::Middle };
                 // (None where one of the computer's has laid a way from
                 // the middle onto it already, a second or their first.)
                 let laid = self.begun.iter().any(|begun| (begun.0, begun.1) == (from, theirs));
@@ -9012,7 +9102,14 @@ impl Squad {
                     let kit = view.outfits.kit(bot.seat);
                     let jumped = nav.crossing(here, to, Self::reach_of_a_jump(run, bot.body.high));
                     let leapt = || nav.crossing(here, to, Self::reach_of_a_jump(run, true)).filter(|_| kit.held(Utility::Leap) > 0);
-                    match jumped.or_else(leapt).filter(|_| run >= RUN_SPEED * 0.9) {
+                    // (At a run; or, on a map whose land is in pieces a
+                    // jump apart, at whatever pace clears the gap: on
+                    // the volcano, since later on 2026-12-14, a giant,
+                    // at four fifths of a run, stood on its piece of the
+                    // middle for its ten seconds with lava 3 m wide
+                    // between it and where it was going.)
+                    let slow = nav.layout().leaps.is_some() && run >= RUN_SPEED * 0.75;
+                    match jumped.or_else(leapt).filter(|_| run >= RUN_SPEED * 0.9 || slow) {
                         Some(gap) => {
                             bot.cross = Some(gap);
                             nav.path(here, gap.a_in).unwrap_or_default()
@@ -9465,13 +9562,17 @@ fn lair(nav: &Nav, here: Vec2, there: Vec2, side: f32) -> Option<Vec2> {
 }
 
 /// The two smaller islands beside `team`'s own, by their pads' numbers,
-/// on the map `layout` is.
+/// on the map `layout` is. The nearest twice where the next nearest is
+/// more than half as far again (since later on 2026-12-14): on the
+/// volcano each team has one of its own, 41 m from its island's middle,
+/// and the next is another team's, 93 m off, which is beside nobody's.
 fn beside(layout: &Layout, team: u8) -> [u8; 2] {
     let island = layout.islands[usize::from(team) % ARENA_TEAMS];
     let pads = &layout.sapphire_pads;
+    let far = |pad: u8| pads[usize::from(pad)].distance_squared(island);
     let mut nearest: Vec<u8> = (0..pads.len() as u8).collect();
-    nearest.sort_by(|&a, &b| pads[usize::from(a)].distance_squared(island).total_cmp(&pads[usize::from(b)].distance_squared(island)));
-    [nearest[0], nearest[1]]
+    nearest.sort_by(|&a, &b| far(a).total_cmp(&far(b)));
+    if far(nearest[1]) > far(nearest[0]) * 2.25 { [nearest[0], nearest[0]] } else { [nearest[0], nearest[1]] }
 }
 
 /// The water to bridge next on a way between the two lands of `wanted`
@@ -9485,33 +9586,71 @@ fn beside(layout: &Layout, team: u8) -> [u8; 2] {
 /// [`Region::Stone`]), the two are joined over that, which is a bridge
 /// over it otherwise, through its rock; any other two, and on the town's
 /// map all, as they are.
+///
+/// On the volcano (since later on 2026-12-14) a team's island and the
+/// middle are joined over the island half way between them
+/// ([`Layout::halfway`](crate::Layout::halfway)), and a smaller island
+/// and the middle over the row of three small islands between them
+/// ([`Region::Chain`]), one after another; from one of those small
+/// islands, over the rest of its row: the first two lands on the way
+/// that nothing joins yet ([`lands_between`]).
 fn way_on(nav: &Nav, wanted: (Region, Region)) -> (Region, Region) {
     let layout = nav.layout();
-    if layout.landings.is_none() {
+    let Some(mut way) = lands_between(layout, wanted.0, wanted.1) else {
+        return match lands_between(layout, wanted.1, wanted.0) {
+            Some(mut back) => {
+                back.reverse();
+                first_gap_on(nav, &back, wanted)
+            }
+            None => wanted,
+        };
+    };
+    way.dedup();
+    first_gap_on(nav, &way, wanted)
+}
+
+/// Of the lands of `way`, one after another, the first two nothing joins
+/// yet ([`way_on`]); its last two if all of it is joined; `wanted` if
+/// there is nothing between its ends.
+fn first_gap_on(nav: &Nav, way: &[Region], wanted: (Region, Region)) -> (Region, Region) {
+    if way.len() < 3 {
         return wanted;
     }
-    let stone = |island: u8| (usize::from(island) < layout.stones.len()).then_some(Region::Stone(island));
-    match wanted {
-        (Region::Middle, Region::Sapphire(island)) => match stone(island) {
-            Some(stone) if nav.joined(Region::Middle, stone) => (stone, wanted.1),
-            Some(stone) => (Region::Middle, stone),
-            None => wanted,
-        },
-        (Region::Sapphire(island), Region::Middle) => match stone(island) {
-            Some(stone) if nav.joined(wanted.0, stone) => (stone, Region::Middle),
-            Some(stone) => (wanted.0, stone),
-            None => wanted,
-        },
-        (Region::Team(team), Region::Middle) => {
-            let landing = Region::Landing(team);
-            if nav.joined(wanted.0, landing) { (landing, Region::Middle) } else { (wanted.0, landing) }
-        }
-        (Region::Middle, Region::Team(team)) => {
-            let landing = Region::Landing(team);
-            if nav.joined(Region::Middle, landing) { (landing, wanted.1) } else { (Region::Middle, landing) }
-        }
-        _ => wanted,
+    let pairs = || way.windows(2).map(|pair| (pair[0], pair[1]));
+    pairs().find(|&(a, b)| !nav.joined(a, b)).or_else(|| pairs().last()).unwrap_or(wanted)
+}
+
+/// The lands on the way from `from` out toward the middle of the map
+/// `to`, [`Region::Middle`], both ends among them, where `layout` has
+/// any between the two ([`way_on`]); none for any other two, nor from
+/// the middle outward, which is the same way back.
+fn lands_between(layout: &Layout, from: Region, to: Region) -> Option<Vec<Region>> {
+    if to != Region::Middle {
+        return None;
     }
+    // The row from a smaller island inward: Mars's landing with a rock on
+    // it, the volcano's three small islands.
+    let row = |island: u8| -> Vec<Region> {
+        let island = island % 4;
+        if usize::from(island) < layout.stones.len() {
+            vec![Region::Stone(island)]
+        } else {
+            let each = layout.chains.len() / 4;
+            (0..each as u8).map(|place| Region::Chain(island * each as u8 + place)).collect()
+        }
+    };
+    let mut way = vec![from];
+    match from {
+        Region::Team(team) => way.extend(layout.landing(usize::from(team)).map(|_| Region::Landing(team))),
+        Region::Sapphire(island) => way.extend(row(island)),
+        Region::Chain(place) if !layout.chains.is_empty() => {
+            let each = (layout.chains.len() / 4).max(1) as u8;
+            way.extend(row(place / each).into_iter().filter(|land| matches!(land, Region::Chain(other) if *other > place)));
+        }
+        _ => return None,
+    }
+    way.push(to);
+    Some(way)
 }
 
 /// The land the amethyst pad in the very middle of the map stands on: the
@@ -9537,8 +9676,24 @@ fn core_land(layout: &Layout) -> Region {
 /// between two of the ring's arcs, out from the corner of the arc on the
 /// team's own side, the nearest the step's point comes to the ring: 14
 /// m of void or so ([`step_corner`]; mine).
+///
+/// And to or from one of the volcano's small islands, three or four
+/// metres from its middle to its shore, no further to one side of the
+/// line between the two than [`SMALL_LAND_ASIDE`]; its islands half way,
+/// [`HALFWAY_ASIDE`] (since later on 2026-12-14; mine): further aside
+/// the line would miss the island, or leave it by its very edge.
 fn span_between(grid: &Grid, team: u8, from: Region, to: Region, aside: f32) -> Option<Span> {
-    let side = grid.layout().islands[usize::from(team) % ARENA_TEAMS];
+    let layout = grid.layout();
+    let side = layout.islands[usize::from(team) % ARENA_TEAMS];
+    let small = |land: Region| match land {
+        Region::Chain(_) => Some(SMALL_LAND_ASIDE),
+        Region::Landing(_) if layout.landings.is_none() => Some(HALFWAY_ASIDE),
+        _ => None,
+    };
+    let aside = match small(from).into_iter().chain(small(to)).min_by(f32::total_cmp) {
+        Some(most) => aside.clamp(-most, most),
+        None => aside,
+    };
     match (from, to) {
         (Region::Middle, Region::Core) => grid.span_on(from, to, side, Vec2::ZERO, aside),
         (Region::Core, Region::Middle) => grid.span_on(from, to, Vec2::ZERO, side, aside),
@@ -9547,6 +9702,13 @@ fn span_between(grid: &Grid, team: u8, from: Region, to: Region, aside: f32) -> 
         _ => grid.span(from, to, aside),
     }
 }
+
+/// How far to one side of the line between two lands a bridge to or from
+/// one of the volcano's small islands is laid at the most
+/// ([`span_between`]), in metres; and one to or from one of its islands
+/// half way. Mine.
+const SMALL_LAND_ASIDE: f32 = 1.1;
+const HALFWAY_ASIDE: f32 = 2.2;
 
 /// Where on the ring round the void a bridge to the stone step `step` goes
 /// out from, for `team` ([`span_between`]): on the arc toward its island

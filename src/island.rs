@@ -97,6 +97,15 @@ const STEEPEST_FLOOR: f32 = 0.643;
 /// drawn with the sea's material, whatever it looked like in Blender, and is
 /// left out of what players stand on and bump into.
 pub(crate) const WATER_MATERIAL: &str = "water";
+/// What a map's lava is called in Blender (since 2026-12-14, Hajun's third
+/// map of Bridge Wars, `pvptownmap3.glb`, whose crater has it). A part with
+/// this material is drawn as he made it and is left out of what players
+/// stand on and bump into, as water is: whoever goes into it is dead
+/// (`roundtown_net::bridge_wars::lava_under`), and a floor of it 5.5 m
+/// down a pit with sheer walls would be somewhere to stand, and to be
+/// thrown things onto, with no way out. Mine, he having said nothing of
+/// what it does.
+pub(crate) const LAVA_MATERIAL: &str = "lava";
 
 /// Whether a material called `name` is the one called `wanted`, or a copy of
 /// it, as Blender names one brought in from another file that has its own:
@@ -121,13 +130,15 @@ use roundtown_net::ArenaMap;
 /// go with it. Not Blend In's, which is the town's own model, loaded once
 /// for the town, and is drawn with the town's own scenery ([`scenery`]).
 /// Both of Bridge Wars' maps (since later on 2026-12-11, [`ArenaMap`]), each
-/// game on one, kept apart as every island is, by its venue.
-pub(crate) const LOADED: [Venue; 8] = [
+/// game on one, kept apart as every island is, by its venue; all three
+/// since later on 2026-12-14.
+pub(crate) const LOADED: [Venue; 9] = [
     Venue::Town,
     Venue::Home,
     Venue::Lobby,
     Venue::Arena(ArenaMap::Town),
     Venue::Arena(ArenaMap::Mars),
+    Venue::Arena(ArenaMap::Volcano),
     Venue::KnockOff,
     Venue::BridgeRace,
     Venue::LastStand,
@@ -136,8 +147,9 @@ pub(crate) const LOADED: [Venue; 8] = [
 /// The model of `venue`, under `assets/`: the town, `testhomemap.glb` for your
 /// home — the plain home with a room and a tall wall in it, to try the camera
 /// against — for every plot a copy of the plain home, without the room
-/// yours has, Bridge Wars' two maps (`arena`; Hajun's second,
-/// `pvptownmap2.glb`, Mars, since later on 2026-12-11), and each of the four
+/// yours has, Bridge Wars' maps (`arena`; Hajun's second,
+/// `pvptownmap2.glb`, Mars, since later on 2026-12-11; his third,
+/// `pvptownmap3.glb`, the volcano, since later on 2026-12-14), and each of the four
 /// games' of 2026-11-18. Blend In's is the town's: [`Islands`] keeps the
 /// shape of each model, so that Blend In's is the town's, with nothing more
 /// to it.
@@ -149,6 +161,7 @@ pub(crate) fn model(venue: Venue) -> &'static str {
         Venue::Lobby => "lobbymap.glb",
         Venue::Arena(ArenaMap::Town) => "pvptownmap.glb",
         Venue::Arena(ArenaMap::Mars) => "pvptownmap2.glb",
+        Venue::Arena(ArenaMap::Volcano) => "pvptownmap3.glb",
         Venue::KnockOff => "iceisland.glb",
         Venue::BridgeRace => "bridgeracemap.glb",
         Venue::LastStand => "laststandmap.glb",
@@ -550,7 +563,9 @@ fn read_island(
                 .insert((MeshMaterial3d(water.material.clone()), NotShadowCaster, sky::DrawnFirst));
             continue;
         }
-        if known || skinned {
+        // (Lava is drawn as the model has it, and is nothing to stand
+        // on: [`LAVA_MATERIAL`].)
+        if known || skinned || material.is_some_and(|name| is_material(&name.0, LAVA_MATERIAL)) {
             continue;
         }
         let read = meshes
@@ -1298,15 +1313,16 @@ mod venue_tests {
 
     use super::*;
 
-    /// `venue`'s map as the game stands it ([`lift`]): its land, every mesh but the bodies'
-    /// and the water, and its water alone.
+    /// `venue`'s map as the game stands it ([`lift`]): its land, every mesh but the bodies',
+    /// the water and the lava, and its water alone.
     fn map(venue: Venue) -> (Island, Island) {
         let parts = glb::read_venue(venue);
         let wet = |part: &glb::Part| part.material.as_deref().is_some_and(|name| is_material(name, WATER_MATERIAL));
+        let molten = |part: &glb::Part| part.material.as_deref().is_some_and(|name| is_material(name, LAVA_MATERIAL));
         let of = |wanted: bool| -> Vec<[Vec3; 3]> {
             parts
                 .iter()
-                .filter(|part| !part.skinned && wet(part) == wanted)
+                .filter(|part| !part.skinned && !molten(part) && wet(part) == wanted)
                 .flat_map(|part| part.triangles.iter().copied())
                 .collect()
         };
@@ -1363,6 +1379,8 @@ mod venue_tests {
                     // Mars, lifted as Bridge Race's is (since later on
                     // 2026-12-11).
                     Venue::Arena(ArenaMap::Mars) => (true, true, true, true),
+                    // And the volcano (since later on 2026-12-14).
+                    Venue::Arena(ArenaMap::Volcano) => (true, true, true, true),
                     Venue::BridgeRace => (true, true, true, true),
                     // In the sea since the evening of 2026-11-18.
                     Venue::LastStand => (false, true, true, false),
@@ -1377,6 +1395,7 @@ mod venue_tests {
         assert_eq!(bridge_race::LIFT, LAND_TOP_OF_THE_ISLANDS);
         assert_eq!(last_stand::LIFT, LAND_TOP_OF_THE_ISLANDS);
         assert_eq!(lift(Venue::Arena(ArenaMap::Mars)), LAND_TOP_OF_THE_ISLANDS);
+        assert_eq!(lift(Venue::Arena(ArenaMap::Volcano)), LAND_TOP_OF_THE_ISLANDS);
     }
 
     #[test]

@@ -46,6 +46,14 @@ committed and pushed, up to APK 94**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
+**Hajun's ask of the evening of 2026-12-14** (done in the night to the
+15th; **protocol 38 and `versionCode` 95 in the code: until the lines
+above say otherwise, no APK of it is built and the server is not
+deployed**; not seen on a phone, nobody has played on it): every game
+of Bridge Wars on one of three maps, a third each, his third among
+them, a volcano (`pvptownmap3.glb`), whose lava kills and which the
+computer's players play by leanings and jumps of its own
+(`docs/bridge-wars-map.md`, `docs/bridge-wars.md`). Before it,
 **Hajun's asks of later that afternoon** (APK 94, deployed, protocol 37
 still; **not seen on a phone, nobody has played against them**): the
 Lucky Box out of the Black Market, and the computer's players of Bridge
@@ -626,12 +634,13 @@ to try again.
 ## Maps and models
 
 - Maps are Blender models (`assets/*.glb`, `island::Venue` names them):
-  `roundtownmap.glb` the town, `pvptownmap.glb` and `pvptownmap2.glb`
-  Bridge Wars' two (`Venue::Arena(ArenaMap)`), `lobbymap.glb`
+  `roundtownmap.glb` the town, `pvptownmap.glb`, `pvptownmap2.glb` and
+  `pvptownmap3.glb` Bridge Wars' three (`Venue::Arena(ArenaMap)`),
+  `lobbymap.glb`
   and `homemap.glb` House Builder's, `testhomemap.glb` home, `iceisland.glb`
   Knock Off, `bridgeracemap.glb` Bridge Race, `laststandmap.glb` Last Stand
-  (these two, and Mars, stood 0.25 m up as they load, to Bridge Wars'
-  heights: `island::lift`); Blend In is played on the town's
+  (these two, Mars and the volcano stood 0.25 m up as they load, to
+  Bridge Wars' heights: `island::lift`); Blend In is played on the town's
   (`island::Scenery`).
   `src/island.rs`
   reads every triangle of each; nothing is kept by hand. All are loaded at
@@ -646,17 +655,21 @@ to try again.
   thinner than 0.25 m can be walked through. A body steps up anything
   under half a metre (`LAND_STEP_UP` 0.495); half a metre takes a jump.
 - Water is a part whose material is called `water`; a material named with
-  `.001` after it is the same material. A part with no material loads near
+  `.001` after it is the same material. **Lava is one called `lava`**
+  (since 2026-12-15, Bridge Wars' volcano; `island::LAVA_MATERIAL`):
+  drawn, and nothing to stand on or bump into, as water; where it is and
+  how high is the map's `Layout::lava`, and whoever is a metre under its
+  top is dead. A part with no material loads near
   black. Skinned meshes are not land. Where a map has nothing underfoot
   there is sea (`WATER_Y`), but under Bridge Wars' and Bridge Race's,
   which have the void (`island::bottomless`).
 - Export with Apply Modifiers (arrays and mirrors come out as one piece
   otherwise). A texture in a `.glb` needs Bevy's feature for its format
   (`jpeg` is on).
-- After a new export of either of Bridge Wars' maps: its `Layout` in
-  `shared/` has to agree with it (tests read both maps), the bots' maps
+- After a new export of any of Bridge Wars' three maps: its `Layout` in
+  `shared/` has to agree with it (tests read each map), the bots' maps
   have to be baked again (`RT_BAKE_NAV=1 cargo test --lib nav_bake`:
-  `arena.nav` and `mars.nav`), and the server deployed. So too Bridge
+  `arena.nav`, `mars.nav` and `volcano.nav`), and the server deployed. So too Bridge
   Race's (`race_bake`) and the town's, whose grid is Blend In's crowd's
   (`blend_in_bake`), and the middles of whose plots
   are written for the server (`roundtown_net::land::HOMES`; a test of
@@ -1176,6 +1189,26 @@ and the game is as that file has it. The rules both sides play by are
   has where is its `roundtown_net::Layout` (`TOWN`, `MARS`), and how the
   computer's players play each its `bots::Tactics`
   (`docs/bridge-wars-map.md`, `docs/bridge-wars.md`).
+- **Since the night of 2026-12-14 to 15 there are three, a third of the
+  games on each** (Hajun's: "adding pvptownmap3.glb to the bridgewars
+  random map selection, and making this map specific bot tweaks";
+  `RT_ARENA_MAP=town|mars|volcano`): **the volcano** (his
+  `pvptownmap3.glb`; `ArenaMap::Volcano`, `Layout::VOLCANO`, the name
+  mine and said nowhere on the screen): the teams' islands 94 m out on
+  the axes, an island half way in from each, beside each a smaller
+  island with its sapphire and from that a row of three small islands
+  curving in; the middle a crater of lava with land round it, cut by
+  eight channels of lava into eight pieces, four of them with an
+  amethyst pad; in the lava eight pillars and an island with the fifth
+  pad and the black stall; no buses. **Lava is no ground and kills**, a
+  metre under its top, as the void does (`Layout::lava`,
+  `bridge_wars::lava_under`; mine). **The channels and the pillars are
+  jumps the map has of its own** (`Layout::leaps`, `Nav::hops`): the
+  computer's players jump them, and bridge the void and, half the
+  teams, the way in to the island in the lava (`Tactics::VOLCANO`,
+  `Plan::middle_by_chain`); zombies, a Knight, a Graveyard's zombies and
+  an RC car do not cross lava. Not seen on a phone; nobody has played
+  on it but the computer.
 - **Winning**: each island has its team's anchor. With it standing, the dead
   come back in 4 s; with it broken, they are out. Left alone 10 s it mends
   to whole over 5 s (`bridge_wars::Wards`, since later on 2026-11-30). The last team with anyone
@@ -1381,7 +1414,8 @@ and the game is as that file has it. The rules both sides play by are
 - **The Black Market** (since 2026-12-13, Hajun's;
   `docs/black-market/README.md` and the files beside it; **not seen on a
   phone, nobody has played it**): a third stand, black, near the middle
-  of each map (on the island in the void; on Mars under the dome;
+  of each map (on the island in the void; on Mars under the dome; on
+  the volcano on the island in the lava;
   `Layout::black_market`), opened as the other two are, selling **four
   things thrown for each game** out of eight (of nine until 2026-12-14,
   when Hajun had the Lucky Box taken out, "i think that doesnt add much

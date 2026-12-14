@@ -87,8 +87,12 @@ const TAKER_WITHIN: f32 = 3.5;
 /// What came of it in one game.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Told {
-    /// Whether it was played on Mars.
+    /// Whether it was played on Mars, and what its map is called
+    /// (`ArenaMap::name`: the volcano's games, since later on 2026-12-14,
+    /// are told as the town's are, under their own name, what is said of
+    /// the road and the street being the town's alone).
     pub(super) mars: bool,
+    pub(super) map: &'static str,
     /// Seconds standing before the anchors break, by role (the keeper's
     /// first, the one that goes out's second), and of those, by where
     /// ([`PLACES`]).
@@ -159,6 +163,7 @@ impl Watch {
     /// As the game begins.
     pub(super) fn new(game: &Game, told: &mut Told) -> Self {
         told.mars = game.map == ArenaMap::Mars;
+        told.map = game.map.name();
         Self {
             lying: std::array::from_fn(|pad| game.mint.held(FIRST_AMETHYST + pad)),
             held: std::array::from_fn(|seat| game.purses[seat][Item::Amethyst.index()]),
@@ -309,12 +314,12 @@ fn share(part: f32, whole: f32) -> f32 {
 
 /// Says what came of it over `games`, map by map.
 pub(super) fn tell(games: &[&Told]) {
-    for mars in [false, true] {
-        let games: Vec<&Told> = games.iter().copied().filter(|game| game.mars == mars).collect();
+    for map in ArenaMap::ALL.map(ArenaMap::name) {
+        let games: Vec<&Told> = games.iter().copied().filter(|game| game.map == map).collect();
         if games.is_empty() {
             continue;
         }
-        let map = if mars { "mars" } else { "town" };
+        let mars = games[0].mars;
         let count = games.len() as f32;
         let alive: [f32; 2] = std::array::from_fn(|role| games.iter().map(|game| game.alive[role]).sum());
         let at: [[f32; PLACES]; 2] = std::array::from_fn(|role| std::array::from_fn(|place| games.iter().map(|game| game.at[role][place]).sum()));

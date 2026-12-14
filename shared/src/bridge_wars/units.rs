@@ -299,6 +299,23 @@ impl Units {
         }
     }
 
+    /// Whoever of the units is lower than `under` has it where it stands
+    /// has fallen out of the world too, as one under the void has
+    /// ([`Units::tick`]), by whoever hit it last: into the volcano's lava
+    /// ([`lava_under`](super::lava_under); since 2026-12-14), a host's
+    /// to ask after its tick.
+    pub fn take_under(&mut self, under: impl Fn(Vec2) -> Option<f32>) {
+        let fallen: Vec<(u32, Option<usize>)> = self
+            .units
+            .iter()
+            .filter(|unit| under(unit.body.at.xz()).is_some_and(|low| unit.body.at.y < low))
+            .map(|unit| (unit.id, unit.last_hit.map(|(by, _)| usize::from(by))))
+            .collect();
+        for (id, by) in fallen {
+            self.end(id, UnitEnd::Fell, by);
+        }
+    }
+
     /// A frame of a walking unit's mind, `dt` seconds of it, over `nav`:
     /// walked by `walk`, metres a second across the ground, as a body is
     /// ([`Body::step`]); lying down, it walks nowhere and nothing carries
