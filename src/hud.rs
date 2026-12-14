@@ -97,6 +97,9 @@ use crate::safe::{KeepsClear, RightRoom, StepsIn};
 use crate::signup::Signup;
 use crate::ui::{UiChanged, ui};
 
+// The Black Market's nine pictures (since 2026-12-13), each its own.
+mod black;
+
 pub(crate) const COIN_ICON: &str = "coin.png";
 /// How much of its picture's width the coin itself takes: Hajun's
 /// `assets/coin.png` is 512 across, and the coin in it 459, with clear
@@ -1471,9 +1474,10 @@ fn show_resources(
 /// 2026-11-14, `utility::slot_shown`; it was there empty until then). The
 /// buttons' disc with a faint rim, and on it the picture of what was
 /// bought for it at the item shop, how many of it in its corner, and
-/// over it, while a potion lasts, how long it still does. `utility` fills
-/// it in, shows it and takes its presses: a press for a potion, a hold
-/// and a drag for what is aimed.
+/// over it, while a potion lasts, how long it still does; and, while what
+/// is on it is aimed, four short marks on its rim ([`slot_tick`]).
+/// `utility` fills it in, shows it and takes its presses: a press for a
+/// potion, a hold and a drag for what is aimed.
 pub(crate) fn utility_slot(slot: usize, place: Node) -> impl Bundle {
     let colours = ui().colours;
     // The time over the second button stands a quarter of the button to
@@ -1498,6 +1502,11 @@ pub(crate) fn utility_slot(slot: usize, place: Node) -> impl Bundle {
         BackgroundColor(colours.hud.button),
         BorderColor::all(colours.arena.slot_rim),
         children![
+            // Under the picture and the count, should either reach them.
+            slot_tick(slot, Rim::Top),
+            slot_tick(slot, Rim::Bottom),
+            slot_tick(slot, Rim::Left),
+            slot_tick(slot, Rim::Right),
             (
                 UtilityPicture(slot),
                 ImageNode::default(),
@@ -1535,11 +1544,66 @@ pub(crate) fn utility_slot(slot: usize, place: Node) -> impl Bundle {
     )
 }
 
+/// Which side of a button's rim a mark is on ([`slot_tick`]).
+#[derive(Clone, Copy)]
+enum Rim {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+/// One of the four short marks on the rim of a button for things to use,
+/// top, bottom, left and right, as a sight has (since 2026-12-13, Hajun:
+/// "i think the drag button vs tap button are indistinguishable. i want it
+/// so its visually intuitive if an item is a drag button or a tap button",
+/// and of the pictures of four ways, "i like just #2. aim ticks"): shown
+/// while what is on the button is aimed, held and dragged, and not while
+/// it is a potion, pressed (`utility::show_ticks`). Each goes in from the
+/// inside of the rim, across its middle, in `colours.arena.slot_tick`.
+fn slot_tick(slot: usize, rim: Rim) -> impl Bundle {
+    let across = matches!(rim, Rim::Left | Rim::Right);
+    let (width, height) = if across { (SLOT_TICK_LONG, SLOT_TICK_WIDE) } else { (SLOT_TICK_WIDE, SLOT_TICK_LONG) };
+    let (half_way, back) = (Val::Percent(50.0), Val::VMin(-SLOT_TICK_WIDE * 0.5));
+    let mut node = Node {
+        position_type: PositionType::Absolute,
+        width: Val::VMin(width),
+        height: Val::VMin(height),
+        ..default()
+    };
+    match rim {
+        Rim::Top | Rim::Bottom => {
+            node.left = half_way;
+            node.margin = UiRect::left(back);
+        }
+        Rim::Left | Rim::Right => {
+            node.top = half_way;
+            node.margin = UiRect::top(back);
+        }
+    }
+    match rim {
+        Rim::Top => node.top = Val::ZERO,
+        Rim::Bottom => node.bottom = Val::ZERO,
+        Rim::Left => node.left = Val::ZERO,
+        Rim::Right => node.right = Val::ZERO,
+    }
+    (
+        UtilityTick(slot),
+        node,
+        BackgroundColor(ui().colours.arena.slot_tick),
+        Visibility::Hidden,
+        Pickable::IGNORE,
+    )
+}
+
 /// One of Bridge Wars' buttons for things to use ([`utility_slot`]), its
-/// picture, the count in its corner and the time over it, each by which
-/// button it is, from 0, the second button (`Kit::slots`).
+/// picture, the count in its corner, the time over it and the marks on
+/// its rim, each by which button it is, from 0, the second button
+/// (`Kit::slots`).
 #[derive(Component)]
 pub(crate) struct UtilitySlot(pub(crate) usize);
+#[derive(Component)]
+pub(crate) struct UtilityTick(pub(crate) usize);
 #[derive(Component)]
 pub(crate) struct UtilityPicture(pub(crate) usize);
 #[derive(Component)]
@@ -1560,6 +1624,12 @@ const UTILITY_TIMER_TEXT: f32 = 3.0;
 /// How far to the right of its button's middle the time over the second
 /// button stands, as a share of the button ([`utility_slot`]).
 const UTILITY_TIMER_LEAN: f32 = 25.0;
+/// The marks on the rim of a button with something aimed on it
+/// ([`slot_tick`]): how far each goes in from the rim, and how wide it
+/// is, in shares of the short side, on a button of [`ACTION_BUTTON`]
+/// (mine: a sixth of the way to its middle, about as wide as its rim).
+const SLOT_TICK_LONG: f32 = 2.4;
+const SLOT_TICK_WIDE: f32 = 0.5;
 
 /// The town's buttons, as Hajun sketched them (`assets/UIbuttonlayout.jpg`,
 /// 2026-10-31): the bar across the top, and the box round the jump button.
@@ -2769,11 +2839,32 @@ pub(crate) enum Picture {
     /// Bridge Wars' sentry, seen from its side (since 2026-12-12,
     /// `sentry`).
     Sentry,
+    // The Black Market's nine (since 2026-12-13), each drawn in a function
+    // of its own (`hud/black.rs`).
+    /// Ground Slam: a fist coming down on a cracked ring.
+    Slam,
+    /// RC Bomb: a small car with its aerial.
+    RcBomb,
+    /// Sleep Dart: a dart.
+    Dart,
+    /// EMP: a pulse ring with a bolt in it.
+    Emp,
+    /// Graveyard: a gravestone.
+    Graveyard,
+    /// Knight: a knight's helmet.
+    Knight,
+    /// Giant Potion: a round flask, bigger than the potions', with an
+    /// arrow up.
+    Giant,
+    /// Lucky Box: a box with a question mark.
+    LuckyBox,
+    /// Life Grip: a hand reaching out of a spiral.
+    Grip,
 }
 
 impl Picture {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) const ALL: [Picture; 20] = [
+    pub(crate) const ALL: [Picture; 29] = [
         Picture::Plank,
         Picture::Sword,
         Picture::Shield,
@@ -2794,6 +2885,15 @@ impl Picture {
         Picture::Clover,
         Picture::Snare,
         Picture::Sentry,
+        Picture::Slam,
+        Picture::RcBomb,
+        Picture::Dart,
+        Picture::Emp,
+        Picture::Graveyard,
+        Picture::Knight,
+        Picture::Giant,
+        Picture::LuckyBox,
+        Picture::Grip,
     ];
 
     /// Whether it is drawn in colours of its own out of the file
@@ -2806,6 +2906,16 @@ impl Picture {
     /// The picture, drawn.
     pub(crate) fn image(self) -> Image {
         match self {
+            // The Black Market's (since 2026-12-13), each its own.
+            Picture::Slam => black::slam(),
+            Picture::RcBomb => black::rc(),
+            Picture::Dart => black::dart(),
+            Picture::Emp => black::emp(),
+            Picture::Graveyard => black::graveyard(),
+            Picture::Knight => black::knight(),
+            Picture::Giant => black::giant(),
+            Picture::LuckyBox => black::lucky(),
+            Picture::Grip => black::grip(),
             Picture::Plank => plank(),
             Picture::Sword => sword(),
             Picture::Shield => drawn(shield_distance),

@@ -27,6 +27,7 @@ use crate::hud::{self, Picture, Pictures};
 use crate::island::Venue;
 use crate::ui::{UiChanged, ui};
 use crate::{Dead, Player, Team, ThirdPersonCamera, WalkCycle};
+use roundtown_net::UnitSeen;
 
 /// Sizes, as shares of the short side of the screen: how big the arrow
 /// is, how far out from you its middle is (about two metres of the map,
@@ -57,11 +58,12 @@ const ARROW_FROM: f32 = 3.0;
 const SLACK: f32 = 0.75;
 
 /// The arrow; the words by it; and of those, whose name it is, and how far
-/// off they are.
+/// off they are. (The arrow and the words are put away while you drive an
+/// RC Bomb's car, `arena::black::rc`.)
 #[derive(Component)]
-struct Needle;
+pub(crate) struct Needle;
 #[derive(Component)]
-struct Words;
+pub(crate) struct Words;
 #[derive(Component)]
 struct Whose;
 #[derive(Component)]
@@ -160,6 +162,12 @@ fn past(way: Vec2, size: Vec2) -> f32 {
     0.5 * (way.x.abs() * size.x + way.y.abs() * size.y)
 }
 
+/// Whom the compass may point at: every body but yours that walks, and
+/// none that is a unit (`UnitSeen`: a Knight, a ghoul), which is nobody's
+/// seat and no player (since 2026-12-14; Hajun's "the nearest nonteammate
+/// player", and a Graveyard's ghouls took the arrow until then).
+type Tracked = (With<WalkCycle>, Without<Player>, Without<UnitSeen>);
+
 /// Whether what is shown only of someone `from` metres off or further is
 /// shown of someone `away`: from there while it is `shown`, and from
 /// [`SLACK`] further once it is not.
@@ -176,7 +184,7 @@ fn point(
     fighting: Res<Fighting>,
     outfit: Res<Outfit>,
     me: Query<(&Transform, &Venue, Option<&Team>, Has<Dead>), With<Player>>,
-    others: Query<(&Transform, &Venue, &Team, &Name, Has<Dead>, Has<Zombie>, Option<&Wears>), (With<WalkCycle>, Without<Player>)>,
+    others: Query<(&Transform, &Venue, &Team, &Name, Has<Dead>, Has<Zombie>, Option<&Wears>), Tracked>,
     cameras: Query<(&Camera, &Transform), With<ThirdPersonCamera>>,
     windows: Query<&Window>,
     mut needles: Query<(&mut Visibility, &mut UiTransform, &ComputedNode), (With<Needle>, Without<Words>)>,
@@ -294,6 +302,26 @@ mod tests {
         // Whole metres.
         assert_eq!(metres(122.6), "123m");
         assert_eq!(metres(0.2), "0m");
+    }
+
+    #[test]
+    fn a_unit_is_no_player_for_the_compass_to_point_at() {
+        let mut world = World::new();
+        let player = world.spawn((WalkCycle::default(), Team(1), Transform::default())).id();
+        let knight = UnitSeen {
+            id: 1,
+            kind: roundtown_net::bridge_wars::units::UnitKind::Knight,
+            owner: 1,
+            health: 80.0,
+            full: 80.0,
+            down: None,
+            unseen: false,
+            giant: false,
+        };
+        world.spawn((WalkCycle::default(), Team(1), Transform::default(), knight));
+        world.spawn((WalkCycle::default(), Team(0), Transform::default(), Player));
+        let mut tracked = world.query_filtered::<Entity, Tracked>();
+        assert_eq!(tracked.iter(&world).collect::<Vec<_>>(), vec![player]);
     }
 
     #[test]

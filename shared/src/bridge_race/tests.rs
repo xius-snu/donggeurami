@@ -513,12 +513,15 @@ fn the_computer_plays_whole_races_close_varied_and_not_too_long() {
         // 2026-11-18, when a stick came to bring the whole of a bridge down
         // after its blast, and one against one, seed 167, a player stood
         // 2.5 s at the edge of a blast's hole mid-bridge, 75 planks coming
-        // down in that race, and went on to win it.)
+        // down in that race, and went on to win it; twice in that race
+        // since 2026-12-13, when the falling came to set out sooner and
+        // faster, Hajun's sheet for Bridge Wars' dynamite, which Bridge
+        // Race's goes by. Mine to let be: Bridge Race's card is off.)
         let pinned = stories.iter().filter(|story| story.pinned > 0).count() as f32;
         assert!(pinned <= 0.01 * n, "{seats} seats: one of them was held fast in {pinned} of {n}");
         for story in &stories {
             let seed = story.seed;
-            assert!(story.pinned <= 1, "{seats} seats, seed {seed}: one of them was held fast {} times", story.pinned);
+            assert!(story.pinned <= 2, "{seats} seats, seed {seed}: one of them was held fast {} times", story.pinned);
             assert!(story.stalls <= 3, "{seats} seats, seed {seed}: got nowhere {} times", story.stalls);
             assert!(story.stuck < 8.0, "{seats} seats, seed {seed}: seat {} stood {} s with a way to walk, until {}", story.stuck_by.0, story.stuck, story.stuck_by.1);
             // Never a knock on a teammate.

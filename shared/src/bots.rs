@@ -23,15 +23,21 @@
 //! * [`Skill`]: every number of how hard they play, in one place.
 //! * [`mingle`]: what they do in the waiting room before any of that, each
 //!   as who it is.
+//! * `black` (since 2026-12-13): what they buy at the Black Market's stall,
+//!   how they use each of its nine things, and what they make of other
+//!   people's.
 
+mod black;
 pub mod mingle;
+
+pub use black::Tally;
 
 use bevy::math::{Vec2, Vec3, Vec3Swizzles};
 
 use crate::bridge_wars::{
     AIR_DRAG, BLIND_SIGHT, BOT_PUNCH_EVERY, BRIDGE_A_BUY, BUILDER_METRES, BUS_HALF_LENGTH, BUS_HALF_WIDTH, BUS_SPEED, BUSES,
     DRINK_SECS, DRINK_SLOW, DYNAMITE_FURTHEST, DYNAMITE_FUSE, DYNAMITE_NEAREST, DYNAMITE_RADIUS, FAST, LANES, Traffic,
-    crossing_at, FIREBALL_RANGE, FORGE_SPEED, ANCHOR_HEALTH, HURT_TIME, anchor_most,
+    stopped_for, STOPS_AT_CROSSINGS, FIREBALL_RANGE, FORGE_SPEED, ANCHOR_HEALTH, HURT_TIME, anchor_most,
     GROUND_DRAG, HUNT_RADIUS, KNOCK_BACK, KNOCK_UP, Laid, Mint, Outfits, REACH, RUN_SPEED, SPRINT_BONUS, builder_speed, interval,
     leap_speed, price, FIRST_AMETHYST, Placed, SENTRY_HIGH, SENTRY_RADIUS, SENTRY_REACH,
 };
@@ -421,12 +427,14 @@ const PAD_AGAIN: (f32, f32) = (6.0, 20.0);
 /// much time it keeps in hand over each plank on its way off, for one that
 /// minds the edge as most do, more for one that minds it more and less for
 /// one that does not ([`Temper::minds`]). Each thrown again every time:
-/// the falling begins 0.6 s after the blast and comes on at 6 m a second,
+/// the falling begins 0.2 s after the blast and comes on at 8 m a second,
 /// against a run of 10, and faster with every second until it is going at
-/// 12 (`bridge_wars::cascade_after`, since the night of 2026-11-15; at 6
-/// all the way until then), so most make it off a bridge to the middle
-/// from anywhere but beside the hole, and the slow and the careless now
-/// and then do not; and off a much longer one, from far along it, none.
+/// 16 (`bridge_wars::cascade_after`, Hajun's sheet since 2026-12-13; 0.6
+/// s, 6 and 12 from the night of 2026-11-15, and at 6 all the way until
+/// then), so none makes it off a bridge to the middle from beside the
+/// hole, most do from half way along it, and the slow and the careless
+/// now and then do not; and off a much longer one, from far along it,
+/// none.
 const FALL_WAKES: (f32, f32) = (0.15, 0.9);
 const FALL_SPARE: (f32, f32) = (0.1, 0.6);
 /// How far off what someone who died has dropped may lie for a bot to go
@@ -1168,6 +1176,13 @@ pub struct Plan {
     /// ([`Tactics::sapphire_from_home`]; since 2026-12-12, every team on
     /// Mars until then).
     pub sapphire_from_home: bool,
+    /// Whether its way in to the island in the void is a bridge to the
+    /// stone step on the side of the smaller island it goes for and a jump
+    /// from there, and not a bridge all the way: thrown for each team each
+    /// game, as likely as the map and who goes out of it have it
+    /// ([`Tactics::core_by_step`], [`Persona::bouncy`]; since 2026-12-14,
+    /// the town's alone).
+    pub core_by_step: bool,
 }
 
 impl Plan {
@@ -1180,6 +1195,7 @@ impl Plan {
         target: 0,
         core_from: (CORE_FROM.0 + CORE_FROM.1) * 0.5,
         sapphire_from_home: false,
+        core_by_step: false,
     };
 }
 
@@ -1236,6 +1252,16 @@ pub struct Tactics {
     /// How far to one side of a team's own way a second way in onto their
     /// island comes ashore, at the least and at the most, in metres.
     pub flank: (f32, f32),
+    /// How likely a team's way in to the island in the void is to be a
+    /// bridge to one of the stone steps round it and a jump from there
+    /// ([`Plan::core_by_step`]), before who goes out of it leans it one
+    /// way or the other: the town's since Hajun's last export of
+    /// 2026-12-13 (23:59: "adjust the bots strategy and etc accordingly
+    /// to this modified final map"), whose steps are a bridge of some 14 m
+    /// from the path round the void and a jump of 2 from the island,
+    /// where a bridge all the way in is 21.6 m; nothing on Mars, which
+    /// has no steps.
+    pub core_by_step: f32,
 }
 
 impl Tactics {
@@ -1245,6 +1271,10 @@ impl Tactics {
         sapphire_from_home: 0.0,
         schemes: [1.0; 3],
         flank: (6.5, 8.5),
+        // (Mine: about half, a third of a buy of bridge saved against a
+        // jump over the void with amethyst on the far side, which not
+        // everyone takes.)
+        core_by_step: 0.55,
     };
     /// Mars's ([`ArenaMap::Mars`]).
     pub const MARS: Tactics = Tactics {
@@ -1252,6 +1282,7 @@ impl Tactics {
         sapphire_from_home: 0.25,
         schemes: [1.6, 1.0, 0.0],
         flank: (4.0, 5.5),
+        core_by_step: 0.0,
     };
 
     /// How they play `map`.
@@ -1311,8 +1342,15 @@ pub struct Persona {
     /// how many kinds it carries, at the least and at the most. Which of
     /// them, and in what order it buys them, is thrown by these each life
     /// ([`Persona::loadout`]): the likeliest mostly first. (One kind a
-    /// life until then, there being one button.)
-    pub carries: [f32; 9],
+    /// life until then, there being one button.) **The Black Market's nine
+    /// after them since 2026-12-13** (Hajun: "update the bots to use these
+    /// accordingly too"; every leaning mine): Ground Slam, RC Bomb, Sleep
+    /// Dart, EMP, Graveyard, Knight, Giant Potion, Lucky Box and Life Grip,
+    /// each how likely it is to mean to buy that one at the stall in a
+    /// life in which the stall sells it (`black::wish`): a raider's knight
+    /// and slam, a keeper's grip and graveyard, a schemer's car and EMP, a
+    /// sneak's dart; no two kinds alike, and none carrying all nine.
+    pub carries: [f32; 18],
     pub pockets: [u8; 2],
     /// How much it is one for being out and about, from 0 to 1, when
     /// there is nothing it has to do: out over its team's bridges to look
@@ -1430,11 +1468,18 @@ impl Persona {
         // sentry coming after it, 2026-12-12; and the sentry's of all
         // nine.)
         let leaning = |kind: Utility| KINDS.iter().position(|other| *other == kind).map_or(0.0, |place| self.carries[place]);
-        let nine = self.carries.iter().sum::<f32>().max(1e-3);
+        let nine = self.carries[..9].iter().sum::<f32>().max(1e-3);
         let all = (nine - leaning(Utility::Sentry)).max(1e-3);
         let seven = (all - leaning(Utility::Snare)).max(1e-3);
         let before = (seven - leaning(Utility::Leap)).max(1e-3);
         let mut odds = self.carries;
+        // (None of the Black Market's nine here: what it would buy at the
+        // stall is thrown by itself, from this game's four, as it first
+        // thinks in a life (`black::wish`), so that these dice go as they
+        // went before there was a stall.)
+        for odd in &mut odds[9..] {
+            *odd = 0.0;
+        }
         // (One for coming at anchors unseen carries the potion for it the
         // oftener: [`Persona::sneaks`], since 2026-11-30.)
         odds[2] *= 1.0 + 1.5 * self.sneaks;
@@ -1480,9 +1525,13 @@ impl Persona {
         // to the island in the void its fraction (since 2026-12-11): a
         // roll of its own would have moved every roll after it. So too
         // which team a rush is at, and whether its way to a smaller
-        // island leaves from home (since 2026-12-12).
+        // island leaves from home (since 2026-12-12; Mars's), or its way
+        // in to the island in the void is over a stone step (since
+        // 2026-12-14; the town's, which has no other use for it): the
+        // bouncier the one that goes out, the likelier (mine).
         let sided = dice.roll() * 2.0;
         let aimed = dice.roll() * 3.0;
+        let by_step = (tactics.core_by_step * (0.6 + 0.8 * self.bouncy)).clamp(0.0, 0.95);
         Plan {
             opening,
             bridge_from,
@@ -1491,6 +1540,7 @@ impl Persona {
             target: ((team + 1 + aimed as usize % 3) % ARENA_TEAMS) as u8,
             core_from: CORE_FROM.0 + (CORE_FROM.1 - CORE_FROM.0) * sided.fract(),
             sapphire_from_home: aimed.fract() < tactics.sapphire_from_home,
+            core_by_step: aimed.fract() < by_step,
         }
     }
 }
@@ -1513,8 +1563,10 @@ fn more_pockets(competence: f32) -> i8 {
 }
 
 /// The kinds of thing there are to carry on a button, in the order a
-/// kind's leanings to them are written ([`Persona::carries`]).
-pub const KINDS: [Utility; 9] = [
+/// kind's leanings to them are written ([`Persona::carries`]): the Black
+/// Market's nine after the rest since 2026-12-13, each sold only where its
+/// stall sells it in a game ([`View::stock`]).
+pub const KINDS: [Utility; 18] = [
     Utility::Fireball,
     Utility::Speed,
     Utility::Invisibility,
@@ -1524,6 +1576,24 @@ pub const KINDS: [Utility; 9] = [
     Utility::Leap,
     Utility::Snare,
     Utility::Sentry,
+    // Ground Slam.
+    Utility::Slam,
+    // RC Bomb.
+    Utility::RcBomb,
+    // Sleep Dart.
+    Utility::Dart,
+    // EMP.
+    Utility::Emp,
+    // Graveyard.
+    Utility::Graveyard,
+    // Knight.
+    Utility::Knight,
+    // Giant Potion.
+    Utility::Giant,
+    // Lucky Box.
+    Utility::LuckyBox,
+    // Life Grip.
+    Utility::Grip,
 ];
 
 /// Which of `odds` comes up: each as likely as it is big.
@@ -1549,7 +1619,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.8, 0.05, 0.15],
         middle_from: 0.0,
         spends: [1.3, 0.6, 1.6, 0.5, 0.5, 0.9],
-        carries: [0.5, 0.35, 0.1, 0.05, 0.05, 0.3, 0.3, 0.1, 0.1],
+        carries: [
+            0.5, 0.35, 0.1, 0.05, 0.05, 0.3, 0.3, 0.1, 0.1,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.6, 0.25, 0.0, 0.1, 0.15, 0.35, 0.6, 0.45, 0.0,
+        ],
         roams: 0.8,
         zeal: 0.2,
         schemes: 0.3,
@@ -1578,7 +1653,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.7, 0.1, 0.2],
         middle_from: 60.0,
         spends: [0.9, 0.6, 1.8, 0.5, 0.5, 0.6],
-        carries: [0.15, 0.2, 0.6, 0.05, 0.1, 0.35, 0.25, 0.45, 0.2],
+        carries: [
+            0.15, 0.2, 0.6, 0.05, 0.1, 0.35, 0.25, 0.45, 0.2,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.2, 0.55, 0.45, 0.15, 0.35, 0.0, 0.25, 0.5, 0.0,
+        ],
         roams: 0.8,
         zeal: 0.0,
         schemes: 0.45,
@@ -1606,7 +1686,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.75, 0.05, 0.2],
         middle_from: 0.0,
         spends: [1.5, 1.0, 0.8, 1.1, 0.8, 1.5],
-        carries: [0.4, 0.4, 0.25, 0.15, 0.15, 0.15, 0.2, 0.1, 0.3],
+        carries: [
+            0.4, 0.4, 0.25, 0.15, 0.15, 0.15, 0.2, 0.1, 0.3,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.45, 0.2, 0.15, 0.5, 0.3, 0.6, 0.35, 0.0, 0.15,
+        ],
         roams: 0.5,
         zeal: 0.95,
         schemes: 0.5,
@@ -1634,7 +1719,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.35, 0.4, 0.25],
         middle_from: 90.0,
         spends: [1.0, 0.7, 1.5, 0.9, 0.7, 0.8],
-        carries: [0.45, 0.2, 0.3, 0.05, 0.3, 0.4, 0.35, 0.5, 0.35],
+        carries: [
+            0.45, 0.2, 0.3, 0.05, 0.3, 0.4, 0.35, 0.5, 0.35,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.25, 0.6, 0.4, 0.45, 0.5, 0.1, 0.0, 0.55, 0.1,
+        ],
         roams: 0.7,
         zeal: 0.3,
         schemes: 0.9,
@@ -1663,7 +1753,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.7, 0.1, 0.2],
         middle_from: 60.0,
         spends: [1.1, 1.1, 0.8, 1.2, 1.3, 1.3],
-        carries: [0.2, 0.3, 0.05, 0.45, 0.1, 0.05, 0.1, 0.15, 0.3],
+        carries: [
+            0.2, 0.3, 0.05, 0.45, 0.1, 0.05, 0.1, 0.15, 0.3,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.1, 0.0, 0.25, 0.2, 0.15, 0.45, 0.2, 0.15, 0.7,
+        ],
         roams: 0.5,
         zeal: 0.4,
         schemes: 0.3,
@@ -1691,7 +1786,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.55, 0.25, 0.2],
         middle_from: 45.0,
         spends: [0.9, 0.7, 1.5, 0.7, 0.7, 0.7],
-        carries: [0.2, 0.55, 0.2, 0.05, 0.1, 0.15, 0.6, 0.1, 0.05],
+        carries: [
+            0.2, 0.55, 0.2, 0.05, 0.1, 0.15, 0.6, 0.1, 0.05,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.5, 0.35, 0.2, 0.0, 0.1, 0.15, 0.4, 0.7, 0.25,
+        ],
         roams: 1.0,
         zeal: 0.1,
         schemes: 0.5,
@@ -1719,7 +1819,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.8, 0.05, 0.15],
         middle_from: 0.0,
         spends: [1.3, 1.2, 0.7, 1.0, 1.0, 1.2],
-        carries: [0.35, 0.25, 0.0, 0.4, 0.05, 0.1, 0.1, 0.0, 0.2],
+        carries: [
+            0.35, 0.25, 0.0, 0.4, 0.05, 0.1, 0.1, 0.0, 0.2,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.55, 0.1, 0.0, 0.35, 0.2, 0.55, 0.5, 0.0, 0.1,
+        ],
         roams: 0.5,
         zeal: 0.7,
         schemes: 0.1,
@@ -1748,7 +1853,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.65, 0.15, 0.2],
         middle_from: 120.0,
         spends: [1.0, 1.3, 0.9, 1.1, 1.6, 1.0],
-        carries: [0.1, 0.15, 0.05, 0.7, 0.1, 0.2, 0.05, 0.45, 0.55],
+        carries: [
+            0.1, 0.15, 0.05, 0.7, 0.1, 0.2, 0.05, 0.45, 0.55,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.0, 0.15, 0.3, 0.1, 0.55, 0.4, 0.0, 0.2, 0.65,
+        ],
         roams: 0.15,
         zeal: 0.2,
         schemes: 0.1,
@@ -1776,7 +1886,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.35, 0.25, 0.4],
         middle_from: 150.0,
         spends: [1.4, 1.3, 0.7, 1.6, 1.0, 1.4],
-        carries: [0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.2, 0.3, 0.3],
+        carries: [
+            0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.2, 0.3, 0.3,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.2, 0.45, 0.35, 0.6, 0.45, 0.4, 0.15, 0.0, 0.3,
+        ],
         roams: 0.35,
         zeal: 0.6,
         schemes: 0.7,
@@ -1805,7 +1920,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.3, 0.3, 0.4],
         middle_from: 180.0,
         spends: [0.9, 0.9, 1.3, 1.7, 1.1, 0.9],
-        carries: [0.4, 0.2, 0.25, 0.15, 0.45, 0.4, 0.3, 0.45, 0.5],
+        carries: [
+            0.4, 0.2, 0.25, 0.15, 0.45, 0.4, 0.3, 0.45, 0.5,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.0, 0.7, 0.3, 0.55, 0.6, 0.2, 0.0, 0.4, 0.2,
+        ],
         roams: 0.3,
         zeal: 0.3,
         schemes: 0.8,
@@ -1833,7 +1953,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.4, 0.4, 0.2],
         middle_from: 240.0,
         spends: [0.9, 1.3, 0.9, 1.1, 1.6, 0.8],
-        carries: [0.1, 0.1, 0.1, 0.7, 0.1, 0.3, 0.05, 0.55, 0.6],
+        carries: [
+            0.1, 0.1, 0.1, 0.7, 0.1, 0.3, 0.05, 0.55, 0.6,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.0, 0.2, 0.5, 0.25, 0.65, 0.35, 0.0, 0.1, 0.5,
+        ],
         roams: 0.2,
         zeal: 0.2,
         schemes: 0.2,
@@ -1861,7 +1986,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.3, 0.45, 0.25],
         middle_from: 300.0,
         spends: [0.7, 1.2, 1.0, 1.2, 1.3, 0.6],
-        carries: [0.05, 0.25, 0.3, 0.4, 0.1, 0.1, 0.2, 0.15, 0.25],
+        carries: [
+            0.05, 0.25, 0.3, 0.4, 0.1, 0.1, 0.2, 0.15, 0.25,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.0, 0.15, 0.65, 0.0, 0.1, 0.5, 0.0, 0.35, 0.55,
+        ],
         roams: 0.45,
         zeal: 0.0,
         schemes: 0.3,
@@ -1889,7 +2019,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.8, 0.05, 0.15],
         middle_from: 0.0,
         spends: [1.2, 1.3, 0.7, 1.2, 1.2, 1.0],
-        carries: [0.15, 0.1, 0.0, 0.75, 0.05, 0.05, 0.0, 0.0, 0.4],
+        carries: [
+            0.15, 0.1, 0.0, 0.75, 0.05, 0.05, 0.0, 0.0, 0.4,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.15, 0.0, 0.1, 0.2, 0.25, 0.65, 0.3, 0.0, 0.35,
+        ],
         roams: 0.25,
         zeal: 0.5,
         schemes: 0.0,
@@ -1918,7 +2053,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.1, 0.8, 0.1],
         middle_from: 420.0,
         spends: [0.8, 1.5, 0.9, 1.5, 1.7, 0.6],
-        carries: [0.05, 0.05, 0.0, 0.9, 0.3, 0.25, 0.05, 0.45, 0.6],
+        carries: [
+            0.05, 0.05, 0.0, 0.9, 0.3, 0.25, 0.05, 0.45, 0.6,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.0, 0.0, 0.4, 0.15, 0.5, 0.55, 0.0, 0.05, 0.8,
+        ],
         roams: 0.1,
         zeal: 0.1,
         schemes: 0.2,
@@ -1947,7 +2087,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.6, 0.2, 0.2],
         middle_from: 60.0,
         spends: [1.5, 0.8, 1.0, 0.7, 0.6, 0.9],
-        carries: [0.35, 0.35, 0.2, 0.1, 0.05, 0.15, 0.25, 0.1, 0.05],
+        carries: [
+            0.35, 0.35, 0.2, 0.1, 0.05, 0.15, 0.25, 0.1, 0.05,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.65, 0.1, 0.5, 0.15, 0.0, 0.0, 0.55, 0.2, 0.0,
+        ],
         roams: 0.85,
         zeal: 0.3,
         schemes: 0.4,
@@ -1976,7 +2121,12 @@ pub const PERSONAS: [Persona; 16] = [
         opening: [0.35, 0.45, 0.2],
         middle_from: 150.0,
         spends: [0.9, 1.0, 1.3, 0.9, 1.0, 0.7],
-        carries: [0.1, 0.4, 0.3, 0.2, 0.1, 0.1, 0.4, 0.1, 0.1],
+        carries: [
+            0.1, 0.4, 0.3, 0.2, 0.1, 0.1, 0.4, 0.1, 0.1,
+            // The Black Market's nine (since 2026-12-13, mine): slam, rc, dart,
+            // emp, graveyard, knight, giant, lucky, grip.
+            0.15, 0.3, 0.45, 0.0, 0.1, 0.25, 0.3, 0.6, 0.3,
+        ],
         roams: 0.95,
         zeal: 0.0,
         schemes: 0.3,
@@ -2519,6 +2669,11 @@ pub struct Bot {
     sentry_at: f32,
     smashing: Option<(u32, f32)>,
     sentries_minded: Vec<(u32, bool, f32)>,
+    /// Everything it has in mind of the Black Market's (since 2026-12-13,
+    /// `black::Mind`): what it would buy at the stall this life, when it
+    /// may next use one of its things, the units and sleepers it has made
+    /// up its mind about.
+    black: black::Mind,
 }
 
 impl Bot {
@@ -2673,6 +2828,7 @@ impl Bot {
             sentry_at: 0.0,
             smashing: None,
             sentries_minded: Vec::new(),
+            black: black::Mind::default(),
         }
     }
 
@@ -2925,6 +3081,23 @@ pub struct Seen {
     pub health: f32,
     pub flat: bool,
     pub held: Option<Vec3>,
+    /// Lying flat ([`Seen::flat`]) asleep, a Sleep Dart having put them so
+    /// (since 2026-12-13, [`crate::bridge_wars::Down::Asleep`]): the first
+    /// blow wakes them. And how long they lie yet, however they lie, in
+    /// seconds, as the game has it: nothing where the game does not say
+    /// (then as long as a bus leaves someone, from when they were first
+    /// seen so, [`Squad::mind_downed`]).
+    pub asleep: bool,
+    pub up_in: f32,
+}
+
+/// An EMP's ring as the bots see one (since 2026-12-13, the Black Market's
+/// EMP): who pressed it, by seat, whom it rides, and how long it still
+/// lasts, in seconds. Everyone sees every ring.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Pulse {
+    pub seat: u8,
+    pub left: f32,
 }
 
 /// The game as the bots see it, for one frame.
@@ -2953,6 +3126,22 @@ pub struct View<'a> {
     /// 2026-12-12, [`crate::bridge_wars::Sentries::placed`]): always seen
     /// by everyone (Hajun: "it should always be visible").
     pub sentries: &'a [Placed],
+    /// The four things the Black Market sells this game (since
+    /// 2026-12-13, [`crate::bridge_wars::black::stock`]), none with no
+    /// stall: what a bot may buy there, of what it would carry
+    /// (`black::wish`).
+    pub stock: Option<crate::bridge_wars::black::Stock>,
+    /// Every unit of the game, whoever's (since 2026-12-13,
+    /// [`crate::bridge_wars::units::Units::all`]): knights, Graveyard's
+    /// zombies and RC cars, none of them a seat. A bot goes by those it
+    /// sees (`black::mind_units`, `black::mind_cars`): not an unseen one,
+    /// nor one further off than it looks.
+    pub units: &'a [crate::bridge_wars::units::Unit],
+    /// Every EMP's ring there is, whoever's (since 2026-12-13, [`Pulse`]):
+    /// a ring is seen by everyone. For one whose own island a ring of
+    /// another team's has come onto, to go for whoever carries it, if it
+    /// is one for that (`black::mind_pulses`).
+    pub pulses: &'a [Pulse],
     /// The buses, as the game has them going this frame, and its clock
     /// (since 2026-11-16, [`Traffic`]): so that the bots mind the buses
     /// where the game has them. With none there are no buses to mind.
@@ -2984,6 +3173,27 @@ pub struct Order {
     pub smash: Option<u32>,
     /// This potion, off its button, is drunk.
     pub drink: Option<Utility>,
+    /// One of the Black Market's things used, aimed or at a press, as a
+    /// person's device asks it (since 2026-12-13, [`crate::Use::black`]):
+    /// the game hands it to that thing's own function, as it does what a
+    /// person asks (`black::mind_black`). The Giant Potion is drunk as any
+    /// potion is (`drink`).
+    pub black: Option<crate::Use>,
+    /// A punch at the unit of another team's with this number, thrown on
+    /// the run if `running` (since 2026-12-13: a Knight, a Graveyard's
+    /// zombie or an RC car, `black::mind_units`): landed by whoever runs
+    /// the game as a person's punch on one is
+    /// ([`crate::bridge_wars::units::Units::strike`]).
+    pub unit: Option<u32>,
+    /// How its RC Bomb's car is driven, while it has one out (since
+    /// 2026-12-13, [`crate::bridge_wars::black::rc::Drive`], the thing's
+    /// own word for it; `black::drive` fills it): toward the next point of
+    /// the car's way, or its bomb, now. None while it has no car out, or
+    /// has let go of its stick; the host steps the car by the last it was
+    /// told. (Until 2026-12-14 the brain had a word of its own beside
+    /// this, `Order::drive`, written before there was a car and carried
+    /// out by nobody: one name for one thing now.)
+    pub rc: Option<crate::bridge_wars::black::rc::Drive>,
     /// A Bridge Builder is sent off: one comes off its button. Its bridge
     /// comes as `rungs`, a frame at a time, as one the bot walks does.
     pub build: bool,
@@ -3062,6 +3272,20 @@ pub struct Squad {
     /// nobody the computer's players fight, only what they run from.
     undead: Vec<Vec3>,
     dice: Dice,
+    /// The dice of everything to do with the Black Market's things (since
+    /// 2026-12-13, `black`), apart from the game's own: a game in which
+    /// nobody of the computer's wants, holds or meets any of them throws
+    /// the game's dice exactly as it did before there were any. And where
+    /// a bot stands to buy at the stall, once found (`black::black_stand`:
+    /// nowhere, on a map with no clear ground by it).
+    black_dice: Dice,
+    stall: Option<Option<Vec2>>,
+    /// What they have done with the Black Market's things so far
+    /// ([`Squad::black_tally`]).
+    black_tally: Tally,
+    /// Whether they buy nothing at the stall in this game
+    /// ([`Squad::shun_the_stall`]).
+    shuns_the_stall: bool,
     /// The map the game is played on (since later on 2026-12-11), and
     /// how they play it ([`Tactics`]).
     map: ArenaMap,
@@ -3094,6 +3318,12 @@ impl Squad {
             watched_at: f32::NEG_INFINITY,
             flat_since: Vec::new(),
             undead: Vec::new(),
+            // (Dice of their own for the Black Market's things, thrown from
+            // the same seed and taking no throw from the game's.)
+            black_dice: Dice::new(seed ^ 0xB1AC_0A2C_E700_0009),
+            stall: None,
+            black_tally: Tally::default(),
+            shuns_the_stall: false,
             dice,
             map,
         }
@@ -3259,6 +3489,9 @@ impl Squad {
         bot.snare_ways = None;
         bot.smashing = None;
         bot.sentries_minded.clear();
+        // What it had in mind of the Black Market's went with what it held:
+        // what it would buy there is thrown again as it next thinks.
+        bot.black = black::Mind::default();
         if let Some(vigil) = &mut bot.vigil {
             vigil.stand = None;
         }
@@ -3271,6 +3504,39 @@ impl Squad {
         bot.path_to = None;
         bot.progress = (at.xz(), now);
         bot.think_at = now + self.dice.between(0.1, 0.6);
+    }
+
+    /// The bot in `seat` has been carried to `at` by something that is not
+    /// its own legs, its brain not stepped meanwhile (since 2026-12-13: its
+    /// teammate's Life Grip, `bridge_wars::black::grip`, and its own Ground
+    /// Slam, `bridge_wars::black::slam::Leap`, whose host puts it there
+    /// each frame it is in the air and once more where it comes down): it
+    /// stands there, facing `yaw`, nothing carrying it on, a jump or a
+    /// crossing it was making over, the bridge it was laying left as far as
+    /// it got, and it finds its way afresh from there to whatever it was
+    /// about, which it goes on with, thinking again at once. Whatever else
+    /// it has, its goal, its foe, what it holds, is as it was. (Both lanes
+    /// wrote one of these under this name; the integrator made them one at
+    /// the merge, this one, which lets go of all the other let go of.)
+    pub fn carried(&mut self, seat: usize, at: Vec3, yaw: f32, now: f32) {
+        let Some(bot) = self.bots.get_mut(seat).and_then(Option::as_mut) else {
+            return;
+        };
+        bot.body = Body::standing(at, yaw);
+        bot.laying = None;
+        bot.reel = None;
+        bot.reel_until = f32::NEG_INFINITY;
+        bot.face = None;
+        bot.leaping = None;
+        bot.cross = None;
+        bot.flight = None;
+        bot.marooned = None;
+        bot.steps_off = None;
+        bot.leapt_back = false;
+        bot.path.clear();
+        bot.path_to = None;
+        bot.progress = (at.xz(), now);
+        bot.think_at = now;
     }
 
     /// The bot in `seat` has died: the metres of bridge it had are gone
@@ -3516,6 +3782,9 @@ impl Squad {
             sticks: view.sticks,
             snares: view.snares,
             sentries: view.sentries,
+            stock: view.stock,
+            units: view.units,
+            pulses: view.pulses,
             traffic: view.traffic,
         };
         self.watch(view);
@@ -3546,9 +3815,18 @@ impl Squad {
         // again; and then it thinks afresh.
         if me.flat {
             bot.body.shove = Vec2::ZERO;
-            bot.body.lift = 0.0;
             if let Some(ground) = view.nav.ground(before) {
+                bot.body.lift = 0.0;
                 bot.body.at.y = ground;
+            } else if me.asleep {
+                // (Put to sleep in the air with nothing under it, a Sleep
+                // Dart's, since 2026-12-14: it falls, as anyone would. It
+                // hung there until it woke, and fell then: two of 100
+                // games on Mars, where the landings are jumped between.)
+                bot.body.lift = bot.body.lift.min(0.0) - FALL_GRAVITY * dt;
+                bot.body.at.y += bot.body.lift * dt;
+            } else {
+                bot.body.lift = 0.0;
             }
             bot.reel = None;
             bot.leaping = None;
@@ -3782,6 +4060,44 @@ impl Squad {
             .min_by(|a, b| a.distance_squared(here).total_cmp(&b.distance_squared(here)))
     }
 
+    /// Where on the land it stands a bot left with no way home, and no
+    /// jump home from where it stands ([`Squad::jump_home`]), could walk
+    /// to and jump from: of the places just in from the land's edge all
+    /// round it, out from its middle, the nearest from which a jump
+    /// outward comes down on ground it can walk home from, and which it
+    /// can walk to. None on planks, or with no such place.
+    ///
+    /// Since 2026-12-13, Hajun's export with the four rocks on Mars's
+    /// landings bigger (`roche .001` to `.004`, about 10 m across where
+    /// they were 6.5): a jump home is run at straight from where it
+    /// stands, and from behind a rock there is none, so that one knocked
+    /// onto a landing behind its rock stood out its patience and stepped
+    /// off it. A jump home was found from 77% of a landing's squares
+    /// before that export and from 67% after it; with the walk round
+    /// first, from all of them that can be walked out of. Mine.
+    fn launch_home(nav: &Nav, here: Vec2, home: Vec2, high: bool) -> Option<Vec2> {
+        let land = nav.grid().region(here)?;
+        let heart = nav.heart(land);
+        let reach = Self::reach_of_a_jump(RUN_SPEED, high);
+        (0..32)
+            .filter_map(|spoke| {
+                let way = Vec2::from_angle(spoke as f32 * std::f32::consts::TAU / 32.0);
+                // (In from as far as it looks, the last of the land on
+                // this side of its middle, half a metre in from that.)
+                let rim = (1..=(2.0 * JUMP_LOOKS) as usize)
+                    .rev()
+                    .map(|step| heart + way * step as f32 * 0.5)
+                    .find(|at| nav.grid().region(*at) == Some(land) && nav.walkable_at(*at))?;
+                let from = rim - way * 0.5;
+                if nav.grid().region(from) != Some(land) || !nav.walkable_at(from) || !nav.connected(here, from) {
+                    return None;
+                }
+                let (_, down) = nav.leap(from, from + way * (reach + 4.0), reach)?;
+                Self::reachable(nav, down, home).then_some(from)
+            })
+            .min_by(|a, b| a.distance_squared(here).total_cmp(&b.distance_squared(here)))
+    }
+
     /// Whether a bot at a run can get from `a` to `b`: walking, or walking
     /// and jumping one hole in a bridge on the way ([`Nav::crossing`]).
     fn reachable(nav: &Nav, a: Vec2, b: Vec2) -> bool {
@@ -3840,7 +4156,7 @@ impl Squad {
             return walk;
         }
         let kit = view.outfits.kit(bot.seat);
-        let pace = RUN_SPEED * if kit.fast(now) { FAST } else { 1.0 };
+        let pace = RUN_SPEED * if kit.fast(now) { FAST } else { 1.0 } * crate::bridge_wars::black::giant::pace(kit.giant(now));
         let mut flight = match bot.flight.take() {
             Some(flight) => flight,
             None => Flight {
@@ -3876,8 +4192,15 @@ impl Squad {
         bot.progress = (here, now);
         // The way off, looked for again as planks fall, and every so
         // often besides: it may have been knocked off the one it had.
+        // With no way off that leaves it the time in hand it would like,
+        // a run for it with none (since 2026-12-13, when the falling
+        // came to set out at 8 m a second 0.2 s after the blast, as
+        // Hajun's sheet has it: from beside the hole there is a quarter
+        // of a second in hand at a run, and one that would have had more
+        // stood looking for a jump and went down with the planks, where a
+        // person runs. Mine).
         if flight.cuts != nav.cuts || now - flight.asked > 0.3 {
-            flight.route = nav.escape(here, pace, flight.spare);
+            flight.route = nav.escape(here, pace, flight.spare).or_else(|| nav.escape(here, pace, 0.0));
             flight.cuts = nav.cuts;
             flight.asked = now;
         }
@@ -3940,6 +4263,10 @@ impl Squad {
     /// until the game was over, out of everyone's reach, and the game a
     /// draw). None with no stand it can get to.
     fn stand_for(&mut self, bot: &Bot, nav: &Nav, ware: Ware) -> Option<Vec2> {
+        // (What the Black Market sells, at its one stall: since 2026-12-13.)
+        if matches!(crate::bridge_wars::sold_at(ware), crate::bridge_wars::Shop::BlackMarket) {
+            return self.black_stand(nav, bot.body.at.xz());
+        }
         let here = bot.body.at.xz();
         let team = usize::from(arena_team(bot.seat)) % ARENA_TEAMS;
         let items = matches!(crate::bridge_wars::sold_at(ware), crate::bridge_wars::Shop::Items);
@@ -4233,7 +4560,8 @@ impl Squad {
         if far <= ARRIVED {
             return Vec2::ZERO;
         }
-        let pace = RUN_SPEED * if view.outfits.kit(bot.seat).fast(now) { FAST } else { 1.0 };
+        let kit = view.outfits.kit(bot.seat);
+        let pace = RUN_SPEED * if kit.fast(now) { FAST } else { 1.0 } * crate::bridge_wars::black::giant::pace(kit.giant(now));
         (piece.at - here).normalize_or_zero() * pace
     }
 
@@ -4880,7 +5208,7 @@ impl Squad {
         // that takes it by one of them nearer than it is now and within
         // a blow, unless every way does.
         let wanted = walk.normalize_or_zero();
-        let pace = RUN_SPEED * if kit.fast(now) { FAST } else { 1.0 };
+        let pace = RUN_SPEED * if kit.fast(now) { FAST } else { 1.0 } * crate::bridge_wars::black::giant::pace(kit.giant(now));
         let gains = crate::bridge_wars::ZOMBIE_SPEED / pace;
         let blow = (REACH + BODY + 0.6).min(nearest) - 0.2;
         let ways: Vec<(f32, bool, Vec2)> = (0..16)
@@ -4922,7 +5250,9 @@ impl Squad {
     /// Minds the buses that drive round the middle of the map (since
     /// 2026-11-16, [`Bus`](crate::bridge_wars::Bus); four since 2026-11-17,
     /// one to each lane, each minded as its own ([`Squad::mind_bus`]), and
-    /// none on a crossing, which every bus stops for; Hajun: "when a person is standing in front of
+    /// none on a crossing while every bus stopped for whoever was on one,
+    /// until 2026-12-13, since when a crossing is road as any other
+    /// ([`STOPS_AT_CROSSINGS`]); Hajun: "when a person is standing in front of
     /// the moving bus, the bus 'squishes' that person ... this goes for ai
     /// too"): which way the bot walks, `walk` being the way it was going.
     ///
@@ -4950,10 +5280,11 @@ impl Squad {
         // jump on the way across is no way out of one's way.)
         let up = bot.body.at.y - crate::bridge_wars::BUS_ROAD;
         let on_the_road = (-1.0..crate::bridge_wars::BUS_TALL).contains(&up);
-        // On a crossing, every bus stops for it and none runs it over
-        // (since 2026-11-17, [`Buses::drive`](crate::bridge_wars::Buses::drive)):
-        // nothing to mind.
-        if !on_the_road || here.length() < 1.0 || crossing_at(bot.body.at).is_some() {
+        // On a crossing, while every bus stopped for it and none ran it
+        // over (from 2026-11-17 until 2026-12-13,
+        // [`Buses::drive`](crate::bridge_wars::Buses::drive)): nothing to
+        // mind. Since then it minds them there as anywhere on the road.
+        if !on_the_road || here.length() < 1.0 || stopped_for(bot.body.at, STOPS_AT_CROSSINGS).is_some() {
             bot.road = [None; BUSES];
             return walk;
         }
@@ -5158,8 +5489,15 @@ impl Squad {
         let now = view.elapsed;
         let temper = bot.temper;
         let (me, them) = (view.seats[bot.seat].health, view.seats[foe].health);
-        // When they will be up, by when it saw them go down.
-        let up_at = self.flat_since.get(foe).copied().flatten().unwrap_or(now) + crate::bridge_wars::SQUASH_SECS;
+        // When they will be up, by when it saw them go down; or, where the
+        // game says how long they lie yet (since 2026-12-13: slammed two
+        // seconds, asleep five, [`Seen::up_in`]), by that.
+        let up_in = view.seats[foe].up_in;
+        let up_at = if up_in > 0.0 {
+            now + up_in
+        } else {
+            self.flat_since.get(foe).copied().flatten().unwrap_or(now) + crate::bridge_wars::SQUASH_SECS
+        };
         match bot.downed.filter(|&(downed, _)| downed == foe) {
             None => {
                 let stays = (0.72 + 0.25 * (temper.bold - 1.0) + 0.2 * temper.pvp + 0.1 * (temper.shoves - 0.8)) * if me < 0.5 { 0.6 } else { 1.0 };
@@ -5555,6 +5893,9 @@ impl Squad {
         // two buy as the one that keeps the base does.
         let building_later = self.plans[team].opening == Opening::Late && now < self.plans[team].bridge_from;
         let buys_as = if building_later { Role::Keeper } else { bot.role };
+        // (What it means to buy at the Black Market's stall this life is
+        // thrown here, the first time it thinks in it: `black::wish`.)
+        let room = self.black_room(bot, view);
         let list = shopping(
             bot.persona,
             &bot.loadout,
@@ -5568,6 +5909,7 @@ impl Squad {
             bot.laying.is_some(),
             spare.is_some() && !holding,
             view.anchors[team] > 0.0,
+            room,
         );
         let payable = |ware: Ware| price(ware, &kit, &upgrades).is_some_and(|(item, cost)| purse[item.index()] >= cost);
         if let Some(&ware) = list.iter().find(|&&ware| payable(ware)) {
@@ -5710,13 +6052,23 @@ impl Squad {
         // first.)
         let quiet = nearest_foe > 25.0;
         let late = now >= bot.keeper_from;
-        if runner || (with_person && quiet && now > 45.0) || (bot.out && quiet) {
+        let goes_for_pads = runner || (with_person && quiet && now > 45.0) || (bot.out && quiet);
+        // **The Black Market's stall** (since 2026-12-13), by the amethyst
+        // pad in the very middle on both maps: what it means to buy there
+        // and cannot yet pay for has it the keener on that pad's amethyst
+        // (`black_pull`), and what it can pay for has it go to the stall,
+        // from the stall's own land whatever it is about, and from
+        // elsewhere as it goes out for a pad (`black_offers`).
+        let pull = self.black_pull(bot, view);
+        self.black_offers(bot, view, goes_for_pads, &mut offers);
+        if goes_for_pads {
             let base = 0.5;
             let layout = nav.layout();
             for (pad, &at) in layout.amethyst_pads.iter().enumerate() {
                 let stock = view.mint.held(FIRST_AMETHYST + pad);
                 if stock > 0 && (pad == team || pad == MIDDLE_PAD || late) && reach(here, at) {
-                    let score = base + 0.06 + 0.08 * stock.min(2) as f32 - here.distance(at) / 300.0;
+                    let pull = if pad == MIDDLE_PAD { pull } else { 0.0 };
+                    let score = base + 0.06 + 0.08 * stock.min(2) as f32 - here.distance(at) / 300.0 + pull;
                     offers.push((score, Goal::Fetch(at, Item::Amethyst)));
                 }
             }
@@ -5851,7 +6203,10 @@ impl Squad {
                     + if door { 0.12 } else { 0.0 }
                     + if rushed_on { 0.3 } else { 0.0 }
                     + window
-                    + sneak;
+                    + sneak
+                    // (And with an EMP on it, a team with something for
+                    // it to switch off: since 2026-12-14.)
+                    + Self::emp_pays(bot, view, victim);
                 offers.push((score, Goal::Raid(victim as u8)));
             }
         }
@@ -5971,8 +6326,14 @@ impl Squad {
             // (With ground a jump away to go home by, only as long as
             // it takes to see it.)
             let jumps = !bot.leapt_back && Self::jump_home(nav, here, spots.heart, bot.body.high).is_some();
+            // (Or a jump home from somewhere it can walk to first, round
+            // the rock on a landing of Mars's: as long again as it takes
+            // to walk there, and some.)
+            let launch = (!bot.leapt_back && !jumps).then(|| Self::launch_home(nav, here, spots.heart, bot.body.high)).flatten();
             let patience = if jumps {
                 self.dice.around(0.6, 2.4)
+            } else if let Some(from) = launch {
+                self.dice.around(0.6, 2.4) + 1.0 + 2.0 * here.distance(from) / RUN_SPEED
             } else if view.anchors[team] > 0.0 {
                 self.dice.around(6.0, 16.0)
             } else {
@@ -6000,6 +6361,19 @@ impl Squad {
                 .filter_map(|way| (1..=60).map(|step| step as f32 * 0.5).find(|far| nav.ground(here + way * *far).is_none()).map(|far| (far, way)))
                 .min_by(|a, b| a.0.total_cmp(&b.0))
                 .map(|(_, way)| way);
+        }
+
+        // Stranded with no jump home from where it stands, but one from
+        // somewhere else on the land it is on: there, to jump from
+        // ([`Squad::launch_home`]; since 2026-12-13, mine).
+        if stranded
+            && !bot.leapt_back
+            && bot.leaping.is_none()
+            && bot.steps_off.is_none()
+            && Self::jump_home(nav, here, spots.heart, bot.body.high).is_none()
+            && let Some(from) = Self::launch_home(nav, here, spots.heart, bot.body.high)
+        {
+            offers.push((0.9, Goal::Scout(from)));
         }
 
         // The best of them, what it is on having a bonus, and what it has
@@ -6363,13 +6737,23 @@ impl Squad {
         // when its team means to, once it has its sapphire, and nobody
         // has bridged there yet: anyone's bridge to it is a way in. (The
         // town's alone: Mars's middle is an island itself, and on the
-        // way.)
+        // way.) Since his last export of 2026-12-13, a bridge to one of
+        // the stone steps round it is one too, a jump from the island
+        // ([`Nav::joined`] over the map's own jumps); and a team whose
+        // way in it is bridges to the step on the side of the smaller
+        // island it went for, and no further ([`Plan::core_by_step`]).
+        let step = usize::from(beside[usize::from(plan.side) % 2]);
+        let way_in = if plan.core_by_step && step < layout.steps.len() {
+            (Region::Middle, Region::Step(step as u8))
+        } else {
+            (Region::Middle, Region::Core)
+        };
         let core = (layout.landings.is_none()
             && to_middle
             && to_sapphire
             && now >= plan.core_from
             && !nav.joined(Region::Middle, Region::Core))
-        .then_some((Region::Middle, Region::Core));
+        .then_some(way_in);
         // A hole blown in its team's way to the middle is either of the
         // team's to mend, whichever of them goes out and whoever is
         // beside it, from whichever side of it they stand on: a few
@@ -6464,7 +6848,7 @@ impl Squad {
 
     /// The planks that would mend the way between the two lands of
     /// `wanted`, for `bot` to lay: across the one hole a blast has left
-    /// in a bridge between them ([`Nav::crossing`]), from a little inside
+    /// in a bridge between them ([`Nav::hole`]), from a little inside
     /// what stands on the side the bot can get to, to a little inside
     /// what stands on the other ([`MEND_INSET`]), straight. None if they
     /// are joined, if no one hole lies between them (a bridge blown in
@@ -6478,7 +6862,7 @@ impl Squad {
             return None;
         }
         let here = bot.body.at.xz();
-        let gap = nav.crossing(nav.heart(wanted.0), nav.heart(wanted.1), f32::INFINITY)?;
+        let gap = nav.hole(nav.heart(wanted.0), nav.heart(wanted.1), f32::INFINITY)?;
         let gap = [gap, gap.turned()].into_iter().find(|gap| nav.connected(here, gap.a_in))?;
         let inside = |end: Vec2, step_back: Vec2| end + (step_back - end).normalize_or_zero() * MEND_INSET;
         Some((wanted.0, wanted.1, Span::straight(inside(gap.a, gap.a_in), inside(gap.b, gap.b_in))))
@@ -6735,6 +7119,9 @@ impl Squad {
         // hurts one, so there is only getting away from it.
         let walk = self.mind_zombies(bot, view, walk);
         let walk = self.mind_sticks(bot, view, walk);
+        // And an RC car of another team's that it has seen coming (since
+        // 2026-12-13, `black::mind_cars`): run from, or hit.
+        let walk = self.mind_cars(bot, view, walk, order);
         // And another team's trap that it knows of on its way (since
         // 2026-12-06), round it or over it.
         let walk = self.mind_snares(bot, view, walk);
@@ -6805,6 +7192,9 @@ impl Squad {
         if kit.fast(now) {
             pace *= FAST;
         }
+        // And four fifths of it as a giant (since 2026-12-13, the Giant
+        // Potion; Hajun: "ur speed is 0.8x").
+        pace *= crate::bridge_wars::black::giant::pace(kit.giant(now));
         // A potion, of whichever kinds it carries, each in its own time
         // and with nobody near enough to spill it: an invisibility potion
         // as it comes up to the island it is raiding, to walk onto it
@@ -7018,6 +7408,14 @@ impl Squad {
             bot.sentry_at = now + self.dice.around(SENTRY_AGAIN.0, SENTRY_AGAIN.1);
         }
 
+        // The Black Market's things (since 2026-12-13): whichever of the
+        // nine it holds, each in its own time, by who it is
+        // (`black::mind_black`); and with its RC car out it stands and
+        // drives that, and does nothing else.
+        if let Some(walk) = self.mind_black(bot, view, dt, order) {
+            return walk;
+        }
+
         // On a raid, stepping onto their island: what it is there for
         // this time, and how long it stays ([`Aim`]). Before whom it
         // fights, which goes by it.
@@ -7038,9 +7436,24 @@ impl Squad {
         }
         self.spot_prey(bot, view);
         self.mind_comers(bot, view);
+        // Whoever sleeps, whoever it slammed, and whoever carries an EMP's
+        // ring onto its island (since 2026-12-13, `black::mind_others`).
+        self.mind_others(bot, view);
         bot.foe = self.foe(bot, view);
+        // A Knight or a Graveyard's zombie of another team's that it has
+        // made up its mind to fight or to get away from, while that is
+        // nearer than whoever it fights (`black::mind_units`).
+        let foe_away = bot.foe.and_then(|foe| view.seats.get(foe)).map(|seen| seen.at.xz().distance(here));
+        if bot.drinking.is_none()
+            && let Some(walk) = self.mind_units(bot, view, pace, foe_away, order)
+        {
+            return walk;
+        }
         if let Some(foe) = bot.foe.filter(|_| bot.drinking.is_none()) {
             let walk = self.fight(bot, view, foe, pace, dt, order);
+            // A giant, met or kept away from the edges with, by who it is
+            // (`black::mind_giant`).
+            let walk = self.mind_giant(bot, view, foe, walk);
             // Fighting by an anchor it came for, whoever it turned on or
             // who hit it there: its stick held at them, as it was held at
             // the anchor, but while it steps back off them
@@ -7658,6 +8071,9 @@ impl Squad {
             && bot.body.free(nav)
             && !nav.line(here, there)
             && let Some((_, down)) = nav.leap(here, there, Self::reach_of_a_jump(pace, bot.body.high))
+            // (Never onto planks that are coming down: see the jump over
+            // a hole, below. Since 2026-12-13, mine.)
+            && nav.falls_in(down).is_none()
         {
             let far = match duel.far {
                 Some((far, stood)) if stood.distance(there) < 2.0 => far,
@@ -7975,7 +8391,12 @@ impl Squad {
         // Whoever a bus has flattened that it has set off to finish comes
         // before anyone else, for as long as they lie there
         // ([`Squad::spot_prey`]).
-        if let Some(prey) = bot.prey.filter(|&prey| view.seats.get(prey).is_some_and(|seen| seen.alive && seen.flat && !seen.unseen)) {
+        // (But not one who sleeps that it would rather get past: since
+        // 2026-12-13, `black::mind_others`.)
+        if let Some(prey) = bot
+            .prey
+            .filter(|&prey| view.seats.get(prey).is_some_and(|seen| seen.alive && seen.flat && !seen.unseen && !(seen.asleep && bot.black.spares(prey, now))))
+        {
             return Some(prey);
         }
         // Whoever came at it at an anchor that it turned on, for as long as
@@ -7984,6 +8405,11 @@ impl Squad {
             && now < until
             && view.seats.get(who).is_some_and(|seen| seen.alive && !seen.unseen)
         {
+            return Some(who);
+        }
+        // Whoever carries an EMP's ring onto its island, if it has made up
+        // its mind to go for them (since 2026-12-13, `black::mind_others`).
+        if let Some(who) = black::presser(bot, view) {
             return Some(who);
         }
         // And at an anchor, whoever came at it that it has made up its mind
@@ -8000,6 +8426,9 @@ impl Squad {
             .filter(|&(other, seen)| other != seat && seen.alive && !seen.unseen && arena_team(other) != arena_team(seat))
             .filter(|&(other, _)| stung || !bot.shun.is_some_and(|(shunned, _)| shunned == other))
             .filter(|&(other, _)| stung || !minded(other))
+            // (Nor whoever sleeps that it would rather get past, a blow
+            // waking them: since 2026-12-13, `black::mind_others`.)
+            .filter(|&(other, seen)| !(seen.asleep && bot.black.spares(other, now)))
             .filter_map(|(other, seen)| {
                 let there = seen.at.xz();
                 let away = there.distance(here);
@@ -8204,6 +8633,14 @@ impl Squad {
             bot.path.clear();
             bot.path_to = None;
             bot.progress = (here, now);
+            // Never over to planks that are coming down: since 2026-12-13
+            // the planks beyond a fresh hole go a fifth of a second after
+            // the blast (Hajun's sheet), before a jump lands on them, and
+            // one in a hunt went down into the void that way. The way is
+            // looked for again, which goes over no doomed plank. Mine.
+            if nav.falls_in(gap.b_in).is_some() {
+                return Vec2::ZERO;
+            }
             bot.leaping = Some(Leap {
                 to: gap.b_in,
                 pace,
@@ -8661,13 +9098,34 @@ fn core_land(layout: &Layout) -> Region {
 /// own island to the middle of the map: in off the ring on its own side,
 /// where its amethyst pad and its way to the middle are, or out off the
 /// island toward them (mine).
+///
+/// Between the ring and one of the town's stone steps round the island in
+/// the void (since Hajun's last export of 2026-12-13), which lies
+/// between two of the ring's arcs, out from the corner of the arc on the
+/// team's own side, the nearest the step's point comes to the ring: 14
+/// m of void or so ([`step_corner`]; mine).
 fn span_between(grid: &Grid, team: u8, from: Region, to: Region, aside: f32) -> Option<Span> {
     let side = grid.layout().islands[usize::from(team) % ARENA_TEAMS];
     match (from, to) {
         (Region::Middle, Region::Core) => grid.span_on(from, to, side, Vec2::ZERO, aside),
         (Region::Core, Region::Middle) => grid.span_on(from, to, Vec2::ZERO, side, aside),
+        (Region::Middle, Region::Step(_)) => grid.span_on(from, to, step_corner(grid, team, to), grid.land(to), aside),
+        (Region::Step(_), Region::Middle) => grid.span_on(from, to, grid.land(from), step_corner(grid, team, from), aside),
         _ => grid.span(from, to, aside),
     }
+}
+
+/// Where on the ring round the void a bridge to the stone step `step` goes
+/// out from, for `team` ([`span_between`]): on the arc toward its island
+/// if the step is beside that arc, the nearer of the two either side of
+/// the step otherwise, a little in from the arc's corner by the step: 30
+/// m out from the middle of the map and 0.25 radians round from the
+/// step's own line, the arcs ending 0.1 round from it. Mine.
+fn step_corner(grid: &Grid, team: u8, step: Region) -> Vec2 {
+    let middle = grid.land(step);
+    let island = grid.layout().islands[usize::from(team) % ARENA_TEAMS];
+    let toward = if middle.perp_dot(island) >= 0.0 { 1.0 } else { -1.0 };
+    Vec2::from_angle(0.25 * toward).rotate(middle.normalize_or(Vec2::X)) * 30.0
 }
 
 /// What a bot would buy, in the order it would: by what it does on its
@@ -8687,7 +9145,9 @@ fn span_between(grid: &Grid, team: u8, from: Region, to: Region, aside: f32) -> 
 /// that carries Bridge Builders and has the amethyst, as a builder to lay
 /// it, unless it is part way along laying it itself (`laying`). And with
 /// a bridge worth a builder to be had (`spare`, [`Squad::spare_span`]),
-/// one that carries them buys one in its turn among the rest.
+/// one that carries them buys one in its turn among the rest. No more
+/// kinds go onto its buttons than `room` (since 2026-12-13): the rest are
+/// kept for what it means to buy at the Black Market's stall.
 #[allow(clippy::too_many_arguments)]
 fn shopping(
     persona: &Persona,
@@ -8702,6 +9162,7 @@ fn shopping(
     laying: bool,
     spare: bool,
     anchor_stands: bool,
+    room: usize,
 ) -> Vec<Ware> {
     let mut list = Vec::new();
     let has = |item: Item| purse[item.index()];
@@ -8811,9 +9272,33 @@ fn shopping(
             Utility::Sentry => kit.sword > 0 || keen,
             // Bought for a bridge it is short of, before anything.
             Utility::Builder => false,
+            // The Black Market's (since 2026-12-13): never in this list,
+            // being sold at no island's stand. What of them a bot buys at
+            // the stall, and when, is `black::black_buys`.
+            // Ground Slam.
+            Utility::Slam => false,
+            // RC Bomb.
+            Utility::RcBomb => false,
+            // Sleep Dart.
+            Utility::Dart => false,
+            // EMP.
+            Utility::Emp => false,
+            // Graveyard.
+            Utility::Graveyard => false,
+            // Knight.
+            Utility::Knight => false,
+            // Giant Potion.
+            Utility::Giant => false,
+            // Lucky Box.
+            Utility::LuckyBox => false,
+            // Life Grip.
+            Utility::Grip => false,
         };
         let held = kit.held(kind);
-        if ready && held < keeps && price(Ware::Utility(kind), kit, team).is_some() {
+        // (Not a new kind onto the last buttons it keeps for what it means
+        // to buy at the Black Market's stall, `room`: since 2026-12-13.)
+        let crowded = kit.slot_of(kind).is_none() && kit.slots.iter().flatten().count() >= room;
+        if ready && held < keeps && !crowded && price(Ware::Utility(kind), kit, team).is_some() {
             let turn = 0.76 - 0.05 * (kinds.len() - 1) as f32;
             let again = if held > 0 { 0.6 } else { 1.0 };
             wanted.push((turn * again * button, Ware::Utility(kind)));
@@ -8918,6 +9403,8 @@ mod tests {
             health: 1.0,
             flat: false,
             held: None,
+            asleep: false,
+            up_in: 0.0,
         };
         let mut told = Crossing {
             fell: None,
@@ -8943,6 +9430,8 @@ mod tests {
                 health: 1.0,
                 flat: false,
                 held: None,
+                asleep: false,
+                up_in: 0.0,
             };
             if body.at.y < -5.0 {
                 told.fell = Some(now - (until - secs));
@@ -8960,6 +9449,9 @@ mod tests {
                 traffic: None,
                 snares: &[],
                 sentries: &[],
+                stock: None,
+                units: &[],
+                pulses: &[],
             };
             squad.step(seat, &view, dt);
             let bot = squad.bot(seat).expect("seated");
@@ -9159,7 +9651,7 @@ mod tests {
         let plain = plain();
         let healing = [(Utility::Healing, 1)];
         let list = |role, elapsed, purse: &Purse, kit: &Kit, short| {
-            shopping(&plain, &healing, role, false, elapsed, purse, kit, &team, short, false, false, true)
+            shopping(&plain, &healing, role, false, elapsed, purse, kit, &team, short, false, false, true, crate::UTILITY_SLOTS)
         };
         // Short of 44 m of bridge: two buys of it before anything.
         assert_eq!(&list(Role::Runner, 10.0, &[8, 0, 0, 0], &kit, 44.6)[..2], &[Ware::Bridge, Ware::Bridge]);
@@ -9179,31 +9671,31 @@ mod tests {
         // fireball before its sword; the sentinel, by the book, its sword.
         let silver: Purse = [60, 0, 0, 0];
         let fireballs = [(Utility::Fireball, 3)];
-        let daring = shopping(persona("ESTP"), &fireballs, Role::Runner, false, 60.0, &silver, &kit, &team, 0.0, false, false, true);
+        let daring = shopping(persona("ESTP"), &fireballs, Role::Runner, false, 60.0, &silver, &kit, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
         assert_eq!(daring[0], Ware::Utility(Utility::Fireball), "{daring:?}");
-        let steady = shopping(persona("ISTJ"), &fireballs, Role::Runner, false, 60.0, &silver, &kit, &team, 0.0, false, false, true);
+        let steady = shopping(persona("ISTJ"), &fireballs, Role::Runner, false, 60.0, &silver, &kit, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
         assert!(matches!(steady[0], Ware::Sword(1) | Ware::Shield(1)), "{steady:?}");
         assert!(!steady.contains(&Ware::Utility(Utility::Fireball)), "not before it is armed, and late: {steady:?}");
         // The defender spends its team's sapphire on defences, the
         // commander on swords.
         let sapphire: Purse = [0, 0, 9, 0];
-        let safe = shopping(persona("ISFJ"), &healing, Role::Keeper, false, 200.0, &sapphire, &armed, &team, 0.0, false, false, true);
+        let safe = shopping(persona("ISFJ"), &healing, Role::Keeper, false, 200.0, &sapphire, &armed, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
         assert_eq!(&safe[..3], &[Ware::HealPool, Ware::AnchorLaser, Ware::BetterShields], "{safe:?}");
         // (Fortify Anchor not sold since 2026-12-11: nobody buys it.)
         assert!(!safe.contains(&Ware::FortifyAnchor) && safe.contains(&Ware::Trap), "{safe:?}");
         // Nothing for its anchor once that is broken (since 2026-11-30).
-        let broken = shopping(persona("ISFJ"), &healing, Role::Keeper, false, 200.0, &sapphire, &armed, &team, 0.0, false, false, false);
+        let broken = shopping(persona("ISFJ"), &healing, Role::Keeper, false, 200.0, &sapphire, &armed, &team, 0.0, false, false, false, crate::UTILITY_SLOTS);
         assert!(!broken.contains(&Ware::AnchorLaser) && !broken.contains(&Ware::FortifyAnchor), "{broken:?}");
-        let bent_on = shopping(persona("ENTJ"), &healing, Role::Runner, false, 200.0, &sapphire, &armed, &team, 0.0, false, false, true);
+        let bent_on = shopping(persona("ENTJ"), &healing, Role::Runner, false, 200.0, &sapphire, &armed, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
         assert_eq!(bent_on[0], Ware::StrongerSwords, "{bent_on:?}");
         // The troll has an invisibility potion as soon as it has the
         // amethyst for it, before the best of swords; a keeper who
         // fancies one, with nobody to fetch amethyst, a healing potion.
         let amethyst: Purse = [0, 0, 0, 4];
         let unseen = [(Utility::Invisibility, 1)];
-        let sly = shopping(persona("ESFP"), &unseen, Role::Runner, false, 200.0, &amethyst, &armed, &team, 0.0, false, false, true);
+        let sly = shopping(persona("ESFP"), &unseen, Role::Runner, false, 200.0, &amethyst, &armed, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
         assert_eq!(sly[0], Ware::Utility(Utility::Invisibility), "{sly:?}");
-        let home = shopping(persona("ESFP"), &unseen, Role::Keeper, false, 200.0, &[0, 9, 0, 0], &armed, &team, 0.0, false, false, true);
+        let home = shopping(persona("ESFP"), &unseen, Role::Keeper, false, 200.0, &[0, 9, 0, 0], &armed, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
         assert!(home.contains(&Ware::Utility(Utility::Healing)) && !home.contains(&Ware::Utility(Utility::Invisibility)));
         // Sixteen of them, each by its own name, and none with odds of
         // nothing at all.
@@ -9280,6 +9772,11 @@ mod tests {
             // over enough lives it fills as many buttons as it has
             // pockets.
             let mut leanings = persona.carries;
+            // (Of the things its island's stand sells: what it buys at the
+            // Black Market's stall is thrown by itself, `black::wish`.)
+            for leaning in &mut leanings[9..] {
+                *leaning = 0.0;
+            }
             leanings[place(Utility::Invisibility)] *= 1.0 + 1.5 * persona.sneaks;
             let leaning_most = leanings.iter().copied().fold(0.0, f32::max);
             let most_often = (0..KINDS.len()).max_by_key(|kind| firsts[*kind]).unwrap();
@@ -9333,7 +9830,7 @@ mod tests {
         let carried = [(Utility::Fireball, 2), (Utility::Healing, 1), (Utility::Speed, 1), (Utility::Builder, 1)];
         let rich: Purse = [200, 20, 0, 5];
         let buy = |kit: &Kit, purse: &Purse, short: f32, laying: bool| {
-            shopping(&plain, &carried, Role::Runner, false, 400.0, purse, kit, &team, short, laying, false, true)
+            shopping(&plain, &carried, Role::Runner, false, 400.0, purse, kit, &team, short, laying, false, true, crate::UTILITY_SLOTS)
         };
         let things = |list: &[Ware]| -> Vec<Utility> {
             list.iter()
@@ -9363,17 +9860,17 @@ mod tests {
         assert_eq!(buy(&armed, &rich, 20.0, true)[0], Ware::Bridge);
         assert_eq!(buy(&armed.holding(Utility::Builder, 1), &rich, 44.6, false)[0], Ware::Bridge);
         // One that carries none buys the metres, whatever amethyst it has.
-        let none = shopping(&plain, &[(Utility::Healing, 1)], Role::Runner, false, 400.0, &rich, &armed, &team, 44.6, false, false, true);
+        let none = shopping(&plain, &[(Utility::Healing, 1)], Role::Runner, false, 400.0, &rich, &armed, &team, 44.6, false, false, true, crate::UTILITY_SLOTS);
         assert_eq!(&none[..2], &[Ware::Bridge, Ware::Bridge]);
         // A keeper with nobody to fetch it amethyst makes do with healing
         // potions in place of what amethyst buys, once.
-        let home = shopping(&plain, &carried, Role::Keeper, false, 400.0, &[200, 20, 0, 0], &armed, &team, 0.0, false, false, true);
+        let home = shopping(&plain, &carried, Role::Keeper, false, 400.0, &[200, 20, 0, 0], &armed, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
         assert_eq!(things(&home), vec![Utility::Fireball, Utility::Healing]);
         // With a bridge worth a builder to be had, one that carries them
         // buys one in its turn among the rest; with one in hand, with no
         // amethyst, or carrying none, it does not.
         let spare = |kit: &Kit, purse: &Purse, carried: &[(Utility, u8)]| {
-            things(&shopping(&plain, carried, Role::Runner, false, 400.0, purse, kit, &team, 0.0, false, true, true))
+            things(&shopping(&plain, carried, Role::Runner, false, 400.0, purse, kit, &team, 0.0, false, true, true, crate::UTILITY_SLOTS))
         };
         assert_eq!(spare(&armed, &rich, &carried), vec![Utility::Fireball, Utility::Builder, Utility::Healing, Utility::Speed]);
         assert!(!spare(&armed.holding(Utility::Builder, 1), &rich, &carried).contains(&Utility::Builder));
@@ -9419,11 +9916,13 @@ mod tests {
                 health: 1.0,
                 flat: false,
                 held: None,
+                asleep: false,
+                up_in: 0.0,
             };
         }
         let spare = |nav: &Nav, name: &str, elapsed: f32| {
             let mut squad = Squad::new(3, Skill::MODERATE, ArenaMap::Town);
-            squad.seat(4, Vec3::new(0.0, 0.25, 130.0), 0.0);
+            squad.seat(4, Vec3::new(0.0, 0.25, 125.0), 0.0);
             assert!(squad.cast(4, name));
             let bot = squad.bot(4).expect("seated").clone();
             let view = View {
@@ -9438,6 +9937,9 @@ mod tests {
                 traffic: None,
                 snares: &[],
                 sentries: &[],
+                stock: None,
+                units: &[],
+                pulses: &[],
             };
             squad.spare_span(&bot, &view)
         };
@@ -9505,6 +10007,8 @@ mod tests {
                 health: 1.0,
                 flat: false,
                 held: None,
+                asleep: false,
+                up_in: 0.0,
             };
         }
         let dt = 1.0 / 60.0;
@@ -9520,6 +10024,8 @@ mod tests {
                 health,
                 flat: false,
                 held: None,
+                asleep: false,
+                up_in: 0.0,
             };
             let order = {
                 let view = View {
@@ -9534,6 +10040,9 @@ mod tests {
                     traffic: None,
                     snares: &[],
                     sentries: &[],
+                    stock: None,
+                    units: &[],
+                    pulses: &[],
                 };
                 squad.step(seat, &view, dt)
             };
@@ -9783,6 +10292,8 @@ mod tests {
                 health: 1.0,
                 flat: false,
                 held: None,
+                asleep: false,
+                up_in: 0.0,
             };
             let mut seen = vec![Seen::default(); ARENA_SEATS];
             if let Some(at) = person {
@@ -9818,6 +10329,9 @@ mod tests {
                     traffic: self.clock.map(|clock| Traffic { buses: self.buses, clock }),
                     snares: &self.snares,
                     sentries: &[],
+                    stock: None,
+                    units: &[],
+                    pulses: &[],
                 };
                 self.squad.step(self.seat, &view, Self::FRAME)
             };
@@ -9897,6 +10411,9 @@ mod tests {
                 traffic: None,
                 snares,
                 sentries: &[],
+                stock: None,
+                units: &[],
+                pulses: &[],
             };
             squad.see_snares(bot, &view);
         };
@@ -9927,17 +10444,17 @@ mod tests {
         }
         let walk = Vec2::X * RUN_SPEED;
         bot.body.at = Vec3::new(-1.0, 0.25, -1.5);
-        let round = squad.mind_snares(&mut bot, &View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares, sentries: &[] }, walk);
+        let round = squad.mind_snares(&mut bot, &View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares, sentries: &[], stock: None, units: &[], pulses: &[] }, walk);
         assert!(round.y.abs() > 0.3 * RUN_SPEED && round.x > 0.0, "{round}");
         assert!((round.length() - RUN_SPEED).abs() < 1e-3);
         bot.body.at = Vec3::new(-0.5, 0.25, 2.5);
-        let on = squad.mind_snares(&mut bot, &View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares, sentries: &[] }, walk);
+        let on = squad.mind_snares(&mut bot, &View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares, sentries: &[], stock: None, units: &[], pulses: &[] }, walk);
         assert_eq!(on, walk);
         // Meaning to jump the one it knows of, with room to go round it all
         // the same, it keeps on at it, and jumps it from where that clears
         // it; come too near to clear it, it goes round after all.
         bot.snares_seen[0].jumps = true;
-        let view = View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares, sentries: &[] };
+        let view = View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares, sentries: &[], stock: None, units: &[], pulses: &[] };
         bot.body.at = Vec3::new(-3.0, 0.25, -1.5);
         assert_eq!(squad.mind_snares(&mut bot, &view, walk), walk);
         assert_eq!(bot.body.lift, 0.0, "not yet");
@@ -9991,7 +10508,7 @@ mod tests {
         let way = (span.rung(6) - span.rung(4)).normalize();
         bot.body.at = (lies.xz() - way * 4.0).extend(PLANK).xzy();
         assert!(bot.body.free(&nav));
-        let view = View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares, sentries: &[] };
+        let view = View { elapsed: 200.0, nav: &nav, seats: &seats, purses: &purses, outfits: &outfits, mint: &mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &snares, sentries: &[], stock: None, units: &[], pulses: &[] };
         assert_eq!(squad.mind_snares(&mut bot, &view, way * RUN_SPEED), way * RUN_SPEED);
         assert_eq!(bot.body.lift, 0.0, "not yet");
         bot.body.at = (lies.xz() - way * 2.3).extend(PLANK).xzy();
@@ -10036,6 +10553,8 @@ mod tests {
                 health: 1.0,
                 flat: false,
                 held: None,
+                asleep: false,
+                up_in: 0.0,
             };
             let view = View {
                 elapsed: 200.0 + frame as f32 * dt,
@@ -10049,6 +10568,9 @@ mod tests {
                 traffic: None,
                 snares: &snares,
                 sentries: &[],
+                stock: None,
+                units: &[],
+                pulses: &[],
             };
             squad.step(5, &view, dt);
             assert!(squad.bot(5).expect("seated").snares_seen.is_empty(), "frame {frame}");
@@ -10067,6 +10589,9 @@ mod tests {
             traffic: None,
             snares: &snares,
             sentries: &[],
+            stock: None,
+            units: &[],
+            pulses: &[],
         };
         squad.see_snares(&mut bot, &view);
         assert_eq!(bot.snares_seen.iter().map(|known| known.id).collect::<Vec<_>>(), [1, 3]);
@@ -10698,6 +11223,9 @@ mod tests {
                     traffic: None,
                     snares: &[],
                     sentries: &[],
+                    stock: None,
+                    units: &[],
+                    pulses: &[],
                 };
                 let walk = rig.squad.walk_to(&mut bot, &view, to, RUN_SPEED, 1.0);
                 bot.body.step(&nav, walk, Rig::FRAME);
@@ -10746,6 +11274,8 @@ mod tests {
                     health: 1.0,
                     flat: false,
                     held: None,
+                    asleep: false,
+                    up_in: 0.0,
                 };
                 let order = {
                     let view = View {
@@ -10760,6 +11290,9 @@ mod tests {
                         traffic: None,
                         snares: &[],
                         sentries: &[],
+                        stock: None,
+                        units: &[],
+                        pulses: &[],
                     };
                     rig.squad.step(seat, &view, Rig::FRAME)
                 };
@@ -10827,6 +11360,9 @@ mod tests {
                     traffic: None,
                     snares: &[],
                     sentries: &[],
+                    stock: None,
+                    units: &[],
+                    pulses: &[],
                 };
                 let walk = rig.squad.walk_to(&mut bot, &view, to, RUN_SPEED, 1.0);
                 bot.body.step(&nav, walk, Rig::FRAME);
@@ -11154,6 +11690,8 @@ mod tests {
                 health: 1.0,
                 flat: false,
                 held: None,
+                asleep: false,
+                up_in: 0.0,
             })
             .collect()
     }
@@ -11172,7 +11710,7 @@ mod tests {
         // there for their anchor, for whoever is home, and for their pad.
         let shares = |name: &str, anchors: [f32; ARENA_TEAMS], home: bool, now: f32, taken: bool| {
             let mut squad = Squad::new(7, Skill::MODERATE, ArenaMap::Town);
-            squad.seat(5, Vec3::new(-130.0, 0.25, 0.0), 0.0);
+            squad.seat(5, Vec3::new(-125.0, 0.25, 0.0), 0.0);
             assert!(squad.cast(5, name));
             if taken {
                 squad.strikers[0] = Some(6);
@@ -11196,6 +11734,9 @@ mod tests {
                 traffic: None,
                 snares: &[],
                 sentries: &[],
+                stock: None,
+                units: &[],
+                pulses: &[],
             };
             let mut counts = [0u32; 3];
             for _ in 0..600 {
@@ -11246,7 +11787,7 @@ mod tests {
         let by = anchor + Vec2::new(1.5, -1.7);
         let raid = |name: &str, zeal: f32, seed: u64| {
             let nav = Nav::arena(ArenaMap::Town);
-            let from = nav.nearest_walkable(Vec2::new(3.0, 121.5)).expect("the shore of their island");
+            let from = nav.nearest_walkable(Vec2::new(3.0, 116.5)).expect("the shore of their island");
             let mut rig = Rig::new(nav, seed, name, from, 400.0);
             {
                 let bot = rig.squad.bots[rig.seat].as_mut().expect("seated");
@@ -11381,7 +11922,7 @@ mod tests {
         // it now and then from four minutes in to ten.
         let settled = |name: &str, seed: u64, free: bool| {
             let mut squad = Squad::new(seed, Skill::MODERATE, ArenaMap::Town);
-            squad.seat(4, Vec3::new(0.0, 0.25, 130.0), 0.0);
+            squad.seat(4, Vec3::new(0.0, 0.25, 125.0), 0.0);
             assert!(squad.cast(4, name));
             let mut bot = squad.bot(4).expect("seated").clone();
             let mut now = 240.0;
@@ -11398,6 +11939,9 @@ mod tests {
                     traffic: None,
                     snares: &[],
                     sentries: &[],
+                    stock: None,
+                    units: &[],
+                    pulses: &[],
                 };
                 if let Some(scheme) = squad.scheme(&mut bot, &view, free) {
                     // Kept to, once settled on.
@@ -11460,7 +12004,7 @@ mod tests {
         };
         let healing = [(Utility::Healing, 1)];
         let sapphire: Purse = [0, 0, 9, 0];
-        let buys = |name: &str, team: &Upgrades| shopping(persona(name), &healing, Role::Runner, false, 200.0, &sapphire, &armed, team, 0.0, false, false, true);
+        let buys = |name: &str, team: &Upgrades| shopping(persona(name), &healing, Role::Runner, false, 200.0, &sapphire, &armed, team, 0.0, false, false, true, crate::UTILITY_SLOTS);
         // One given to bridges has its team's building quickened before
         // anything else sapphire buys; one that is not, after all of it.
         assert_eq!(buys("ENTP", &team)[0], Ware::BuildSpeed);
@@ -11479,7 +12023,7 @@ mod tests {
         // amethyst for it; and a keeper with nobody to fetch amethyst
         // makes do with a healing potion, as for anything amethyst buys.
         let leaps = [(Utility::Leap, 1)];
-        let carried = |role, purse: &Purse| shopping(persona("ENFP"), &leaps, role, false, 200.0, purse, &armed, &team, 0.0, false, false, true);
+        let carried = |role, purse: &Purse| shopping(persona("ENFP"), &leaps, role, false, 200.0, purse, &armed, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
         assert!(carried(Role::Runner, &[0, 0, 0, 1]).contains(&Ware::Utility(Utility::Leap)));
         let kept = carried(Role::Keeper, &[0, 9, 0, 0]);
         assert!(kept.contains(&Ware::Utility(Utility::Healing)) && !kept.contains(&Ware::Utility(Utility::Leap)), "{kept:?}");
@@ -11521,6 +12065,10 @@ mod tests {
                 let took = ashore.expect("it is not on ground that stays");
                 assert!(took < 2.6, "{who}, seed {seed}: {took} s to get off");
                 assert!(rig.nav.grid().region(rig.at()) == Some(Region::Team(1)) && rig.nav.stays_at(rig.at()), "{who}, seed {seed}: at {}", rig.at());
+                // (Once it is all down, it flees no more: the frame after,
+                // the falling being quick enough since 2026-12-13 to be
+                // done with as it comes ashore.)
+                rig.step(None);
                 assert!(!rig.bot().fleeing());
             }
         }
@@ -11570,10 +12118,13 @@ mod tests {
     #[test]
     fn the_quick_get_off_a_bridge_blown_right_beside_them_and_the_slow_do_not_always() {
         // A plank from the edge of the hole as the stick blows: the plank
-        // it stands on goes within a second, and the next a quarter of a
-        // second after. How soon it takes that in is thrown, the sooner
-        // the better it is in a fight ([`FALL_WAKES`]): the best of them
-        // are off every time, and the worst now and then go down with it.
+        // it stands on goes within half a second, and the next a fifth of
+        // a second after (since 2026-12-13, Hajun's sheet; within a
+        // second, and a quarter of one, until then). How soon it takes
+        // that in is thrown, the sooner the better it is in a fight
+        // ([`FALL_WAKES`]): the best of them are off nearly every time,
+        // and the worst now and then (37 and 5 of forty since then, 38
+        // and more and 8 and more until then).
         let span = two_islands().1;
         let off = |who: &str| {
             (0..40)
@@ -11591,8 +12142,8 @@ mod tests {
         let (quick, slow) = (off("ISTP"), off("INFP"));
         println!("off a bridge blown beside them, of forty: the lone wolf {quick}, the dreamer {slow}");
         assert!(persona("ISTP").pvp > 0.9 && persona("INFP").pvp < 0.1);
-        assert!(quick >= 38, "the lone wolf got off {quick} times of forty");
-        assert!(slow < quick && slow >= 8, "the dreamer got off {slow} times of forty");
+        assert!(quick >= 34, "the lone wolf got off {quick} times of forty");
+        assert!(slow < quick && slow >= 3, "the dreamer got off {slow} times of forty");
     }
 
     #[test]
@@ -11614,6 +12165,8 @@ mod tests {
             health: 1.0,
             flat: false,
             held: None,
+            asleep: false,
+            up_in: 0.0,
         };
         // How many of forty, five kinds eight times each, standing `at`
         // in `seat`, think a stick worth throwing to come down `down`,
@@ -11644,6 +12197,9 @@ mod tests {
                         traffic: None,
                         snares: &[],
                         sentries: &[],
+                        stock: None,
+                        units: &[],
+                        pulses: &[],
                     };
                     yes += u32::from(squad.worth_blowing(&bot, &view, down, unmanned));
                 }
@@ -11732,6 +12288,9 @@ mod tests {
                     traffic: None,
                     snares: &[],
                     sentries: &[],
+                    stock: None,
+                    units: &[],
+                    pulses: &[],
                 };
                 squad.step(seat, &view, dt)
             };
@@ -11787,6 +12346,41 @@ mod tests {
         let after = stepped.expect("it stood there");
         assert!((5.0..22.0).contains(&after), "off the edge after {after} s");
         assert!(fell);
+    }
+
+    #[test]
+    fn from_anywhere_on_a_landing_with_a_rock_there_is_a_jump_home_or_a_walk_round_to_one() {
+        // Hajun's export of 2026-12-13 has Mars's four rocks bigger: from
+        // behind one there is no straight run at an edge with the middle
+        // a jump beyond it, and a bot knocked there stepped off. Every
+        // square of every such landing that a body stands on has a jump
+        // home from it, or a walk round the rock to one.
+        let nav = Nav::arena(ArenaMap::Mars);
+        let grid = nav.grid();
+        let home = nav.heart(Region::Middle);
+        let (width, height) = grid.size();
+        for island in 0..4u8 {
+            let (mut squares, mut straight) = (0, 0);
+            for row in 0..height {
+                for column in 0..width {
+                    let at = grid.centre_of(column, row);
+                    if !grid.clear(at) || grid.region(at) != Some(Region::Stone(island)) {
+                        continue;
+                    }
+                    squares += 1;
+                    if Squad::jump_home(&nav, at, home, false).is_some() {
+                        straight += 1;
+                        continue;
+                    }
+                    let from = Squad::launch_home(&nav, at, home, false).unwrap_or_else(|| panic!("no jump home from {at}, nor anywhere to walk to for one"));
+                    assert_eq!(grid.region(from), Some(Region::Stone(island)));
+                    assert!(Squad::jump_home(&nav, from, home, false).is_some(), "walked to {from}, no jump from there");
+                }
+            }
+            // (Straight from two thirds of it: from three quarters until
+            // that export.)
+            assert!(squares > 800 && straight * 10 > squares * 6, "landing {island}: {straight} of {squares} straight");
+        }
     }
 
     #[test]
@@ -11847,6 +12441,9 @@ mod tests {
                     traffic: None,
                     snares: &[],
                     sentries: &[],
+                    stock: None,
+                    units: &[],
+                    pulses: &[],
                 };
                 let _ = squad.step(seat, &view, dt);
                 let bot = squad.bot(seat).expect("seated");
@@ -11865,6 +12462,213 @@ mod tests {
             assert!(!stepped && !fell, "{stone:?}: stepped off {stepped}, fell {fell}, at {here}");
             assert!(nav.connected(here, nav.heart(Region::Team(0))), "{stone:?}: at {here}, {:?}, with no way home", nav.grid().region(here));
         }
+    }
+
+    /// The town's grid (since Hajun's export of 00:19 on 2026-12-14) with
+    /// team 0's island joined to the middle, and the middle joined to the
+    /// island in the void by `ways`: a bridge in off the ring on team 0's
+    /// side ([`Region::Core`]), or one to a stone step ([`Region::Step`])
+    /// from the corner of an arc beside it ([`step_corner`]), a jump from
+    /// the island.
+    fn town_bridged_to(ways: &[Region]) -> Nav {
+        let mut nav = Nav::arena(ArenaMap::Town);
+        let grid = nav.grid();
+        let home = grid.span(Region::Team(0), Region::Middle, 0.0).expect("a span to the middle");
+        let mut spans = vec![home];
+        for &way in ways {
+            spans.push(span_between(grid, 0, Region::Middle, way, 0.0).expect("a span in"));
+        }
+        for (chain, span) in spans.into_iter().enumerate() {
+            for index in 0..=span.planks() {
+                nav.hear(4, chain as u16, index as u16, span.rung(index));
+            }
+        }
+        nav
+    }
+
+    /// A bot of team 0 (`who`) at `at` on `nav` with nothing in its purse
+    /// and nobody near it, from a minute in, for `secs`: whether it stepped
+    /// off, when it first jumped, whether it fell, where it was at the
+    /// end, and the lands it stood on, in the order it came to them, each
+    /// with where it first stood on it.
+    fn left_there(nav: &Nav, seed: u64, who: &str, at: Vec2, secs: f32) -> (bool, Option<f32>, bool, Vec2, Vec<(Region, Vec3)>) {
+        let seat = 4;
+        let mut squad = Squad::new(seed, Skill::MODERATE, ArenaMap::Town);
+        squad.seat(seat, Vec3::new(at.x, nav.ground(at).expect("land"), at.y), 0.0);
+        assert!(squad.cast(seat, who));
+        let mut outfits = Outfits::default();
+        outfits.seat(ARENA_SEATS);
+        let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
+        let purses = [[0u16; 4]; ARENA_SEATS];
+        let mut seen: Vec<Seen> = (0..ARENA_SEATS)
+            .map(|other| {
+                let home = Layout::TOWN.islands[other % ARENA_TEAMS];
+                Seen {
+                    at: Vec3::new(home.x, 0.25, home.y),
+                    alive: true,
+                    in_play: true,
+                    health: 1.0,
+                    ..Seen::default()
+                }
+            })
+            .collect();
+        let (dt, from) = (1.0 / 60.0, 60.0);
+        let mut now = from;
+        let (mut stepped, mut jumped, mut fell) = (false, None, false);
+        let mut lands: Vec<(Region, Vec3)> = Vec::new();
+        while now < from + secs {
+            now += dt;
+            seen[seat].at = squad.bot(seat).expect("seated").body.at;
+            let view = View {
+                elapsed: now,
+                nav,
+                seats: &seen,
+                purses: &purses,
+                outfits: &outfits,
+                mint: &mint,
+                anchors: [120.0; ARENA_TEAMS],
+                sticks: &[],
+                traffic: None,
+                snares: &[],
+                sentries: &[],
+                stock: None,
+                units: &[],
+                pulses: &[],
+            };
+            let _ = squad.step(seat, &view, dt);
+            let bot = squad.bot(seat).expect("seated");
+            stepped |= bot.stepped_off();
+            if bot.leaping() {
+                jumped.get_or_insert(now - from);
+            }
+            if bot.body.at.y < -2.0 {
+                fell = true;
+                break;
+            }
+            let feet = bot.body.at;
+            let land = nav.grid().height(feet.xz()).filter(|top| (feet.y - top).abs() < 0.1).and_then(|_| nav.grid().region(feet.xz()));
+            if let Some(land) = land
+                && lands.last().map(|(was, _)| *was) != Some(land)
+            {
+                lands.push((land, feet));
+            }
+        }
+        (stepped, jumped, fell, squad.bot(seat).expect("seated").body.at.xz(), lands)
+    }
+
+    #[test]
+    fn one_on_a_stone_step_or_the_island_in_the_void_with_its_own_way_gone_jumps_over_to_the_other_and_gets_home() {
+        // Hajun's export of 00:19 on 2026-12-14: the four stone steps lie
+        // 2.05 m of void from the island in the void at the least. One of
+        // the computer's left on a step whose bridge has come down, the
+        // island bridged to from the ring, or on the island with only a
+        // step bridged to, has a way home over the other with a jump:
+        // anyone would take it. It is not stranded, and does not step off.
+        let core = town_bridged_to(&[Region::Core]);
+        let by_step = town_bridged_to(&[Region::Step(0)]);
+        assert!(core.joined(Region::Step(1), Region::Team(0)) && by_step.joined(Region::Core, Region::Team(0)));
+        for (seed, who) in [(21, "ISTJ"), (22, "ENFP"), (23, "INTP")] {
+            for (nav, start) in [(&core, Region::Step(1)), (&core, Region::Step(0)), (&by_step, Region::Core), (&by_step, Region::Step(3))] {
+                let at = nav.heart(start);
+                let (stepped, jumped, fell, here, lands) = left_there(nav, seed, who, at, 40.0);
+                println!("{who} from {start:?}: jumped at {jumped:?}, by {lands:?}, at {here} at the end");
+                assert!(jumped.is_some(), "{who}: never jumped off {start:?}, at {here}, by {lands:?}");
+                assert!(!stepped && !fell, "{who} on {start:?}: stepped off {stepped}, fell {fell}, at {here}");
+                // Over the other, and on toward home (or to the island's
+                // amethyst on the way, which the one on it may wait at).
+                let over = if start == Region::Core { Region::Step(0) } else { Region::Core };
+                assert!(lands.iter().any(|(land, _)| *land == over), "{who} from {start:?}: by {lands:?}");
+                assert!(nav.joined(lands[lands.len() - 1].0, Region::Team(0)), "{who} from {start:?}: by {lands:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn from_anywhere_on_a_stone_step_there_is_a_jump_to_the_island_in_the_void_and_back() {
+        // Every square of each step a body stands on has a jump to the
+        // island in the void, or a walk to one, where the island has a way
+        // home; and every square of the island one to a step bridged to.
+        let core = town_bridged_to(&[Region::Core]);
+        let home = core.heart(Region::Team(0));
+        let grid = core.grid();
+        let (width, height) = grid.size();
+        let mut by_step = [0usize; 4];
+        let mut core_squares = Vec::new();
+        for row in 0..height {
+            for column in 0..width {
+                let at = grid.centre_of(column, row);
+                if !grid.clear(at) {
+                    continue;
+                }
+                match grid.region(at) {
+                    Some(Region::Step(island)) => {
+                        by_step[usize::from(island)] += 1;
+                        if Squad::jump_home(&core, at, home, false).is_none() {
+                            let from = Squad::launch_home(&core, at, home, false).unwrap_or_else(|| panic!("no jump to the island from {at}, nor a walk to one"));
+                            assert!(Squad::jump_home(&core, from, home, false).is_some(), "walked to {from}, no jump from there");
+                        }
+                    }
+                    Some(Region::Core) => core_squares.push(at),
+                    _ => {}
+                }
+            }
+        }
+        assert!(by_step.iter().all(|&squares| squares > 60), "{by_step:?}");
+        let stepped = town_bridged_to(&[Region::Step(2)]);
+        let home = stepped.heart(Region::Team(0));
+        assert!(core_squares.len() > 300, "{}", core_squares.len());
+        for at in core_squares {
+            if !stepped.connected(at, stepped.heart(Region::Core)) {
+                continue;
+            }
+            if Squad::jump_home(&stepped, at, home, false).is_none() {
+                let from = Squad::launch_home(&stepped, at, home, false).unwrap_or_else(|| panic!("no jump to the step from {at}, nor a walk to one"));
+                assert!(Squad::jump_home(&stepped, from, home, false).is_some(), "walked to {from}, no jump from there");
+            }
+        }
+    }
+
+    #[test]
+    fn a_bridge_from_the_road_at_the_mouth_of_a_gap_is_walked_off_and_on_as_any() {
+        // Hajun's export of 00:19 on 2026-12-14: at the mouth of each gap
+        // between the arcs of the path, where the crosswalk is, the road
+        // borders the void, 0.25 m under the path and the islands, and a
+        // plank is laid 0.24 m over it as everywhere. A bridge from there
+        // down the gap to its stone step, a person's or the computer's,
+        // joins the step to the ring: one of the computer's on the step
+        // walks it off onto the road, and one on the road walks it on,
+        // neither jumping onto it nor stepping off.
+        let mut nav = town_bridged_to(&[]);
+        let foot = Vec2::splat(31.4);
+        let grid = nav.grid();
+        assert_eq!((grid.region(foot), grid.height(foot)), (Some(Region::Middle), Some(0.0)), "the road at {foot}");
+        let span = Span::straight(foot, Vec2::splat(9.9));
+        assert_eq!(grid.region(span.to), Some(Region::Step(0)));
+        for index in 0..=span.planks() {
+            nav.hear(4, 1, index as u16, span.rung(index));
+        }
+        assert!(nav.joined(Region::Step(0), Region::Team(0)) && nav.joined(Region::Core, Region::Team(0)));
+        let on_the_road = |(land, at): &(Region, Vec3)| *land == Region::Middle && at.y < 0.05 && at.xz().distance(foot) < 3.0;
+        let mut walked_on = 0;
+        for (seed, who) in [(31, "ISTJ"), (32, "ENFP"), (33, "INTP"), (34, "ESTP")] {
+            for start in [nav.heart(Region::Step(0)), foot + Vec2::splat(0.6)] {
+                let (stepped, jumped, fell, here, lands) = left_there(&nav, seed, who, start, 60.0);
+                println!("{who} from {start}: jumped at {jumped:?}, by {lands:?}, at {here} at the end");
+                assert!(!stepped && !fell, "{who} from {start}: stepped off {stepped}, fell {fell}, at {here}");
+                // Home from the step over the bridge, off it onto the road
+                // at its foot.
+                let first_on_the_ring = lands.iter().find(|(land, _)| *land == Region::Middle);
+                if nav.grid().region(start) == Some(Region::Step(0)) {
+                    assert!(first_on_the_ring.is_some_and(on_the_road), "{who}: by {lands:?}");
+                    assert!(nav.joined(lands[lands.len() - 1].0, Region::Team(0)), "{who}: by {lands:?}");
+                } else if lands.iter().any(|(land, _)| *land == Region::Step(0)) {
+                    walked_on += 1;
+                }
+            }
+        }
+        // (One goes out over it from the road for the island's amethyst,
+        // by the step, and comes back the same way.)
+        assert!(walked_on >= 1);
     }
 
     #[test]
@@ -11910,6 +12714,9 @@ mod tests {
                     traffic: None,
                     snares: &[],
                     sentries: &[],
+                    stock: None,
+                    units: &[],
+                    pulses: &[],
                 };
                 let walk = rig.squad.walk_to(&mut bot, &view, to, RUN_SPEED, 1.0);
                 bot.body.step(&nav, walk, Rig::FRAME);
@@ -12091,12 +12898,19 @@ mod tests {
         // on its own island, where one comes up 4 m from the middle and
         // there is nowhere to go but round. Whoever it is, it never
         // throws a blow at it, is seen running from it, stays on the map,
-        // and is in its reach for next to none of the time.
+        // and is in its reach for next to none of the time. (In the
+        // middle, since Hajun's export of 2026-12-13, its path in arcs
+        // with the road open beyond them, it is away from the zombie in
+        // four seconds or so and runs no longer: 245 to 309 frames of the
+        // 1,800 but the ESTP's, all of them 11 m or more off it as the
+        // half minute ends; 300 were looked for there until then, and
+        // still are on its island, where there is nowhere to get away
+        // to.)
         let nav = Nav::arena(ArenaMap::Town);
-        for (place, from, rises, most) in [
-            ("the middle", Vec2::new(40.0, 8.0), Vec2::new(46.0, 8.0), 0),
-            ("its island", TOWN_ISLANDS[1] + Vec2::new(2.5, 2.0), zombie_spot(&Layout::TOWN, 9), 30),
-            ("its island's far side", TOWN_ISLANDS[1] + Vec2::new(-6.5, -1.0), zombie_spot(&Layout::TOWN, 9), 90),
+        for (place, from, rises, most, least) in [
+            ("the middle", Vec2::new(40.0, 8.0), Vec2::new(46.0, 8.0), 0, 9),
+            ("its island", TOWN_ISLANDS[1] + Vec2::new(2.5, 2.0), zombie_spot(&Layout::TOWN, 9), 30, 6),
+            ("its island's far side", TOWN_ISLANDS[1] + Vec2::new(-6.5, -1.0), zombie_spot(&Layout::TOWN, 9), 90, 6),
         ] {
             assert!(nav.walkable_at(from) && nav.walkable_at(rises), "{place}: {from} {rises}");
             for (seed, who) in [(3, "ESTP"), (7, "ISFJ"), (11, "ENTJ"), (19, "INFP"), (23, "ISTP")] {
@@ -12118,7 +12932,7 @@ mod tests {
                         in_reach += 1;
                     }
                 }
-                assert!(ran > frames / 6, "{who} in {place} ran for {ran} frames of {frames}");
+                assert!(ran > frames / least, "{who} in {place} ran for {ran} frames of {frames}");
                 assert!(in_reach <= most, "{who} in {place} was in its reach {in_reach} frames of {frames}");
             }
         }
@@ -12366,8 +13180,8 @@ mod tests {
     /// Hajun's map, there for the anchor and hitting it from where a bot
     /// hits it from, a second in.
     fn at_their_anchor(name: &str, seed: u64, competence: f32) -> Rig {
-        let mut rig = Rig::new(Nav::arena(ArenaMap::Town), seed, name, Vec2::new(0.16, 121.0), 400.0);
-        rig.squad.seat_at(rig.seat, Vec3::new(0.16, 0.25, 121.0), 0.0, competence);
+        let mut rig = Rig::new(Nav::arena(ArenaMap::Town), seed, name, Vec2::new(0.16, 116.0), 400.0);
+        rig.squad.seat_at(rig.seat, Vec3::new(0.16, 0.25, 116.0), 0.0, competence);
         assert!(rig.squad.cast(rig.seat, name));
         let strike = rig.squad.spots(&rig.nav)[0].strike;
         {
@@ -12422,7 +13236,7 @@ mod tests {
 
     /// Where someone of team 0's runs at a bot at their anchor from, in
     /// [`run_at_it`]: the middle of their island, and either side of it.
-    const RUNS_FROM: [Vec2; 5] = [Vec2::new(0.0, 133.0), Vec2::new(-5.0, 131.0), Vec2::new(5.0, 131.0), Vec2::new(-6.5, 126.0), Vec2::new(6.5, 126.0)];
+    const RUNS_FROM: [Vec2; 5] = [Vec2::new(0.0, 128.0), Vec2::new(-5.0, 126.0), Vec2::new(5.0, 126.0), Vec2::new(-6.5, 121.0), Vec2::new(6.5, 121.0)];
 
     /// What came of someone running at a bot at an anchor ([`run_at_it`]):
     /// how far off they were as it turned on them, if it did before their

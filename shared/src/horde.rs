@@ -162,6 +162,17 @@ impl Horde {
         }
     }
 
+    /// A blow as [`Horde::knock`] has it, `back` times as hard away: a
+    /// giant's punch, twice (since 2026-12-13, the Giant Potion;
+    /// `bridge_wars::black::giant::knock_given`), as offline, where the
+    /// device knocks the body it draws so and the mind carries it
+    /// ([`Horde::shoved`]).
+    pub fn knock_by(&mut self, index: usize, from: Vec2, running: bool, back: f32) {
+        if let Some(zombie) = self.zombies.get_mut(index) {
+            zombie.body.knock_by(from, running, ZOMBIE_KNOCK * back, ZOMBIE_KNOCK);
+        }
+    }
+
     /// A knock that has already landed on the body of the zombie numbered
     /// `index`, as the device lands one on a body it draws, `across` the
     /// ground and `up`, in metres a second: its to be carried by, by the

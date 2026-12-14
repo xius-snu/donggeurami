@@ -334,8 +334,9 @@ fn rules_use(used: Used) -> Option<Use> {
         Used::Fireball { heading } => Some(Use::Fireball { heading }),
         Used::Dynamite { heading, far } => Some(Use::Dynamite { heading, far }),
         Used::Potion(potion) => Some(Use::Potion(potion)),
-        // No bridges here, nor a builder sold; nor a trap, nor a sentry.
-        Used::Builder { .. } | Used::Snare { .. } | Used::Sentry { .. } => None,
+        // No bridges here, nor a builder sold; nor a trap, nor a sentry;
+        // nor any of Bridge Wars' Black Market.
+        Used::Builder { .. } | Used::Snare { .. } | Used::Sentry { .. } | Used::Black(_) => None,
     }
 }
 
@@ -976,6 +977,8 @@ fn publish(
         unseen: kit.unseen(stand.elapsed),
         fast: kit.fast(stand.elapsed),
         leaping: kit.leaping(stand.elapsed),
+        // (Bridge Wars' Black Market alone: never here.)
+        giant: false,
     };
     let health = |seat: usize| round.and_then(|round| round.health.get(seat).copied()).map(f32::from);
     if let Some(round) = round

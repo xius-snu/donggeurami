@@ -293,6 +293,16 @@ pub(super) fn found_words(find: Find) -> String {
                 // (Bridge Wars' alone: never found here.)
                 Utility::Snare => &words.market.snare,
                 Utility::Sentry => &words.market.sentry,
+                // (Nor any of its Black Market's: never here, any name.)
+                Utility::Slam
+                | Utility::RcBomb
+                | Utility::Dart
+                | Utility::Emp
+                | Utility::Graveyard
+                | Utility::Knight
+                | Utility::Giant
+                | Utility::LuckyBox
+                | Utility::Grip => &words.market.snare,
             };
             fill(&words.last_stand.found_thing, &[("thing", name)])
         }

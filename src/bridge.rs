@@ -1612,19 +1612,22 @@ pub(crate) fn lay(
     islands: Res<Islands>,
     mut bridging: ResMut<Bridging>,
     mut ran_out: ResMut<RanOut>,
-    mut me: Query<(&Transform, &Venue, &mut Intent, Has<Dead>), With<Player>>,
+    mut me: Query<(&Transform, &Venue, &mut Intent, Has<Dead>, Has<crate::Carried>), With<Player>>,
     mut bridges: ResMut<Bridges>,
     mut stock: ResMut<Resources>,
     mut requests: MessageWriter<NetAsk>,
 ) {
-    let Ok((body, &venue, mut intent, dead)) = me.single_mut() else {
+    let Ok((body, &venue, mut intent, dead, carried)) = me.single_mut() else {
         return;
     };
     let Some(seat) = fighting.seat else {
         return;
     };
     let mut sent: Vec<(u16, u16, Rung)> = Vec::new();
-    let building = bridging.0 && !dead && builds_here(&fighting, venue);
+    // In the air on a Ground Slam (`crate::Carried`, since 2026-12-13), as
+    // with your hands empty: what was being built is left as it is, and
+    // nothing is laid under the leap (mine).
+    let building = bridging.0 && !dead && !carried && builds_here(&fighting, venue);
     // Dead, you are stopped no longer: you come back free to walk.
     if dead && ran_out.halted {
         ran_out.halted = false;

@@ -745,6 +745,7 @@ fn hear(
                         from,
                         running: *running,
                         blown: false,
+                        giant: false,
                     },
                 );
             }
@@ -1373,7 +1374,11 @@ fn admit(
                     // died while it was away: the game begun afresh on
                     // it, standing where the body stands.
                     Return::Back { seat, metres, compass } => {
-                        tell(&mut tells, client, Tell::Back { seat, metres, compass, map });
+                        // (And what its Black Market sells, since
+                        // 2026-12-13: a seat given back has its game, and
+                        // the game its four.)
+                        let stock = arenas.stock_of(kept.room).unwrap_or(roundtown_net::Utility::BLACK_FIRST);
+                        tell(&mut tells, client, Tell::Back { seat, metres, compass, map, stock });
                         kept.arrival = kept.arrival.wrapping_add(1);
                         kept.pace = Pace::new(now);
                         tell(
@@ -2620,6 +2625,64 @@ mod tests {
             at = next;
         }
         assert_eq!(y, floor, "back down in the bowl");
+    }
+
+    #[test]
+    fn a_ground_slam_is_a_move_a_body_can_make() {
+        // Bridge Wars' Ground Slam (since 2026-12-13,
+        // `bridge_wars::black::slam::Leap`): its device flies the body
+        // along the leap and tells it fifteen times a second, as it tells
+        // a walk. Every reach, onto ground as high, 2.5 m higher (a slam
+        // lays down nobody further over or under) and 5 m higher, and the
+        // two a person may hold one after the other, each begun as the
+        // last comes down.
+        use roundtown_net::bridge_wars::black::slam::{Leap, SLAM_FURTHEST, SLAM_NEAREST};
+        for far in [SLAM_NEAREST, 6.0, SLAM_FURTHEST] {
+            for climb in [0.0, 2.5, 5.0] {
+                let mut pace = Pace::new(0.0);
+                let mut feet = Vec3::new(0.0, 0.25, 0.0);
+                let mut at = spot(feet.x, feet.y, feet.z);
+                let mut now = 0.0f64;
+                for _ in 0..2 {
+                    let leap = Leap::aimed(feet, 0.4, far, |_| Some(feet.y + climb));
+                    let mut age = 0.0f32;
+                    while !leap.down(age) {
+                        age += 1.0 / 15.0;
+                        now += 1.0 / 15.0;
+                        let there = leap.at(age);
+                        let next = spot(there.x, there.y, there.z);
+                        assert!(pace.take(&at, &next, now), "{far} m, {climb} m up, {age} s in, {there}");
+                        at = next;
+                    }
+                    feet = leap.to;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_ground_slam_from_far_under_where_it_comes_down_is_no_move_a_body_can_make() {
+        // Why one is never begun more than `SLAM_CLIMB` under where it
+        // would come down (`Leap::climbs_too_far`, the slam checker's
+        // finding 1, 2026-12-13): 12 m under the ground it is aimed onto,
+        // as someone falling past an island's edge is, its flight is
+        // refused here, and the server would lay people down where the
+        // slammer never got.
+        use roundtown_net::bridge_wars::black::slam::Leap;
+        let feet = Vec3::new(0.0, -11.75, 0.0);
+        let leap = Leap::aimed(feet, 0.0, 4.0, |_| Some(0.25));
+        let mut pace = Pace::new(0.0);
+        let mut at = spot(feet.x, feet.y, feet.z);
+        let mut age = 0.0f32;
+        let mut refused = false;
+        while !leap.down(age) && !refused {
+            age += 1.0 / 15.0;
+            let there = leap.at(age);
+            let next = spot(there.x, there.y, there.z);
+            refused = !pace.take(&at, &next, f64::from(age));
+            at = next;
+        }
+        assert!(refused, "{leap:?}");
     }
 
     #[test]

@@ -1073,7 +1073,10 @@ pub(crate) fn hear(
             | Ask::Punch { .. }
             | Ask::Arena
             | Ask::HitAnchor { .. }
+            | Ask::HitUnit { .. }
+            | Ask::Try(_)
             | Ask::HitSentry { .. }
+            | Ask::Rc(_)
             | Ask::Rung { .. }
             | Ask::Buy(_)
             | Ask::Use(_)

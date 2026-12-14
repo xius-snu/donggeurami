@@ -45,14 +45,21 @@
 //! its own islands lined and its own generators marked; the one up is the
 //! map you are on ([`draw_land`]). Whatever land a map has is drawn as
 //! its model has it: Mars's landings with a rock on each, of Hajun's
-//! export of 2026-12-12, came onto its picture with the export.
+//! export of 2026-12-12, came onto its picture with the export; and so
+//! did the town's map as he changed it on 2026-12-13, its teams' islands
+//! 5 m nearer the middle and the path round the void four arcs with the
+//! void between them on the diagonals, drawn a little bigger for its
+//! islands' being nearer ([`half`]); and the four stone steps round the
+//! island in the void of his last export that night, on the diagonals,
+//! with the void between them and the island drawn as wide as it is, the
+//! island being drawn bigger than it is ([`CORE_VOID`]).
 
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use roundtown_net::bridge_wars::{GENERATORS, generator, steady};
-use roundtown_net::{ArenaMap, Layout, MIDDLE_PAD};
+use roundtown_net::{ArenaMap, MIDDLE_PAD, UnitSeen};
 
 use crate::arena::Fighting;
 use crate::bridge::Bridges;
@@ -64,13 +71,14 @@ use crate::{Dead, Player, Team, WalkCycle};
 /// How many pixels across the picture is.
 const SIZE: u32 = 256;
 /// How far from the middle of `map` its picture reaches, in metres, each
-/// way: on the town's, the islands' far edges are 140.4 m out; on Mars,
-/// the smaller islands' 77.1 and the teams' 76.6 (since Hajun's export of
-/// 2026-12-12, 67.1 and 66.6 until then, and 72 m drawn), and its picture
-/// has as much room round them (mine).
+/// way: on the town's, the islands' far edges are 135.4 m out (since
+/// Hajun's export of 2026-12-13; 140.4 until then, and 150 m drawn); on
+/// Mars, the smaller islands' 77.1 and the teams' 76.6 (since Hajun's
+/// export of 2026-12-12, 67.1 and 66.6 until then, and 72 m drawn), and
+/// each picture has as much room round them as the town's had (mine).
 fn half(map: ArenaMap) -> f32 {
     match map {
-        ArenaMap::Town => 150.0,
+        ArenaMap::Town => 145.0,
         ArenaMap::Mars => 82.0,
     }
 }
@@ -108,11 +116,21 @@ const ISLAND_SLACK: f32 = 4.0;
 /// it. Drawn as it is, 6 m out, it was all under the mark. Mine: as big as
 /// a smaller island, where it is half as big; the void round it, out to
 /// the path 27.5 m out, still shows. The town's map's alone: Mars's middle
-/// island is bigger than its mark already.
-const CORE_DRAWN: f32 = Layout::TOWN.sapphire_radius;
+/// island is bigger than its mark already. 9.5 m since Hajun's last export
+/// of 2026-12-13, which has the island 7.2 m out and four stone steps round
+/// it from 9.3 m out, which a disc 12 m out covered: the mark is 8 m
+/// out, and a metre and a half of the island shows past it (mine).
+const CORE_DRAWN: f32 = 9.5;
+/// How wide the void round the island in the void is drawn, past
+/// [`CORE_DRAWN`], in metres: as wide as it is between the island and
+/// each stone step round it, 2.05 m at the least, the step's inner end
+/// left out of the picture for it, as much of it as the island is drawn
+/// bigger than it is (since 2026-12-14; mine: drawn over, the island and
+/// the steps were one piece, where a jump is to be made).
+const CORE_VOID: f32 = 2.0;
 /// How far from the island in the void's middle land of the map is that
 /// island's, in metres, for drawing it bigger only where a map has it: it
-/// reaches 6 m out, and the path round the void begins 27.5 m out.
+/// reaches 7.2 m out, and the stone steps round it begin 9.3 m out.
 const CORE_REACH: f32 = 9.0;
 /// Whether the bridges are drawn on the map, in the planks' colour, over
 /// the land ([`draw_bridges`]). They were from 2026-11-09 (Hajun: "the
@@ -253,9 +271,11 @@ fn land_picture(map: ArenaMap, corners: &[[Vec3; 3]], land: [u8; 4], team: impl 
     data
 }
 
-/// Draws the island in the void of the town's map as big as a smaller
-/// island ([`CORE_DRAWN`]), over a picture of its land, if the map has
-/// land there ([`CORE_REACH`]): as it is, its amethyst's mark covered it.
+/// Draws the island in the void of the town's map bigger than it is
+/// ([`CORE_DRAWN`]), over a picture of its land, if the map has land
+/// there ([`CORE_REACH`]): as it is, its amethyst's mark covered it. And
+/// the void round it as wide as it is ([`CORE_VOID`]), through the inner
+/// ends of the stone steps round it.
 fn grow_the_core(data: &mut [u8], land: [u8; 4]) {
     let map = ArenaMap::Town;
     let core = map.layout().amethyst_pads[MIDDLE_PAD];
@@ -266,6 +286,14 @@ fn grow_the_core(data: &mut [u8], land: [u8; 4]) {
     });
     if !there {
         return;
+    }
+    let metres = 2.0 * half(map) / SIZE as f32;
+    for (k, colour) in data.chunks_exact_mut(4).enumerate() {
+        let at = Vec2::new((k as u32 % SIZE) as f32 + 0.5, (k as u32 / SIZE) as f32 + 0.5);
+        let out = at.distance(middle) * metres;
+        if out > CORE_DRAWN && out < CORE_DRAWN + CORE_VOID {
+            colour[3] = 0;
+        }
     }
     let round: Vec<Vec2> = (0..64)
         .map(|k| pixel(map, core + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 64.0) * CORE_DRAWN))
@@ -455,6 +483,12 @@ fn mark_generators(
     }
 }
 
+/// Who of the bodies but yours may be a teammate's dot: none that is a
+/// unit (`UnitSeen`: your Knight, your Graveyard's ghouls), which is
+/// nobody's seat and no teammate (since 2026-12-14; until then each of
+/// yours was drawn as one).
+type Mates = (With<WalkCycle>, Without<Player>, Without<UnitSeen>);
+
 /// Puts a dot over the picture for you and for each teammate, where each
 /// stands, and takes it away with its body; the dead are not shown. A dot
 /// is over whatever else is on the map, the generators' marks among it.
@@ -465,7 +499,7 @@ fn place_dots(
     fighting: Res<Fighting>,
     minimap: Res<Minimap>,
     me: Query<(Entity, &Transform, &Venue, Option<&Team>, Has<Dead>), With<Player>>,
-    others: Query<(Entity, &Transform, &Team, Has<Dead>), (With<WalkCycle>, Without<Player>)>,
+    others: Query<(Entity, &Transform, &Team, Has<Dead>), Mates>,
     nodes: Query<Entity, With<MinimapNode>>,
     mut dots: Query<(Entity, &Dot, &mut Node, &mut Visibility)>,
     mut commands: Commands,
@@ -530,15 +564,37 @@ fn place_dots(
 
 #[cfg(test)]
 mod tests {
+    use roundtown_net::Layout;
+
     use super::*;
+
+    #[test]
+    fn a_unit_of_your_team_is_no_teammate_on_the_map() {
+        let mut world = World::new();
+        let mate = world.spawn((WalkCycle::default(), Team(0), Transform::default())).id();
+        let knight = UnitSeen {
+            id: 1,
+            kind: roundtown_net::bridge_wars::units::UnitKind::Knight,
+            owner: 0,
+            health: 80.0,
+            full: 80.0,
+            down: None,
+            unseen: false,
+            giant: false,
+        };
+        world.spawn((WalkCycle::default(), Team(0), Transform::default(), knight));
+        world.spawn((WalkCycle::default(), Team(0), Transform::default(), Player));
+        let mut mates = world.query_filtered::<Entity, Mates>();
+        assert_eq!(mates.iter(&world).collect::<Vec<_>>(), vec![mate]);
+    }
 
     #[test]
     fn the_picture_has_north_at_the_top_and_the_islands_on_it() {
         // The island at the game's -Z, the north one, is near the top of
         // the picture; the one at +X at its right.
-        let north = pixel(ArenaMap::Town, Vec2::new(0.0, -130.0));
+        let north = pixel(ArenaMap::Town, Layout::TOWN.islands[2]);
         assert!(north.y < SIZE as f32 * 0.1 && (north.x - SIZE as f32 * 0.5).abs() < 1.0, "{north}");
-        let east = pixel(ArenaMap::Town, Vec2::new(130.0, 0.0));
+        let east = pixel(ArenaMap::Town, Layout::TOWN.islands[3]);
         assert!(east.x > SIZE as f32 * 0.9, "{east}");
         // Mars's, a little over half as wide, nearly twice as big: its
         // island to the north-west in the top left quarter, toward the
@@ -689,17 +745,47 @@ mod tests {
             }
         }
         // And it stands in the void: nothing between it and the path, all
-        // the way round.
+        // the way round, but the four stone steps round it on the
+        // diagonals (Hajun's last export of 2026-12-13), the void between
+        // them and it drawn too.
         for k in 0..16 {
             let way = Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0);
             assert_eq!(at(core + way * (CORE_DRAWN - 1.0)), land, "the island toward {k}/16");
-            for out in [CORE_DRAWN + 3.0, 20.0, 25.0] {
-                assert_eq!(at(core + way * out)[3], 0, "{out} m out toward {k}/16");
+            assert_eq!(at(core + way * (CORE_DRAWN + 0.5 * CORE_VOID))[3], 0, "the void round the island toward {k}/16");
+            let steps: &[f32] = if k % 4 == 2 { &[] } else { &[12.5, 13.5] };
+            for out in steps.iter().chain(&[16.0, 20.0, 25.0]) {
+                assert_eq!(at(core + way * *out)[3], 0, "{out} m out toward {k}/16");
+            }
+            if k % 4 == 2 {
+                for out in [12.5, 13.5] {
+                    assert_eq!(at(core + way * out), land, "the step {out} m out toward {k}/16");
+                }
             }
         }
         // On a map with no island there, none is drawn.
         let mut bare = [255u8, 255, 255, 0].repeat((SIZE * SIZE) as usize);
         grow_the_core(&mut bare, land);
         assert!(bare.chunks_exact(4).all(|colour| colour[3] == 0));
+        // The path round the void is four arcs, one toward each team's
+        // island, with the void between them on the diagonals as far out
+        // as the road (Hajun's export of 2026-12-13: "putting a gap between
+        // the inner amethyst semicircles"): clear there, from its rim to
+        // the road, and land on either side of it; and the road all the
+        // way round, the islands 125 m out.
+        for eighth in [1, 3, 5, 7] {
+            let angle = eighth as f32 * std::f32::consts::FRAC_PI_4;
+            for out in [29.0, 33.0, 37.0, 41.0] {
+                let diagonal = Vec2::from_angle(angle) * out;
+                assert_eq!(at(diagonal)[3], 0, "land in the gap {out} m out on the diagonal {eighth}/8");
+                for aside in [-1.0, 1.0] {
+                    let beside = Vec2::from_angle(angle + aside * 0.25) * out;
+                    assert_eq!(at(beside), land, "no path {out} m out beside the gap on the diagonal {eighth}/8");
+                }
+            }
+            assert_eq!(at(Vec2::from_angle(angle) * 50.0), land, "no road on the diagonal {eighth}/8");
+        }
+        for island in layout.islands {
+            assert_eq!(at(island), land);
+        }
     }
 }

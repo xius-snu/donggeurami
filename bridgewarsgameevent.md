@@ -26,7 +26,7 @@ Gold: baserate = 1 per \~7.5sec (+-1 sec variable interval) | max held on genera
 
 Sapphire: base rate = 1 per 30 s (Tier I) | max held on generator = 4 | Tier2 = 1per23s, Tier3 = 1per 12s
 
-Amethyst: base rate = 1 per 60 s (Tier I) | max held on generator = 2 | Tier2 = 1 per 40s, Tier3 = 1 per 25s
+Amethyst: base rate = 1 per 60 s (Tier I) | max held on generator = 2 | Tier2 = 1 per 45s, Tier3 = 1 per 30s
 
 
 
@@ -104,7 +104,7 @@ Healing Potion: 3 gold (after drinking time 1.6s, speed reduct, same as speed po
 
 
 
-Dynamite: 1 amethyst (similar to default dynamite attack for dynamike in brawlstars, hold\&drag\&letgo mechanic like fireball, but instead of one straight rectangular hit range indicator its like an long arched curved rectangular, with ability to change the total distance with the magnitude of the hold\&drag\&letgo, and when fired, it will throw an arched dynamite (2 minimalistic mini red cylinder shape with smaller brown cylinder sticking out of one face which is the string), and after landing on the ground/bridge, it will show a circular blast radius range around it and it will shine bright red 3 time before it explode, and when it explode, it will do 20 damage to player in that blast radius and destroy that blast radius region of the bridge, and from that point it will destroy cascadingly the entire truly connected bridge (also an adjacent bridge connected to it by at least 30% of a plank's width), not instantly but plank by plank outward from the blast point - the first plank 0.6s after the blast, then along the bridge starting at 6m per second and speeding up by 2m per second every second up to 12m per second (a run is 10) - so people standing on it have to run full speed right away to barely make it, and on a very long bridge far from land they dont - can stack up to 3 times max at once)
+Dynamite: 1 amethyst (similar to default dynamite attack for dynamike in brawlstars, hold\&drag\&letgo mechanic like fireball, but instead of one straight rectangular hit range indicator its like an long arched curved rectangular, with ability to change the total distance with the magnitude of the hold\&drag\&letgo, and when fired, it will throw an arched dynamite (2 minimalistic mini red cylinder shape with smaller brown cylinder sticking out of one face which is the string), and after landing on the ground/bridge, it will show a circular blast radius range around it and it will shine bright red 3 time before it explode, and when it explode, it will do 20 damage to player in that blast radius and destroy that blast radius region of the bridge, and from that point it will destroy cascadingly the entire truly connected bridge (also an adjacent bridge connected to it by at least 30% of a plank's width), not instantly but plank by plank outward from the blast point - the first plank 0.2s after the blast, then along the bridge starting at 8m per second and speeding up by 2m per second every second up to 16m per second (a run is 10) - so people standing on it have to run full speed right away to barely make it, and on a very long bridge far from land they dont - can stack up to 3 times max at once)
 
 
 
@@ -162,6 +162,50 @@ Bridge building speed upgrade: Default = 50% bridge speed \& 50% bridge speed fo
 Anchor Laser: 3 sapphire (your anchor shoots a laser at the nearest enemy within 10m of it every 1.5 sec for 6 dmg - not at invisible players, no knockback) -> Laser II: 5 sapphire (10 dmg) -> Laser III: 8 sapphire (15 dmg)
 
 (anchor laser can't be bought once your anchor is broken)
+
+
+
+Black Market Items (choose 4 random items from this list each game):
+
+
+
+Ground Slam: cost: 2 amethyst, max stack 2; (similar to brawlstar el primo's flying elbow drop - similar ui to dynamite where its a arched line + circular radius):  - ur player character will jump/lunge toward the center of where u aimed it at and on landing, it will flatten every enemy character in that radius for 2 seconds and deal 20 damage to each. you cannot escape by jumping, but u can escape if u used leap potion and jumped. 
+
+
+
+RC Bomb: cost: 3 amethyst, max stack 1; see rcbombcar.blend - you tap it and it spawns the rcbombcar in front of you on a ground, and the camera is now centered toward that rcbombcar - it only moves when u move it with joystick so if u dont move joystick it stays still, and it can fall off map, but instead of rotating wide like car, it should be very similar to player rotation like almost instant so make it same as player movement rotation style. there is a 20s timer that counts down, and the antenna blinks red light. your ui attack/sword button is now a bomb button, and you control the rcbombcar with a joystick. it is faster than a person, but slower than a person with speed boost - in the middle. the car has a small red radius blast circle around it that everyone can see, this blast circle radius is similar radius as the initial potion drinking radius, and that is the explosion radius. the car explodes like a fireball either when the timer is up or you press the bomb button - during this time, you should only see the joystick, the bomb button, and jump button, nothing else. after u detonate it, it deals 55dmg to players in the radius, big knockback, a 5m hole in the bridge, 55 off an anchor, it has 40hp - so it has healthbar - and it is attackable with normal attack, fireball, sentry, anchor laser, etc, and it still explodes on death. after explosion, u stay for a bit to see the explosion and the effects like 0.6s, and then the camera goes back to where u are and ur ui and movement is restored. for the design, just the carbody material should change according to team color: yellow = #99890DFF, blue: #2B1F99FF, red: #99211FFF, green: #249900FF, and the antennaballlight material should be the illuminating blinking red light like a rc car)
+
+
+
+Sleep dart: (cost: 1 amethyst, max stack 3) A long narrow band similar to fireball, but narrower, the first enemy hit falls asleep for 5 second (lay flat on the ground but upwards rather than facing downwards, with a small "zZZ" animated white sleep text effect as well as the timer, and any damage they take wakes them up. need to make the sleepdart model by urself.
+
+
+
+EMP: (cost: 2 amethyst, max stack 3) on tap, a faint purpleish 12m radius circle around you forms that everyone can see for 8 seconds, and every enemy sentry, anchor lasers, traps, blindtraps that ever get inside the emp radius are disabled until the 8 second timer is up + 5 more second. the traps become visible too for the duration, and just can put a red "X" text above each trap and sentry and anchor laser location to indicate its disabledness, and become enabled again after the 8second timer + 5 more second is up. so if the player activate emp, and then walk toward the sentry and trap, and then walk away, the sentry and trap still remain disabled until the emp timer is up + 5 more second after it.
+
+
+
+Graveyard: (cost: 3 amethyst, max stack 2), similar drag ui as dynamite, with the arch + circular radius, and on release, it will spawn 1 zombie at a time in that area randomly location in that spawn region every 0.5s, until 4 total spawn, and the circular radius should be purplish design like clash of clans graveyard spell effect that everyone can see, that fades a bit after all 4 zombie spawn, and the zombies each have 60 hp, and 8attack, and are same speed as a regular player, and autopathfind toward nearest enemy only if there is a nearest enemy within view, otherwise they just stand there.
+
+
+
+Knight: (cost: 3 amethyst, max stack 1), on tap, it summons a copy of your character with ur name + 's Knight. and it follows u and has 80hp and iron sword, and attacks nearby enemies within its vision radius, and stays alive for 60s (timer on the ui item icon like potion's timer) or until it dies. it should get the same potion effect that u drink while its active, so if u drink speed potion, it should also get speed effect. 
+
+
+
+Giant Potion: (cost: 2 amethyst, max stack 1), similar tap/drink ui as potion, when u drink it, for 10 second, ur two times as big, your punches knock 2x as far, you take half the knockback, and u have 50 extra hp, but ur speed is 0.8x. 
+
+
+
+Lucky Box: (cost: 2 amethyst, no max buy, but each fills up 1 inventory slot rather than stacking), on tap, the box disappears from ur items slot and u get one random black market item from the total list of black market items, with small white text middle top notification of "You got Giant Potion x1 from the Lucky Box!" sth like that, so that u can get black market items that are not even available in that round. - stacking of the received item should depend on that item type, so if its stackable onto an existing item slot u have it should stack, if not a new slot, if u already have that item with max stack of it, then choose another item to give.
+
+
+
+Life Grip: (cost: 1 amethyst, max stack 2) similar to overwatch lifeweaver's life grip ability, it pulls your teammate through the air wherever they are to in front of you, on solid land or bridge: not void, no collision, so even if ur teammate is next to a collision between them and you, it should still pull them through that thing until they reach where u are so that its glitchless. pull shouldnt be instant, but like transition time similar to the time it takes for lifeweaver to pull you, similar visual effects and mechanism. if in front of you is void, then put ur teammate on nearest ground beside you instead. 
+
+
+
+
 
 
 

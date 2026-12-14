@@ -155,14 +155,21 @@
 //! [`clock`], [`bar_width`], [`on_screen`] and [`feed_line_by`].
 
 
+// The Black Market's nine offline (since 2026-12-13): what this device's
+// own game does with each, a file to each.
+mod black;
 mod laser;
 #[cfg(test)]
 mod nav_bake;
 mod out;
 mod scores;
 mod squash;
+// (Reached from `src/black/<thing>.rs` too, since 2026-12-14: what a device
+// draws of a unit hangs on its entity in `units::Shown`.)
+pub(crate) mod units;
 mod watch;
 
+pub(crate) use black::BlackStock;
 pub(crate) use out::placed_line;
 
 use std::collections::HashMap;
@@ -337,6 +344,14 @@ pub(crate) struct Health {
     left: f32,
     full: f32,
     since_hit: f32,
+    /// The most there may be, what a bar is drawn out of: `full`, but
+    /// while a giant 150 (since 2026-12-13, the Giant Potion;
+    /// `black::giant`), its 50 more on top of a person's. Whatever gives
+    /// health back stops at `full` still ([`Health::mend`]).
+    room: f32,
+    /// Nothing takes any of it ([`Health::take`]): offline, while a Life
+    /// Grip pulls the body (since 2026-12-13, `black/grip.rs`).
+    spared: bool,
 }
 
 impl Health {
@@ -347,6 +362,8 @@ impl Health {
             left: full,
             full,
             since_hit: 0.0,
+            room: full,
+            spared: false,
         }
     }
 
@@ -357,12 +374,39 @@ impl Health {
             left,
             full,
             since_hit: 0.0,
+            room: full,
+            spared: false,
         }
     }
 
-    /// How much is left, from 0 to 1.
+    /// How much is left, from 0 to 1: of all there may be, a giant's 150
+    /// while it is one ([`Health::make_room`]).
     pub(crate) fn share(&self) -> f32 {
-        (self.left / self.full).clamp(0.0, 1.0)
+        (self.left / self.room.max(self.full)).clamp(0.0, 1.0)
+    }
+
+    /// The most there may be, what its bar is drawn out of.
+    pub(crate) fn room(&self) -> f32 {
+        self.room
+    }
+
+    /// Makes `room` the most there may be (a giant's 150, or back to
+    /// `full`; since 2026-12-13, `black::giant`): what is left is left as
+    /// it is, the host's to cut ([`Health::cut_to`]).
+    pub(crate) fn make_room(&mut self, room: f32) {
+        self.room = room.max(self.full);
+    }
+
+    /// Gives `amount` more, past `full`, up to the room there is: a giant's
+    /// 50 as the potion is drunk.
+    pub(crate) fn top_up(&mut self, amount: f32) {
+        self.left = (self.left + amount).min(self.room.max(self.full));
+    }
+
+    /// Cuts what is left to `most` at the most: a giant's over 100 gone as
+    /// it ends.
+    pub(crate) fn cut_to(&mut self, most: f32) {
+        self.left = self.left.min(most);
     }
 
     /// How much is left, and how much there is when it is all there: for
@@ -376,10 +420,20 @@ impl Health {
         self.full
     }
 
-    /// Takes `damage` off it, to nothing at the least.
+    /// Takes `damage` off it, to nothing at the least; nothing while it is
+    /// spared ([`Health::spare`]).
     pub(crate) fn take(&mut self, damage: f32) {
+        if self.spared {
+            return;
+        }
         self.left = (self.left - damage).max(0.0);
         self.since_hit = 0.0;
+    }
+
+    /// Whether nothing takes any of it from now, offline: while a Life Grip
+    /// pulls the body (since 2026-12-13, `black/grip.rs`).
+    pub(crate) fn spare(&mut self, spared: bool) {
+        self.spared = spared;
     }
 
     /// Gives `amount` back, up to full: whether there was any to give.
@@ -526,13 +580,23 @@ pub(crate) struct Zombie;
 #[derive(Component, Default)]
 pub(crate) struct NoBar;
 
+/// A body or a thing whose bar is its team's colour whoever looks at it
+/// ([`spawn_tag`], since 2026-12-13): a unit of the Black Market's.
+#[derive(Component)]
+pub(crate) struct TeamBar;
+
+/// How far over its feet a tag stands where the body is no person's, in
+/// metres ([`place_tags`], since 2026-12-13): an RC car's, low.
+#[derive(Component, Clone, Copy)]
+pub(crate) struct TagOver(pub(crate) f32);
+
 /// A body so many times as big as a person's, as another fight's game marks
 /// it (since 2026-11-18: Last Stand's brutes, a third bigger, and giants,
 /// twice): its tag stands that many times as high over its feet, over its
 /// head, and the bar in it is that many times as wide and half that much
 /// again as thick ([`place_tags`]; a giant's bar was a body's, across its
-/// head). No body of Bridge Wars' carries it, and every tag there is as it
-/// was.
+/// head). In Bridge Wars only a body grown by the Giant Potion carries it
+/// (since 2026-12-13, `black::giant`); every other tag there is as it was.
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Bigger(pub(crate) f32);
 
@@ -558,6 +622,10 @@ pub(crate) struct Wears {
     pub(crate) unseen: bool,
     pub(crate) fast: bool,
     pub(crate) leaping: bool,
+    /// Grown by the Giant Potion (since 2026-12-13, `Kit::giant`): what it
+    /// does to a body is the `giant` lane's (`arena/black/giant.rs`,
+    /// `black/giant.rs`).
+    pub(crate) giant: bool,
 }
 
 /// What you have yourself, and what your team has bought, for the shops
@@ -607,6 +675,10 @@ pub(crate) enum Used {
     Snare { heading: f32, far: f32 },
     /// A sentry thrown, as a trap is (since 2026-12-12).
     Sentry { heading: f32, far: f32 },
+    /// One of the Black Market's nine used (since 2026-12-13; but the
+    /// Giant Potion, which is drunk, `Potion`): asked of the server online
+    /// as it is, and offline handed to its own function (`black`).
+    Black(Use),
 }
 
 /// Something has happened in the game that its chat says (`chat`; since
@@ -692,6 +764,17 @@ struct Game {
     /// [`sentries_offline`]): online the server's, which sends this device
     /// every one of them (`sentry`).
     sentries: rules::Sentries,
+    /// What is switched off for a while (`rules::jams`, since 2026-12-13,
+    /// the Black Market's): offline this device's, online as the server
+    /// last said (`units::keep_jams`).
+    jams: rules::jams::Jams,
+    /// Offline, the units of the game, bodies nobody's seat is
+    /// (`rules::units`, since 2026-12-13; `units`); online the server's,
+    /// and none here.
+    units: rules::units::Units,
+    /// Offline, the players a unit's mind may go for this frame, where
+    /// their feet are (`units::step_offline`).
+    standing: Vec<(usize, Vec3)>,
     /// The seats out for good: dead with their anchor broken.
     out: [bool; ARENA_SEATS],
     /// The teams said to be out of the game, every one of them out
@@ -1439,7 +1522,7 @@ impl DeathWords<'_, '_> {
 /// Someone else's name and health bar over their head: whose, and the
 /// bar's fill.
 #[derive(Component)]
-struct TagOf(Entity);
+pub(crate) struct TagOf(pub(crate) Entity);
 #[derive(Component)]
 struct TagFill;
 
@@ -1475,6 +1558,10 @@ pub(crate) fn plugin(app: &mut App) {
     watch::plugin(app);
     // The anchors' lasers, drawn.
     laser::plugin(app);
+    // The Black Market's nine offline, each its own (since 2026-12-13).
+    black::plugin(app);
+    // What is switched off, and the units (the Black Market's hooks).
+    units::plugin(app);
     app.add_message::<Ask>()
         .add_message::<Want>()
         .add_message::<Used>()
@@ -1529,6 +1616,7 @@ pub(crate) fn plugin(app: &mut App) {
                     hit_anchors,
                     hit_sentries,
                     ward_offline,
+                    squash::wake,
                     regen,
                     outfit_offline,
                     respawn,
@@ -1889,10 +1977,13 @@ fn hear(
                 // with what only it knew of the game, as the server kept
                 // it, the metres of bridge left and the compass.
                 // On the map the server threw for the game (since later on
-                // 2026-12-11).
-                let (mine, back, map) = match tell {
-                    Tell::Back { seat, metres, compass, map } => (*seat, Some((*metres, *compass)), *map),
-                    Tell::Seated { seat, map } => (*seat, None, *map),
+                // 2026-12-11), its Black Market selling the four the server
+                // threw for it (since 2026-12-13).
+                let (mine, back, map, four) = match tell {
+                    Tell::Back { seat, metres, compass, map, stock } => {
+                        (*seat, Some((*metres, *compass)), *map, *stock)
+                    }
+                    Tell::Seated { seat, map, stock } => (*seat, None, *map, *stock),
                     _ => continue,
                 };
                 let metres = back.map(|(metres, _)| if metres.is_finite() { metres.clamp(0.0, MOST_METRES) } else { 0.0 });
@@ -1933,7 +2024,7 @@ fn hear(
                     usize::from(mine),
                     seat.0,
                     true,
-                    map,
+                    (map, four),
                     &mut begun,
                     &lobby,
                     &mut orbit,
@@ -2171,7 +2262,8 @@ fn follow_round(
                     mine.left = left;
                     mine.full = rules::HEALTH;
                 }
-                if left < before {
+                let ended = roundtown_net::bridge_wars::black::giant::ended(before, left, game.outfits.kit(seat).giant(game.elapsed));
+                if left < before && !ended {
                     spawn_number(&mut commands, at.translation, before - left);
                 } else if healed_by(before, left) {
                     spawn_healed(&mut commands, at.translation, left - before);
@@ -2209,7 +2301,9 @@ fn follow_round(
                 commands.entity(body).insert(Health::at(left, rules::HEALTH));
             }
         }
-        if left < before {
+        // (A giant's end is no blow: `giant::ended`.)
+        let ended = roundtown_net::bridge_wars::black::giant::ended(before, left, game.outfits.kit(seat).giant(game.elapsed));
+        if left < before && !ended {
             spawn_number(&mut commands, at.translation, before - left);
         } else if healed_by(before, left) {
             spawn_healed(&mut commands, at.translation, left - before);
@@ -2392,7 +2486,11 @@ fn play(
             // Which team is yours is thrown for each game, and where you
             // stand in the waiting room says nothing of it.
             let me = thrown_seat();
-            let mut game = open(&mut commands, you, me, seat.0, false, arena, &mut begun, &lobby, &mut orbit, &mut driving);
+            // Its Black Market's four, thrown here as the server throws its
+            // own (since 2026-12-13).
+            let four = black::thrown_stock();
+            let mut game =
+                open(&mut commands, you, me, seat.0, false, (arena, four), &mut begun, &lobby, &mut orbit, &mut driving);
             let venue = game.venue();
             let spot = match game.brains.as_deref_mut() {
                 Some(brains) => come_in(venue, rooms.of(arena).as_ref(), map, &mut brains.mingle, &[], me).0,
@@ -2638,7 +2736,8 @@ fn play(
 /// A new game with you in `me`, your health full: the camera fixed over
 /// you, the board, the anchors' bars, the game's name across the screen.
 /// Offline you are put in the waiting room by whoever calls this; online
-/// the server puts you there. Getting there gets you out of the car
+/// the server puts you there. On `map`, its Black Market selling `four`
+/// (since 2026-12-13). Getting there gets you out of the car
 /// (`drive::toggle`, on the change of island), and the camera goes back to
 /// how it was before the car had it, not to the car's.
 #[allow(clippy::too_many_arguments)]
@@ -2648,7 +2747,7 @@ fn open(
     me: usize,
     town_seat: usize,
     online: bool,
-    map: ArenaMap,
+    (map, four): (ArenaMap, black::Stock),
     begun: &mut Begun,
     lobby: &Lobby,
     orbit: &mut OrbitCamera,
@@ -2701,6 +2800,9 @@ fn open(
         wards: rules::Wards::default(),
         snares: rules::Snares::default(),
         sentries: rules::Sentries::default(),
+        jams: rules::jams::Jams::default(),
+        units: rules::units::Units::default(),
+        standing: Vec::new(),
         out: [false; ARENA_SEATS],
         eliminated: None,
         elapsed: 0.0,
@@ -2709,6 +2811,7 @@ fn open(
         outfits: {
             let mut outfits = Outfits::default();
             outfits.seat(ARENA_SEATS);
+            outfits.stock = Some(four);
             outfits
         },
         brains: (!online).then(|| {
@@ -3021,6 +3124,7 @@ fn sell(
     mut stock: ResMut<Resources>,
     mut requests: MessageWriter<NetAsk>,
     mut fed: MessageWriter<Fed>,
+    body: Query<&Transform, With<Player>>,
 ) {
     let Some(mut game) = game else {
         wants.clear();
@@ -3037,6 +3141,15 @@ fn sell(
         let me = game.me;
         // Nothing for an anchor that is broken (`rules::for_the_anchor`).
         if rules::for_the_anchor(ware) && game.anchors[usize::from(game.my_team())] <= 0.0 {
+            continue;
+        }
+        // The Black Market's sold at its stall alone, as the server sells
+        // them (since 2026-12-13; the other shops' as before, their cards
+        // being up only at them).
+        if rules::sold_at(ware) == rules::Shop::BlackMarket
+            && !body.single().is_ok_and(|at| rules::at_a_shop(game.layout(), at.translation.xz(), rules::Shop::BlackMarket))
+        {
+            info!("Bridge Wars: {ware:?} is sold at the Black Market alone");
             continue;
         }
         let mut held = stock.held;
@@ -3060,7 +3173,10 @@ fn sell(
 /// online asked of the server, which does the same for everyone to see.
 /// A builder is this device's either way (`bridge::send_builder`): sent
 /// off from where you stand, its bridge going to the server a rung at a
-/// time, as yours do.
+/// time, as yours do. One of the Black Market's nine (since 2026-12-13),
+/// offline, goes to its own function as [`black::BlackUsed`], as the
+/// computer's players' do ([`drive_bots`]).
+#[allow(clippy::too_many_arguments)]
 fn use_things(
     mut used: MessageReader<Used>,
     game: Option<ResMut<Game>>,
@@ -3069,12 +3185,26 @@ fn use_things(
     islands: Res<Islands>,
     mut me: Query<(&Transform, &mut Health), With<Player>>,
     mut requests: MessageWriter<NetAsk>,
+    mut black_used: MessageWriter<black::BlackUsed>,
     mut commands: Commands,
+    // You, in the air on a Ground Slam (`crate::Carried`) or while a Life
+    // Grip pulls you (`black/grip.rs`).
+    carried: Query<(), (With<Player>, Or<(With<crate::Carried>, With<crate::black::grip::Flight>)>)>,
 ) {
     let Some(mut game) = game else {
         used.clear();
         return;
     };
+    // In the air on a Ground Slam (since 2026-12-13), nothing is used; nor
+    // while a Life Grip pulls you, offline as the server has it online
+    // (`gripped`), and no builder is sent: what is pressed while you fly
+    // is not spent (since 2026-12-14, the grip's checker's finding 1 and
+    // the integrator's at the merge, each having written it: offline an RC
+    // car put out in a pull would have had its driver walk as it drove).
+    if !carried.is_empty() {
+        used.clear();
+        return;
+    }
     // Watched, what is on the buttons is the computer's to use.
     if game.watched {
         used.clear();
@@ -3093,6 +3223,9 @@ fn use_things(
                 Used::Dynamite { heading, far } => Use::Dynamite { heading, far },
                 Used::Snare { heading, far } => Use::Snare { heading, far },
                 Used::Sentry { heading, far } => Use::Sentry { heading, far },
+                // The Black Market's, asked as it is (since 2026-12-13):
+                // the server's `black::use_black` hands it on.
+                Used::Black(used) => used,
             }));
             // The server takes the builder off your button; the builder
             // itself is yours to send (`utility` asks only with one there).
@@ -3151,6 +3284,16 @@ fn use_things(
                     sentry::throw(&mut commands, lob, seat, sentry::Source::Own(id), venue);
                 }
             }
+            // One of the Black Market's nine, offline (since 2026-12-13): to
+            // its own function, in its own file under `arena/black/`, if it
+            // may be used at all ([`black::may_use`]).
+            Used::Black(used) => {
+                if let Ok((at, _)) = me.single()
+                    && black::may_use(&game.outfits, elapsed, seat, used)
+                {
+                    black_used.write(black::BlackUsed { seat, at: at.translation, used });
+                }
+            }
             Used::Potion(potion) => {
                 if game.outfits.drink(seat, potion, elapsed) == Some(Utility::Healing)
                     && let Ok((at, mut health)) = me.single_mut()
@@ -3178,13 +3321,15 @@ fn outfit_offline(
         return;
     }
     let mut game = game.expect("checked");
+    let game = &mut *game;
     let standing: Vec<(usize, Vec2)> = bodies
         .iter()
         .filter(|(_, venue, ..)| venue.is_arena())
         .map(|(at, _, seat, _)| (seat.0, at.translation.xz()))
         .collect();
     let (elapsed, layout) = (game.elapsed, game.layout());
-    let ticked = game.outfits.tick(layout, time.delta_secs(), elapsed, &standing);
+    // (A blindness trap switched off springs on nobody, since 2026-12-13.)
+    let ticked = game.outfits.tick_with(layout, time.delta_secs(), elapsed, &standing, &game.jams);
     for (at, _, seat, mut health) in &mut bodies {
         if ticked.healed.contains(&seat.0) && health.mend(rules::HEAL_POOL) {
             spawn_healed(&mut commands, at.translation, rules::HEAL_POOL);
@@ -3226,7 +3371,9 @@ fn fireballs_offline(
         let met = bodies
             .iter()
             .any(|(_, at, venue, _, seat, ..)| venue.is_arena() && arena_team(seat.0) != team && flight.meets(at.translation))
-            || game.sentries.placed().iter().any(|placed| placed.standing && placed.team() != team && flight.meets(placed.at()));
+            || game.sentries.placed().iter().any(|placed| placed.standing && placed.team() != team && flight.meets(placed.at()))
+            // Or a unit of another team's (since 2026-12-13).
+            || game.units.all().iter().any(|unit| unit.team() != team && flight.meets(unit.at()));
         if !flying.spent() && !met {
             continue;
         }
@@ -3244,7 +3391,11 @@ fn fireballs_offline(
         game.snares.blast(burst - Vec3::Y * rules::FIREBALL_HEIGHT, rules::FIREBALL_PLANKS);
         // And the sentries of other teams it reaches (since 2026-12-12).
         game.blast_sentries(&mut commands, burst - Vec3::Y * rules::FIREBALL_HEIGHT, rules::BLAST_RADIUS, team, rules::FIREBALL_DAMAGE);
-        let mut hurt = false;
+        // And the units of other teams it reaches, as bodies (since
+        // 2026-12-13): their numbers are `units::follow`'s.
+        let knock = Some((rules::FIREBALL_KNOCK, rules::FIREBALL_LIFT));
+        let units = game.units.blast(&|feet| rules::in_blast(burst, feet), burst.xz(), team, rules::FIREBALL_DAMAGE, Some(flying.seat), knock);
+        let mut hurt = !units.is_empty();
         for (body, at, venue, mut health, seat, mut shove, mut jump, zombie) in &mut bodies {
             if !venue.is_arena() || arena_team(seat.0) == team || !rules::in_blast(burst, at.translation) {
                 continue;
@@ -3326,6 +3477,10 @@ fn dynamites_offline(
         // And it hurts the sentries of other teams in its blast (since
         // 2026-12-12).
         game.blast_sentries(&mut commands, at, rules::DYNAMITE_RADIUS, team, rules::DYNAMITE_DAMAGE);
+        // And the units of other teams, knocking none (since 2026-12-13).
+        if !game.units.blast(&|feet| rules::in_dynamite(at, feet), at.xz(), team, rules::DYNAMITE_DAMAGE, Some(lying.seat), None).is_empty() {
+            game.outfits.reveal(lying.seat);
+        }
         // (The planks before the people, since the night of 2026-11-15:
         // whoever it kills on the bridge it takes has died with nothing
         // under them that is staying, and what they held is the
@@ -3406,6 +3561,8 @@ fn snares_offline(
     >,
     mut traps: Query<&mut snare::Trap>,
     mut notices: MessageWriter<Notice>,
+    // Whoever a Life Grip pulls, whom no trap takes (since 2026-12-13).
+    flying: Query<(), With<crate::black::grip::Flight>>,
     mut commands: Commands,
 ) {
     if !offline_fight(&game) {
@@ -3415,14 +3572,15 @@ fn snares_offline(
     let game = &mut *game;
     let seats = game.seats.len().min(ARENA_SEATS);
     let mut feet: Vec<Option<Vec3>> = vec![None; seats];
-    for (_, at, venue, seat, _, dead, flat, riding) in &bodies {
+    for (body, at, venue, seat, _, dead, flat, riding) in &bodies {
         let aboard = riding.is_some_and(|riding| riding.0.is_some());
-        if venue.is_arena() && seat.0 < seats && !dead && !flat && !aboard {
+        if venue.is_arena() && seat.0 < seats && !dead && !flat && !aboard && !flying.contains(body) {
             feet[seat.0] = Some(at.translation);
         }
     }
     let nav = game.brains.as_deref().map(|brains| &brains.nav);
-    let snapped = game.snares.step(time.delta_secs(), &feet, &|at| nav.and_then(|nav| nav.ground(at)));
+    // (A trap switched off holds nobody, since 2026-12-13.)
+    let snapped = game.snares.step_with(time.delta_secs(), &feet, &game.jams, &|at| nav.and_then(|nav| nav.ground(at)));
     for sprung in &snapped.sprung {
         info!("seat {}'s trap shut on seat {} at {:.1}", sprung.by, sprung.seat, sprung.at);
         if game.mine(usize::from(sprung.by)) {
@@ -3491,6 +3649,8 @@ fn sentries_offline(
     mut turrets: Query<&mut sentry::Turret>,
     mut shots: MessageWriter<laser::Shot>,
     mut fed: MessageWriter<Fed>,
+    // Whoever a Life Grip pulls (since 2026-12-14, `black/grip.rs`).
+    flying: Query<(), With<crate::black::grip::Flight>>,
     mut commands: Commands,
 ) {
     if !offline_fight(&game) {
@@ -3507,12 +3667,27 @@ fn sentries_offline(
         .iter()
         .filter(|(_, _, venue, _, seat, zombie)| venue.is_arena() && !*zombie && seat.0 < seats)
         .filter(|(_, _, _, _, seat, _)| !game.outfits.kit(seat.0).unseen(elapsed))
+        // Nobody a Life Grip pulls, as the server has it (`gripped`).
+        .filter(|(body, ..)| !flying.contains(*body))
         .map(|(_, at, _, _, seat, _)| (seat.0, at.translation))
         .collect();
     let nav = game.brains.as_deref().map(|brains| &brains.nav);
-    let volley = game.sentries.step(time.delta_secs(), &standing, &|at| nav.and_then(|nav| nav.ground(at)));
+    // Units shot too, and nothing by one switched off (since 2026-12-13).
+    let marks = game.units.marks();
+    let volley = game.sentries.step_with(time.delta_secs(), &standing, &marks, &game.jams, &|at| nav.and_then(|nav| nav.ground(at)));
     for (id, end) in &volley.gone {
         debug!("sentry {id} is gone: {end:?}");
+    }
+    for shot in &volley.at_units {
+        let at = game.units.get(shot.unit).map(rules::units::Unit::at);
+        game.units.hurt(shot.unit, shot.damage, Some(usize::from(shot.by)));
+        if let Some(at) = at {
+            shots.write(laser::Shot {
+                team: arena_team(usize::from(shot.by)),
+                at,
+                from: Some(shot.from),
+            });
+        }
     }
     for shot in &volley.shots {
         let Some((body, at, _, mut health, seat, _)) =
@@ -3700,6 +3875,7 @@ fn dress(
             unseen: kit.unseen(elapsed),
             fast: kit.fast(elapsed),
             leaping: kit.leaping(elapsed),
+            giant: kit.giant(elapsed),
         }
     };
     let mut put = |body: Entity, had: Option<&Wears>, seat: usize| {
@@ -4372,6 +4548,8 @@ fn drive_zombies(
         With<WalkCycle>,
     >,
     mut landed: MessageWriter<Landed>,
+    // Whoever a Life Grip pulls (since 2026-12-14, `black/grip.rs`).
+    flying: Query<(), With<crate::black::grip::Flight>>,
     mut commands: Commands,
 ) {
     if !offline_fight(&game) {
@@ -4410,6 +4588,8 @@ fn drive_zombies(
             }
         }
     }
+    // Nobody a Life Grip pulls, as the server has it (`gripped`).
+    prey.retain(|one| body_of[one.seat].is_none_or(|body| !flying.contains(body)));
     let Brains { nav, horde, gone, .. } = brains;
     for (entity, index) in zombies {
         let hit = {
@@ -4578,9 +4758,22 @@ fn drive_bots(
     look: Res<fire::Look>,
     islands: Res<Islands>,
     lobbed_sticks: Query<&dynamite::Stick>,
-    (flat, buses, arena_buses): (Query<(), With<crate::Squashed>>, Query<&crate::car::Lapping>, Res<crate::car::ArenaBuses>),
+    (flat, buses, arena_buses, carried): (
+        Query<&crate::Squashed>,
+        Query<&crate::car::Lapping>,
+        Res<crate::car::ArenaBuses>,
+        Query<(), With<crate::Carried>>,
+    ),
     mut landed: MessageWriter<Landed>,
-    (mut fed, mut builders): (MessageWriter<Fed>, ResMut<BotBuilders>),
+    (mut fed, mut builders, mut black_used, mut rc_steer): (
+        MessageWriter<Fed>,
+        ResMut<BotBuilders>,
+        MessageWriter<black::BlackUsed>,
+        MessageWriter<black::rc::Steer>,
+    ),
+    // Whoever a Life Grip pulls (since 2026-12-13, `black/grip.rs`).
+    flying: Query<(), With<crate::black::grip::Flight>>,
+    (emps, town): (Res<black::EmpsOffline>, Res<crate::clock::TownClock>),
     mut commands: Commands,
 ) {
     if !offline_fight(&game) {
@@ -4626,6 +4819,10 @@ fn drive_bots(
     } = brains;
     let (dt, elapsed, me, watched) = (time.delta_secs(), game.elapsed, game.me, game.watched);
     let file = ui();
+    // Every EMP's ring there is, as a bot sees one (since 2026-12-14):
+    // whose, and how long it lasts yet, as the server tells its own
+    // (`Game::pulses_seen`).
+    let pulses = emps.seen_by_bots(game.id, town.now());
     // Every bridge as it stands, whoever built it: a rung heard already
     // is nothing new.
     if *heard != Some(bridges.version) {
@@ -4660,9 +4857,15 @@ fn drive_bots(
             in_play: seat.0 >= ARENA_SEATS || !game.out[seat.0],
             unseen: game.outfits.kit(seat.0).unseen(elapsed),
             person: seat.0 == me && !watched,
-            health: health.map_or(1.0, Health::share),
+            // (Of a person's whole, a giant's over it past 1, as the
+            // server has it: not its bar's share, since 2026-12-13.)
+            health: health.map_or(1.0, |health| health.left() / health.full()),
             flat: flat.contains(body),
             held: game.snares.hold(seat.0).map(|hold| hold.at),
+            // How they lie, and how long yet (since 2026-12-13), as the
+            // server tells its own (`Game::step`).
+            asleep: flat.get(body).is_ok_and(|down| down.kind == rules::Down::Asleep),
+            up_in: flat.get(body).map_or(0.0, |down| down.left.max(0.0)),
         };
     }
     let computers = move |seat: &usize| *seat != me || watched;
@@ -4692,7 +4895,14 @@ fn drive_bots(
             else {
                 continue;
             };
-            if !brained {
+            // (Pulled by a Life Grip, it does nothing and goes where the
+            // pull takes it, since 2026-12-13: `black/grip.rs`.)
+            if !brained || flying.contains(entity) {
+                continue;
+            }
+            // In the air on a Ground Slam (since 2026-12-13): flown by
+            // `black::slam`, its brain not stepped meanwhile.
+            if carried.contains(entity) {
                 continue;
             }
             // A knock that has landed on the body is the brain's to carry
@@ -4721,6 +4931,9 @@ fn drive_bots(
                     traffic,
                     snares: game.snares.laid(),
                     sentries: game.sentries.placed(),
+                    stock: game.outfits.stock,
+                    units: game.units.all(),
+                    pulses: &pulses,
                 };
                 squad.step(seat, &view, dt)
             };
@@ -4860,6 +5073,37 @@ fn drive_bots(
                 sentry::throw(&mut commands, lob, seat, sentry::Source::Own(id), venue);
                 debug!("seat {seat} threw a sentry");
             }
+            // A blow at a unit of another team's (since 2026-12-13: a
+            // Knight, a Graveyard's zombie, an RC car), as the server lands
+            // one (its `Game::strike_unit`) and as yours lands offline
+            // (`units::hit`).
+            if let Some(id) = order.unit
+                && let Some(unit) = game.units.get(id)
+                && unit.team() != arena_team(seat)
+                && unit.at().xz().distance(here) <= rules::REACH + rules::units::UNIT_RADIUS
+                && (unit.at().y - at.y).abs() <= rules::units::UNIT_HIGH
+            {
+                let damage = rules::punch_damage(file.arena.damage, &game.outfits.kit(seat), &game.outfits.team(seat));
+                game.outfits.reveal(seat);
+                // (A giant's blow knocks it twice as far, as the server's.)
+                let back = roundtown_net::bridge_wars::black::giant::knock_given(game.outfits.kit(seat).giant(elapsed), Weapon::Fists);
+                if game.units.strike_hard(id, seat, here, order.running, damage, back).is_some() {
+                    commands.entity(entity).insert(Punching::next());
+                }
+            }
+            // One of the Black Market's nine (since 2026-12-13), to its own
+            // function as yours is ([`use_things`]).
+            if let Some(used) = order.black
+                && black::may_use(&game.outfits, elapsed, seat, used)
+            {
+                black_used.write(black::BlackUsed { seat, at, used });
+            }
+            // Its RC Bomb's car driven as its mind says (since 2026-12-13,
+            // `black::rc`; the brain's `bots::black::drive` fills it since
+            // 2026-12-14, and stands its body meanwhile).
+            if let Some(drive) = order.rc {
+                rc_steer.write(black::rc::Steer { seat, drive });
+            }
             if let Some(potion) = order.drink
                 && game.outfits.drink(seat, potion, elapsed) == Some(Utility::Healing)
                 && let Some(mut health) = health
@@ -4891,7 +5135,10 @@ fn drive_bots(
         commands.entity(entity).insert(Punching::next());
         if let Ok((_, there, _, _, _, mut shove, mut jump, ..)) = bodies.get_mut(target) {
             let at = there.translation.xz();
-            if at.distance(from) <= rules::REACH + PLAYER_RADIUS + 0.5 && shove.knock(&mut jump, from, at, running) {
+            // A giant's blow knocks twice as far (since 2026-12-13,
+            // `black::giant`).
+            let times = roundtown_net::bridge_wars::black::giant::knock_given(game.outfits.kit(seat).giant(elapsed), Weapon::Fists);
+            if at.distance(from) <= rules::REACH + PLAYER_RADIUS + 0.5 && shove.knock_by(&mut jump, from, at, running, times, 1.0) {
                 landed.write(Landed {
                     by: entity,
                     victim: target,
@@ -5033,6 +5280,14 @@ pub(crate) fn feed_line_by(feed: &Feed, seats: &[Member], team_of: &dyn Fn(usize
                 Weapon::Fireball => Some(&words.fireball),
                 Weapon::Dynamite => Some(&words.dynamite),
                 Weapon::Sentry => Some(&words.sentry),
+                // The Black Market's (since 2026-12-13): a bare kill until
+                // each lane has its word.
+                Weapon::Knight => Some(&file.black.knight.weapon),
+                Weapon::Ghoul => Some(&file.black.graveyard.weapon),
+                // An RC Bomb's blast (the `rc` lane's).
+                Weapon::RcBomb => Some(&file.black.rc.weapon),
+                // Ground Slam's (the `slam` lane's).
+                Weapon::Slam => Some(&file.black.slam.weapon),
             };
             match weapon {
                 Some(weapon) => chat::spans(
@@ -5302,6 +5557,8 @@ fn ward_offline(
     mut bodies: Query<(Entity, &Transform, &Venue, &mut Health, &Seat, Has<Zombie>), (With<WalkCycle>, Without<Dead>)>,
     mut shots: MessageWriter<laser::Shot>,
     mut fed: MessageWriter<Fed>,
+    // Whoever a Life Grip pulls (since 2026-12-14, `black/grip.rs`).
+    flying: Query<(), With<crate::black::grip::Flight>>,
     mut commands: Commands,
 ) {
     if !offline_fight(&game) {
@@ -5321,10 +5578,27 @@ fn ward_offline(
         .iter()
         .filter(|(_, _, venue, _, seat, zombie)| venue.is_arena() && !*zombie && seat.0 < ARENA_SEATS)
         .filter(|(_, _, _, _, seat, _)| !game.outfits.kit(seat.0).unseen(elapsed))
+        // Nobody a Life Grip pulls, as the server has it (`gripped`).
+        .filter(|(body, ..)| !flying.contains(*body))
         .map(|(_, at, _, _, seat, _)| (seat.0, at.translation))
         .collect();
     let layout = game.layout();
-    for zap in game.wards.shoot(layout, dt, &game.anchors, &game.outfits.teams, &standing) {
+    // Units shot too, and nothing by a laser switched off (since
+    // 2026-12-13).
+    let marks = game.units.marks();
+    let zaps = game.wards.shoot_with(layout, dt, &game.anchors, &game.outfits.teams, &standing, &marks, &game.jams);
+    for zap in &zaps.units {
+        let at = game.units.get(zap.unit).map(rules::units::Unit::at);
+        game.units.hurt(zap.unit, zap.damage, None);
+        if let Some(at) = at {
+            shots.write(laser::Shot {
+                team: zap.team,
+                at,
+                from: None,
+            });
+        }
+    }
+    for zap in zaps.seats {
         let Some((body, at, _, mut health, seat, _)) =
             bodies.iter_mut().find(|(_, _, venue, _, seat, _)| venue.is_arena() && seat.0 == zap.seat)
         else {
@@ -5355,7 +5629,7 @@ fn ward_offline(
 /// has hit them for a while, offline: the file's `arena.regen_per_sec`
 /// after `arena.regen_after`. The while is counted without marking the
 /// health changed, so that a bar at rest is left alone.
-fn regen(time: Res<Time>, game: Option<ResMut<Game>>, mut bodies: Query<&mut Health, Without<Dead>>) {
+fn regen(time: Res<Time>, game: Option<ResMut<Game>>, mut bodies: Query<&mut Health, (Without<Dead>, Without<roundtown_net::UnitSeen>)>) {
     if !offline_fight(&game) {
         return;
     }
@@ -5727,7 +6001,18 @@ fn place_tags(
     cameras: Query<(&Camera, &Transform), With<ThirdPersonCamera>>,
     windows: Query<&Window>,
     bodies: Query<
-        (Entity, &Transform, Option<&Health>, &Team, &Name, Has<Dead>, Has<crate::Squashed>, Has<NoBar>),
+        (
+            Entity,
+            &Transform,
+            Option<&Health>,
+            &Team,
+            &Name,
+            Has<Dead>,
+            Has<crate::Squashed>,
+            Has<NoBar>,
+            Has<TeamBar>,
+            Option<&TagOver>,
+        ),
         Without<Player>,
     >,
     bigger: Query<&Bigger>,
@@ -5749,11 +6034,11 @@ fn place_tags(
         return;
     }
     if in_a_fight {
-        for (body, _, health, team, name, _, _, no_bar) in &bodies {
+        for (body, _, health, team, name, _, _, no_bar, team_bar, _) in &bodies {
             if (health.is_some() || no_bar) && !tags.iter().any(|(_, of, ..)| of.0 == body) {
                 let side = fighting.teams_out.then_some((team.0, Some(*team) == my_team));
                 let big = bigger.get(body).map_or(1.0, |bigger| bigger.0);
-                spawn_tag(&mut commands, body, name.as_str(), side, !no_bar, big);
+                spawn_tag(&mut commands, body, name.as_str(), side, !no_bar, big, team_bar);
             }
         }
     }
@@ -5773,7 +6058,7 @@ fn place_tags(
         })
         .collect();
     for (tag, of, mut shown, mut place, node, children) in &mut tags {
-        let Ok((_, body, health, team, _, dead, squashed, no_bar)) = bodies.get(of.0) else {
+        let Ok((_, body, health, team, _, dead, squashed, no_bar, _, tag_over)) = bodies.get(of.0) else {
             commands.entity(tag).despawn();
             continue;
         };
@@ -5790,6 +6075,8 @@ fn place_tags(
         // over the end of them that is furthest up the screen (`squash`).
         let over = if squashed {
             squash::far_end(body, turned)
+        } else if let Some(tag_over) = tag_over {
+            body.translation + Vec3::Y * tag_over.0
         } else {
             body.translation + Vec3::Y * TAG_OVER * bigger.get(of.0).map_or(1.0, |bigger| bigger.0)
         };
@@ -5850,12 +6137,19 @@ pub(crate) fn on_screen(window: &Window, point: Vec2) -> bool {
 /// name alone, in the colour of words; and with no `bar`, the name alone
 /// too ([`NoBar`]). Over a body `big` times as big as a person's, its bar
 /// that many times as wide and half that much again as thick ([`Bigger`]).
-fn spawn_tag(commands: &mut Commands, body: Entity, name: &str, side: Option<(u8, bool)>, bar: bool, big: f32) {
+/// A unit's bar is its team's colour whoever looks (`team_bar`,
+/// [`TeamBar`], since 2026-12-13), and with no name there is no line of
+/// words over it.
+fn spawn_tag(commands: &mut Commands, body: Entity, name: &str, side: Option<(u8, bool)>, bar: bool, big: f32, team_bar: bool) {
     let colours = ui().colours;
     let arena = colours.arena;
     let ink = side.map_or(colours.text, |(team, _)| arena.team(team));
     // (No bar over a zombie: nothing takes anything off one.)
-    let hp = side.filter(|_| bar).map(|(_, ally)| if ally { arena.hp_ally } else { arena.hp_enemy });
+    let hp = side.filter(|_| bar).map(|(team, ally)| match (team_bar, ally) {
+        (true, _) => arena.team(team),
+        (false, true) => arena.hp_ally,
+        (false, false) => arena.hp_enemy,
+    });
     commands
         .spawn((
             InArena,
@@ -5875,7 +6169,9 @@ fn spawn_tag(commands: &mut Commands, body: Entity, name: &str, side: Option<(u8
             Pickable::IGNORE,
         ))
         .with_children(|tag| {
-            tag.spawn(hud::words(name, TAG_TEXT, ink));
+            if !name.is_empty() {
+                tag.spawn(hud::words(name, TAG_TEXT, ink));
+            }
             let Some(hp) = hp else {
                 return;
             };
@@ -6413,6 +6709,8 @@ mod tests {
             left: 100.0,
             full: 100.0,
             since_hit: 9.0,
+            room: 100.0,
+            spared: false,
         };
         assert_eq!(health.share(), 1.0);
         assert!(!health.mend(5.0), "nothing to give back when full");
@@ -6526,6 +6824,9 @@ mod tests {
         wards: rules::Wards::default(),
         snares: rules::Snares::default(),
         sentries: rules::Sentries::default(),
+        jams: rules::jams::Jams::default(),
+        units: rules::units::Units::default(),
+        standing: Vec::new(),
         out: [false; ARENA_SEATS],
         eliminated: None,
         elapsed: 0.0,
@@ -6909,8 +7210,8 @@ mod tests {
         // Online the time comes in whole seconds, and at every one of
         // them the count is a second less than the second before, or a
         // whole wait again; the waits are the tiers', 23 s for a sapphire
-        // from two minutes and 12 from six, 40 for an amethyst from four
-        // and 25 from eight.
+        // from two minutes and 12 from six, 45 for an amethyst from four
+        // and 30 from eight (40 and 25 until 2026-12-13, Hajun's sheet).
         for item in [Item::Sapphire, Item::Amethyst] {
             let mut last = seconds_to_next(item, 0.0);
             for second in 1..(PLAY_SECS as u32) {
@@ -6921,9 +7222,9 @@ mod tests {
         }
         assert_eq!(seconds_to_next(Item::Sapphire, 120.0), 23);
         assert_eq!(seconds_to_next(Item::Sapphire, 372.0), 12);
-        assert_eq!(seconds_to_next(Item::Amethyst, 240.0), 40);
-        assert_eq!(seconds_to_next(Item::Amethyst, 480.0), 25);
-        assert_eq!(seconds_to_next(Item::Amethyst, 505.0), 25);
+        assert_eq!(seconds_to_next(Item::Amethyst, 240.0), 45);
+        assert_eq!(seconds_to_next(Item::Amethyst, 480.0), 30);
+        assert_eq!(seconds_to_next(Item::Amethyst, 510.0), 30);
         // Only the sapphire and the amethyst generators are written over:
         // nine of the seventeen (eight of sixteen until Hajun's map of
         // 2026-12-11, which has a fifth amethyst one on the island in the
@@ -7240,6 +7541,7 @@ mod tests {
             metres: 0.0,
             compass: false,
             map: ArenaMap::Town,
+            stock: Utility::BLACK_FIRST,
         };
         let town = Tell::Arrive {
             venue: Venue::Town,
@@ -7270,7 +7572,14 @@ mod tests {
         // The server had given the seat up itself (in the town by its
         // word), or seats you in another game: forgotten, and a game you
         // are put back in later is one you never left.
-        for first in [town, Tell::Seated { seat: 0, map: ArenaMap::Mars }] {
+        for first in [
+            town,
+            Tell::Seated {
+                seat: 0,
+                map: ArenaMap::Mars,
+                stock: Utility::BLACK_FIRST,
+            },
+        ] {
             world.insert_resource(LeftAway(true));
             assert_eq!(hears(&mut world, &[first]), 0);
             assert_eq!(hears(&mut world, &[back.clone()]), 0);
@@ -7448,6 +7757,8 @@ mod tests {
                 health: 1.0,
                 flat: false,
                 held: None,
+                asleep: false,
+                up_in: 0.0,
             })
             .collect();
         let mut outfits = Outfits::default();
@@ -7482,6 +7793,9 @@ mod tests {
                         traffic: None,
                         snares: &[],
                         sentries: &[],
+                        stock: None,
+                        units: &[],
+                        pulses: &[],
                     };
                     brains.squad.step(seat, &view, 1.0 / 60.0);
                 }

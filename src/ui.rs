@@ -151,6 +151,237 @@ pub(crate) struct Ui {
     pub car: Car,
     pub melee: Melee,
     pub arena: Arena,
+    /// The Black Market's (since 2026-12-13): its stall's window, the Lucky
+    /// Box's words, and a block to each of its nine things.
+    pub black: Black,
+}
+
+/// The Black Market (since 2026-12-13, `market`, `utility`, `black`; its
+/// window's title is `MarketWords::black_market`): what is said across
+/// the top of the screen as a Lucky Box opens, `{name}` what it gave, and
+/// its colour; and each of its nine things, a block of its own, for each
+/// thing's lane to add to.
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Black {
+    pub lucky_got: String,
+    #[serde(deserialize_with = "colour")]
+    pub lucky_colour: Color,
+    // Ground Slam.
+    pub slam: BlackSlam,
+    // RC Bomb.
+    pub rc: BlackRc,
+    // Sleep Dart.
+    pub dart: BlackDart,
+    // EMP.
+    pub emp: BlackEmp,
+    // Graveyard.
+    pub graveyard: BlackGraveyard,
+    // Knight.
+    pub knight: BlackKnight,
+    // Giant Potion.
+    pub giant: BlackGiant,
+    // Lucky Box.
+    pub lucky: BlackLucky,
+    // Life Grip.
+    pub grip: BlackGrip,
+}
+
+/// Ground Slam's: its name, its card's line (`{seconds}` how long whoever
+/// it lands on lies flat), its picture's colour, and the colours of the
+/// arch and ring it is aimed with, fill and outline; and since the `slam`
+/// lane's work (2026-12-13) what the chat calls it in a kill ("Ana was
+/// killed by Bo with a Ground Slam", `words.chat.killed_with`'s
+/// `{weapon}`). The ring that goes out where it comes down is in its
+/// slammer's team's colour (`colours.arena.team`).
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BlackSlam {
+    pub name: String,
+    pub card: String,
+    pub weapon: String,
+    #[serde(deserialize_with = "colour")]
+    pub picture: Color,
+    #[serde(deserialize_with = "colour")]
+    pub aim_fill: Color,
+    #[serde(deserialize_with = "colour")]
+    pub aim_outline: Color,
+}
+
+/// The RC Bomb's: its name, its card's line (`{damage}` its blast's), and
+/// its picture's colour; its kill's word in the chat (`weapon`), the
+/// seconds its car has left over the bomb button (`seconds`, `{seconds}`),
+/// its car's body in each team's colour, red, blue, green and yellow
+/// (Hajun's four), the light on its aerial lit, and the ring round it
+/// (`black::rc`).
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BlackRc {
+    pub name: String,
+    pub card: String,
+    #[serde(deserialize_with = "colour")]
+    pub picture: Color,
+    pub weapon: String,
+    pub seconds: String,
+    #[serde(deserialize_with = "colour")]
+    pub body_red: Color,
+    #[serde(deserialize_with = "colour")]
+    pub body_blue: Color,
+    #[serde(deserialize_with = "colour")]
+    pub body_green: Color,
+    #[serde(deserialize_with = "colour")]
+    pub body_yellow: Color,
+    #[serde(deserialize_with = "colour")]
+    pub light: Color,
+    #[serde(deserialize_with = "colour")]
+    pub ring_fill: Color,
+    #[serde(deserialize_with = "colour")]
+    pub ring_outline: Color,
+    #[serde(deserialize_with = "colour")]
+    pub ring_rim: Color,
+}
+
+impl BlackRc {
+    /// The car's body in `team`'s colour.
+    pub(crate) fn body(&self, team: usize) -> Color {
+        [self.body_red, self.body_blue, self.body_green, self.body_yellow][team % 4]
+    }
+}
+
+/// The Sleep Dart's: its name, its card's line (`{seconds}` how long
+/// whoever it meets sleeps), its picture's colour, and the colours of the
+/// band it is aimed with, fill and outline. The `dart` lane's to add to.
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BlackDart {
+    pub name: String,
+    pub card: String,
+    #[serde(deserialize_with = "colour")]
+    pub picture: Color,
+    #[serde(deserialize_with = "colour")]
+    pub aim_fill: Color,
+    #[serde(deserialize_with = "colour")]
+    pub aim_outline: Color,
+    /// The dart in the air (`black::dart`): its shaft, its point, and the
+    /// see-through streak behind it; its fins are its thrower's team's.
+    #[serde(deserialize_with = "colour")]
+    pub shaft: Color,
+    #[serde(deserialize_with = "colour")]
+    pub point: Color,
+    #[serde(deserialize_with = "colour")]
+    pub streak: Color,
+    /// Over whoever sleeps: the letters that rise and fade one after
+    /// another, each its own (Hajun: "a small "zZZ" animated white sleep
+    /// text effect"); the seconds left (`{seconds}`, "as well as the
+    /// timer"); the colour of both, and of the stroke round them.
+    pub sleep_letters: String,
+    pub sleep_seconds: String,
+    #[serde(deserialize_with = "colour")]
+    pub sleep_colour: Color,
+    #[serde(deserialize_with = "colour")]
+    pub sleep_stroke: Color,
+}
+
+/// The EMP's: its name, its card's line (`{seconds}` how long what it
+/// reaches stays off), and its picture's colour; the ring round whoever
+/// pressed one, its fill, outline and rim (`black::emp`); and the "X" over
+/// whatever it has switched off, and its rim.
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BlackEmp {
+    pub name: String,
+    pub card: String,
+    #[serde(deserialize_with = "colour")]
+    pub picture: Color,
+    #[serde(deserialize_with = "colour")]
+    pub ring_fill: Color,
+    #[serde(deserialize_with = "colour")]
+    pub ring_outline: Color,
+    #[serde(deserialize_with = "colour")]
+    pub ring_rim: Color,
+    #[serde(deserialize_with = "colour")]
+    pub off: Color,
+    #[serde(deserialize_with = "colour")]
+    pub off_rim: Color,
+}
+
+/// The Graveyard's: its name, its card's line (`{count}` how many rise),
+/// its picture's colour, and the colours of the arch and ring it is aimed
+/// with, fill and outline. The `minions` lane's to add to.
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BlackGraveyard {
+    pub name: String,
+    pub card: String,
+    #[serde(deserialize_with = "colour")]
+    pub picture: Color,
+    #[serde(deserialize_with = "colour")]
+    pub aim_fill: Color,
+    #[serde(deserialize_with = "colour")]
+    pub aim_outline: Color,
+    /// The ring that lies where it was let go, for everyone, until it has
+    /// faded (`black::graveyard`): its fill and its rim, whole (the
+    /// `minions` lane's).
+    #[serde(deserialize_with = "colour")]
+    pub ring_fill: Color,
+    #[serde(deserialize_with = "colour")]
+    pub ring_outline: Color,
+    /// What the chat says a kill by one of its zombies was with
+    /// (`{weapon}` of `killed_with`).
+    pub weapon: String,
+}
+
+/// The Knight's: its name, its card's line (`{seconds}` how long it
+/// lives), and its picture's colour; what is over it (`{name}` its
+/// owner's), and what the chat says a kill by it was with (the `minions`
+/// lane's).
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BlackKnight {
+    pub name: String,
+    pub card: String,
+    #[serde(deserialize_with = "colour")]
+    pub picture: Color,
+    pub named: String,
+    pub weapon: String,
+}
+
+/// The Giant Potion's: its name, its card's line (`{seconds}` how long it
+/// lasts), and its picture's colour, which is the ring's as it is drunk.
+/// The `giant` lane's to add to.
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BlackGiant {
+    pub name: String,
+    pub card: String,
+    #[serde(deserialize_with = "colour")]
+    pub picture: Color,
+}
+
+/// The Lucky Box's: its name, its card's line, and its picture's colour.
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BlackLucky {
+    pub name: String,
+    pub card: String,
+    #[serde(deserialize_with = "colour")]
+    pub picture: Color,
+}
+
+/// The Life Grip's: its name, its card's line, and its picture's colour.
+/// The `grip` lane's to add to.
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BlackGrip {
+    pub name: String,
+    pub card: String,
+    #[serde(deserialize_with = "colour")]
+    pub picture: Color,
+    /// The colour the middle of the ribbon of light from the one who pulls
+    /// to the one pulled, and the rim of the bubble round them, are drawn
+    /// toward from their team's (`black::grip`, since 2026-12-13): white.
+    #[serde(deserialize_with = "colour")]
+    pub core: Color,
 }
 
 /// How Bridge Wars is fought (`arena`, since the night of 2026-11-07): how
@@ -1460,7 +1691,8 @@ pub(crate) struct MeleeColours {
 
 /// Bridge Wars' own (`arena`, and `hud`'s layout there): your health bar,
 /// its fill, what shows behind it and its rim; the rim of an empty slot
-/// among the buttons bottom right; a damage number; the names and the
+/// among the buttons bottom right, and the marks on the rim of one with
+/// something aimed on it (`hud::slot_tick`); a damage number; the names and the
 /// health bars over everyone else's head, a teammate's and an enemy's; the
 /// respawn anchors' bars, your team's and another's; the planks of the
 /// bridges (`bridge`), their tops and their sides; the minimap; the
@@ -1480,6 +1712,8 @@ pub(crate) struct ArenaColours {
     pub hp_rim: Color,
     #[serde(deserialize_with = "colour")]
     pub slot_rim: Color,
+    #[serde(deserialize_with = "colour")]
+    pub slot_tick: Color,
     #[serde(deserialize_with = "colour")]
     pub damage: Color,
     #[serde(deserialize_with = "colour")]
@@ -2718,6 +2952,8 @@ pub(crate) struct HouseBuilderWords {
 pub(crate) struct MarketWords {
     pub items: String,
     pub upgrades: String,
+    /// The Black Market's (since 2026-12-13).
+    pub black_market: String,
     pub owned: String,
     pub max: String,
     pub taken: String,

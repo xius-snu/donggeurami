@@ -165,6 +165,11 @@
             hp_back: "#00000059",
             hp_rim: "#000000b3",
             slot_rim: "#ffffff80",
+            // The four short marks on the rim of one of those buttons while
+            // what is on it is held and dragged to aim (a fireball, dynamite,
+            // a trap, a sentry, the bridge builder), and not a potion, which
+            // is pressed.
+            slot_tick: "#ffffffcc",
             // The number that floats up off a body as a punch lands on it.
             damage: "#ff6a5a",
             // Everyone else's name over their head, in their team's colour:
@@ -1058,8 +1063,10 @@
             // Written over your head while you are unseen, counting down.
             invisible: "Invisible ({seconds}s)",
         ),
-        // Bridge Wars' two shops: the item shop at the red stand on each
-        // island and the upgrade shop at the blue one. Their titles; what a
+        // Bridge Wars' shops: the item shop at the red stand on each island,
+        // the upgrade shop at the blue one, and the Black Market at the
+        // black one near the middle (since 2026-12-13; its nine things'
+        // names and lines are in black, at the end). Their titles; what a
         // card says in place of a price when the thing is yours already, when
         // there is no more of it to buy, and when the second button holds
         // something else; and each thing's name with the one line under it.
@@ -1068,6 +1075,7 @@
         market: (
             items: "Shop",
             upgrades: "Upgrades",
+            black_market: "Black Market",
             owned: "Owned",
             max: "Max",
             taken: "Slots full",
@@ -2270,5 +2278,120 @@
         // was the first try, which was too tilted.
         sword_tilt_forward: 30,
         sword_tilt_side: 10,
+    ),
+    // The Black Market (since 2026-12-13): the stall near the middle of
+    // Bridge Wars' maps, which sells four of these nine a game, for
+    // amethyst (its window's title is words.market's black_market). What
+    // you are told across the top of your screen as a Lucky Box opens
+    // ({name} is what it gave, its name as below), and in what colour;
+    // and, a block to each of the nine,
+    // its name, the line on its card under the name (keep it short: a
+    // card is narrow; {seconds}, {damage} and {count} are filled in from
+    // the game's own numbers), the colour its picture is tinted on the
+    // card and on its button, and for the three that are aimed the
+    // colours of the band or the arch and ring they are aimed with, its
+    // fill and its outline (the dark rim round them is
+    // colours.arena.aim_rim). The colours are mine, for Hajun to change.
+    black: (
+        lucky_got: "You got {name} x1 from the Lucky Box!",
+        lucky_colour: "#ffffff",
+        slam: (
+            name: "Ground Slam",
+            card: "Flattens {seconds}s",
+            weapon: "a Ground Slam",
+            picture: "#f0a24a",
+            aim_fill: "#ffb45a33",
+            aim_outline: "#ffb45ad9",
+        ),
+        rc: (
+            name: "RC Bomb",
+            card: "{damage} damage",
+            picture: "#e8574a",
+            // A kill by its blast, in the chat ("{killer} killed {name}
+            // with an RC Bomb."), and the seconds its car has left, over
+            // the bomb button while you drive it.
+            weapon: "an RC Bomb",
+            seconds: "{seconds}s",
+            // Its car's body in its team's colour (Hajun's four), and the
+            // light on its aerial as it blinks on (mine).
+            body_red: "#99211fff",
+            body_blue: "#2b1f99ff",
+            body_green: "#249900ff",
+            body_yellow: "#99890dff",
+            light: "#ff2010ff",
+            // The red ring round it, everyone's to see, as far as its
+            // blast reaches: its fill, its outline and the dark rim round
+            // them (mine).
+            ring_fill: "#ff262633",
+            ring_outline: "#ff3030d9",
+            ring_rim: "#00000080",
+        ),
+        dart: (
+            name: "Sleep Dart",
+            card: "Sleep {seconds}s",
+            picture: "#8fe3c8",
+            aim_fill: "#8fe3c833",
+            aim_outline: "#8fe3c8d9",
+            // The dart in the air: its shaft, its point and the streak
+            // behind it (its fins are its thrower's team's colour).
+            shaft: "#4a3a2e",
+            point: "#8fe3c8",
+            streak: "#ffffff55",
+            // Over whoever sleeps: the letters that rise and fade, one
+            // after another, and the seconds left; white, stroked.
+            sleep_letters: "zZZ",
+            sleep_seconds: "{seconds}s",
+            sleep_colour: "#ffffff",
+            sleep_stroke: "#000000c0",
+        ),
+        emp: (
+            name: "EMP",
+            card: "Disables {seconds}s",
+            picture: "#a796ff",
+            // The ring round whoever pressed one, seen by everyone (Hajun: "a
+            // faint purpleish 12m radius circle"): its fill, its outline
+            // just inside its edge, and the dark rim just outside it; and the
+            // "X" over each sentry, trap and anchor's laser it has switched
+            // off (Hajun: "a red "X" ... to indicate its disabledness"), and
+            // its dark rim.
+            ring_fill: "#a77bff14",
+            ring_outline: "#c3a6ffc8",
+            ring_rim: "#1a0a3359",
+            off: "#c81414ff",
+            off_rim: "#2a0000cc",
+        ),
+        graveyard: (
+            name: "Graveyard",
+            card: "{count} zombies",
+            picture: "#b67cf2",
+            aim_fill: "#a45ef040",
+            aim_outline: "#c08cf5d9",
+            ring_fill: "#7d3fd666",
+            ring_outline: "#b58cffe6",
+            weapon: "a Graveyard zombie",
+        ),
+        knight: (
+            name: "Knight",
+            card: "Ally for {seconds}s",
+            picture: "#cfd6df",
+            named: "{name}'s Knight",
+            weapon: "a Knight",
+        ),
+        giant: (
+            name: "Giant Potion",
+            card: "Giant for {seconds}s",
+            picture: "#f2c94c",
+        ),
+        lucky: (
+            name: "Lucky Box",
+            card: "Random item",
+            picture: "#ffd76a",
+        ),
+        grip: (
+            name: "Life Grip",
+            card: "Pull teammate",
+            picture: "#ff9fd2",
+            core: "#ffffff",
+        ),
     ),
 )

@@ -384,9 +384,10 @@ fn said(name: &str, colour: Color, text: &str) -> Line {
     spans(&file.words.chat.said, ink, &[("name", name, colour), ("text", text, ink)])
 }
 
-/// The chat, the box of lines and the box a line is typed into.
+/// The chat, the box of lines and the box a line is typed into (put away
+/// while you drive an RC Bomb's car, `arena::black::rc`).
 #[derive(Component)]
-struct ChatRoot;
+pub(crate) struct ChatRoot;
 /// The box of lines: only its lines are ever seen of it.
 #[derive(Component)]
 struct LogBox;

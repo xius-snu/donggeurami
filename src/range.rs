@@ -215,7 +215,10 @@ fn spawn(
 fn follow(
     driving: Res<drive::Driving>,
     bridging: Res<crate::bridge::Bridging>,
-    me: Query<(&Transform, &Venue, Has<Dead>, Has<crate::Drinking>, Has<crate::Squashed>, Has<Shows>), With<Player>>,
+    me: Query<
+        (&Transform, &Venue, Has<Dead>, Has<crate::Drinking>, Has<crate::Squashed>, Has<Shows>, Has<crate::Frozen>),
+        With<Player>,
+    >,
     mut ranges: Query<(&mut Transform, &mut Visibility), (With<HitRange>, Without<Player>)>,
 ) {
     let Ok((mut place, mut shown)) = ranges.single_mut() else {
@@ -224,12 +227,22 @@ fn follow(
     // Nor while you carry a plank, there being no punch to show the range
     // of (`bridge`; Hajun, 2026-11-09: "remove the hit indicator"); nor
     // with a potion at your mouth, for the same reason (`utility`); nor
-    // flat on the road where a bus ran you over (`arena::squash`).
+    // flat on the road where a bus ran you over (`arena::squash`); nor
+    // held where you stand by a game (`Frozen`, which throws no punch,
+    // `start_punch`): while you drive an RC Bomb's car (since 2026-12-13,
+    // `arena::black::rc`), whose ring is the one to see. Blend In's
+    // seeker, marked, keeps theirs as before.
     let body = me
         .single()
         .ok()
-        .filter(|&(_, &here, dead, drinking, squashed, marked)| {
-            (island::fights(here) || marked) && !driving.in_a_car() && !dead && !bridging.0 && !drinking && !squashed
+        .filter(|&(_, &here, dead, drinking, squashed, marked, held)| {
+            (island::fights(here) || marked)
+                && !driving.in_a_car()
+                && !dead
+                && !bridging.0
+                && !drinking
+                && !squashed
+                && (!held || marked)
         })
         .map(|(body, ..)| body);
     shown.set_if_neq(if body.is_some() { Visibility::Inherited } else { Visibility::Hidden });

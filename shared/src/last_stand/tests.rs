@@ -405,7 +405,8 @@ impl StandIn {
             && at_a_stand(me, sold_at(ware))
             && me.distance(match sold_at(ware) {
                 Shop::Items => ITEM_SHOP,
-                Shop::Upgrades => UPGRADE_SHOP,
+                // (Nothing here is the Black Market's: Bridge Wars' alone.)
+                Shop::Upgrades | Shop::BlackMarket => UPGRADE_SHOP,
             }) < 1.2
         {
             game.buy(self.seat, ware, me);
@@ -432,6 +433,8 @@ impl StandIn {
         match self.errand {
             Errand::Shop(Shop::Items) => ITEM_SHOP,
             Errand::Shop(Shop::Upgrades) => UPGRADE_SHOP,
+            // (None here: Bridge Wars' alone.)
+            Errand::Shop(Shop::BlackMarket) => UPGRADE_SHOP,
             Errand::Pad(pad) => PADS[pad],
             Errand::Home => {
                 // Anything lying further about, before the next wave; and

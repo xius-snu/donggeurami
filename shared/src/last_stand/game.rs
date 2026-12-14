@@ -733,7 +733,7 @@ impl Game {
                 self.events.push(Event::Lobbed { stick, seat, lob });
             }
             Use::Potion(potion) => {
-                if potion.aimed() || !spend(&mut self.kits[seat], potion) {
+                if !potion.drunk() || !spend(&mut self.kits[seat], potion) {
                     return false;
                 }
                 let until = |secs: f32| (self.elapsed + secs).ceil().min(f32::from(u16::MAX)) as u16;
@@ -748,12 +748,34 @@ impl Game {
                         player.health = (player.health + HEALTH * HEALING).min(HEALTH);
                     }
                     Utility::Fireball | Utility::Builder | Utility::Dynamite | Utility::Snare | Utility::Sentry => {}
+                    // The Black Market's (Bridge Wars' alone, 2026-12-13):
+                    // never sold here, so never spent.
+                    Utility::Slam
+                    | Utility::RcBomb
+                    | Utility::Dart
+                    | Utility::Emp
+                    | Utility::Graveyard
+                    | Utility::Knight
+                    | Utility::Giant
+                    | Utility::LuckyBox
+                    | Utility::Grip => {}
                 }
                 self.events.push(Event::Drank { seat, potion });
             }
             // None of them is sold here (the trap is Bridge Wars' alone,
-            // 2026-12-06, and so is the sentry, 2026-12-12).
-            Use::Builder | Use::Snare { .. } | Use::Sentry { .. } => return false,
+            // 2026-12-06, and so is the sentry, 2026-12-12, and so are the
+            // Black Market's things, 2026-12-13).
+            Use::Builder
+            | Use::Snare { .. }
+            | Use::Sentry { .. }
+            | Use::Slam { .. }
+            | Use::Rc
+            | Use::Dart { .. }
+            | Use::Emp
+            | Use::Graveyard { .. }
+            | Use::Knight
+            | Use::LuckyBox { .. }
+            | Use::Grip => return false,
         }
         true
     }

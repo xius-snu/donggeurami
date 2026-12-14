@@ -92,7 +92,7 @@ const REST_MAX: f64 = 60.0;
 /// How far behind the server's latest the others are drawn, in seconds: two
 /// of its updates, so that there is nearly always one on either side of the
 /// moment drawn to smooth between.
-const BEHIND: f64 = 2.0 / TICK_HZ;
+pub(crate) const BEHIND: f64 = 2.0 / TICK_HZ;
 
 /// How long someone is carried on the way they were going when their next
 /// update is late, in seconds, before they are held where they last were.
@@ -152,7 +152,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_observer(outdated)
         .add_systems(
             PreUpdate,
-            (hear_the_time, dress_newcomers, redress, hear_spots, hear)
+            (hear_the_time, dress_newcomers, track_cars, redress, hear_spots, hear)
                 .chain()
                 .after(ClientSystems::Receive),
         )
@@ -790,7 +790,7 @@ fn hear(
             // Someone's punch landed on you: knocked back from where they
             // stand, as the server has it, on your own device, whose moves
             // then show everyone where it took you.
-            Tell::Knocked { from, running, blown, .. } => {
+            Tell::Knocked { from, running, blown, giant, .. } => {
                 if let Ok((_, transform, _, mut jump, _, _, _, _, Some(mut shove))) = bodies.get_mut(you) {
                     let (at, _) = placed(from, &cars);
                     let here = transform.translation.xz();
@@ -801,6 +801,10 @@ fn hear(
                     } else {
                         (1.0, 1.0)
                     };
+                    // A giant's blow twice as far (since 2026-12-13, the
+                    // Giant Potion); and halved by your own `Shove` if you
+                    // are one.
+                    let back = if *giant { back * roundtown_net::bridge_wars::black::giant::GIANT_KNOCKS } else { back };
                     shove.knock_by(&mut jump, at.translation.xz(), here, *running, back, up);
                 }
             }
@@ -865,11 +869,26 @@ fn hear(
             | Tell::Snapped { .. }
             // A sentry has shot someone (`arena::laser`).
             | Tell::Sentried { .. }
+            // A Life Grip has pulled someone (`black::grip`).
+            | Tell::Grip(_)
+            // A laser or a sentry has shot a unit (`arena::units`).
+            | Tell::UnitShot { .. }
             // Who rides in whose car (`passenger`).
             | Tell::Passengers(_)
             // What came of asking for your sign to say something
             // (`land::sign`).
-            | Tell::Land(_) => {}
+            | Tell::Land(_)
+            // A Sleep Dart thrown, and where it stopped (`black::dart`).
+            | Tell::DartThrown { .. }
+            | Tell::DartStopped { .. }
+            // What a Lucky Box of yours gave you (`black::lucky`).
+            | Tell::Lucky { .. }
+            // Your Ground Slam is on, and someone's has come down
+            // (`black::slam`).
+            | Tell::Slam { .. }
+            | Tell::Slammed { .. }
+            // An RC Bomb's car (`black::rc`).
+            | Tell::Rc(_) => {}
         }
     }
 }
@@ -1058,6 +1077,33 @@ fn dress_newcomers(
     }
 }
 
+/// A unit that is no body, an RC car (`roundtown_net::UnitSeen` with no
+/// `Member`, since 2026-12-13): a place in the world, moved as everyone
+/// else is ([`hear_spots`], [`smooth`]), for its lane to hang its model on
+/// (`arena::units`).
+#[allow(clippy::type_complexity)]
+fn track_cars(
+    time: Res<Time<Real>>,
+    mut clock: ResMut<Clock>,
+    newcomers: Query<(Entity, &Spot), (With<Remote>, With<roundtown_net::UnitSeen>, Without<Member>, Without<Track>)>,
+    cars: car::Cars,
+    mut commands: Commands,
+) {
+    for (newcomer, spot) in &newcomers {
+        let sent = f64::from(spot.tick) / TICK_HZ;
+        clock.heard(sent, time.elapsed_secs_f64());
+        let (at, _) = placed(spot, &cars);
+        commands.entity(newcomer).insert((
+            at,
+            Visibility::default(),
+            Riding(None),
+            Track {
+                updates: VecDeque::from([(sent, *spot)]),
+            },
+        ));
+    }
+}
+
 /// Someone in your room who has become someone else: signed up under a name
 /// and in a look of their own (`Ask::Profile`), which the server sends as a
 /// new member record. Their body takes the name, and the model if it is
@@ -1188,7 +1234,9 @@ fn smooth(
         let Some((pose, aboard)) = drawn(&track.updates, server, |car, ago| cars.before(car, ago)) else {
             continue;
         };
-        transform.set_if_neq(pose);
+        // (As big as it is drawn: a giant's own scale is `black::giant`'s,
+        // since 2026-12-13.)
+        transform.set_if_neq(Transform { scale: transform.scale, ..pose });
         // Riding, for walking on the car rather than being carried along by it
         // (`lobby::walk_from_motion`), once they are more on it than off.
         let on = aboard

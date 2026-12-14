@@ -77,6 +77,8 @@ pub fn at_a_stand(at: Vec2, shop: Shop) -> bool {
     let middle = match shop {
         Shop::Items => ITEM_SHOP,
         Shop::Upgrades => UPGRADE_SHOP,
+        // Bridge Wars' alone (since 2026-12-13): there is none here.
+        Shop::BlackMarket => return false,
     };
     middle.distance(at) <= SHOP_SLACK
 }

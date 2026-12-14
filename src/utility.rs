@@ -63,6 +63,20 @@
 //! All of it is this device's own: nobody else sees the band, the count
 //! in front of you, or your hand at your mouth.
 //!
+//! **What is pressed** (since 2026-12-13, the Black Market's RC Bomb, EMP,
+//! Knight, Lucky Box and Life Grip; `Utility::handling`): a press, or its
+//! key, uses it at once (`arena::Used::Black`), putting down a potion at
+//! your mouth as something aimed does. The Knight's button, while its
+//! Knight lives, shows the seconds it has left, faint (Hajun's sheet:
+//! "timer on the ui item icon like potion's timer"), and does nothing
+//! (one at a time, mine, `ITEMS.md`).
+//! Of the Black Market's that are aimed, the Ground Slam and
+//! the Graveyard are thrown as a stick of dynamite is, along its arch to
+//! a ring as wide as what they do there, and the Sleep Dart as a fireball
+//! is, along a band as wide as it reaches; each in colours of its own out
+//! of its block of the file (`black.<thing>.aim_fill`, `aim_outline`).
+//! The Giant Potion is drunk as the other potions are.
+//!
 //! **There are five such buttons** (since 2026-11-13, Hajun's
 //! `new4morebuttonlayout.jpg`: "4 more buttons that are hidden by default
 //! until either u press the ... toggle button or u buy an item that fills
@@ -91,15 +105,16 @@ use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::picking::pointer::PointerId;
 use bevy::prelude::*;
+use roundtown_net::bridge_wars::black::{dart, graveyard, slam};
 use roundtown_net::bridge_wars::{
     DRINK_SECS, DYNAMITE_FURTHEST, DYNAMITE_HAND, DYNAMITE_NEAREST, DYNAMITE_RADIUS, DYNAMITE_TAP, FIREBALL_AHEAD, FIREBALL_REACH,
     FIREBALL_RANGE, Lob, SENTRY_RADIUS, SNARE_REACH, lob_track,
 };
-use roundtown_net::{Stack, UTILITY_SLOTS, Utility};
+use roundtown_net::{Handling, Stack, UTILITY_SLOTS, Use, Utility};
 
 use crate::arena::{ArenaSystems, FightTime, Fighting, Health, InArena, Outfit, Used};
 use crate::bridge;
-use crate::hud::{self, DialogUp, MoreButton, Pictures, UtilityCount, UtilityPicture, UtilitySlot, UtilityTimer};
+use crate::hud::{self, DialogUp, MoreButton, Pictures, UtilityCount, UtilityPicture, UtilitySlot, UtilityTick, UtilityTimer};
 use crate::island::{Islands, Venue};
 use crate::market;
 use crate::range;
@@ -372,6 +387,44 @@ struct BandLook {
     fill: Handle<StandardMaterial>,
     outline: Handle<StandardMaterial>,
     rim: Handle<StandardMaterial>,
+    /// The Black Market's aimed three's own fill and outline (since
+    /// 2026-12-13, [`black_aim`]), the rim being the rest's.
+    black: Vec<(Utility, Handle<StandardMaterial>, Handle<StandardMaterial>)>,
+}
+
+/// The colours one of the Black Market's things that are aimed is aimed
+/// in, fill and outline, out of its own block of the file (since
+/// 2026-12-13): the Ground Slam, the Sleep Dart and the Graveyard.
+fn black_aim(utility: Utility) -> Option<(Color, Color)> {
+    let black = &ui().black;
+    match utility {
+        Utility::Slam => Some((black.slam.aim_fill, black.slam.aim_outline)),
+        Utility::Dart => Some((black.dart.aim_fill, black.dart.aim_outline)),
+        Utility::Graveyard => Some((black.graveyard.aim_fill, black.graveyard.aim_outline)),
+        _ => None,
+    }
+}
+
+/// What a press on a button with `utility` on it, the button numbered
+/// `slot`, asks, for what is pressed (since 2026-12-13): the RC Bomb, the
+/// EMP, the Knight, a Lucky Box (which button, each box being on one of
+/// its own) and the Life Grip; nothing for anything else.
+fn pressed_use(utility: Utility, slot: usize) -> Option<Use> {
+    Some(match utility {
+        Utility::RcBomb => Use::Rc,
+        Utility::Emp => Use::Emp,
+        Utility::Knight => Use::Knight,
+        Utility::LuckyBox => Use::LuckyBox { slot: u8::try_from(slot).ok()? },
+        Utility::Grip => Use::Grip,
+        _ => return None,
+    })
+}
+
+/// Whether `utility` is thrown along an arch to come down somewhere, as a
+/// stick of dynamite is: the trap and the sentry, and the Ground Slam and
+/// the Graveyard (since 2026-12-13).
+fn lobbed(utility: Utility) -> bool {
+    matches!(utility, Utility::Dynamite | Utility::Snare | Utility::Sentry | Utility::Slam | Utility::Graveyard)
 }
 
 /// The time left of your drink, written in front of you.
@@ -410,6 +463,7 @@ pub(crate) fn plugin(app: &mut App) {
                 // that it is used the frame it is let go.
                 (buttons, aim, drink).chain().before(ArenaSystems),
                 (fold_away, fill_slots).chain(),
+                show_ticks,
                 recolour,
                 // The camera's place for this frame is set by then.
                 (show_drink, show_ring, show_unseen).after(crate::follow_camera),
@@ -453,6 +507,34 @@ fn on_slot(kit: &roundtown_net::Kit, slot: usize) -> Option<Stack> {
     kit.slots.get(slot).copied().flatten()
 }
 
+/// Whether the button numbered `slot` of `kit` has the marks on its rim
+/// (`hud::slot_tick`): while what is on it is aimed, held and dragged,
+/// and never while it is a potion, pressed, or nothing.
+fn ticked(kit: &roundtown_net::Kit, slot: usize) -> bool {
+    on_slot(kit, slot).is_some_and(|stack| stack.utility.aimed())
+}
+
+/// Shows the marks on the rim of each button with something aimed on it,
+/// and puts them away from the rest (since 2026-12-13, Hajun: a drag
+/// button told from a tap button at a look; [`ticked`]); and gives them
+/// their colour again as the file changes on desktop. Only what has
+/// changed is written, and only as what is on the buttons changes.
+fn show_ticks(
+    outfit: Res<Outfit>,
+    changed: Res<UiChanged>,
+    added: Query<(), Added<UtilityTick>>,
+    mut ticks: Query<(&UtilityTick, &mut Visibility, &mut BackgroundColor)>,
+) {
+    if !outfit.is_changed() && added.is_empty() && !(changed.is_changed() && !changed.is_added()) {
+        return;
+    }
+    let colour = BackgroundColor(ui().colours.arena.slot_tick);
+    for (of, mut visibility, mut fill) in &mut ticks {
+        visibility.set_if_neq(if ticked(&outfit.kit, of.0) { Visibility::Inherited } else { Visibility::Hidden });
+        fill.set_if_neq(colour);
+    }
+}
+
 /// Whether the second button is there with nothing on it, an empty
 /// outline, as it was until 2026-11-14 and as the first sketch of the
 /// buttons had it. Not since Hajun had the three dots taken out: "only
@@ -488,11 +570,11 @@ fn buttons(
     mut pressed: MessageReader<SlotPressed>,
     keyboard: Res<ButtonInput<KeyCode>>,
     dialog: Res<DialogUp>,
-    fighting: Res<Fighting>,
+    (fighting, clock): (Res<Fighting>, Res<FightTime>),
     outfit: Res<Outfit>,
     islands: Res<Islands>,
     mut me: Query<
-        (Entity, &mut Transform, &Venue, Has<Dead>, Has<Drinking>, Option<&Health>, Has<crate::Squashed>),
+        (Entity, &mut Transform, &Venue, Has<Dead>, Has<Drinking>, Option<&Health>, Has<crate::Squashed>, Has<crate::Frozen>),
         With<Player>,
     >,
     mut hand: ResMut<Hand>,
@@ -508,16 +590,25 @@ fn buttons(
     let Some((slot, by_finger)) = by_finger.or_else(|| by_key().map(|slot| (slot, None))) else {
         return;
     };
-    let Ok((you, mut body, &venue, dead, drinking, health, squashed)) = me.single_mut() else {
+    let Ok((you, mut body, &venue, dead, drinking, health, squashed, held)) = me.single_mut() else {
         return;
     };
-    // (Flat on the road where a bus ran you over, you use nothing.)
-    if !in_play(&fighting, &dialog, venue, dead || squashed) || hand.hold.is_some() {
+    // (Flat on the road where a bus ran you over, you use nothing; nor
+    // held where you stand by a game, `Frozen`, as you throw no punch
+    // then: driving an RC Bomb's car, since 2026-12-13, whose buttons are
+    // away but whose keys were not, `arena::black::rc`.)
+    if !in_play(&fighting, &dialog, venue, dead || squashed || held) || hand.hold.is_some() {
         return;
     }
     let Some(utility) = on_slot(&outfit.kit, slot).filter(|stack| stack.count > 0).map(|stack| stack.utility) else {
         return;
     };
+    // The Knight's button, while its Knight lives, does nothing (one at a
+    // time, mine, `ITEMS.md`; Hajun's sheet: it "stays alive for 60s ...
+    // or until it dies").
+    if utility == Utility::Knight && outfit.kit.knighted(clock.0) {
+        return;
+    }
     if utility.drunk() {
         // The button of the potion at your mouth, pressed again, does
         // nothing: it is drunk on. Another potion's puts that one down
@@ -540,6 +631,16 @@ fn buttons(
         commands.entity(you).remove::<Drinking>();
         hand.potion = None;
         info!("put the potion down to aim");
+    }
+    // Pressed (since 2026-12-13): used at the press, by a finger or the
+    // key alike, and not again until as long after as something aimed.
+    if utility.handling() == Handling::Pressed {
+        if let Some(asked) = pressed_use(utility, slot) {
+            used.write(Used::Black(asked));
+            hand.rest = AIM_REST;
+            info!("pressed {utility:?}");
+        }
+        return;
     }
     match by_finger {
         Some(pointer) => hand.hold = Some(Hold::new(pointer, utility)),
@@ -584,6 +685,18 @@ fn throw(
         }
         Utility::Sentry => {
             used.write(Used::Sentry { heading, far });
+        }
+        // The Black Market's that are aimed (since 2026-12-13): the
+        // Ground Slam and the Graveyard thrown as a stick of dynamite is,
+        // to come down `far` off, and the Sleep Dart as a fireball is.
+        Utility::Slam => {
+            used.write(Used::Black(Use::Slam { heading, far }));
+        }
+        Utility::Graveyard => {
+            used.write(Used::Black(Use::Graveyard { heading, far }));
+        }
+        Utility::Dart => {
+            used.write(Used::Black(Use::Dart { heading }));
         }
         Utility::Builder => {
             let feet = body.translation;
@@ -678,8 +791,9 @@ fn aim(
     // that grows or shrinks by a hand's breadth or turns by half a degree
     // (which way the top of the screen is from it changes as it turns),
     // with the ring where it comes down. A trap's is the same arch, with a
-    // ring of its own (`spawn_band`), and so is a sentry's.
-    if matches!(utility, Utility::Dynamite | Utility::Snare | Utility::Sentry) {
+    // ring of its own (`spawn_band`), and so is a sentry's, and the Ground
+    // Slam's and the Graveyard's (since 2026-12-13).
+    if lobbed(utility) {
         let far = hold.far();
         if (far - lob.built_for.0).abs() > 0.04 || (heading - lob.built_for.1).abs() > 0.01 {
             lob.built_for = (far, heading);
@@ -819,7 +933,11 @@ fn fill_slots(
                 Some(stack) => {
                     let (picture, tint) = market::look_of(stack.utility);
                     let handle = pictures.of(&mut images, picture);
-                    let tint = if stack.count == 0 { tint.with_alpha(tint.alpha() * NONE_LEFT) } else { tint };
+                    // Faint with none left, and the Knight's while its
+                    // Knight lives, its button doing nothing (since
+                    // 2026-12-13).
+                    let faint = stack.count == 0 || (stack.utility == Utility::Knight && kit.knighted(clock.0));
+                    let tint = if faint { tint.with_alpha(tint.alpha() * NONE_LEFT) } else { tint };
                     if image.image != handle || image.color != tint {
                         image.image = handle;
                         image.color = tint;
@@ -860,8 +978,9 @@ fn fill_slots(
 /// Until when, in whole seconds into the fight, what was drunk off the
 /// button numbered `slot` of `kit` lasts: the speed potion's button by how
 /// long they run fast, the invisibility's by how long they are unseen, the
-/// leap potion's by how long they leap, and 0 for any other, or an empty
-/// one.
+/// leap potion's by how long they leap, the Giant Potion's by how long
+/// they are a giant and the Knight's by how long their Knight lives
+/// (since 2026-12-13), and 0 for any other, or an empty one.
 fn lasts_until(kit: &roundtown_net::Kit, slot: usize) -> u16 {
     on_slot(kit, slot).map_or(0, |stack| kit.lasts_until(stack.utility))
 }
@@ -1059,6 +1178,13 @@ fn spawn_band(mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<Sta
         fill: materials.add(range::look(colours.aim_fill)),
         outline: materials.add(range::look(colours.aim_outline)),
         rim: materials.add(range::look(colours.aim_rim)),
+        black: [Utility::Slam, Utility::Dart, Utility::Graveyard]
+            .into_iter()
+            .filter_map(|utility| {
+                let (fill, outline) = black_aim(utility)?;
+                Some((utility, materials.add(range::look(fill)), materials.add(range::look(outline))))
+            })
+            .collect(),
     };
     let reach = PLAYER_RADIUS + 0.05;
     let shapes = [
@@ -1086,11 +1212,30 @@ fn spawn_band(mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<Sta
     // (since 2026-12-12), as a trap's is as wide as the trap.
     let (sentry_fill, sentry_outline, sentry_rim) = range::disc(SENTRY_RADIUS);
     let sentry_ring = [meshes.add(sentry_rim), meshes.add(sentry_fill), meshes.add(sentry_outline)];
+    // The Ground Slam's and the Graveyard's rings (since 2026-12-13): as
+    // wide as what each does where it comes down (Hajun's sheet, 3 m
+    // each), and the Sleep Dart's band, as wide as it reaches either side
+    // of its way and as long as it flies.
+    let (slam_fill, slam_outline, slam_rim) = range::disc(slam::SLAM_RADIUS);
+    let slam_ring = [meshes.add(slam_rim), meshes.add(slam_fill), meshes.add(slam_outline)];
+    let (grave_fill, grave_outline, grave_rim) = range::disc(graveyard::GRAVEYARD_RADIUS);
+    let grave_ring = [meshes.add(grave_rim), meshes.add(grave_fill), meshes.add(grave_outline)];
+    let (dart_fill, dart_outline) = range::band(dart::DART_BAND, reach, dart::DART_AHEAD + dart::DART_RANGE);
+    let dart_rim = range::rim(dart::DART_BAND, reach, dart::DART_AHEAD + dart::DART_RANGE);
+    let dart_band = [meshes.add(dart_rim), meshes.add(dart_fill), meshes.add(dart_outline)];
     let (cross_fill, cross_rim) = range::cross(LANDING_CROSS.0, LANDING_CROSS.1);
     let cross = [(meshes.add(cross_rim), look.rim.clone(), 0.004), (meshes.add(cross_fill), look.outline.clone(), 0.006)];
-    // A band's three sheets, the outline a hair over the rest.
-    let sheets = |sheets: [Handle<Mesh>; 3]| {
-        let looks = [look.rim.clone(), look.fill.clone(), look.outline.clone()];
+    // A band's three sheets, the outline a hair over the rest; in the
+    // band's own colours, or one of the Black Market's own.
+    let own_look = |utility: Utility| {
+        look.black
+            .iter()
+            .find(|(kind, ..)| *kind == utility)
+            .map_or((look.fill.clone(), look.outline.clone()), |(_, fill, outline)| (fill.clone(), outline.clone()))
+    };
+    let sheets_in = |sheets: [Handle<Mesh>; 3], utility: Utility| {
+        let (fill, outline) = own_look(utility);
+        let looks = [look.rim.clone(), fill, outline];
         let over = [0.0, 0.0, 0.002];
         std::array::from_fn::<_, 3, _>(|sheet| {
             (
@@ -1102,6 +1247,7 @@ fn spawn_band(mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<Sta
             )
         })
     };
+    let sheets = |sheets: [Handle<Mesh>; 3]| sheets_in(sheets, Utility::Fireball);
     commands
         .spawn((Name::new("Aim band"), AimBand, Transform::default(), Visibility::Hidden))
         .with_children(|band| {
@@ -1161,6 +1307,28 @@ fn spawn_band(mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<Sta
                         }
                     });
             });
+            // The Black Market's that are aimed (since 2026-12-13), each in
+            // its own colours: the Ground Slam's and the Graveyard's the
+            // same arch again with the ring of what each does, and the
+            // Sleep Dart's a band as a fireball's is.
+            for (utility, ring) in [(Utility::Slam, &slam_ring), (Utility::Graveyard, &grave_ring)] {
+                band.spawn((BandFor(utility), Transform::default(), Visibility::Hidden)).with_children(|kind| {
+                    for sheet in sheets_in(lob.sheets.clone(), utility) {
+                        kind.spawn((sheet, LobSheet, NoFrustumCulling));
+                    }
+                    kind.spawn((LandingRing, Transform::from_xyz(0.0, 0.0, -DYNAMITE_TAP), Visibility::Inherited))
+                        .with_children(|landing| {
+                            for sheet in sheets_in(ring.clone(), utility) {
+                                landing.spawn(sheet);
+                            }
+                        });
+                });
+            }
+            band.spawn((BandFor(Utility::Dart), Transform::default(), Visibility::Hidden)).with_children(|kind| {
+                for sheet in sheets_in(dart_band.clone(), Utility::Dart) {
+                    kind.spawn(sheet);
+                }
+            });
         });
     // The ring round you while you drink: one disc, hidden until then,
     // with looks of its own for its fill and its outline, which take the
@@ -1209,6 +1377,16 @@ fn recolour(
     for (handle, colour) in [(&look.fill, colours.aim_fill), (&look.outline, colours.aim_outline), (&look.rim, colours.aim_rim)] {
         if let Some(mut material) = materials.get_mut(handle) {
             material.base_color = range::bright(colour);
+        }
+    }
+    for (utility, fill, outline) in &look.black {
+        let Some((fill_colour, outline_colour)) = black_aim(*utility) else {
+            continue;
+        };
+        for (handle, colour) in [(fill, fill_colour), (outline, outline_colour)] {
+            if let Some(mut material) = materials.get_mut(handle) {
+                material.base_color = range::bright(colour);
+            }
         }
     }
     for mut colour in &mut written {
@@ -1431,6 +1609,57 @@ mod tests {
         // as wide as its bridge.
         assert!(FIREBALL_BAND < 1.6 && FIREBALL_AHEAD + FIREBALL_RANGE > 8.0 * FIREBALL_BAND);
         assert!((BUILDER_BAND - 2.726 * 1.1).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_button_has_the_marks_on_its_rim_while_what_is_on_it_is_aimed_and_not_while_it_is_drunk() {
+        use roundtown_net::{Kit, Stack};
+        // Every kind of thing, on each button in turn: marked if it is
+        // held and dragged, plain if it is pressed.
+        for utility in Utility::ALL {
+            for slot in 0..UTILITY_SLOTS {
+                let mut kit = Kit::default();
+                kit.slots[slot] = Some(Stack { utility, count: 1 });
+                assert_eq!(ticked(&kit, slot), utility.aimed(), "{utility:?} on button {slot}");
+                // Never another button's marks.
+                assert!((0..UTILITY_SLOTS).filter(|&other| other != slot).all(|other| !ticked(&kit, other)));
+            }
+        }
+        // The five held and dragged, as Hajun's file has them, and the
+        // four potions pressed; and of the Black Market's (since
+        // 2026-12-13) the Ground Slam, the Sleep Dart and the Graveyard
+        // held and dragged, the rest pressed or drunk.
+        let aimed: Vec<Utility> = Utility::ALL.into_iter().filter(|utility| utility.aimed()).collect();
+        assert_eq!(
+            aimed,
+            [
+                Utility::Fireball,
+                Utility::Builder,
+                Utility::Dynamite,
+                Utility::Snare,
+                Utility::Sentry,
+                Utility::Slam,
+                Utility::Dart,
+                Utility::Graveyard,
+            ]
+        );
+        // What is pressed asks at the press, a Lucky Box by its own
+        // button; nothing else asks so.
+        for utility in Utility::ALL {
+            assert_eq!(pressed_use(utility, 3).is_some(), utility.pressed(), "{utility:?}");
+        }
+        assert_eq!(pressed_use(Utility::LuckyBox, 3), Some(roundtown_net::Use::LuckyBox { slot: 3 }));
+        // The two thrown to come down somewhere are aimed along the arch,
+        // in colours of their own, and so is the dart along its band.
+        assert!(lobbed(Utility::Slam) && lobbed(Utility::Graveyard) && !lobbed(Utility::Dart));
+        assert!([Utility::Slam, Utility::Dart, Utility::Graveyard].into_iter().all(|utility| black_aim(utility).is_some()));
+        assert!(black_aim(Utility::Fireball).is_none());
+        // None on an empty button, and a potion's button keeps none while
+        // what was drunk still lasts with none left.
+        assert!(!(0..UTILITY_SLOTS).any(|slot| ticked(&Kit::default(), slot)));
+        let mut kit = Kit::default();
+        kit.slots[0] = Some(Stack { utility: Utility::Speed, count: 0 });
+        assert!(!ticked(&kit, 0));
     }
 
     #[test]

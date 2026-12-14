@@ -42,7 +42,19 @@ committed and pushed, up to APK 90**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's asks of later that evening** (protocol 35, APK 90, deployed,
+**Hajun's ask of the night of 2026-12-13** (protocol 36, APK 91; **not
+seen on a phone, and nobody has played it**): Bridge Wars' Black Market,
+a black stall near the middle of both maps selling four of nine new
+things for amethyst, thrown for each game (Ground Slam, RC Bomb, Sleep
+Dart, EMP, Graveyard, Knight, Giant Potion, Lucky Box, Life Grip), which
+the computer's players buy, use and answer; the town's map as he changed
+it that night, its islands 125 m out, a gap of void in each inner arc of
+path, four stone steps round the island in the void, and its buses
+stopping for nobody; amethyst's Tier II and III every 45 and 30 s, and
+dynamite's falling bridge begun 0.2 s after the blast at 8 m/s, to 16
+(`docs/black-market/README.md`, `docs/bridge-wars.md`,
+`docs/bridge-wars-map.md`). Before it,
+**Hajun's asks of later on the evening of 2026-12-12** (protocol 35, APK 90, deployed,
 **not seen on a phone**): every break of Knock Off's
 ice at least a fifth of it, and its computer's players judging a move as
 they mean it too (`docs/knock-off.md`); shadows on as the game comes
@@ -263,6 +275,7 @@ heading in one of these:
 | the sign-up's pages, anything typed into | `docs/signup.md` | "The first time, you sign up" |
 | **Bridge Wars** | `docs/bridge-wars.md`, `bridgewarsgameevent.md` | "Games" |
 | Bridge Wars' map | `docs/bridge-wars-map.md` | "The PvP map itself" |
+| Bridge Wars' Black Market: its stall, the nine things, bodies that are nobody's seat (units), lying down, things switched off (`bridge_wars::black`, `units`, `jams`; `src/black/`, `src/arena/black/`, `server/src/arena/black/`, `shared/src/bots/black.rs`) | `docs/black-market/README.md`, then the file beside it for the part | |
 | the four games' tables (joining, waiting, fees, prizes, results), the fight kit they share with Bridge Wars | `docs/minigames.md` | |
 | **Blend In** | `docs/blend-in.md`, `blendingameevent.md` | |
 | **Knock Off** | `docs/knock-off.md`, `knockoffgameevent.md` | |
@@ -502,6 +515,9 @@ to try again.
   `RT_SIGNUP=1`, `RT_TIME_OF_DAY`, `RT_SHADOWS=1|0`, `RT_CAR_AT`, `RT_CLOCK_OFF`,
   `RT_ARENA_FROM=<seconds>`, `RT_ARENA_PURSE=<count>`,
   `RT_ARENA_TEAM=red|blue|green|yellow` (offline),
+  `RT_ARENA_STOCK=slam,dart,emp,knight` (the four things the Black
+  Market sells, not thrown; offline, and the server's own: **never on the
+  VM**),
   `RT_ARENA_WATCH=1` (offline: a game of Bridge Wars begun by itself and
   played by the computer alone, your seat too, to look on at; Tab is the
   next player's view; `src/arena/watch.rs`), `RT_UNFOCUSED=1` (the
@@ -1111,13 +1127,20 @@ and the game is as that file has it. The rules both sides play by are
   `thrown_seat` offline). Online the
   server runs it (`server/src/arena.rs`); offline the device does, with
   seven bots (`src/arena.rs`).
-- **The map** (`pvptownmap.glb`): the town's middle, four team islands 130
-  m out on the axes, red, blue, green, yellow, four smaller islands on the
+- **The map** (`pvptownmap.glb`): the town's middle, four team islands 125
+  m out on the axes (130 until 2026-12-13), red, blue, green, yellow, four smaller islands on the
   diagonals, and the void: fall 30 m and you are dead. Bridges are not in
   the map, they are built. **Since 2026-12-11 (Hajun's export) the pond
   is void**, with a small island in it, 6 m out, whose amethyst pad is a
   fifth, to be bridged to (`MIDDLE_PAD`, `Region::Core`), and benches and
-  planters stand about the path (`docs/bridge-wars-map.md`).
+  planters stand about the path (`docs/bridge-wars-map.md`). **Since
+  2026-12-13 (his exports of that night, the last at 00:19 on the 14th)**
+  each inner arc of path is cut by a gap of void on its diagonal, the
+  island in the void is 7.2 m out with the black stall on it, and **four
+  stone steps** stand round it on the diagonals, a short jump from it and
+  from each other (`Layout::steps`, `Region::Step`, `Nav::hops`): the
+  computer's players reach the island by a step or by a bridge
+  (`Plan::core_by_step`).
 - **Since later on 2026-12-11 every game is on one of two maps, thrown
   half and half** (Hajun's; `ArenaMap`, the server's or offline the device's
   `thrown_map`, said in `Tell::Seated`; `RT_ARENA_MAP=town|mars`): that
@@ -1172,8 +1195,9 @@ and the game is as that file has it. The rules both sides play by are
   (`bridge_wars::spoils`).
 - **Generators** (`bridge_wars::Mint`) make silver and gold on each team's
   pad, sapphire on the smaller islands, amethyst in the middle (five pads
-  since 2026-12-11, the fifth on the island in the void); you pick up
-  what you walk into (`src/loot.rs`).
+  since 2026-12-11, the fifth on the island in the void; its Tier II and
+  III one every 45 and 30 s since 2026-12-13, Hajun's sheet, 40 and 25
+  until then); you pick up what you walk into (`src/loot.rs`).
 - **Two shops**, each opened by standing in its outline (`src/market.rs`):
   the red stand sells bridge by the metre, a Bridge Builder, three swords,
   three shields, a tracker, and what goes on a button (fireball, dynamite,
@@ -1222,8 +1246,10 @@ and the game is as that file has it. The rules both sides play by are
   jump beside it, the plank (building on and off), a small speech bubble
   where the chat's keyboard was (since 2026-11-27, `hud::chat_spot`), and
   up to five for things to use, shown only when filled (`src/utility.rs`).
-  What is aimed is held and dragged; a potion is a press, drunk for 1.6 s
-  at half pace, put down by a press anywhere else.
+  What is aimed is held and dragged, its button marked by four short
+  ticks on its rim (since 2026-12-13, Hajun's, `hud::slot_tick`); a
+  potion is a press, its button plain, drunk for 1.6 s at half pace, put
+  down by a press anywhere else.
 - **Bridges** (`src/bridge.rs`): with building on you carry a plank at the
   builder's pace and planks are laid under your walk, each costing its
   length in metres; mitred, cut flush where they leave and meet land or
@@ -1231,8 +1257,9 @@ and the game is as that file has it. The rules both sides play by are
   geometry was hard won: read its entries in the log before touching it.
   Planks go to the server as they are fixed (`Ask::Rung`). A stick of
   dynamite takes the planks its blast reaches at once and the rest of the
-  connected bridge plank by plank from the hole, at 6 m a second and
-  quickening to 12, a little over a run (`Nav::cascade`,
+  connected bridge plank by plank from the hole, from 0.2 s after the
+  blast at 8 m a second and quickening to 16 (since 2026-12-13, Hajun's
+  sheet; 0.6 s, 6 and 12 until then; `Nav::cascade`,
   `bridge_wars::cascade_after`, `bridge::crumble`, `CASCADE_*`), each drawn in
   `colours.arena.plank_doomed` until it falls.
 - **The computer's players** (`shared/src/bots.rs`, one brain for the
@@ -1281,9 +1308,11 @@ and the game is as that file has it. The rules both sides play by are
   the pond, the outer half anticlockwise and the inner clockwise, at 14.2
   m/s (twice the 7 the town's went at then), each thrown round its lane
   every game
-  (`bridge_wars::LANES`, `Buses`). **Each stops short of a crossing while
-  anyone of the players is on it**, and goes on as nobody is (the four
-  `CROSSINGS`, `Buses::drive`); the server runs them and sends how they go
+  (`bridge_wars::LANES`, `Buses`). **Since 2026-12-13 they stop for
+  nobody** (Hajun's: "bus will no longer stop even if player is in
+  crossway"; `bridge_wars::STOPS_AT_CROSSINGS`, off: until then each
+  stopped short of a crossing while anyone of the players was on it, the
+  four `CROSSINGS`, `Buses::drive`); the server runs them and sends how they go
   as that changes (`Leg`), offline the device does (`car::ArenaBuses`,
   `squash::steer_buses`). **A bus's front runs over whoever it comes to**
   off a crossing, never anyone at its side or riding it: 20 off their
@@ -1294,6 +1323,46 @@ and the game is as that file has it. The rules both sides play by are
   whoever's device has gone; who lies flat is sent (`Flattened`). The
   computer's players mind the buses, or do not, and some go for whoever
   lies flat (`Squad::mind_buses`, `spot_prey`).
+- **The Black Market** (since 2026-12-13, Hajun's;
+  `docs/black-market/README.md` and the files beside it; **not seen on a
+  phone, nobody has played it**): a third stand, black, near the middle
+  of each map (on the island in the void; on Mars under the dome;
+  `Layout::black_market`), opened as the other two are, selling **four of
+  nine things thrown for each game** from its seed, the same for
+  everyone and said nowhere but on its cards (`bridge_wars::black::stock`,
+  `Outfits::stock`), each for amethyst and on the five buttons:
+  **Ground Slam** (2, two held; aimed as dynamite: you leap there, and
+  everyone of another team in its ring lies flat 2 s, 20 off each),
+  **RC Bomb** (3, one; a small car you drive with the stick for 20 s, the
+  camera on it, blown up by its button, its clock or its 40 health gone:
+  55, a knock one and a half times a fireball's, a 5 m hole in a bridge), **Sleep Dart** (1, three; aimed as the
+  fireball, narrower: the first of another team it meets sleeps 5 s, face
+  up, "zZZ" and the seconds over them, woken by any damage), **EMP** (2,
+  three; a ring 12 m round you, going with you, for 8 s: every sentry,
+  anchor's laser, trap and blindness trap of another team's it reaches
+  is off, a red X over it, until 13 s after the press), **Graveyard** (3, two; aimed as
+  dynamite: four zombies of yours rise in its ring half a second apart,
+  60 health, 8 a blow, a player's pace), **Knight** (3, one; a copy of
+  you, "{name}'s Knight", 80 health and a Silver Sword, 60 s counted on
+  its button, sharing your potions), **Giant Potion** (2, one; 10 s twice the
+  size, knocking twice as far and knocked half as far, 50 more health,
+  0.8 of the pace), **Lucky Box** (2, one to a button; opens into one of
+  the other eight), **Life Grip** (1, two; your teammate pulled through
+  the air and everything in the way to in front of you, out of a fall
+  too, nothing touching them meanwhile; refused, nothing spent, where
+  there is no ground by you).
+  What they share (`docs/black-market/bmhooks.md`): a body that is
+  nobody's seat and has health is a **unit** (`bridge_wars::Units`: a
+  Knight, a Graveyard's zombie, in code a ghoul, an RC car), hit,
+  blasted and shot as a sentry is, its kills its owner's; lying down is
+  of three kinds (`bridge_wars::Down`: run over, slammed, asleep); and a
+  thing switched off is a jam (`bridge_wars::Jams`). The rules are in
+  `shared/src/bridge_wars/black/`, the server's half in
+  `server/src/arena/black/`, offline's in `src/arena/black/`, what is
+  drawn in `src/black/`; the computer's players buy at the stall by who
+  they are, use each of the nine and answer them
+  (`shared/src/bots/black.rs`). **Its RC car's model,
+  `assets/rcbombcar.glb`, is Hajun's own**, in git with its `.blend`.
 - Also: `src/gear.rs` (swords, shields, the blindfold), `src/fire.rs`,
   `src/dynamite.rs`, `src/compass.rs`, `src/range.rs` (the punch's range),
   `src/trail.rs` (sparks behind a potion), `src/bridge/builder_bot.rs`.

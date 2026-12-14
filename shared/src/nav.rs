@@ -110,6 +110,10 @@ pub enum Region {
     /// across, its amethyst pad in its middle behind four curved walls.
     /// Its middle is the middle of the map, as the ring's is: a span
     /// between the two is drawn from a side of it ([`Grid::span_on`]).
+    /// 14.4 m across since Hajun's export of 23:59 on 2026-12-13, a
+    /// jump from each of the four stone steps round it on the diagonals
+    /// ([`Region::Step`]), which are a bridge from the path round the
+    /// void, as well as a bridge of its own.
     Core,
     /// One of Mars's four landings (since later on 2026-12-11): the
     /// island with an amethyst pad 28.3 m out toward a team's island, by
@@ -130,11 +134,24 @@ pub enum Region {
     /// computer's players lay a few planks, as they do between any two
     /// lands.
     Stone(u8),
+    /// One of the four stone steps round the island in the void on the
+    /// town's map (Hajun's export of 23:59 on 2026-12-13, raised to the
+    /// island's and the path's height, 0.25 m, in his export of 00:19:
+    /// `Circle.020`), one on each diagonal, by the number of
+    /// the smaller island out along it ([`Layout::steps`]): 34.7 m2 each,
+    /// 9.3 to 14.25 m out, 2.05 m of void from the island in the void (a
+    /// jump: [`Nav::hops`]), 7.5 from the step beside it, and some 13.7
+    /// from the nearest corner of the path round the void (a bridge).
+    /// Its middle is kept where a grid keeps a stone's ([`Region::slot`]):
+    /// no map has both. Mine, the name.
+    Step(u8),
 }
 
 impl Region {
-    /// Every piece of land a body can walk about on, on the town's map.
-    pub const LANDS: [Region; 10] = [
+    /// Every piece of land a body can walk about on, on the town's map:
+    /// since Hajun's last export of 2026-12-13, its four stone steps round
+    /// the island in the void besides.
+    pub const LANDS: [Region; 14] = [
         Region::Team(0),
         Region::Team(1),
         Region::Team(2),
@@ -145,6 +162,10 @@ impl Region {
         Region::Sapphire(3),
         Region::Middle,
         Region::Core,
+        Region::Step(0),
+        Region::Step(1),
+        Region::Step(2),
+        Region::Step(3),
     ];
 
     /// Every piece of land a body can walk about on, on Mars: the island
@@ -182,7 +203,7 @@ impl Region {
     /// half of its flags, and [`Region::Stone`]'s from 16 on, which spill
     /// into the two bits of the lower half that nothing else uses
     /// ([`Grid::set`], [`region_of`]; since 2026-12-12, every number under
-    /// 16 being taken).
+    /// 16 being taken); and [`Region::Step`]'s from 20 (since 2026-12-13).
     pub fn code(self) -> u8 {
         match self {
             Region::Team(team) => 1 + team % 4,
@@ -192,11 +213,14 @@ impl Region {
             Region::Landing(island) => 11 + island % 4,
             Region::Pocket => 15,
             Region::Stone(island) => 16 + island % 4,
+            Region::Step(island) => 20 + island % 4,
         }
     }
 
     /// Which of the lands a grid keeps the middle of it is, if it is one
-    /// ([`LANDS`]).
+    /// ([`LANDS`]): the town's steps ([`Region::Step`]) where Mars's
+    /// stones are, no map having both (since 2026-12-14; so that no grid
+    /// needs room for more, and Mars's is as it was baked).
     fn slot(self) -> Option<usize> {
         match self {
             Region::Team(team) => Some(usize::from(team) % 4),
@@ -204,7 +228,7 @@ impl Region {
             Region::Middle => Some(8),
             Region::Core => Some(9),
             Region::Landing(island) => Some(10 + usize::from(island) % 4),
-            Region::Stone(island) => Some(14 + usize::from(island) % 4),
+            Region::Stone(island) | Region::Step(island) => Some(14 + usize::from(island) % 4),
             Region::Pocket => None,
         }
     }
@@ -218,6 +242,7 @@ impl Region {
             11..=14 => Some(Region::Landing(code - 11)),
             15 => Some(Region::Pocket),
             16..=19 => Some(Region::Stone(code - 16)),
+            20..=23 => Some(Region::Step(code - 20)),
             _ => None,
         }
     }
@@ -229,6 +254,7 @@ impl Region {
             Region::Sapphire(island) => layout.sapphire_pads[usize::from(island) % 4],
             Region::Landing(island) => layout.amethyst_pads[usize::from(island) % 4],
             Region::Stone(island) => layout.stones.get(usize::from(island) % 4).copied().unwrap_or(Vec2::ZERO),
+            Region::Step(island) => layout.steps.get(usize::from(island) % 4).copied().unwrap_or(Vec2::ZERO),
             Region::Middle | Region::Pocket | Region::Core => Vec2::ZERO,
         }
     }
@@ -323,11 +349,17 @@ impl Grid {
     }
 
     /// A grid of `map` of `width` by `height` squares from `corner`, all
-    /// void, its lands where `map` has them.
+    /// void, its lands where `map` has them: the other map's first, so
+    /// that where a land of each is kept in one place (the town's steps,
+    /// Mars's stones: [`Region::slot`]) it is `map`'s.
     pub fn blank_on(map: ArenaMap, width: usize, height: usize, corner: Vec2) -> Self {
         let layout = map.layout();
         let mut lands = [Vec2::ZERO; LANDS];
-        for region in Region::LANDS.into_iter().chain(Region::MARS_LANDS) {
+        let other = match map {
+            ArenaMap::Town => ArenaMap::Mars,
+            ArenaMap::Mars => ArenaMap::Town,
+        };
+        for &region in Region::lands(other).iter().chain(Region::lands(map)) {
             if let Some(slot) = region.slot() {
                 lands[slot] = region.centre(layout);
             }
@@ -782,6 +814,12 @@ impl Gap {
 /// body stands to jump it or to begin mending it, in metres ([`Gap`]).
 const GAP_STEP_BACK: f32 = 0.9;
 
+/// The most void there is between two lands for the map to have a jump
+/// between them ([`Nav::hops`]), in metres: the town's steps are 2.05 m
+/// from the island in the void at the least, and a body at a run clears
+/// six. Mine.
+const HOP_MOST: f32 = 3.5;
+
 /// Whether the plank between the rungs `a` and `b` goes with a blast at
 /// `at` that reaches `radius` across the ground: its middle is within the
 /// blast. One rule for whoever says which planks a blast takes, the
@@ -905,6 +943,10 @@ pub struct Nav {
     /// Every hole a blast has left in a bridge, as they stand
     /// ([`Nav::gaps`]).
     gaps: Vec<Gap>,
+    /// The map's own gaps that a body jumps, with nothing built: from
+    /// each of the town's stone steps to the island in the void
+    /// ([`Nav::hops`]).
+    hops: Vec<Gap>,
     /// Every plank a blast has doomed that has yet to fall
     /// ([`Nav::doom`], [`Nav::crumble`]).
     doomed: Vec<Doomed>,
@@ -951,6 +993,7 @@ impl Nav {
             clock: 0.0,
             doom_touched: false,
             hearts: [None; LANDS],
+            hops: Vec::new(),
         };
         for index in 0..squares {
             if !nav.grid.clear_index(index) {
@@ -967,8 +1010,64 @@ impl Nav {
                 nav.hearts[slot] = Some(index);
             }
         }
+        nav.hops = nav.find_hops();
         nav.relabel();
         nav
+    }
+
+    /// The map's own gaps a body jumps ([`Nav::hops`]): from each of the
+    /// town's stone steps, straight in toward the middle of the map, to the
+    /// island in the void, where the grid has the step and the island
+    /// with no more void between them than [`HOP_MOST`]; each a little
+    /// in from both edges, where a body walks, to run from and to come
+    /// down on ([`GAP_STEP_BACK`]).
+    fn find_hops(&self) -> Vec<Gap> {
+        let grid = &self.grid;
+        let mut hops = Vec::new();
+        for (island, &middle) in grid.layout().steps.iter().enumerate() {
+            let step = Region::Step(island as u8);
+            if grid.region(middle) != Some(step) || middle.length() < 1.0 {
+                continue;
+            }
+            let way = -middle.normalize();
+            let along = |far: f32| middle + way * far;
+            let whole = middle.length();
+            let ground = |far: f32| grid.height(along(far)).is_some();
+            // The last of the step's ground going in, and the first of
+            // the island's.
+            let Some(off) = (1..).map(|k| k as f32 * 0.05).take_while(|&far| far < whole).find(|&far| !ground(far)) else {
+                continue;
+            };
+            let Some(on) = (1..).map(|k| off + k as f32 * 0.05).take_while(|&far| far < whole).find(|&far| ground(far)) else {
+                continue;
+            };
+            if grid.region(along(on)) != Some(Region::Core) || on - off > HOP_MOST {
+                continue;
+            }
+            let (a, b) = (along(off - 0.05), along(on));
+            // Where a body walks, a step back from each edge, and further
+            // in while it does not.
+            let walked = |from: Vec2, back: Vec2| {
+                (0..12).map(|k| from + back * (GAP_STEP_BACK + k as f32 * 0.25)).find(|&at| grid.clear(at))
+            };
+            if let (Some(a_in), Some(b_in)) = (walked(a, -way), walked(b, way)) {
+                hops.push(Gap { a, b, a_in, b_in });
+            }
+        }
+        hops
+    }
+
+    /// The map's own gaps a body jumps across, with nothing built over
+    /// them: since Hajun's last export of 2026-12-13, from each of the
+    /// town's stone steps ([`Region::Step`]) to the island in the void,
+    /// 2.05 m of void at the least and some 2.3 straight in. A way over
+    /// one of them is a way, as a hole in a bridge a jump across is
+    /// ([`Nav::crossing`]), and the two lands are joined by it
+    /// ([`Nav::joined`]); but there is nothing to mend
+    /// ([`Nav::hole`]). None on Mars, whose lands a jump apart the
+    /// computer's players bridge, as they always have.
+    pub fn hops(&self) -> &[Gap] {
+        &self.hops
     }
 
     /// Hajun's `map` with nothing built on it.
@@ -1263,9 +1362,10 @@ impl Nav {
     /// and runs outward from the hole, along the bridge and out along
     /// each of its branches, by how far each plank's middle is from the
     /// one before it: slower than anyone runs as it sets out, and
-    /// faster and faster until it is a little faster than they do
+    /// faster and faster until it is faster than they do
     /// ([`cascade_after`], since the night of 2026-11-15; at one pace,
-    /// slower than a run, until then). Nothing is taken here: whoever
+    /// slower than a run, until then; and quicker since 2026-12-13, 1.6
+    /// times a run at its fastest, as Hajun's sheet has it). Nothing is taken here: whoever
     /// asks dooms them ([`Nav::doom`]) and takes each at its time
     /// ([`Nav::crumble`]).
     pub fn cascade(&self, taken: &[(u8, u16, u16)]) -> Vec<((u8, u16, u16), f32)> {
@@ -1654,20 +1754,31 @@ impl Nav {
         self.gaps = gaps;
     }
 
-    /// A hole to get over on the way from `here` to `to`, where there is
-    /// no walking from the one to the other: one no further across than
-    /// `most` whose one side can be walked to from `here` and whose other
-    /// side can be walked from to `to`, turned so that `a` is the side
-    /// `here` is on; the shortest way round by it, if there are several.
-    /// None if they can be walked between already, or no one hole lies
-    /// between them.
+    /// A gap to get over on the way from `here` to `to`, where there is
+    /// no walking from the one to the other: a hole in a bridge, or one
+    /// of the map's own jumps ([`Nav::hops`], since 2026-12-14), no
+    /// further across than `most`, whose one side can be walked to from
+    /// `here` and whose other side can be walked from to `to`, turned so
+    /// that `a` is the side `here` is on; the shortest way round by it,
+    /// if there are several. None if they can be walked between already,
+    /// or no one gap lies between them.
     pub fn crossing(&self, here: Vec2, to: Vec2, most: f32) -> Option<Gap> {
-        if self.gaps.is_empty() || self.connected(here, to) {
+        self.crossing_over(self.gaps.iter().chain(&self.hops), here, to, most)
+    }
+
+    /// A hole a blast has left in a bridge on the way from `here` to `to`,
+    /// as [`Nav::crossing`] finds one, but never the map's own jumps: what
+    /// there is to mend ([`Nav::hops`]).
+    pub fn hole(&self, here: Vec2, to: Vec2, most: f32) -> Option<Gap> {
+        self.crossing_over(self.gaps.iter(), here, to, most)
+    }
+
+    /// Of `gaps`, the one [`Nav::crossing`] would take.
+    fn crossing_over<'a>(&self, gaps: impl Iterator<Item = &'a Gap>, here: Vec2, to: Vec2, most: f32) -> Option<Gap> {
+        if (self.gaps.is_empty() && self.hops.is_empty()) || self.connected(here, to) {
             return None;
         }
-        self.gaps
-            .iter()
-            .flat_map(|gap| [*gap, gap.turned()])
+        gaps.flat_map(|gap| [*gap, gap.turned()])
             .filter(|gap| gap.length() <= most)
             .filter(|gap| !self.connected(gap.a_in, gap.b_in))
             .filter(|gap| self.connected(here, gap.a_in) && self.connected(gap.b_in, to))
@@ -2011,9 +2122,17 @@ impl Nav {
     }
 
     /// Whether the lands `a` and `b` have been joined: by one bridge, or
-    /// by several through other land.
+    /// by several through other land; or, since 2026-12-14, so and by one
+    /// of the map's own jumps on the way ([`Nav::hops`]: each of the
+    /// town's stone steps and the island in the void are joined as they
+    /// are, and so is the island to whatever a step is bridged to).
     pub fn joined(&self, a: Region, b: Region) -> bool {
-        a == b || self.connected(self.heart(a), self.heart(b))
+        if a == b {
+            return true;
+        }
+        let (a, b) = (self.heart(a), self.heart(b));
+        self.connected(a, b)
+            || self.hops.iter().flat_map(|hop| [*hop, hop.turned()]).any(|hop| self.connected(a, hop.a_in) && self.connected(hop.b_in, b))
     }
 
     /// Somewhere to stand on the land `region`: the place a body can walk
@@ -2419,7 +2538,7 @@ mod tests {
             ("an island to the middle's heart", nav.heart(Region::Team(0)), nav.heart(Region::Middle)),
             ("an island to the island across", nav.heart(Region::Team(0)), across),
             ("an island to its bridge's end", nav.heart(Region::Team(0)), Vec2::new(0.0, 80.0)),
-            ("across its own island", nav.heart(Region::Team(0)), Vec2::new(0.16, 135.92)),
+            ("across its own island", nav.heart(Region::Team(0)), Vec2::new(0.16, 130.92)),
         ];
         for (name, from, to) in walks {
             for greed in [1.0, 1.1, 1.3, 1.6, 2.0, 3.0] {
@@ -2519,8 +2638,14 @@ mod tests {
             }
         }
         let codes: std::collections::HashSet<u8> = Region::LANDS.into_iter().chain(Region::MARS_LANDS).map(Region::code).collect();
-        assert_eq!(codes.len(), 10 + 4 + 4, "each land its own number");
+        assert_eq!(codes.len(), 10 + 4 + 4 + 4, "each land its own number");
         assert!(Region::MARS_LANDS.into_iter().filter_map(Region::slot).collect::<std::collections::HashSet<_>>().len() == Region::MARS_LANDS.len());
+        // (The town's steps are kept where Mars's stones are, since
+        // 2026-12-14: each map's own lands each in a place of their own,
+        // and each map's grid with its own there.)
+        assert!(Region::LANDS.into_iter().filter_map(Region::slot).collect::<std::collections::HashSet<_>>().len() == Region::LANDS.len());
+        assert_eq!(Grid::blank_on(ArenaMap::Town, 1, 1, Vec2::ZERO).land(Region::Step(1)), Layout::TOWN.steps[1]);
+        assert_eq!(Grid::blank_on(ArenaMap::Mars, 1, 1, Vec2::ZERO).land(Region::Stone(1)), Layout::MARS.stones[1]);
         // And a grid baked with fourteen lands, as Mars's and the town's
         // were later on 2026-12-11, is read as it was: the lands it does
         // not keep its map's own.
@@ -2801,10 +2926,13 @@ mod tests {
         assert!((longest - cascade_after((planks - 1 - last) as f32 * each)).abs() < 0.03);
         // Slower than anyone runs as it sets out: whoever stands beside
         // the hole and sets off as it blows is off the far end of a
-        // bridge this short before it goes.
+        // bridge this short before it goes, with a quarter of a second in
+        // hand since 2026-12-13 (Hajun's sheet: the falling 0.2 s after
+        // the blast, 8 m a second and quickening; a third of a second and
+        // more until then).
         assert!(CASCADE_SPEED < RUN_SPEED);
         let far_end = (planks - 1 - last) as f32 * each;
-        assert!(far_end / RUN_SPEED + 0.3 < longest, "{far_end} m at a run against {longest} s");
+        assert!(far_end / RUN_SPEED + 0.2 < longest, "{far_end} m at a run against {longest} s");
         // Nothing has gone yet but what the blast took.
         assert!(nav.on_plank(span.point(0.9)) && !nav.crumbling());
         // Doomed, each stands until its time and is gone at it: and the

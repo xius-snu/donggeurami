@@ -415,10 +415,16 @@ fn fly(
 /// every other team's devices, and this only hides one for the moment
 /// before that word comes; offline it is what hides them. In a game the
 /// computer plays alone, to be looked on at (`arena::watch`), every armed
-/// trap is drawn faint, whoever's: nobody's team is yours there. Written
-/// once as a trap's look changes.
+/// trap is drawn faint, whoever's: nobody's team is yours there. And one
+/// an EMP has switched off is drawn faint for everyone while it is off
+/// (since 2026-12-13, Hajun: "the traps become visible too for the
+/// duration"; `black::emp`), online the server sending it to every device
+/// meanwhile. Written once as a trap's look changes.
+#[allow(clippy::too_many_arguments)]
 fn dress(
     fighting: Res<Fighting>,
+    off: Res<crate::black::emp::Seen>,
+    served: Query<&Snare>,
     mut traps: Query<&mut Trap>,
     mut models: Query<&mut Visibility, With<Model>>,
     children: Query<&Children>,
@@ -433,6 +439,12 @@ fn dress(
             continue;
         };
         let mine = fighting.watched || (my_team.is_some() && fighting.team_of(trap.seat) == my_team);
+        // Switched off by an EMP: seen by everyone meanwhile.
+        let id = match trap.source {
+            Source::Own(id) => Some(id),
+            Source::Served { entity, .. } => served.get(entity).ok().map(|snare| snare.id),
+        };
+        let mine = mine || id.is_some_and(|id| off.traps_off.binary_search(&id).is_ok());
         let wanted = match (trap.lies, trap.armed(), mine) {
             // Falling, it keeps the look it had.
             (Lies::Falling(_), ..) => trap.shown.unwrap_or(Shown::Solid),

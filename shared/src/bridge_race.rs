@@ -1253,6 +1253,8 @@ impl Game {
                 health: 1.0,
                 flat: false,
                 held: None,
+                asleep: false,
+                up_in: 0.0,
             })
             .collect()
     }

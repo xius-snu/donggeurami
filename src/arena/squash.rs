@@ -18,12 +18,17 @@
 //! middle of the map since 2026-11-17 (two on its outside lane the day
 //! before), going as the game has them (`roundtown_net::bridge_wars::Buses`,
 //! [`steer_buses`]): online as the server sends it, offline as this device
-//! drives them itself. **A bus stops short of a crossing while anyone of
-//! the players is on it** (Hajun: "the bus will stop before the crosswalk
-//! if there is a person on the crosswalk until they cross it ... It will
-//! not stop for ppl who are not on the crosswalk but rather on the road
-//! and go over them like now"), and none runs over anyone of the players
-//! who is on one; a zombie is not stopped for (mine).
+//! drives them itself. **A bus stopped short of a crossing while anyone of
+//! the players was on it**, from 2026-11-17 (Hajun: "the bus will stop
+//! before the crosswalk if there is a person on the crosswalk until they
+//! cross it ... It will not stop for ppl who are not on the crosswalk but
+//! rather on the road and go over them like now"), and none ran over
+//! anyone of the players who was on one; a zombie was not stopped for
+//! (mine). **Since 2026-12-13 none stops** (Hajun: "bus will no longer
+//! stop even if player is in crossway";
+//! `roundtown_net::bridge_wars::STOPS_AT_CROSSINGS`, off): a bus goes
+//! round at full speed, and runs over whoever its front comes to on a
+//! crossing as anywhere on the road.
 //!
 //! * **Who says someone has been run over** ([`run_over`]). Your own
 //!   device says it of you, online or off: it is where your body and the
@@ -51,8 +56,8 @@
 //!   more health than that, it kills you, which the chat says
 //!   (`Feed::RunOver`).
 
-use roundtown_net::Flattened;
-use roundtown_net::bridge_wars::{BUS_ROAD, Buses, SQUASH_DAMAGE, SQUASH_SECS, crossing_at};
+use roundtown_net::bridge_wars::{BUS_ROAD, Buses, Down, Lying, SQUASH_DAMAGE, SQUASH_SECS, STOPS_AT_CROSSINGS, stopped_for};
+use roundtown_net::{Flattened, UnitSeen};
 
 use super::*;
 use crate::car::{ArenaBuses, Lapping, ROAD};
@@ -73,6 +78,18 @@ const FLAT_ALONG: f32 = 1.2;
 const TAG_TALL: f32 = 4.0;
 const CLOCK_GAP: f32 = 0.5;
 
+/// How fast someone lying down who was in the air comes down to the
+/// floor under them, in metres a second (since 2026-12-13, mine): slammed
+/// in a jump, or asleep on a plank that fell.
+const FLAT_FALL: f32 = 20.0;
+
+/// How a sleeper's model lies on its back (since 2026-12-13, mine, by the
+/// picture): how high over the ground its middle is, and how far along
+/// the way it faced its model is put, so that its middle lies where it
+/// stood ([`FLAT_LIFT`], [`FLAT_BACK`] for one on its face).
+const SLEEP_LIFT: f32 = 0.2;
+const SLEEP_BACK: f32 = -0.8;
+
 /// The seconds left written over someone lying flat: whose.
 #[derive(Component)]
 struct FlatClock(Entity);
@@ -83,6 +100,7 @@ struct FlatClock(Entity);
 struct Laid {
     model: Entity,
     rest: Transform,
+    kind: Down,
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -119,12 +137,71 @@ fn hurt_offline(game: &mut Game, seat: usize, at: Vec3, health: &mut Health, fed
     Some(game.die(seat))
 }
 
+/// Lays a seat's body down as `kind` for `secs`, in a game this device
+/// plays offline (yours, one of the computer's players', a zombie's), by
+/// the one rule ([`Lying::lay`]: the later end; asleep and run over or
+/// slammed, flat instead; flat and put to sleep, as it was) on what it has
+/// (`lying`): whether anything changed. What a lane calls offline (since
+/// 2026-12-13); [`lie`] keeps it there from the frame after.
+pub(crate) fn lay_down(commands: &mut Commands, body: Entity, lying: Option<&Squashed>, kind: Down, secs: f32) -> bool {
+    let mut now = lying.map_or(Lying::default(), |squashed| Lying {
+        kind: squashed.kind,
+        left: squashed.left,
+    });
+    if !now.lay(kind, secs) {
+        return false;
+    }
+    commands.entity(body).remove::<Drinking>().insert(Squashed {
+        left: now.left,
+        kind: now.kind,
+    });
+    true
+}
+
+/// Whoever was asleep and has been hurt is woken, in a game played
+/// offline (since 2026-12-13): up the frame after ([`lie`]). The one place
+/// for every way to be hurt offline, each taking it off their `Health`
+/// ([`Health::take`]); the blow that woke them knocked them nowhere, as
+/// they lay pinned when it landed. Hurt is less health than this saw of
+/// them a frame before, or, the first frame they are seen asleep, a blow
+/// since `regen` last counted (since 2026-12-14, the checker's: until then
+/// a blow struck after this and before `regen` in a frame, by a lane's
+/// system ordered against neither, was never seen, `regen` having counted
+/// the time since it by the next frame).
+pub(super) fn wake(
+    game: Option<Res<Game>>,
+    mut sleepers: Query<(Entity, &Health, &mut Squashed), Without<UnitSeen>>,
+    mut was: Local<HashMap<Entity, f32>>,
+) {
+    if game.is_none_or(|game| game.online) {
+        was.clear();
+        return;
+    }
+    let mut now = HashMap::with_capacity(was.len());
+    for (body, health, mut squashed) in &mut sleepers {
+        if squashed.kind != Down::Asleep || squashed.left <= 0.0 {
+            continue;
+        }
+        let hurt = match was.get(&body) {
+            Some(&before) => health.left < before,
+            None => health.since_hit == 0.0,
+        };
+        if hurt {
+            squashed.left = 0.0;
+        } else {
+            now.insert(body, health.left);
+        }
+    }
+    *was = now;
+}
+
 /// How the buses are going in the game you are in ([`ArenaBuses`], since
 /// 2026-11-17): online, as the server last sent it; offline, as this
 /// device drives them, by the town's clock, each thrown round its lane as
 /// the game is first looked at and stopping short of the next crossing
 /// ahead of it that any of the players is on, for as long as they are
 /// (`Buses::drive`): standing, not riding a bus, nor dead. Not a zombie.
+/// None stops since 2026-12-13 (`STOPS_AT_CROSSINGS`, off).
 #[allow(clippy::type_complexity)]
 fn steer_buses(
     game: Option<ResMut<Game>>,
@@ -150,7 +227,7 @@ fn steer_buses(
         if venue != ROAD || seat.0 >= ARENA_SEATS || riding.is_some_and(|riding| riding.0.is_some()) {
             continue;
         }
-        if let Some(crossing) = crossing_at(place.translation) {
+        if let Some(crossing) = stopped_for(place.translation, STOPS_AT_CROSSINGS) {
             crowded[crossing] = true;
         }
     }
@@ -181,8 +258,10 @@ fn run_over(
             Option<&mut Riding>,
             Has<Player>,
             Has<Remote>,
+            Option<&Squashed>,
         ),
-        (With<WalkCycle>, Without<Dead>, Without<Squashed>, Without<ForShow>),
+        // (Nor whoever a Life Grip pulls: since 2026-12-13.)
+        (With<WalkCycle>, Without<Dead>, Without<ForShow>, Without<crate::black::grip::Flight>),
     >,
     // Where each stood a frame ago, and whether it was riding a bus then.
     mut stood: Local<HashMap<Entity, (Vec3, bool)>>,
@@ -196,8 +275,13 @@ fn run_over(
     };
     let buses: Vec<Lapping> = buses.iter().copied().collect();
     let mut here: HashMap<Entity, (Vec3, bool)> = HashMap::with_capacity(stood.len());
-    for (body, mut transform, &venue, seat, health, mut jump, mut shove, riding, mine, remote) in &mut bodies {
+    for (body, mut transform, &venue, seat, health, mut jump, mut shove, riding, mine, remote, lying) in &mut bodies {
         if venue != ROAD {
+            continue;
+        }
+        // Lying flat already, nobody is run over again; asleep, they are,
+        // and woken by it (since 2026-12-13).
+        if lying.is_some_and(|lying| lying.kind != Down::Asleep && lying.left > 0.0) {
             continue;
         }
         let now = transform.translation;
@@ -213,8 +297,9 @@ fn run_over(
         if !ours || aboard {
             continue;
         }
-        // On a crossing, one of the players is stopped for, not run over.
-        if seat.0 < ARENA_SEATS && crossing_at(now).is_some() {
+        // On a crossing, one of the players was stopped for, not run over
+        // (until 2026-12-13: nobody since, `STOPS_AT_CROSSINGS`).
+        if seat.0 < ARENA_SEATS && stopped_for(now, STOPS_AT_CROSSINGS).is_some() {
             continue;
         }
         let Some(bus) = buses.iter().find(|bus| bus.now.runs_over(&bus.then, was, now, PLAYER_RADIUS)) else {
@@ -248,7 +333,7 @@ fn run_over(
         if game.online {
             // The server's to take the damage off, and to tell everyone.
             requests.write(NetAsk::RunOver { bus: bus.bus as u8 });
-            commands.entity(body).remove::<Drinking>().insert(Squashed { left: SQUASH_SECS });
+            lay_down(&mut commands, body, lying, Down::RunOver, SQUASH_SECS);
             continue;
         }
         // (Nothing hurts a zombie: one a bus runs over is laid flat, and
@@ -265,7 +350,7 @@ fn run_over(
                 commands.entity(body).insert(dead);
             }
             None => {
-                commands.entity(body).remove::<Drinking>().insert(Squashed { left: SQUASH_SECS });
+                lay_down(&mut commands, body, lying, Down::RunOver, SQUASH_SECS);
             }
         }
     }
@@ -279,13 +364,18 @@ fn run_over(
 /// but if the server has you lying there for more than a moment yet and
 /// this device does not, having been away when it happened, you lie down
 /// for what is left of it.
+///
+/// Since 2026-12-13 each lies as the kind the server says, slammed and
+/// asleep too, which only the server says of you: told so and not so
+/// here, you lie down so, whatever is left; so here and told no longer
+/// (woken, or up), you get up. A unit (`UnitSeen`) is `units`' to lay.
 #[allow(clippy::type_complexity)]
 fn follow_flat(
     game: Option<Res<Game>>,
     clock: Res<TownClock>,
     flattened: Query<&Flattened, With<Remote>>,
-    mut others: Query<(Entity, &Member, Option<&mut Squashed>, Has<Dead>), (With<Remote>, With<WalkCycle>, Without<Player>)>,
-    me: Query<(Entity, Has<Squashed>, Has<Dead>), With<Player>>,
+    mut others: Query<(Entity, &Member, Option<&mut Squashed>, Has<Dead>), (With<Remote>, With<WalkCycle>, Without<Player>, Without<UnitSeen>)>,
+    mut me: Query<(Entity, Option<&mut Squashed>, Has<Dead>), With<Player>>,
     mut commands: Commands,
 ) {
     let Some(game) = game.filter(|game| game.online && game.playing()) else {
@@ -294,18 +384,23 @@ fn follow_flat(
     let now = clock.now();
     let nobody = Flattened::default();
     let flat = flattened.single().unwrap_or(&nobody);
-    let left_of = |seat: usize| flat.until(seat).map(|until| (until - now) as f32).filter(|left| *left > 0.0);
+    let lies = |seat: usize| {
+        flat.how(seat)
+            .map(|(kind, until)| Squashed {
+                left: (until - now) as f32,
+                kind,
+            })
+            .filter(|told| told.left > 0.0)
+    };
     for (body, member, squashed, dead) in &mut others {
         let seat = game.seats.iter().position(|seated| seated.id == member.id && member.id != 0);
-        let left = seat.and_then(left_of).filter(|_| !dead);
-        match (left, squashed) {
-            (Some(left), Some(mut squashed)) => {
-                if squashed.left != left {
-                    squashed.left = left;
-                }
+        let told = seat.and_then(lies).filter(|_| !dead);
+        match (told, squashed) {
+            (Some(told), Some(mut squashed)) => {
+                squashed.set_if_neq(told);
             }
-            (Some(left), None) => {
-                commands.entity(body).insert(Squashed { left });
+            (Some(told), None) => {
+                commands.entity(body).insert(told);
             }
             (None, Some(_)) => {
                 commands.entity(body).remove::<Squashed>();
@@ -313,12 +408,35 @@ fn follow_flat(
             (None, None) => {}
         }
     }
-    if let Ok((you, squashed, dead)) = me.single()
-        && !squashed
-        && !dead
-        && let Some(left) = left_of(game.me).filter(|left| *left > 1.0)
-    {
-        commands.entity(you).insert(Squashed { left });
+    let Ok((you, squashed, dead)) = me.single_mut() else {
+        return;
+    };
+    if dead {
+        return;
+    }
+    match (lies(game.me), squashed) {
+        // Run over, your own device says it first; and only for more than
+        // a moment yet, having been away when it happened.
+        (Some(told), None) if told.kind == Down::RunOver => {
+            if told.left > 1.0 {
+                commands.entity(you).insert(told);
+            }
+        }
+        (Some(told), None) => {
+            commands.entity(you).insert(told);
+        }
+        // Run over here, as your device said: so, whatever the server has
+        // yet to hear.
+        (Some(_), Some(squashed)) if squashed.kind == Down::RunOver => {}
+        (Some(told), Some(mut squashed)) => {
+            if squashed.kind != told.kind || (squashed.left - told.left).abs() > 0.25 {
+                *squashed = told;
+            }
+        }
+        (None, Some(mut squashed)) if squashed.kind != Down::RunOver && squashed.left > 0.0 => {
+            squashed.left = 0.0;
+        }
+        (None, _) => {}
     }
 }
 
@@ -333,10 +451,15 @@ fn follow_flat(
 /// goes, once, everyone stands up: until then whoever lay flat anywhere
 /// out of its fight was stood up every frame, which would have undone
 /// another game's own use of [`Squashed`].
+///
+/// Whoever lies down comes down (since 2026-12-13, mine): one this device
+/// moves, slammed in a jump or asleep on a plank that went, falls to the
+/// floor under it at [`FLAT_FALL`], or on into the void.
 #[allow(clippy::type_complexity)]
 fn lie(
     time: Res<Time>,
     game: Option<Res<Game>>,
+    islands: Res<Islands>,
     mut had: Local<bool>,
     mut bodies: Query<(
         Entity,
@@ -347,6 +470,8 @@ fn lie(
         Has<Dead>,
         Has<Remote>,
         Has<Intent>,
+        &mut Transform,
+        Has<UnitSeen>,
     )>,
     mut commands: Commands,
 ) {
@@ -360,11 +485,21 @@ fn lie(
         None if std::mem::take(&mut *had) => false,
         None => return,
     };
-    for (body, mut squashed, &venue, shove, jump, dead, remote, walked) in &mut bodies {
+    for (body, mut squashed, &venue, shove, jump, dead, remote, walked, mut place, unit) in &mut bodies {
+        // (A unit lies and gets up as its game has it, `units::follow`,
+        // online and off.)
+        let remote = remote || unit;
         let mut up = !playing || !venue.is_arena() || dead;
         if !remote {
             squashed.left -= dt;
             up |= squashed.left <= 0.0;
+        }
+        if !remote && !up {
+            let at = place.translation;
+            let floor = islands.get(venue).and_then(|map| map.floor(at.xz(), at.y + 0.5)).unwrap_or(f32::NEG_INFINITY);
+            if at.y > floor {
+                place.translation.y = (at.y - FLAT_FALL * dt).max(floor);
+            }
         }
         if let Some(mut shove) = shove {
             if shove.across != Vec2::ZERO {
@@ -397,16 +532,25 @@ fn lie(
 /// of the road (`crate::FLAT_SQUASH` and the rest). Their limbs are
 /// spread by `animate_walk` (`crate::squash_offset`). Written once as
 /// they go down and once as they get up.
+///
+/// Asleep (since 2026-12-13), it lies on its back, unsquashed
+/// ([`SLEEP_LIFT`], [`SLEEP_BACK`]); laid one way and now another, it is
+/// stood up and laid again.
 #[allow(clippy::type_complexity)]
 fn lay_out(
-    flat: Query<(Entity, &Children), (With<Squashed>, Without<Laid>)>,
+    flat: Query<(Entity, &Children, &Squashed, Option<&Laid>)>,
     up: Query<(Entity, &Laid), Without<Squashed>>,
     children: Query<&Children>,
     bones: Query<(), With<WalkBone>>,
     mut models: Query<&mut Transform>,
     mut commands: Commands,
 ) {
-    for (body, parts) in &flat {
+    for (body, parts, squashed, laid) in &flat {
+        let was = match laid {
+            Some(laid) if laid.kind == squashed.kind => continue,
+            Some(laid) => Some(laid.rest),
+            None => None,
+        };
         // Its model is the part of it its limbs are under.
         let Some(model) = parts
             .iter()
@@ -417,16 +561,30 @@ fn lay_out(
         let Ok(mut place) = models.get_mut(model) else {
             continue;
         };
-        let rest = *place;
+        let rest = was.unwrap_or(*place);
         // In the body's own space it faces -Z with +Y up: onto its face
-        // is a quarter turn forward about its side to side axis.
-        let down = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
-        *place = Transform {
-            translation: Vec3::new(0.0, FLAT_LIFT, FLAT_BACK) + down * (rest.translation * FLAT_SQUASH),
-            rotation: down * rest.rotation,
-            scale: rest.scale * FLAT_SQUASH,
+        // is a quarter turn forward about its side to side axis, and onto
+        // its back a quarter turn the other way.
+        *place = if squashed.kind == Down::Asleep {
+            let back = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+            Transform {
+                translation: Vec3::new(0.0, SLEEP_LIFT, SLEEP_BACK) + back * rest.translation,
+                rotation: back * rest.rotation,
+                scale: rest.scale,
+            }
+        } else {
+            let down = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+            Transform {
+                translation: Vec3::new(0.0, FLAT_LIFT, FLAT_BACK) + down * (rest.translation * FLAT_SQUASH),
+                rotation: down * rest.rotation,
+                scale: rest.scale * FLAT_SQUASH,
+            }
         };
-        commands.entity(body).insert(Laid { model, rest });
+        commands.entity(body).insert(Laid {
+            model,
+            rest,
+            kind: squashed.kind,
+        });
     }
     for (body, laid) in &up {
         if let Ok(mut place) = models.get_mut(laid.model) {
@@ -446,7 +604,9 @@ pub(super) fn far_end(body: &Transform, eye: Quat) -> Vec3 {
     // Which way across the ground is up the screen.
     let up = (eye * Vec3::Y).with_y(0.0).normalize_or(Vec3::NEG_Z);
     let facing = (body.rotation * Vec3::NEG_Z).with_y(0.0).normalize_or(Vec3::NEG_Z);
-    let reach = FLAT_ACROSS + (FLAT_ALONG - FLAT_ACROSS) * facing.dot(up).abs();
+    // (A giant's twice as far, lying as big as it stands: since
+    // 2026-12-13, the Giant Potion, which grows the body's own scale.)
+    let reach = (FLAT_ACROSS + (FLAT_ALONG - FLAT_ACROSS) * facing.dot(up).abs()) * body.scale.x;
     body.translation + up * reach + Vec3::Y * 0.2
 }
 
@@ -469,8 +629,10 @@ fn count_down(
     mut clocks: Query<(Entity, &FlatClock, &mut Text, &mut Visibility, &mut UiTransform, &ComputedNode)>,
     mut commands: Commands,
 ) {
-    for (body, ..) in &flat {
-        if !clocks.iter().any(|(_, of, ..)| of.0 == body) {
+    for (body, _, squashed, ..) in &flat {
+        // Asleep, no seconds (since 2026-12-13: what is over a sleeper is
+        // the dart's).
+        if squashed.kind != Down::Asleep && !clocks.iter().any(|(_, of, ..)| of.0 == body) {
             commands.spawn((
                 InArena,
                 FlatClock(body),
@@ -503,7 +665,7 @@ fn count_down(
         // Over the end of them that is furthest up the screen, as they
         // lie; and over the name and bar of anyone who has those, which
         // stand there too.
-        let point = (in_arena && venue.is_arena() && !dead)
+        let point = (in_arena && venue.is_arena() && !dead && squashed.kind != Down::Asleep)
             .then(|| camera.world_to_viewport(&eye, far_end(body, turned)).ok())
             .flatten()
             .filter(|point| on_screen(window, *point));
@@ -539,5 +701,50 @@ mod tests {
         // Never nothing, in the frame before they are up.
         assert_eq!(seconds_left(0.0), "1s");
         assert_eq!(seconds_left(-0.1), "1s");
+    }
+
+    #[test]
+    fn a_sleeper_hurt_anywhere_in_a_frame_is_woken_and_one_healed_sleeps_on() {
+        let mut world = World::new();
+        world.insert_resource(crate::arena::tests::a_game());
+        // (One system run frame after frame, keeping what it saw.)
+        let wake = world.register_system(wake);
+        let asleep = || {
+            (
+                Health {
+                    left: 100.0,
+                    full: 150.0,
+                    since_hit: 6.0,
+                    room: 150.0,
+                    spared: false,
+                },
+                Squashed {
+                    left: 5.0,
+                    kind: Down::Asleep,
+                },
+            )
+        };
+        let hit = world.spawn(asleep()).id();
+        let healed = world.spawn(asleep()).id();
+        let frame = |world: &mut World| world.run_system(wake).expect("it runs");
+        let left = |world: &World, body: Entity| world.get::<Squashed>(body).expect("lying").left;
+        frame(&mut world);
+        assert_eq!((left(&world, hit), left(&world, healed)), (5.0, 5.0), "nobody hurt");
+        // A blow after `wake` in a frame, and then `regen` counting the
+        // frame's time since it: seen the next frame all the same.
+        {
+            let mut health = world.get_mut::<Health>(hit).expect("a body");
+            health.take(12.0);
+            health.since_hit += 1.0 / 60.0;
+        }
+        // Healed (a heal pool, a potion): no blow.
+        world.get_mut::<Health>(healed).expect("a body").mend(4.0);
+        frame(&mut world);
+        assert_eq!(left(&world, hit), 0.0, "woken");
+        assert_eq!(left(&world, healed), 5.0, "sleeps on");
+        // Laid asleep again, unhurt since: asleep.
+        world.get_mut::<Squashed>(hit).expect("lying").left = 5.0;
+        frame(&mut world);
+        assert_eq!(left(&world, hit), 5.0);
     }
 }

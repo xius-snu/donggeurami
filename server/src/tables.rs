@@ -957,7 +957,7 @@ impl Ctx<'_, '_, '_> {
     /// body ([`Tell::Knocked`]). The computer's players are the game's to
     /// knock.
     pub(crate) fn knock(&mut self, table: &mut Table, seat: usize, by: u64, from: Spot, running: bool) {
-        self.tell(table, seat, Tell::Knocked { by, from, running, blown: false });
+        self.tell(table, seat, Tell::Knocked { by, from, running, blown: false, giant: false });
     }
 
     /// Spawns `bundle` in the table's room: sent to everyone at it, and

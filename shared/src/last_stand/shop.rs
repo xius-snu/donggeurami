@@ -165,6 +165,8 @@ pub fn price(ware: Ware, kit: &Kit, team: &StandUpgrades) -> Option<(Item, u16)>
         // Bridge Wars' alone: the Bridge Builder, its trap (2026-12-06)
         // and its sentry (2026-12-12).
         Ware::Utility(Utility::Builder | Utility::Snare | Utility::Sentry) => None,
+        // And the Black Market's (since 2026-12-13).
+        Ware::Utility(utility) if utility.black() => None,
         Ware::Utility(utility)
             if match kit.slot_of(utility) {
                 Some(_) => kit.held(utility) < most_held(utility),
@@ -179,6 +181,15 @@ pub fn price(ware: Ware, kit: &Kit, team: &StandUpgrades) -> Option<(Item, u16)>
                 Utility::Invisibility => (Item::Sapphire, 2),
                 Utility::Leap => (Item::Sapphire, 1),
                 Utility::Builder | Utility::Snare | Utility::Sentry => return None,
+                Utility::Slam
+                | Utility::RcBomb
+                | Utility::Dart
+                | Utility::Emp
+                | Utility::Graveyard
+                | Utility::Knight
+                | Utility::Giant
+                | Utility::LuckyBox
+                | Utility::Grip => return None,
             })
         }
         // Gold, sapphire and amethyst are the design's steps; after them

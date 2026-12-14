@@ -32,7 +32,8 @@
 //! **And more of the bus drive round the middle of Bridge Wars' map**
 //! (since 2026-11-16; Hajun: "in the bridge wars minigame map, i want 2
 //! buses to go 2x normal speed around the road"; four since 2026-11-17,
-//! one to each lane, which stop short of a crossing anyone is on;
+//! one to each lane, which stopped short of a crossing anyone was on
+//! until 2026-12-13, and stop for nobody since;
 //! [`Lapping`]): cars like the town's in everything but where they go,
 //! which is no road read off a map but a lane round the ring, as the game
 //! has them going (`roundtown_net::bridge_wars::Buses`, [`ArenaBuses`]),

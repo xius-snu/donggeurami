@@ -13,6 +13,35 @@
 object was taken out of `pvptownmap.blend`, and every bridge is built by
 walking, "Games" above. What follows describes the bridges as they were.)
 
+**The town's map as Hajun changed it in the night of 2026-12-13 to 14,
+with the Black Market's stall on both maps** (Hajun: "i made some change
+to pvptownmap like moving the islands a bit closer to center and also
+putting a gap between the inner amethyst semicircles", then three more
+exports and "oh i didnt mean for the four stone steps to be low, so i
+moved it up 0.25m and reexported it"; the export that ships is 00:19 on
+2026-12-14, sha256 a1ffd21d...). Read off its triangles: the teams'
+islands 125 m out on the axes (130 until then), anchors, pads and shops
+with them; round the void four arcs of path with a gap of void between
+each two, on the diagonals, where the road (a quarter of a metre lower)
+borders the void; the island in the void 7.2 m round (14.4 across; 6
+until then) with three short arcs of wall and **the black stall** on
+it; four stone steps (`stone`) on the diagonals round it, 9.5 to 14.3 m
+out, their tops level with the island and the path, each 2.1 m of void
+from the island: a jump. Mars has the stall too, inside the dome, and is
+otherwise as it was on 2026-12-12. `roundtown_net::Layout` has each map's
+stall (`black_market`) and the town's new distances, read off the models
+by tests; `arena.nav` and `mars.nav` are baked again (`RT_BAKE_NAV=1
+cargo test --lib nav_bake`), and the computer's players' ways to the
+island in the void go by the steps or a bridge (`bots::Tactics`).
+**The buses on this map stop for nobody** (Hajun: "bus will no longer
+stop even if player is in crossway"; `bridge_wars::STOPS_AT_CROSSINGS`,
+off). **A bridge begun on the road joins the paths** (Hajun: "if u
+bridge from the crosswalk part, it will be 0.25m lower ..."): it already
+did, every plank lying at the paths' height wherever its bridge begins
+(`nav::PLANK_TOP` 0.24), a body stepping up onto it from the road;
+nothing was changed. All of it, with what was measured and seen, is
+`docs/black-market/bmmaps.md`. Not seen on a phone.
+
 **Mars as Hajun changed it on 2026-12-12** (Hajun: "i modified
 pvptownmap2. adjust the map setings, minimap, and ai bots accordingly.
 then build apk and push to git and deploy"). His export of 15:28 that day

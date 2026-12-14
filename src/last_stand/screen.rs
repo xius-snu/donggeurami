@@ -1043,6 +1043,16 @@ fn offer(ware: Ware, pick: u16, purse: &Purse, kit: &Kit, team: &StandUpgrades) 
                 // (Bridge Wars' alone: not sold here.)
                 Utility::Snare => (&market.snare, String::new()),
                 Utility::Sentry => (&market.sentry, String::new()),
+                // (Nor any of its Black Market's: never here, any name.)
+                Utility::Slam
+                | Utility::RcBomb
+                | Utility::Dart
+                | Utility::Emp
+                | Utility::Graveyard
+                | Utility::Knight
+                | Utility::Giant
+                | Utility::LuckyBox
+                | Utility::Grip => (&market.sentry, String::new()),
             };
             (picture, tint, name.clone(), stat, None)
         }

@@ -28,6 +28,9 @@ mod ai;
 mod arena;
 mod back;
 mod bag;
+// The Black Market's nine, as this device draws and hears them (since
+// 2026-12-13): a file to each.
+mod black;
 mod bubble;
 #[cfg(test)] mod blend_in_bake;
 mod bridge;
@@ -448,6 +451,15 @@ pub(crate) struct Frozen {
     pub(crate) placed: bool,
 }
 
+/// A body carried through the air by something of a game's own, its way
+/// worked out ahead (since 2026-12-13: Bridge Wars' Ground Slam,
+/// `black::slam`): [`move_bodies`] leaves it alone, neither moving it nor
+/// minding it in anyone's way, and `bridge::lay` lays nothing under it;
+/// yours is still told to the server as it goes. What carries it puts it
+/// where it is each frame, and takes this off where it comes down.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Carried;
+
 /// The camera held by a game where the game says (`table`, since
 /// 2026-11-18; Knock Off's fixed view of its island): while it is, the
 /// camera is there ([`follow_camera`]), nothing turns it or zooms it
@@ -474,6 +486,9 @@ pub(crate) struct Swung {
     pub(crate) at: Vec2,
     pub(crate) feet: f32,
     pub(crate) facing: Vec2,
+    /// Thrown on the run, which knocks further (since 2026-12-13: for a
+    /// unit's knock, `arena::units`).
+    pub(crate) running: bool,
 }
 
 /// Which team a body is on in a game of Bridge Wars (`arena`, since
@@ -577,9 +592,15 @@ const DRINK_REACH: Vec3 = Vec3::new(-0.62, 0.36, -0.7);
 /// ([`start_punch`]) and using nothing; a blow lands on it as on anyone,
 /// and knocks it nowhere ([`Shove::pinned`]); and it is in nobody's way,
 /// as someone lying on the road is not.
+///
+/// Since 2026-12-13 (the Black Market's) it lies as one of three kinds
+/// (`roundtown_net::bridge_wars::Down`): run over as above, slammed (on
+/// its face too, the seconds over it) or asleep (on its back, its limbs
+/// at rest, no seconds over it; woken by any damage, `arena::squash`).
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Squashed {
     pub(crate) left: f32,
+    pub(crate) kind: roundtown_net::bridge_wars::Down,
 }
 
 /// A body a trap holds, in Bridge Wars (`snare`, since 2026-12-06; Hajun,
@@ -798,6 +819,11 @@ pub(crate) struct Shove {
     /// Flat on the road, run over by a bus ([`Squashed`]): a blow that
     /// lands takes, and moves the body nowhere.
     pub(crate) pinned: bool,
+    /// A giant (since 2026-12-13, the Giant Potion; `black::giant`): it
+    /// takes half of every knock along the ground, whatever knocked it
+    /// (Hajun: "you take half the knockback"). Kept as `arena::Wears`
+    /// says by `black::giant`.
+    pub(crate) giant: bool,
 }
 
 impl Shove {
@@ -827,7 +853,7 @@ impl Shove {
             return true;
         }
         let away = (at - from).normalize_or(Vec2::NEG_Y);
-        let push = (melee.knock_back + if running { melee.sprint_bonus } else { 0.0 }) * back;
+        let push = (melee.knock_back + if running { melee.sprint_bonus } else { 0.0 }) * back * roundtown_net::bridge_wars::black::giant::knock_taken(self.giant);
         let lift = melee.knock_up * up;
         self.across = self.across * 0.5 + away * push;
         jump.velocity_y = (jump.velocity_y * 0.5 + lift).min(lift);
@@ -1728,6 +1754,7 @@ pub fn main() {
     dynamite::plugin(&mut app);
     snare::plugin(&mut app);
     sentry::plugin(&mut app);
+    black::plugin(&mut app);
     loot::plugin(&mut app);
     market::plugin(&mut app);
     utility::plugin(&mut app);
@@ -3253,6 +3280,21 @@ fn squash_offset(kind: WalkBoneKind, stance: f32) -> Quat {
     }
 }
 
+/// How far out from where they hang a sleeper's arms lie, in radians
+/// (`roundtown_net::bridge_wars::Down::Asleep`, since 2026-12-13; mine).
+const SLEEP_ARMS: f32 = 0.3;
+
+/// Where a limb of a body asleep on its back is ([`Squashed`] asleep), in
+/// place of its walk: its legs straight, its arms a little out from its
+/// sides ([`SLEEP_ARMS`]).
+fn sleep_offset(kind: WalkBoneKind, stance: f32) -> Quat {
+    match kind {
+        WalkBoneKind::ArmL => stood(stance - SLEEP_ARMS),
+        WalkBoneKind::ArmR => stood(stance + SLEEP_ARMS),
+        _ => stood(stance),
+    }
+}
+
 /// Where an arm carrying a plank is ([`Carrying`]): held out in front, a
 /// little under level, in place of its walk, as a punch is held at
 /// [`CARRY_REACH`] of its reach.
@@ -3561,6 +3603,9 @@ fn read_player_input(
     // the pace (`utility`, `arena::Outfit`).
     let rules_fast = roundtown_net::bridge_wars::FAST;
     let sprint = if outfit.kit.fast(clock.0) { sprint * rules_fast } else { sprint };
+    // And four fifths of it as a giant (since 2026-12-13, the Giant
+    // Potion; Hajun: "ur speed is 0.8x").
+    let sprint = sprint * roundtown_net::bridge_wars::black::giant::pace(outfit.kit.giant(clock.0));
     let sprint = if drinking { sprint * roundtown_net::bridge_wars::DRINK_SLOW } else { sprint };
     let slowed = wading(transform.translation);
     let cam_forward = cameras.single().map_or(Vec3::NEG_Z, camera_ahead);
@@ -3663,6 +3708,8 @@ type Bodies<'w, 's> = Query<
         // here.
         (Has<Dead>, Has<Squashed>, Option<&'static Frozen>, Has<rest::Resting>, Has<passenger::Aboard>),
     ),
+    // Carried through the air ([`Carried`]): not here at all.
+    Without<Carried>,
 >;
 
 /// Walks, jumps and drops every body that moves under its own power — yours
@@ -3983,10 +4030,12 @@ fn start_punch(
     let at = body.translation.xz();
     let facing = body.forward().xz().normalize_or(Vec2::NEG_Y);
     debug!("punch thrown from {at}, facing {facing}");
+    let running = intent.walk.length() >= 0.5;
     swung.write(Swung {
         at,
         feet: body.translation.y,
         facing,
+        running,
     });
     // Never on a teammate (`Team`, in Bridge Wars): the punch passes them
     // by, and lands on whoever is behind them.
@@ -4002,10 +4051,13 @@ fn start_punch(
     ) else {
         return;
     };
-    let running = intent.walk.length() >= 0.5;
     match shoves.get_mut(victim) {
         Ok((mut shove, mut jump)) => {
-            let took = shove.knock(&mut jump, at, there, running);
+            // A giant's punch knocks twice as far (since 2026-12-13, the
+            // Giant Potion; Hajun: "your punches knock 2x as far").
+            let giant = wears.is_some_and(|wears| wears.giant);
+            let times = roundtown_net::bridge_wars::black::giant::knock_given(giant, roundtown_net::chat::Weapon::Fists);
+            let took = shove.knock_by(&mut jump, at, there, running, times, 1.0);
             debug!("punch landed on {victim}, {:.2} m off{}", at.distance(there), if took { "" } else { ", still reeling" });
             if took {
                 landed.write(Landed { by: you, victim });
@@ -4053,7 +4105,7 @@ pub(crate) fn animate_walk(
         Option<&Drinking>,
         Option<&arena::Wears>,
         Option<&Landing>,
-        Has<Squashed>,
+        Option<&Squashed>,
         Option<&rest::Resting>,
     )>,
     mut bones: Query<(&WalkBone, &mut Transform)>,
@@ -4085,9 +4137,13 @@ pub(crate) fn animate_walk(
             continue;
         };
         // Flat on the road where a bus ran it over, every limb is spread
-        // (`arena::squash`).
-        if squashed {
-            let rotation = bone.turned(squash_offset(bone.kind, bone.stance));
+        // (`arena::squash`); asleep, they lie at rest (since 2026-12-13).
+        if let Some(squashed) = squashed {
+            let offset = match squashed.kind {
+                roundtown_net::bridge_wars::Down::Asleep => sleep_offset(bone.kind, bone.stance),
+                _ => squash_offset(bone.kind, bone.stance),
+            };
+            let rotation = bone.turned(offset);
             if transform.rotation != rotation {
                 transform.rotation = rotation;
             }
@@ -5455,6 +5511,7 @@ mod ground_tests {
             across: Vec2::new(melee.knock_back, 0.0),
             hurt: 0.0,
             pinned: false,
+            giant: false,
         };
         jump.velocity_y = melee.knock_up;
         let mut rose = false;

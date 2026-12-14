@@ -163,6 +163,10 @@
 
 use std::collections::HashMap;
 
+// The Black Market's nine (since 2026-12-13): each its own file, its lane's
+// to fill (`server/src/arena/black/`).
+mod black;
+
 use bevy::prelude::*;
 use bevy_replicon::prelude::*;
 use bevy_replicon::server::server_tick::ServerTick;
@@ -173,7 +177,12 @@ use roundtown_net::horde::{Horde, Prey};
 use roundtown_net::nav::Nav;
 use roundtown_net::chat::{CREDIT_SECS, Feed, Weapon};
 use roundtown_net::nav::PLANK_TOP;
-use roundtown_net::{Blasted, BuilderOf, Dynamite, Flattened, Sentry, Snare, Snared};
+use roundtown_net::{Blasted, BuilderOf, Dynamite, Flattened, Jammed, Sentry, Snare, Snared, UnitSeen};
+use roundtown_net::bridge_wars::jams::Jams;
+use roundtown_net::bridge_wars::units::{Ended, Units};
+// The Giant Potion's rules (since 2026-12-13; the server's own `black` is
+// another module).
+use roundtown_net::bridge_wars::black::giant;
 use roundtown_net::rank::{self, Tier};
 use roundtown_net::queue::Restarts;
 use roundtown_net::search::{FOUND_SECS, Search};
@@ -192,6 +201,8 @@ use crate::rank::{Played, PlayedSide, Ranks, Sat, unix_now};
 use crate::rooms::{InRoom, NotFor, Room, Towns};
 use crate::social::Social;
 use crate::tables::Tables;
+
+mod units;
 
 /// How long a game goes on with nobody connected to it, in seconds, before
 /// it is given up: the seats of whoever's devices have gone waiting all
@@ -486,8 +497,12 @@ struct Game {
     /// What everyone holds, by seat.
     purses: Vec<Purse>,
     /// What everyone has and what each team has bought, by the shops'
-    /// rules.
+    /// rules; and which four of the Black Market's nine its stall sells
+    /// (`Outfits::stock`, thrown as the game is made, [`black::thrown_stock`]).
     outfits: Outfits,
+    /// What it keeps of each of the Black Market's nine (since 2026-12-13),
+    /// each thing's own.
+    black: black::Black,
     /// Every fireball in the air: its number, how far it has flown, and
     /// who threw it, by seat; and the entity its room is sent for each, by
     /// its number.
@@ -559,6 +574,10 @@ struct Game {
     /// landed on someone lying there, for reading a game back by.
     flat: Vec<f32>,
     flat_until: Vec<f64>,
+    /// How each lies who does (since 2026-12-13, [`Down`]): run over,
+    /// slammed or asleep, by seat; read while their `flat` lasts
+    /// ([`Game::down`]).
+    down: Vec<Down>,
     bus_clock: Option<f64>,
     squashes: [u32; 3],
     /// Every trap thrown that is still there, and whoever one holds
@@ -586,6 +605,19 @@ struct Game {
     sentries: Sentries,
     shown_sentries: HashMap<u32, (Entity, Sentry)>,
     sentried: [u32; 8],
+    /// What is switched off for a while, and what the room was last sent
+    /// of it (since 2026-12-13, [`Jams`], [`Jammed`]; `arena/units.rs`).
+    jams: Jams,
+    sent_jams: Jammed,
+    /// The units, bodies that are nobody's seat (since 2026-12-13,
+    /// [`Units`]; `arena/units.rs`): each with the entity the room is sent
+    /// for it and what it was last sent as; the ends of the frame last
+    /// stepped ([`Game::unit_ends`]); and whether a debug build's server
+    /// takes [`Ask::Try`] (`RT_BM_TRY`).
+    units: Units,
+    shown_units: HashMap<u32, (Entity, Spot, UnitSeen)>,
+    ended: Vec<Ended>,
+    tries: bool,
     /// How the buses are going (since 2026-11-17, [`Buses`]): thrown as
     /// the game is begun, and changed as one slows for someone on a
     /// crossing, stops, and goes on ([`Game::drive_buses`]); what the room
@@ -595,6 +627,11 @@ struct Game {
     /// crossing, a bus does not stop for whoever it is carrying over it.
     buses: Option<Buses>,
     bus_log: BusLog,
+    /// Whether the buses stop for whoever of the players is on a crossing
+    /// and run nobody over there ([`STOPS_AT_CROSSINGS`], off since
+    /// 2026-12-13, when Hajun had them go on through): what the tests of
+    /// the stopping turn on.
+    stops_at_crossings: bool,
     aboard: Vec<bool>,
     /// What a step of the fight has done that the world is to be told or
     /// shown ([`Event`]), until it has been ([`flush`]).
@@ -765,8 +802,9 @@ enum Event {
     Holed(Blasted),
     /// The person in `seat` has been knocked, by whoever has the id `by`
     /// from `from`, who was `running` if so, or by their fireball's blast,
-    /// `blown`: their device is told, and knocks its own body.
-    Knocked { seat: usize, by: u64, from: Spot, running: bool, blown: bool },
+    /// `blown`: their device is told, and knocks its own body; `giant`,
+    /// a giant's blow, twice as far (since 2026-12-13).
+    Knocked { seat: usize, by: u64, from: Spot, running: bool, blown: bool, giant: bool },
     /// The person in this seat is sent to where they arrive on their
     /// island: as the fight begins, and each time they stand again.
     Land(usize),
@@ -808,6 +846,13 @@ enum Event {
     /// whoever is in `seat`: everyone in the game is told, for the shot to
     /// be drawn ([`Tell::Sentried`]).
     SentryShot { from: Vec3, by: usize, seat: usize },
+    /// Something of one of the Black Market's nine (since 2026-12-13),
+    /// carried out by that thing's own `flush` (`black::flush`).
+    Black(black::Happened),
+    /// `team`'s anchor's laser (`from` none) or its sentry standing at
+    /// `from` has shot the unit numbered `unit` (since 2026-12-13): everyone
+    /// in the game is told, for the shot to be drawn ([`Tell::UnitShot`]).
+    UnitShot { team: u8, unit: u32, from: Option<Vec3> },
 }
 
 /// The turn about the upright a body facing as `turn` has, in radians:
@@ -905,7 +950,12 @@ impl Game {
             mint: Mint::new(map, 0.0, &mut || dice.f32()),
             loot: HashMap::new(),
             purses: Vec::new(),
-            outfits: Outfits::default(),
+            outfits: {
+                let mut outfits = Outfits::default();
+                outfits.stock = Some(black::thrown_stock(seed));
+                outfits
+            },
+            black: black::Black::default(),
             balls: Vec::new(),
             next_ball: 0,
             shown_balls: HashMap::new(),
@@ -926,6 +976,7 @@ impl Game {
             metres: Vec::new(),
             flat: Vec::new(),
             flat_until: Vec::new(),
+            down: Vec::new(),
             bus_clock: None,
             squashes: [0; 3],
             snares: Snares::default(),
@@ -935,8 +986,15 @@ impl Game {
             sentries: Sentries::default(),
             shown_sentries: HashMap::new(),
             sentried: [0; 8],
+            jams: Jams::default(),
+            sent_jams: Jammed::default(),
+            units: Units::default(),
+            shown_units: HashMap::new(),
+            ended: Vec::new(),
+            tries: cfg!(debug_assertions) && std::env::var_os("RT_BM_TRY").is_some(),
             buses: None,
             bus_log: BusLog::default(),
+            stops_at_crossings: STOPS_AT_CROSSINGS,
             aboard: Vec::new(),
             events: Vec::new(),
             nav: Nav::arena(map),
@@ -1665,6 +1723,7 @@ impl Game {
         self.metres.push(0.0);
         self.flat.push(0.0);
         self.flat_until.push(0.0);
+        self.down.push(Down::default());
         self.outfits.seat(self.seats.len());
     }
 
@@ -1733,7 +1792,8 @@ impl Game {
     /// punch took ("being hit or attacking reveals u").
     fn wound(&mut self, victim: usize, hitter: usize, from: Spot, running: bool) {
         self.outfits.reveal(hitter);
-        if self.hurt[victim] > 0.0 {
+        // (Nor on whoever a Life Grip is pulling: since 2026-12-13.)
+        if self.hurt[victim] > 0.0 || self.gripped(victim) {
             return;
         }
         self.hurt[victim] = HURT_TIME;
@@ -1752,9 +1812,14 @@ impl Game {
     fn hurt_by(&mut self, victim: usize, hitter: usize, damage: f32, with: Weapon) -> bool {
         // Nothing hurts a zombie (since the night of 2026-11-16; Hajun:
         // "zombie should be invincible"): it stands, whatever hit it.
-        if self.zombie(victim).is_some() {
+        // Nor whoever a Life Grip is pulling (since 2026-12-13,
+        // `black/grip.rs`).
+        if self.zombie(victim).is_some() || self.gripped(victim) {
             return true;
         }
+        // Any damage wakes whoever sleeps, before it is taken (since
+        // 2026-12-13, the Sleep Dart's).
+        self.wake(victim);
         if self.flat[victim] > 0.0 {
             self.squashes[2] += 1;
         }
@@ -1788,12 +1853,19 @@ impl Game {
     /// if `running`, a person through their device ([`Event::Knocked`])
     /// and a bot here. Whoever was unseen is seen again for being hit.
     fn harm(&mut self, victim: usize, hitter: usize, from: Spot, running: bool, damage: f32, with: Weapon) {
+        // Whoever a Life Grip is pulling is neither hurt nor knocked (since
+        // 2026-12-13, `black/grip.rs`).
+        if self.gripped(victim) {
+            return;
+        }
+        let woke = self.down(victim) == Some(Down::Asleep);
         if !self.hurt_by(victim, hitter, damage, with) {
             return;
         }
         // Whoever a bus has flattened is hurt where they lie, and knocked
-        // nowhere (mine: "they cannot move for 10second").
-        if self.flat[victim] > 0.0 {
+        // nowhere (mine: "they cannot move for 10second"); and the blow
+        // that wakes a sleeper knocks them nowhere (since 2026-12-13).
+        if woke || self.flat[victim] > 0.0 {
             return;
         }
         // Nor is whoever a trap holds (since 2026-12-06; Hajun: "the
@@ -1806,24 +1878,40 @@ impl Game {
         // A fireball's blast knocks harder than a punch (since 2026-11-30).
         let blown = with == Weapon::Fireball;
         let (back, lift) = if blown { (FIREBALL_KNOCK, FIREBALL_LIFT) } else { (1.0, 1.0) };
+        // An RC Bomb's blast knocks harder still (since 2026-12-13,
+        // `black::rc`).
+        let (back, lift) = if with == Weapon::RcBomb { Self::rc_knock() } else { (back, lift) };
+        // A giant's blow knocks twice as far along the ground, and a giant
+        // is knocked half as far (since 2026-12-13, the Giant Potion;
+        // `black::giant`): a person's own device halves its own.
+        let (giant_hits, giant_taken) = (self.giant(hitter) && giant::knock_given(true, with) > 1.0, self.giant(victim));
+        let back = back * giant::knock_given(giant_hits, with);
         if self.brained(victim) {
-            self.squad.knock_by(victim, from.translation().xz(), running, back, lift);
+            self.squad.knock_by(victim, from.translation().xz(), running, back * giant::knock_taken(giant_taken), lift);
             return;
         }
         // A zombie takes a share of the knock: it keeps coming.
         if let Some(zombie) = self.zombie(victim) {
-            self.horde.knock(zombie, from.translation().xz(), running);
+            // (A giant's punch twice as far, as offline: since 2026-12-13,
+            // the Giant Potion. A fireball's as it was.)
+            self.horde.knock_by(zombie, from.translation().xz(), running, giant::knock_given(giant_hits, with));
             return;
         }
         if self.bot[victim] {
             let away = (self.at[victim].xz() - from.translation().xz()).normalize_or(Vec2::NEG_Y);
             // A zombie takes a share of the knock: it keeps coming.
             let taken = if self.zombie(victim).is_some() { ZOMBIE_KNOCK } else { 1.0 };
-            let push = (KNOCK_BACK + if running { SPRINT_BONUS } else { 0.0 }) * taken * back;
+            let push = (KNOCK_BACK + if running { SPRINT_BONUS } else { 0.0 }) * taken * back * giant::knock_taken(giant_taken);
             let up = KNOCK_UP * taken * lift;
             let mind = &mut self.minds[victim];
             mind.shove = mind.shove * 0.5 + away * push;
             mind.lift = (mind.lift * 0.5 + up).min(up);
+            return;
+        }
+        // A person knocked by an RC Bomb's blast is told so by its own
+        // telling, which their device knocks them as hard by (`black::rc`).
+        if with == Weapon::RcBomb {
+            self.rc_knocked(victim, from.translation());
             return;
         }
         self.events.push(Event::Knocked {
@@ -1832,6 +1920,7 @@ impl Game {
             from,
             running,
             blown,
+            giant: giant_hits,
         });
     }
 
@@ -2134,16 +2223,21 @@ impl Game {
         let now = if self.clock > 0.0 { self.clock } else { f64::from(self.elapsed) };
         let before = self.bus_clock.unwrap_or(now - f64::from(dt));
         self.drive_buses(now);
+        self.jams.tick(self.now());
+        self.units.tick(dt, self.now(), ISLAND_TOP - FALL_TO_DIE);
         let stood = self.at.clone();
         self.mint_step();
         self.crumble(dt);
         self.fight(dt);
+        self.unit_minds(dt);
         self.ward(dt);
         self.buses(before, now, &stood);
         self.fireballs(dt);
         self.dynamites(dt);
         self.snare(dt);
         self.sentry(dt);
+        self.black_step(dt);
+        self.unit_ends();
         self.outfit(dt);
         let teams = self.teams_in_play();
         // Each team with nobody left in play, as it went: what places them
@@ -2167,6 +2261,9 @@ impl Game {
                 places: places(&self.out_at),
                 kills: self.kills,
             };
+            // Whoever a Life Grip is pulling comes down where it was to
+            // (since 2026-12-13, `black/grip.rs`).
+            self.grip_over();
             self.left = RESULTS_SECS;
             info!("Bridge Wars game {}: over, team {winner:?} wins", self.id);
         }
@@ -2265,7 +2362,9 @@ impl Game {
         // or gone in mid-air over the void, they fall as anyone would:
         // their own device would have said so ([`Ask::Respawn`]).
         for seat in 0..self.seats.len().min(ARENA_SEATS) {
-            if !self.away[seat] || self.bot[seat] || !self.present[seat] || !self.alive(seat) {
+            // (Pulled by a Life Grip, over the void or not, they fall
+            // nowhere: since 2026-12-13.)
+            if !self.away[seat] || self.bot[seat] || !self.present[seat] || !self.alive(seat) || self.gripped(seat) {
                 continue;
             }
             let at = self.at[seat];
@@ -2291,10 +2390,22 @@ impl Game {
                 health: self.health[seat] / HEALTH,
                 flat: self.flat[seat] > 0.0,
                 held: self.snares.hold(seat).map(|hold| hold.at),
+                // How they lie, and how long yet (since 2026-12-13): a
+                // bot leaves a sleeper be or wakes them, and stays over
+                // whoever lies flat only while that is worth it.
+                asleep: self.down(seat) == Some(roundtown_net::bridge_wars::Down::Asleep),
+                up_in: self.flat[seat].max(0.0),
             })
             .collect();
         for seat in 0..self.seats.len() {
             if !self.bot[seat] || !self.alive(seat) {
+                continue;
+            }
+            // In the air on a Ground Slam (since 2026-12-13): flown by
+            // `slam_step`, its brain not stepped meanwhile. Nor pulled by a
+            // Life Grip: it does nothing and goes where the pull takes it
+            // (`black/grip.rs`).
+            if self.slamming(seat) || self.gripped(seat) {
                 continue;
             }
             if self.brained(seat) {
@@ -2369,14 +2480,17 @@ impl Game {
         let before: f32 = self.anchors.iter().sum();
         self.wards.mend(dt, &mut self.anchors, &most);
         self.mended += self.anchors.iter().sum::<f32>() - before;
-        let standing: Vec<(usize, Vec3)> = (0..self.seats.len().min(ARENA_SEATS))
-            .filter(|&seat| self.alive(seat) && self.present[seat] && self.minds[seat].falling.is_none())
-            .filter(|&seat| !self.outfits.kit(seat).unseen(self.elapsed))
-            .map(|seat| (seat, self.at[seat]))
-            .collect();
+        let standing = self.standing();
         let layout = self.layout();
-        for zap in self.wards.shoot(layout, dt, &self.anchors, &self.outfits.teams, &standing) {
+        let marks = self.units.marks();
+        let zaps = self.wards.shoot_with(layout, dt, &self.anchors, &self.outfits.teams, &standing, &marks, &self.jams);
+        for zap in zaps.seats {
             self.zap(zap);
+        }
+        // And at a unit (since 2026-12-13): a laser's kill is nobody's.
+        for zap in zaps.units {
+            self.events.push(Event::UnitShot { team: zap.team, unit: zap.unit, from: None });
+            self.units.hurt(zap.unit, zap.damage, None);
         }
     }
 
@@ -2390,9 +2504,11 @@ impl Game {
     /// a moment before's, if anyone had ([`CREDIT_SECS`]).
     fn zap(&mut self, zap: Zap) {
         let victim = zap.seat;
-        if victim >= self.seats.len() || !self.alive(victim) || self.zombie(victim).is_some() {
+        // (Nor whoever a Life Grip is pulling: since 2026-12-13.)
+        if victim >= self.seats.len() || !self.alive(victim) || self.zombie(victim).is_some() || self.gripped(victim) {
             return;
         }
+        self.wake(victim);
         let damage = self.outfits.through(victim, zap.damage);
         self.health[victim] = (self.health[victim] - damage).max(0.0);
         self.since_hit[victim] = 0.0;
@@ -2439,6 +2555,9 @@ impl Game {
                 team: arena_team(stick.by),
             })
             .collect();
+        // Every EMP's ring there is, as a bot sees one (since 2026-12-14:
+        // whose, and how long it lasts yet).
+        let pulses = self.pulses_seen();
         let view = View {
             elapsed: self.elapsed,
             nav: &self.nav,
@@ -2452,6 +2571,9 @@ impl Game {
             // by those it saw come down, and no other (`View::snares`).
             snares: self.snares.laid(),
             sentries: self.sentries.placed(),
+            stock: self.outfits.stock,
+            units: self.units.all(),
+            pulses: &pulses,
             traffic: self.buses.zip(self.bus_clock).map(|(buses, clock)| Traffic { buses, clock }),
         };
         let order = self.squad.step(seat, &view, dt);
@@ -2517,10 +2639,28 @@ impl Game {
         if let Some(id) = order.smash {
             self.strike_sentry(seat, id, self.at[seat], REACH);
         }
+        // A blow on a unit of another team's (since 2026-12-13: a Knight,
+        // a Graveyard's zombie, an RC car), landed as a person's is.
+        if let Some(id) = order.unit {
+            self.strike_unit(seat, id, self.at[seat], order.running, REACH);
+        }
+        // One of the Black Market's, to its own function, as a person's
+        // device asks it (since 2026-12-13).
+        if let Some(used) = order.black {
+            self.use_black(seat, self.at[seat], used);
+        }
+        // Its RC Bomb's car driven as its mind says (since 2026-12-13,
+        // `black::rc`; the brain's `bots::black::drive` fills it since
+        // 2026-12-14, and stands its body meanwhile).
+        if let Some(drive) = order.rc {
+            self.steer_rc(seat, drive);
+        }
         if let Some(potion) = order.drink
             && self.outfits.drink(seat, potion, self.elapsed) == Some(Utility::Healing)
         {
-            self.health[seat] = (self.health[seat] + HEALTH * HEALING).min(HEALTH);
+            // (Up to 100 and no further, and a giant's over it kept: since
+            // 2026-12-13, `black::giant::mended`.)
+            self.health[seat] = giant::mended(self.health[seat], HEALTH * HEALING);
         }
         if self.at[seat].y < ISLAND_TOP - FALL_TO_DIE {
             self.fall(seat);
@@ -2545,19 +2685,23 @@ impl Game {
         };
         for seat in 0..self.seats.len() {
             let ours = self.bot[seat] || self.away[seat];
-            if !ours || !self.alive(seat) || !self.present[seat] || self.flat[seat] > 0.0 {
+            // (Whoever sleeps is run over, and woken by it: since
+            // 2026-12-13.)
+            if !ours || !self.alive(seat) || !self.present[seat] || self.down(seat).is_some_and(|how| how != Down::Asleep) {
                 continue;
             }
             let (then, here) = (stood.get(seat).copied().unwrap_or(self.at[seat]), self.at[seat]);
-            // On a crossing, one of the players is stopped for, not run
-            // over (since 2026-11-17); a zombie is not.
-            if seat < ARENA_SEATS && crossing_at(here).is_some() {
+            // On a crossing, one of the players was stopped for, not run
+            // over (from 2026-11-17 until 2026-12-13, [`stopped_for`]); a
+            // zombie was not.
+            if seat < ARENA_SEATS && stopped_for(here, self.stops_at_crossings).is_some() {
                 continue;
             }
             if (0..BUSES).any(|bus| is[bus].runs_over(&was[bus], then, here, BODY_RADIUS)) {
                 self.run_over(seat);
             }
         }
+        self.unit_buses(&was, &is);
     }
 
     /// The buses, `now` by the clock they go by (since 2026-11-17; Hajun:
@@ -2572,7 +2716,10 @@ impl Game {
     /// standing in the fight, and not riding a bus. Not a zombie (mine:
     /// "person", "player"). In every stage of the game, so that they are
     /// going round as the room looks down on them.
-    /// None on a map with no buses (Mars, since later on 2026-12-11).
+    /// None on a map with no buses (Mars, since later on 2026-12-11). And
+    /// since 2026-12-13 nobody is stopped for ([`STOPS_AT_CROSSINGS`];
+    /// Hajun: "bus will no longer stop even if player is in crossway"):
+    /// every bus goes round at full speed.
     fn drive_buses(&mut self, now: f64) {
         if !self.layout().buses {
             return;
@@ -2584,7 +2731,7 @@ impl Game {
             if !(self.health[seat] > 0.0 && !self.gone[seat] && !self.out[seat]) || !self.present[seat] || self.aboard[seat] {
                 continue;
             }
-            if let Some(crossing) = crossing_at(self.at[seat]) {
+            if let Some(crossing) = stopped_for(self.at[seat], self.stops_at_crossings) {
                 crowded[crossing] = true;
             }
         }
@@ -2610,6 +2757,13 @@ impl Game {
     /// round them on the road ([`Game::drop_spoils`]): it is nobody's
     /// doing but the bus's.
     fn run_over(&mut self, seat: usize) {
+        // Whoever a Life Grip is pulling is touched by nothing (since
+        // 2026-12-13, `black/grip.rs`).
+        if self.gripped(seat) {
+            return;
+        }
+        // Whoever sleeps is woken by it (since 2026-12-13).
+        self.wake(seat);
         // (Nothing hurts a zombie: it is laid flat, and no more.)
         let damage = if self.zombie(seat).is_some() { 0.0 } else { self.outfits.through(seat, SQUASH_DAMAGE) };
         self.outfits.reveal(seat);
@@ -2625,18 +2779,7 @@ impl Game {
             return;
         }
         info!("Bridge Wars game {}: a bus ran seat {seat} over, left with {}", self.id, self.health[seat]);
-        self.flat[seat] = SQUASH_SECS;
-        self.flat_until[seat] = self.bus_clock.unwrap_or(self.clock) + f64::from(SQUASH_SECS);
-        // One the game moves is on the road where it was, whatever was
-        // carrying it.
-        if self.bot[seat] {
-            let mind = &mut self.minds[seat];
-            mind.shove = Vec2::ZERO;
-            mind.lift = 0.0;
-            if !self.brained(seat) {
-                self.at[seat].y = self.nav.ground(self.at[seat].xz()).unwrap_or(BUS_ROAD);
-            }
-        }
+        self.lay_down(seat, Down::RunOver, SQUASH_SECS);
     }
 
     /// Who lies flat, as the room is sent it ([`Flattened`]): by seat,
@@ -2645,7 +2788,7 @@ impl Game {
         Flattened(
             (0..self.seats.len())
                 .filter(|&seat| self.flat[seat] > 0.0 && self.alive(seat))
-                .map(|seat| (seat as u8, self.flat_until[seat]))
+                .map(|seat| (seat as u8, self.flat_until[seat], self.down[seat]))
                 .collect(),
         )
     }
@@ -2700,7 +2843,9 @@ impl Game {
             // (Or on another team's sentry, since 2026-12-12: it stands in
             // its way as a body would.)
             let on_a_sentry = self.sentries.placed().iter().any(|sentry| sentry.standing && sentry.team() != team && flight.meets(sentry.at()));
-            if !spent && !on_a_sentry && !others.iter().any(|(_, feet)| flight.meets(*feet)) {
+            // (Or on a unit of another team's, since 2026-12-13.)
+            let on_a_unit = self.units.all().iter().any(|unit| unit.team() != team && flight.meets(unit.at()));
+            if !spent && !on_a_sentry && !on_a_unit && !others.iter().any(|(_, feet)| flight.meets(*feet)) {
                 return true;
             }
             let burst = flight.at();
@@ -2724,6 +2869,16 @@ impl Game {
             // (since 2026-12-12); one whose plank it takes falls with it
             // ([`Game::sentry`]).
             self.blast_sentries(burst - Vec3::Y * FIREBALL_HEIGHT, BLAST_RADIUS, team, FIREBALL_DAMAGE);
+            // And every unit of another team's it reaches, as a body
+            // (since 2026-12-13).
+            let units = self.units.blast(
+                &|feet| in_blast(burst, feet),
+                burst.xz(),
+                team,
+                FIREBALL_DAMAGE,
+                Some(*thrower),
+                Some((FIREBALL_KNOCK, FIREBALL_LIFT)),
+            );
             if !planks.is_empty() {
                 self.shed();
                 self.holes += 1;
@@ -2738,7 +2893,7 @@ impl Game {
                     fireball: true,
                 }));
             }
-            let mut hurt = false;
+            let mut hurt = !units.is_empty();
             for (seat, feet) in others {
                 if in_blast(burst, feet) {
                     let damage = self.outfits.through(seat, FIREBALL_DAMAGE);
@@ -2815,6 +2970,11 @@ impl Game {
             // And any sentry of another team's that it reaches (since
             // 2026-12-12).
             self.blast_sentries(at, DYNAMITE_RADIUS, team, DYNAMITE_DAMAGE);
+            // And every unit of another team's it reaches, knocking none
+            // (since 2026-12-13).
+            if !self.units.blast(&|feet| in_dynamite(at, feet), at.xz(), team, DYNAMITE_DAMAGE, Some(stick.by), None).is_empty() {
+                self.outfits.reveal(stick.by);
+            }
             // And the rest of the bridge they were part of falls after
             // them, plank by plank from the hole outward.
             let later = self.nav.cascade(&planks);
@@ -2892,12 +3052,13 @@ impl Game {
                     && self.present[seat]
                     && self.flat[seat] <= 0.0
                     && !self.aboard[seat]
-                    && self.minds[seat].falling.is_none();
+                    && self.minds[seat].falling.is_none()
+                    && !self.gripped(seat);
                 stands.then(|| self.at[seat])
             })
             .collect();
         let nav = &self.nav;
-        let snapped = self.snares.step(dt, &feet, &|at| nav.ground(at));
+        let snapped = self.snares.step_with(dt, &feet, &self.jams, &|at| nav.ground(at));
         for &(snare, end) in &snapped.gone {
             let count = match end {
                 SnareEnd::Sprung => 1,
@@ -2968,13 +3129,10 @@ impl Game {
     /// soon after, as after a blow ([`CREDIT_SECS`]). The room is shown
     /// each shot ([`Event::SentryShot`]).
     fn sentry(&mut self, dt: f32) {
-        let standing: Vec<(usize, Vec3)> = (0..self.seats.len().min(ARENA_SEATS))
-            .filter(|&seat| self.alive(seat) && self.present[seat] && self.minds[seat].falling.is_none())
-            .filter(|&seat| !self.outfits.kit(seat).unseen(self.elapsed))
-            .map(|seat| (seat, self.at[seat]))
-            .collect();
+        let standing = self.standing();
+        let marks = self.units.marks();
         let nav = &self.nav;
-        let volley = self.sentries.step(dt, &standing, &|at| nav.ground(at));
+        let volley = self.sentries.step_with(dt, &standing, &marks, &self.jams, &|at| nav.ground(at));
         for &(id, end) in &volley.gone {
             let count = match end {
                 SentryEnd::Lost => 2,
@@ -2997,6 +3155,12 @@ impl Game {
             if !self.hurt_by(victim, by, damage, Weapon::Sentry) {
                 self.sentried[7] += 1;
             }
+        }
+        // And at a unit (since 2026-12-13): its thrower's doing.
+        for shot in volley.at_units {
+            let by = usize::from(shot.by);
+            self.events.push(Event::UnitShot { team: arena_team(by), unit: shot.unit, from: Some(shot.from) });
+            self.units.hurt(shot.unit, shot.damage, Some(by));
         }
     }
 
@@ -3033,9 +3197,9 @@ impl Game {
             .filter(|&seat| self.alive(seat) && self.present[seat])
             .map(|seat| (seat, self.at[seat].xz()))
             .collect();
-        let ticked = self.outfits.tick(self.layout(), dt, self.elapsed, &standing);
+        let ticked = self.outfits.tick_with(self.layout(), dt, self.elapsed, &standing, &self.jams);
         for seat in ticked.healed {
-            self.health[seat] = (self.health[seat] + HEAL_POOL).min(HEALTH);
+            self.health[seat] = giant::mended(self.health[seat], HEAL_POOL);
         }
         for (seat, island) in ticked.sprung {
             info!("Bridge Wars game {}: seat {seat} walked into team {island}'s trap", self.id);
@@ -3091,6 +3255,15 @@ impl Arenas {
             return None;
         };
         self.games.get(&id).map(|game| game.map)
+    }
+
+    /// The four of the Black Market's nine the game in `room` sells (since
+    /// 2026-12-13), if there is one: said with a seat ([`Tell::Back`]).
+    pub(crate) fn stock_of(&self, room: Room) -> Option<roundtown_net::bridge_wars::black::Stock> {
+        let Room::Arena(id) = room else {
+            return None;
+        };
+        self.games.get(&id).and_then(|game| game.outfits.stock)
     }
 
     /// The game in `room`, and `body`'s seat in it.
@@ -3306,7 +3479,10 @@ fn bring_in(
         body_of.searching = None;
         towns.away(body);
         if let Some(client) = body_of.client {
-            tell(tells, client, Tell::Seated { seat: seat as u8, map: game.map });
+            // With the four its Black Market sells (since 2026-12-13): said
+            // nowhere but on the stall's cards.
+            let stock = game.outfits.stock.unwrap_or(Utility::BLACK_FIRST);
+            tell(tells, client, Tell::Seated { seat: seat as u8, map: game.map, stock });
         }
         let everyone = game.in_the_room(Some(seat));
         let stood = game.mingle.arrive(&everyone);
@@ -3716,6 +3892,38 @@ pub(crate) fn hear(
                 }
                 game.strike_anchor(hitter, usize::from(*team), stands(from, clock, &game.bus_log).xz(), PUNCH_SLACK);
             }
+            // A punch that landed on a unit, as one on a sentry (since
+            // 2026-12-13).
+            Ask::HitUnit { id, running } if matches!(room, Room::Arena(_)) => {
+                let Some((game, hitter)) = arenas.of(room, body) else {
+                    continue;
+                };
+                let Ok((_, from, ..)) = bodies.get(game.seats[hitter]) else {
+                    continue;
+                };
+                if game.flat[hitter] > 0.0 {
+                    continue;
+                }
+                game.strike_unit(hitter, *id, stands(from, clock, &game.bus_log), *running, PUNCH_SLACK);
+            }
+            // Something put in to be looked at: a debug build's server run
+            // with `RT_BM_TRY=1` alone (since 2026-12-13).
+            Ask::Try(what) if matches!(room, Room::Arena(_)) => {
+                let Some((game, seat)) = arenas.of(room, body) else {
+                    continue;
+                };
+                if game.tries && game.playing() {
+                    game.try_it(seat, *what);
+                }
+            }
+            // An RC Bomb's car driven, or its bomb pressed, by its driver's
+            // device (since 2026-12-13, `black::rc`).
+            Ask::Rc(asked) if matches!(room, Room::Arena(_)) => {
+                let Some((game, seat)) = arenas.of(room, body) else {
+                    continue;
+                };
+                game.rc_asked(seat, *asked);
+            }
             // A punch that landed on a sentry, as one on an anchor (since
             // 2026-12-12).
             Ask::HitSentry { id } if matches!(room, Room::Arena(_)) => {
@@ -3768,7 +3976,10 @@ pub(crate) fn hear(
                 let Some((game, seat)) = arenas.of(room, body) else {
                     continue;
                 };
-                if game.playing() && game.alive(seat) {
+                // (Pulled by a Life Grip as their device found the bottom,
+                // they are saved: the pull began first, by the server's
+                // clock. Since 2026-12-13, `black/grip.rs`.)
+                if game.playing() && game.alive(seat) && !game.gripped(seat) {
                     game.fall(seat);
                 }
             }
@@ -3788,8 +3999,14 @@ pub(crate) fn hear(
                 let Some((game, seat)) = arenas.of(room, body) else {
                     continue;
                 };
-                // (Whoever a bus has flattened uses nothing.)
-                if !game.playing() || !game.alive(seat) || game.flat[seat] > 0.0 {
+                // (Whoever a bus has flattened uses nothing; nor whoever a
+                // Life Grip is pulling, since 2026-12-13.)
+                if !game.playing() || !game.alive(seat) || game.flat[seat] > 0.0 || game.gripped(seat) {
+                    continue;
+                }
+                // Nor does whoever is in the air on a Ground Slam (since
+                // 2026-12-13).
+                if game.slamming(seat) {
                     continue;
                 }
                 match used {
@@ -3823,9 +4040,29 @@ pub(crate) fn hear(
                     Use::Potion(potion) => {
                         let drunk = game.outfits.drink(seat, *potion, game.elapsed);
                         if drunk == Some(Utility::Healing) {
-                            game.health[seat] = (game.health[seat] + HEALTH * HEALING).min(HEALTH);
+                            game.health[seat] = giant::mended(game.health[seat], HEALTH * HEALING);
                         }
                         debug!("Bridge Wars game {}: seat {seat} drank {drunk:?}", game.id);
+                    }
+                    // The Black Market's (since 2026-12-13), each to a
+                    // function of its own (`arena/black/`), from where the
+                    // server has them stand.
+                    Use::Slam { .. }
+                    | Use::Rc
+                    | Use::Dart { .. }
+                    | Use::Emp
+                    | Use::Graveyard { .. }
+                    | Use::Knight
+                    | Use::LuckyBox { .. }
+                    | Use::Grip => {
+                        let Ok((_, at, ..)) = bodies.get(game.seats[seat]) else {
+                            continue;
+                        };
+                        let used_it = game.use_black(seat, stands(at, clock, &game.bus_log), *used);
+                        // (A person's, as a purchase is said: whether its
+                        // function took it, `false` for each that does
+                        // nothing yet.)
+                        info!("Bridge Wars game {}: seat {seat} used {used:?}: {used_it}", game.id);
                     }
                 }
             }
@@ -3901,7 +4138,7 @@ pub(crate) fn hear(
                 let Ok((_, spot, ..)) = bodies.get(game.seats[seat]) else {
                     continue;
                 };
-                if !game.playing() || !game.alive(seat) || game.flat[seat] > 0.0 || spot.aboard.is_some() {
+                if !game.playing() || !game.alive(seat) || game.down(seat).is_some_and(|how| how != Down::Asleep) || spot.aboard.is_some() {
                     continue;
                 }
                 let (at, bus) = (spot.translation().xz(), usize::from(*bus));
@@ -4272,6 +4509,11 @@ pub(crate) fn run(
             commands.entity(game.shown).insert(held.clone());
             game.sent_held = held;
         }
+        let jammed = game.jams.shown();
+        if game.sent_jams != jammed {
+            commands.entity(game.shown).insert(jammed.clone());
+            game.sent_jams = jammed;
+        }
         if game.buses != game.sent_buses
             && let Some(buses) = game.buses
         {
@@ -4382,11 +4624,11 @@ fn flush(
                 let entity = commands.spawn((Replicated, InRoom(room), shown)).id();
                 game.planks.push(entity);
             }
-            Event::Knocked { seat, by, from, running, blown } => {
+            Event::Knocked { seat, by, from, running, blown, giant } => {
                 if let Ok((body, ..)) = bodies.get(game.seats[seat])
                     && let Some(client) = body.client
                 {
-                    tell(tells, client, Tell::Knocked { by, from, running, blown });
+                    tell(tells, client, Tell::Knocked { by, from, running, blown, giant });
                 }
             }
             Event::Land(seat) => land(commands, tells, bodies, game, seat, now),
@@ -4452,6 +4694,7 @@ fn flush(
                     to_y: lob.to.y,
                     to_z: lob.to.z,
                     at: game.now() - f64::from(lob.age),
+                    id: laid.id,
                 };
                 let entity = commands.spawn((Replicated, InRoom(room), shown, only)).id();
                 game.shown_snares.insert(snare, (entity, only));
@@ -4461,6 +4704,7 @@ fn flush(
                     commands.entity(entity).try_despawn();
                 }
             }
+            Event::Black(happened) => black::flush(commands, tells, bodies, game, now, happened),
             Event::Snapped { by, seat } => {
                 if !game.bot[by]
                     && !game.gone[by]
@@ -4519,6 +4763,19 @@ fn flush(
                                 seat: shot as u8,
                             },
                         );
+                    }
+                }
+            }
+            Event::UnitShot { team, unit, from } => {
+                for seat in 0..game.seats.len().min(ARENA_SEATS) {
+                    if game.bot[seat] || game.vacant[seat] || game.gone[seat] {
+                        continue;
+                    }
+                    if let Ok((body, ..)) = bodies.get(game.seats[seat])
+                        && body.room == room
+                        && let Some(client) = body.client
+                    {
+                        tell(tells, client, Tell::UnitShot { team, unit, from: from.map(|from| from.to_array()) });
                     }
                 }
             }
@@ -4606,6 +4863,8 @@ fn flush(
             (None, None) => {}
         }
     }
+    // The units, as they are now (since 2026-12-13).
+    units::show_units(commands, game);
 }
 
 /// What the room is sent of the sentry `placed` (since 2026-12-12): who
@@ -4649,7 +4908,11 @@ fn snare_devices(game: &Game, bodies: &Bodies, laid: &Laid) -> OnlyFor {
     };
     let sees = |seat: usize| {
         let mate = (seat + ARENA_TEAMS) % ARENA_SEATS;
-        arena_team(seat) == laid.team() || (!laid.armed() && (near(seat) || (!game.alive(seat) && mate < seats && near(mate))))
+        // (And everyone while it is switched off, since 2026-12-13: the
+        // EMP's, drawn for all.)
+        arena_team(seat) == laid.team()
+            || (!laid.armed() && (near(seat) || (!game.alive(seat) && mate < seats && near(mate))))
+            || game.jams.snare_off(laid.id)
     };
     let device = |seat: usize| {
         if game.bot[seat] || game.vacant[seat] || game.gone[seat] {
@@ -4994,6 +5257,9 @@ fn close(commands: &mut Commands, game: &mut Game) {
     for (_, (sentry, _)) in game.shown_sentries.drain() {
         commands.entity(sentry).try_despawn();
     }
+    for (_, (unit, ..)) in game.shown_units.drain() {
+        commands.entity(unit).try_despawn();
+    }
     for (_, (builder, _)) in game.builders.drain() {
         commands.entity(builder).try_despawn();
     }
@@ -5007,6 +5273,9 @@ fn close(commands: &mut Commands, game: &mut Game) {
     game.sticks.clear();
     game.snares = Snares::default();
     game.sentries = Sentries::default();
+    game.jams = Jams::default();
+    game.units.clear();
+    game.ended.clear();
     game.events.clear();
     commands.entity(game.shown).try_despawn();
     game.closing = true;
@@ -5062,7 +5331,14 @@ fn end(
 mod tests {
     use super::*;
 
-    fn full_game() -> Game {
+    // The computer's players and the Black Market's things, whole (the
+    // `bots` lane's, 2026-12-14): `tests/black_bots.rs`.
+    mod black_bots;
+    // And what came of those things in a whole game of the computer's
+    // players, for `many_games_of_bots`: `tests/black_told.rs`.
+    mod black_told;
+
+    pub(super) fn full_game() -> Game {
         let mut game = Game::new(0, Entity::PLACEHOLDER, 7, ArenaMap::Town);
         game.stage = ArenaStage::Playing;
         game.left = PLAY_SECS;
@@ -5081,7 +5357,7 @@ mod tests {
 
     /// Sudden death, with `count` zombies risen, one after another as
     /// they do ([`Game::raise_zombies`]).
-    fn risen(game: &mut Game, count: usize) {
+    pub(super) fn risen(game: &mut Game, count: usize) {
         game.happen(Happening::SuddenDeath);
         for _ in 0..count {
             game.seat_zombie();
@@ -5113,6 +5389,7 @@ mod tests {
         game.metres.clear();
         game.flat.clear();
         game.flat_until.clear();
+        game.down.clear();
         game.outfits = Outfits::default();
         game
     }
@@ -7193,7 +7470,7 @@ mod tests {
         // Seat 0 on its island with one fireball; seat 1, a bot of
         // another team, 6 m ahead of it the way it throws.
         game.outfits.kits[0] = Kit::default().holding(Utility::Fireball, 1);
-        let from = Vec3::new(0.0, ISLAND_TOP, 130.0);
+        let from = Vec3::new(0.0, ISLAND_TOP, 125.0);
         game.at[0] = from;
         game.at[1] = from + Vec3::new(0.0, 0.0, -6.0);
         assert!(game.throw(0, from, 0.0));
@@ -7391,7 +7668,7 @@ mod tests {
     /// Plays `game` on by itself for `secs` seconds, or until it is over,
     /// a thirtieth of a second at a time, with nobody to show or tell
     /// what it says is to be.
-    fn play(game: &mut Game, secs: f32) {
+    pub(super) fn play(game: &mut Game, secs: f32) {
         let dt = 1.0 / 30.0;
         let until = game.elapsed + secs;
         while game.playing() && game.elapsed < until {
@@ -7442,6 +7719,82 @@ mod tests {
         game.left = PLAY_SECS;
         play(&mut game, PLAY_SECS + 5.0);
         places(&game.out_at)
+    }
+
+    /// Grandmaster against Bronze with the Black Market's stall (since
+    /// 2026-12-14, the brief's "by level: Bronze and Grandmaster, 30 games
+    /// each, the better clearly better with them"): `RT_GAMES` games
+    /// (30) on `RT_MAP`, two teams of each level in every game, which two
+    /// turned about game by game so that no island is always the better's;
+    /// how each level placed, and what each made of the things
+    /// (`black_told::SEAT_TOLD`). `RT_STALL=off` is the same games with
+    /// the stall shunned, to say what the stall changed between them.
+    #[test]
+    #[ignore = "plays thirty whole games; run it by name"]
+    fn the_levels_with_the_stall() {
+        let games: u64 = std::env::var("RT_GAMES").ok().and_then(|games| games.parse().ok()).unwrap_or(30);
+        let map = test_map();
+        let mut places = [0u32; 2];
+        let mut firsts = [0u32; 2];
+        let mut made = [[0u32; 10]; 2];
+        let mut swords = [0u32; 2];
+        let mut over = 0.0;
+        for seed in 100..100 + games {
+            let better = |team: usize| (team + seed as usize) % 2 == 0;
+            let mut game = Game::new(3, Entity::PLACEHOLDER, seed, map);
+            while let Some(seat) = game.free_seat() {
+                while game.seats.len() <= seat {
+                    game.push_vacant();
+                }
+                game.tiers[seat] = Some(if better(usize::from(arena_team(seat))) { Tier::Grandmaster } else { Tier::Bronze });
+                let member = game.bot_member(seat);
+                game.put(seat, Entity::from_bits(100 + seat as u64), member, true);
+            }
+            game.pad();
+            for seat in 0..ARENA_SEATS {
+                game.stand(seat);
+            }
+            game.stage = ArenaStage::Playing;
+            game.left = PLAY_SECS;
+            if std::env::var("RT_STALL").is_ok_and(|stall| stall == "off") {
+                game.squad.shun_the_stall();
+            }
+            let mut told = black_told::Market::default();
+            let mut watch = black_told::Watch::new(&game, &mut told);
+            let dt = 1.0 / 30.0;
+            while game.playing() {
+                game.step(dt);
+                watch.frame(&game, &mut told, dt);
+                game.events.clear();
+            }
+            watch.over(&game, &mut told);
+            over += game.elapsed;
+            let came = roundtown_net::bridge_wars::places(&game.out_at);
+            for team in 0..ARENA_TEAMS {
+                let level = usize::from(better(team));
+                places[level] += u32::from(came[team]);
+                firsts[level] += u32::from(came[team] == 0);
+            }
+            for seat in 0..ARENA_SEATS {
+                let level = usize::from(better(usize::from(arena_team(seat))));
+                for (sum, one) in made[level].iter_mut().zip(told.by_seat[seat]) {
+                    *sum += one;
+                }
+                swords[level] += u32::from(game.outfits.kit(seat).sword == 3);
+            }
+        }
+        let many = games as f32;
+        println!("{games} games on {map:?}, over at {:.0} s on average", over / many);
+        for (level, name) in ["Bronze", "Grandmaster"].into_iter().enumerate() {
+            let told: Vec<String> = black_told::SEAT_TOLD.iter().zip(made[level]).map(|(what, count)| format!("{what} {count}")).collect();
+            println!(
+                "{name}: placed {:.2} on average (1 the first of four), first in {} games of {games}; holding an Aura Sword at the end {}; all its four players over all the games: {}",
+                1.0 + places[level] as f32 / (2.0 * many),
+                firsts[level],
+                swords[level],
+                told.join(", "),
+            );
+        }
     }
 
     #[test]
@@ -7756,6 +8109,30 @@ mod tests {
     /// (`bots::KINDS`).
     const BUTTON_KINDS: usize = roundtown_net::bots::KINDS.len();
 
+    /// How the island in the void of the town's map was got to in a game
+    /// (since Hajun's export of 00:19 on 2026-12-14: a jump from any of
+    /// the four stone steps round it, or a bridge of its own; "adjust the
+    /// bots strategy and etc accordingly to this modified final map").
+    #[derive(Debug, Default)]
+    struct VoidIsland {
+        /// When each team first stood on it, and how: 0 over planks, 1 by
+        /// a jump from a step, 2 otherwise (a leap off the path).
+        first: [Option<(f32, u8)>; ARENA_TEAMS],
+        /// How many times anyone came onto it, by those three ways.
+        arrivals: [u32; 3],
+        /// How many times anyone first stood on a step, coming from
+        /// planks, from the island, or otherwise.
+        onto_steps: [u32; 3],
+        /// Seconds stood on the steps, all eight together, before the
+        /// anchors break.
+        on_steps: f32,
+        /// Bridges begun from the path round the void to a step, or back.
+        to_steps: u32,
+        /// Deaths by a fall from within 16 m of the middle of the map:
+        /// off the island, a step or a bridge by them.
+        fell_there: u32,
+    }
+
     /// What happened in a game of the computer's players alone, for
     /// telling whether they play it sensibly.
     #[derive(Debug)]
@@ -7770,6 +8147,16 @@ mod tests {
         /// taken off its pad in the game.
         core: Option<f32>,
         core_taken: u32,
+        /// How much amethyst was taken off the five amethyst pads in the
+        /// game, all told, and how much came into the purses of each team
+        /// (off a pad, off the dead or from a kill), since Hajun's export
+        /// of the town's map of 2026-12-13, to see the gaps between the
+        /// arcs of its path played round.
+        amethyst_taken: u32,
+        amethyst_got: [u32; ARENA_TEAMS],
+        /// The town's island in the void and the four stone steps round it
+        /// (since Hajun's export of 00:19 on 2026-12-14, [`VoidIsland`]).
+        void_island: VoidIsland,
         /// When the first team upgrade was bought, and the first sword.
         upgrade: Option<f32>,
         sword: Option<f32>,
@@ -7821,6 +8208,14 @@ mod tests {
         carried: [u32; BUTTON_KINDS],
         used: [u32; BUTTON_KINDS],
         fullest: usize,
+        /// What the computer's players did with the Black Market's things
+        /// (since 2026-12-13, `bots::Tally`): how often they asked to use
+        /// each of the nine and were refused, their blows at units, and
+        /// the frames they drove a car for.
+        black: roundtown_net::bots::Tally,
+        /// And what came of them, and of the stall (since 2026-12-14,
+        /// [`black_told::Market`]).
+        market: black_told::Market,
         /// How many sticks of dynamite blew, and how many planks they
         /// took with them.
         blasts: u32,
@@ -7981,6 +8376,9 @@ mod tests {
                 sapphire: None,
                 core: None,
                 core_taken: 0,
+                amethyst_taken: 0,
+                amethyst_got: [0; ARENA_TEAMS],
+                void_island: VoidIsland::default(),
                 upgrade: None,
                 sword: None,
                 anchor: [None; ARENA_TEAMS],
@@ -8004,6 +8402,8 @@ mod tests {
                 carried: [0; BUTTON_KINDS],
                 used: [0; BUTTON_KINDS],
                 fullest: 0,
+                black: Default::default(),
+                market: Default::default(),
                 blasts: 0,
                 planks_blown: 0,
                 trapped: [0; 8],
@@ -8066,6 +8466,11 @@ mod tests {
         use roundtown_net::bots::{Goal, Role};
         use roundtown_net::nav::Region;
         let mut game = bots_alone(seed, false, map);
+        // (`RT_STALL=off`: nobody buys at the Black Market's stall, for
+        // the same games with and without it, since 2026-12-13.)
+        if std::env::var("RT_STALL").is_ok_and(|stall| stall == "off") {
+            game.squad.shun_the_stall();
+        }
         // (`RT_BEGIN=<seconds>`: the fight begun that far into the
         // timetable, everything before then having happened, as the
         // server begins one late with `RT_ARENA_FROM`: for looking at
@@ -8109,6 +8514,13 @@ mod tests {
         let mut leaps_held = [0u8; ARENA_SEATS];
         let mut anchors_were = game.anchors;
         let mut core_lying = 0usize;
+        // Where each last stood that was neither the island in the void
+        // nor a step (`None` on planks), and which of the two, if either,
+        // it stood on a frame ago ([`VoidIsland`]).
+        let mut came_off: [Option<Option<Region>>; ARENA_SEATS] = [None; ARENA_SEATS];
+        let mut in_the_void_was: [Option<Region>; ARENA_SEATS] = [None; ARENA_SEATS];
+        let mut amethyst_lying = [0usize; 5];
+        let mut amethyst_held = [0u16; ARENA_SEATS];
         // For telling a fall with a bridge from walking off an edge: the
         // plank each stood on a frame ago, out over the void, if it did;
         // when the ground last went from under where each stood, and
@@ -8116,6 +8528,9 @@ mod tests {
         // whether any were, a frame ago.
         let mut stood: [Option<Vec2>; ARENA_SEATS] = [None; ARENA_SEATS];
         let mut dropped = [f32::NEG_INFINITY; ARENA_SEATS];
+        // When each last lay asleep (since 2026-12-14): whoever a Sleep
+        // Dart met in the air over the void fell, and did not walk off.
+        let mut slept = [f32::NEG_INFINITY; ARENA_SEATS];
         // Whether each had stepped off on purpose, a frame ago: its death
         // forgets it ([`Squad::died`]), and until 2026-12-11 it was asked
         // after that, so that a bot stranded on the island in the void
@@ -8163,8 +8578,10 @@ mod tests {
             .collect();
         told.asked.rushes = rush_teams.len() as u32;
         let mut rush_seen = vec![false; rush_teams.len()];
+        let mut market = black_told::Watch::new(&game, &mut told.market);
         while game.playing() {
             game.step(dt);
+            market.frame(&game, &mut told.market, dt);
             let now = game.elapsed;
             // What the dead dropped, as it comes, and as it goes: taken by
             // whoever stands nearest it then, or gone with a plank.
@@ -8254,7 +8671,7 @@ mod tests {
             for seat in 0..ARENA_SEATS {
                 let at = game.at[seat];
                 // (Where the map has buses at all: Mars has none.)
-                let lane = Bus::sweeps(at.xz(), BODY_RADIUS).filter(|_| game.map.layout().buses && game.alive(seat) && at.y.abs() < 1.5 && crossing_at(at).is_none());
+                let lane = Bus::sweeps(at.xz(), BODY_RADIUS).filter(|_| game.map.layout().buses && game.alive(seat) && at.y.abs() < 1.5 && stopped_for(at, game.stops_at_crossings).is_none());
                 let inside = lane.is_some();
                 if inside {
                     told.lane.2 += dt;
@@ -8326,6 +8743,43 @@ mod tests {
                     bot.fleeing(),
                     others.join(" "),
                 );
+                // (And what of the Black Market's is about it, since
+                // 2026-12-14: what it holds of the nine, who is a giant,
+                // the units within 25 m and the sentries within 6, and how
+                // it lies if it does. With `RT_TRACE_GROUND` set, the
+                // ground a quarter of a metre to four metres west of it
+                // too: that found the bot of seed 127 on the town's map
+                // standing three minutes at a sliver of nothing between
+                // two planks its map called walkable.)
+                let holds: Vec<String> = Utility::BLACK.iter().filter(|kind| game.outfits.kit(seat).held(**kind) > 0).map(|kind| format!("{kind:?}")).collect();
+                let giants: Vec<usize> = (0..ARENA_SEATS).filter(|&other| game.alive(other) && game.outfits.kit(other).giant(game.elapsed)).collect();
+                let units: Vec<String> = game
+                    .units
+                    .all()
+                    .iter()
+                    .filter(|unit| unit.at().xz().distance(here.xz()) < 25.0)
+                    .map(|unit| format!("{:?}{}@({:.1},{:.1})", unit.kind, unit.owner, unit.at().x, unit.at().z))
+                    .collect();
+                if std::env::var("RT_TRACE_GROUND").is_ok() {
+                    let probe: Vec<String> = [0.0f32, -0.25, -0.5, -1.0, -2.0, -4.0]
+                        .iter()
+                        .map(|step| {
+                            let at = here.xz() + Vec2::new(*step, 0.0);
+                            format!("{step}: ground {:?} plank {} walkable {} stays {}", game.nav.ground(at), game.nav.on_plank(at), game.nav.walkable_at(at), game.nav.stays_at(at))
+                        })
+                        .collect();
+                    println!("           west of it {}", probe.join("; "));
+                }
+                let sentries: Vec<String> = game
+                    .sentries
+                    .placed()
+                    .iter()
+                    .filter(|sentry| sentry.at().xz().distance(here.xz()) < 6.0)
+                    .map(|sentry| format!("{}@({:.1},{:.1})", sentry.team(), sentry.at().x, sentry.at().z))
+                    .collect();
+                if !holds.is_empty() || !giants.is_empty() || !units.is_empty() || !sentries.is_empty() || game.down(seat).is_some() {
+                    println!("           holds {holds:?}; giants {giants:?}; units {}; sentries {}; down {:?}", units.join(" "), sentries.join(" "), game.down(seat));
+                }
             }
             // Whoever a zombie has just killed.
             told.by_zombies += game
@@ -8426,6 +8880,16 @@ mod tests {
             let lying = game.mint.held(roundtown_net::bridge_wars::FIRST_AMETHYST + roundtown_net::MIDDLE_PAD);
             told.core_taken += core_lying.saturating_sub(lying) as u32;
             core_lying = lying;
+            for (pad, was) in amethyst_lying.iter_mut().enumerate() {
+                let lying = game.mint.held(roundtown_net::bridge_wars::FIRST_AMETHYST + pad);
+                told.amethyst_taken += was.saturating_sub(lying) as u32;
+                *was = lying;
+            }
+            for (seat, was) in amethyst_held.iter_mut().enumerate() {
+                let held = game.purses[seat][roundtown_net::Item::Amethyst.index()];
+                told.amethyst_got[usize::from(arena_team(seat))] += u32::from(held.saturating_sub(*was));
+                *was = held;
+            }
             if told.sword.is_none() && game.outfits.kits.iter().any(|kit| kit.sword > 0) {
                 told.sword = Some(now);
             }
@@ -8452,6 +8916,9 @@ mod tests {
                     dropped[seat] = now;
                 }
                 stood[seat] = (standing && game.nav.grid().height(across).is_none() && game.nav.ground(across).is_some()).then_some(across);
+                if game.down(seat) == Some(roundtown_net::bridge_wars::Down::Asleep) {
+                    slept[seat] = now;
+                }
                 if alive[seat] && !standing {
                     told.deaths[seat] += 1;
                     let fallen = game.at[seat].y < -5.0;
@@ -8464,6 +8931,9 @@ mod tests {
                     } else {
                         count.1 += 1;
                     }
+                    if fallen && game.map == ArenaMap::Town && footing[seat].length() < 16.0 {
+                        told.void_island.fell_there += 1;
+                    }
                     if fallen && now - dropped[seat] < 4.0 {
                         let count = &mut told.with_bridge;
                         if early {
@@ -8473,6 +8943,8 @@ mod tests {
                         }
                     } else if fallen && stepping[seat] {
                         told.stepped_off += 1;
+                    } else if fallen && now - slept[seat] < 6.0 {
+                        told.market.fell_asleep += 1;
                     } else if fallen && game.since_hit[seat] > 3.0 {
                         told.walked_off += 1;
                         if std::env::var_os("RT_STALLS").is_some() {
@@ -8498,6 +8970,45 @@ mod tests {
                 stepping[seat] = bot.stepped_off();
                 if game.at[seat].y > -0.5 && game.nav.ground(game.at[seat].xz()).is_some() {
                     footing[seat] = game.at[seat].xz();
+                }
+                // The island in the void and the steps round it, on the
+                // town's map ([`VoidIsland`]): what each comes onto them
+                // from, standing on something (not in the air over it).
+                let feet = game.at[seat];
+                let grounded = standing && game.nav.ground(feet.xz()).is_some_and(|ground| (feet.y - ground).abs() < 0.1);
+                if game.map == ArenaMap::Town && grounded {
+                    let grid = game.nav.grid();
+                    let on = grid.height(feet.xz()).and_then(|_| grid.region(feet.xz()));
+                    let void = &mut told.void_island;
+                    let off = came_off[seat];
+                    match on {
+                        Some(Region::Core) if in_the_void_was[seat] != Some(Region::Core) => {
+                            let how = match off {
+                                Some(None) => 0,
+                                Some(Some(Region::Step(_))) => 1,
+                                _ => 2,
+                            };
+                            void.arrivals[how] += 1;
+                            let team = usize::from(arena_team(seat));
+                            if void.first[team].is_none() {
+                                void.first[team] = Some((now, how as u8));
+                            }
+                        }
+                        Some(Region::Step(_)) if !matches!(in_the_void_was[seat], Some(Region::Step(_))) => {
+                            let how = match off {
+                                Some(None) => 0,
+                                Some(Some(Region::Core)) => 1,
+                                _ => 2,
+                            };
+                            void.onto_steps[how] += 1;
+                        }
+                        _ => {}
+                    }
+                    if early && matches!(on, Some(Region::Step(_))) {
+                        void.on_steps += dt;
+                    }
+                    in_the_void_was[seat] = on.filter(|land| matches!(land, Region::Core | Region::Step(_)));
+                    came_off[seat] = Some(on);
                 }
                 if bot.leaping() {
                     jumped[seat] = now;
@@ -8580,7 +9091,9 @@ mod tests {
                         Some(region) if region == own => habits.home[role] += dt,
                         Some(Region::Team(_)) => habits.enemy[role] += dt,
                         Some(Region::Middle) if mars => habits.core[role] += dt,
-                        Some(Region::Middle | Region::Pocket | Region::Landing(_) | Region::Stone(_)) => habits.middle[role] += dt,
+                        // (And the town's stones and steps on the way
+                        // to its island in the void, since 2026-12-13.)
+                        Some(Region::Middle | Region::Pocket | Region::Landing(_) | Region::Stone(_) | Region::Step(_)) => habits.middle[role] += dt,
                         Some(Region::Core) => habits.core[role] += dt,
                         Some(Region::Sapphire(_)) => habits.sapphire[role] += dt,
                         None => habits.bridge[role] += dt,
@@ -8713,6 +9226,8 @@ mod tests {
             assert!(game.at.iter().all(|at| at.is_finite()), "seed {seed}: somebody is nowhere at {now} s");
         }
         told.over = game.elapsed;
+        told.black = game.squad.black_tally();
+        market.over(&game, &mut told.market);
         told.winner = match game.stage {
             ArenaStage::Over { winner, .. } => winner,
             _ => None,
@@ -8726,6 +9241,9 @@ mod tests {
         // What they built, by where from and where to; and how far they
         // quickened their building.
         for &(from, to, times) in game.squad.begun() {
+            if matches!((from, to), (Region::Middle, Region::Step(_)) | (Region::Step(_), Region::Middle)) {
+                told.void_island.to_steps += u32::from(times);
+            }
             let kind = match (from, to) {
                 // (On Mars a team's way to the middle goes over its
                 // landing, and a way onto another's from theirs; and from
@@ -8737,7 +9255,11 @@ mod tests {
                 (Region::Middle | Region::Landing(_), Region::Team(_)) => 3,
                 (Region::Sapphire(_), Region::Team(_)) => 4,
                 (Region::Team(_), Region::Team(_)) => 5,
-                (Region::Middle, Region::Core | Region::Landing(_)) | (Region::Core | Region::Landing(_) | Region::Stone(_), Region::Middle) => 6,
+                // (And on the town's, since Hajun's export of 00:19 on
+                // 2026-12-14, the ring to a stone step by the island in
+                // the void, a jump from it.)
+                (Region::Middle, Region::Core | Region::Landing(_) | Region::Step(_))
+                | (Region::Core | Region::Landing(_) | Region::Stone(_) | Region::Step(_), Region::Middle) => 6,
                 _ => 7,
             };
             told.habits.bridges[kind] += u32::from(times);
@@ -9096,6 +9618,33 @@ mod tests {
             each(&|game| game.carried),
             each(&|game| game.used)
         );
+        // And of the Black Market's nine (since 2026-12-13): bought and
+        // gone from a button are the last nine of the line above; here,
+        // how often they asked to use each, and how often that was
+        // refused (a thing whose rule is not in yet refuses every time).
+        let nine = |pick: &dyn Fn(&Chronicle) -> [u32; 9]| {
+            let mut sum = [0.0f32; 9];
+            for game in &games {
+                for (kind, count) in pick(game).into_iter().enumerate() {
+                    sum[kind] += count as f32 / games.len() as f32;
+                }
+            }
+            sum.map(|mean| format!("{mean:.2}")).join(", ")
+        };
+        let last_nine = |all: [u32; BUTTON_KINDS]| -> [u32; 9] { std::array::from_fn(|kind| all[BUTTON_KINDS - 9 + kind]) };
+        println!(
+            "a game, of ground slams, RC bombs, sleep darts, EMPs, graveyards, knights, giant potions, lucky boxes and life grips: bought {}; gone from a button {}; asked for {}; refused {}; {:.2} blows at units, {:.1} s at a car's stick; nothing bought at the stall in {} games of {}",
+            nine(&|game| last_nine(game.carried)),
+            nine(&|game| last_nine(game.used)),
+            nine(&|game| game.black.asked),
+            nine(&|game| game.black.refused),
+            mean(&|game| game.black.blows as f32),
+            mean(&|game| game.black.driven as f32 / 30.0),
+            games.iter().filter(|game| last_nine(game.carried).iter().all(|count| *count == 0)).count(),
+            games.len(),
+        );
+        // And what came of each, and of the stall (since 2026-12-14).
+        black_told::tell(&games.iter().map(|game| &game.market).collect::<Vec<_>>());
         println!(
             "a game: {:.1} sticks of dynamite blew, taking {:.1} planks; the most in one game {} sticks and {} planks",
             mean(&|game| game.blasts as f32),
@@ -9261,7 +9810,7 @@ mod tests {
         );
         let bridges: Vec<String> = (0..8).map(|kind| format!("{:.2}", mean(&|habits| habits.bridges[kind] as f32))).collect();
         println!(
-            "a game, bridges begun: home to the middle, home to a smaller island, the middle to a smaller island, the middle to another team's, a smaller island to another team's, home to another team's, the ring to the island in the void, anything else: {}",
+"a game, bridges begun: home to the middle, home to a smaller island, the middle to a smaller island, the middle to another team's, a smaller island to another team's, home to another team's, the ring to the island in the void or a step by it, anything else: {}",
             bridges.join(", ")
         );
         let cored: Vec<f32> = games.iter().filter_map(|game| game.core).collect();
@@ -9271,6 +9820,40 @@ mod tests {
             games.len(),
             cored.iter().sum::<f32>() / cored.len().max(1) as f32,
             games.iter().map(|game| game.core_taken as f32).sum::<f32>() / many,
+        );
+        // How the island in the void was got to (the town's: its stone
+        // steps, since Hajun's export of 00:19 on 2026-12-14).
+        let firsts: Vec<(f32, u8)> = games.iter().flat_map(|game| game.void_island.first.iter().flatten().copied()).collect();
+        let by = |how: u8| firsts.iter().filter(|(_, way)| *way == how).count();
+        let when = |how: u8| firsts.iter().filter(|(_, way)| *way == how).map(|(at, _)| *at).sum::<f32>() / by(how).max(1) as f32;
+        let void = |pick: &dyn Fn(&VoidIsland) -> f32| games.iter().map(|game| pick(&game.void_island)).sum::<f32>() / many;
+        println!(
+            "the island in the void, a team first on it in {} of {} teams' games, at {:.0} s on average: over a bridge {} (at {:.0} s), by a jump from a step {} (at {:.0} s), otherwise {}; a game, onto it over planks {:.1}, from a step {:.1}, otherwise {:.1}; onto a step over planks {:.1}, from the island {:.1}, otherwise {:.1}; {:.0} s stood on the steps before 14:00; {:.2} bridges begun to a step; {:.2} fell from within 16 m of the middle",
+            firsts.len(),
+            games.len() * ARENA_TEAMS,
+            firsts.iter().map(|(at, _)| *at).sum::<f32>() / firsts.len().max(1) as f32,
+            by(0),
+            when(0),
+            by(1),
+            when(1),
+            by(2),
+            void(&|void| void.arrivals[0] as f32),
+            void(&|void| void.arrivals[1] as f32),
+            void(&|void| void.arrivals[2] as f32),
+            void(&|void| void.onto_steps[0] as f32),
+            void(&|void| void.onto_steps[1] as f32),
+            void(&|void| void.onto_steps[2] as f32),
+            void(&|void| void.on_steps),
+            void(&|void| void.to_steps as f32),
+            void(&|void| void.fell_there as f32),
+        );
+        let got: Vec<String> = (0..ARENA_TEAMS)
+            .map(|team| format!("{:.1}", games.iter().map(|game| game.amethyst_got[team] as f32).sum::<f32>() / many))
+            .collect();
+        println!(
+            "amethyst a game: {:.1} taken off the five pads; into each team's purses (red, blue, green, yellow) {}",
+            games.iter().map(|game| game.amethyst_taken as f32).sum::<f32>() / many,
+            got.join(", ")
         );
         println!(
             "a game: building quickened {:.2} steps, all four teams together; {:.2} leap potions bought, {:.2} drunk",
@@ -9460,7 +10043,7 @@ mod tests {
                     if now < 20.0 {
                         Vec3::new(pad.x, PAD_TOP, pad.y)
                     } else {
-                        Vec3::new(0.0, ISLAND_TOP, 130.0)
+                        Vec3::new(0.0, ISLAND_TOP, 125.0)
                     }
                 };
                 game.at[0] = stands(0);
@@ -9560,7 +10143,7 @@ mod tests {
     /// The buses going steadily round their lanes from the fight's first
     /// moment, each from somewhere well clear of the crossings, for a test
     /// to put people in front of ([`in_front_of`]).
-    fn steady_buses() -> Buses {
+    pub(super) fn steady_buses() -> Buses {
         Buses(std::array::from_fn(|bus| Leg {
             from: 0.0,
             round: 100.0 + 7.0 * bus as f64,
@@ -9573,7 +10156,7 @@ mod tests {
     /// seconds after `clock`, the buses going steadily ([`steady_buses`]),
     /// `across` metres to the right of the line down its middle: on the
     /// road.
-    fn in_front_of(bus: usize, clock: f64, secs: f64, across: f32) -> Vec3 {
+    pub(super) fn in_front_of(bus: usize, clock: f64, secs: f64, across: f32) -> Vec3 {
         let at = steady_buses().at(bus, clock + secs).world(Vec2::new(across, BUS_HALF_LENGTH + BODY_RADIUS + 0.05));
         Vec3::new(at.x, BUS_ROAD, at.y)
     }
@@ -9715,6 +10298,8 @@ mod tests {
         let crossing = Vec2::new(CROSSINGS[0].cos(), -CROSSINGS[0].sin()) * CROSSING_OUT;
         let on_it = Vec3::new(crossing.x, BUS_ROAD, crossing.y);
         let mut game = with_people(5, &[0], |_| on_it);
+        // (The stopping, off since 2026-12-13, turned on.)
+        game.stops_at_crossings = true;
         assert_eq!(crossing_at(on_it), Some(0));
         let stands = |_: usize| on_it;
         while game.elapsed < 40.0 {
@@ -9740,9 +10325,61 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_bus_goes_on_over_a_crossing_and_runs_over_whoever_the_game_moves_there() {
+        // Since 2026-12-13 a bus stops for nobody on a crossing (Hajun: "bus
+        // will no longer stop even if player is in crossway"): a person
+        // whose device has gone and one of the computer's players, both on
+        // the second crossing in the outside lane as its bus comes to it,
+        // are run over there as anywhere on the road, and no bus slows.
+        assert!(!STOPS_AT_CROSSINGS);
+        let ahead = f64::from(CROSSINGS[1] * LANES[0].out - BUS_HALF_LENGTH) - 100.0;
+        let secs = ahead / f64::from(BUS_SPEED);
+        let (person, bot) = (in_front_of(0, 0.0, secs, 0.9), in_front_of(0, 0.0, secs, 0.0));
+        assert_eq!((crossing_at(person), crossing_at(bot)), (Some(1), Some(1)));
+        let stands = |_: usize| person;
+        let mut game = with_people(31, &[0], stands);
+        assert!(!game.stops_at_crossings);
+        game.buses = Some(steady_buses());
+        game.away[0] = true;
+        let mut slowed = false;
+        let look = |game: &Game| {
+            let (buses, clock) = (game.buses.expect("the buses go round"), game.bus_clock.expect("by the clock"));
+            (0..BUSES).any(|bus| buses.going(bus, clock).1 < BUS_SPEED)
+        };
+        while f64::from(game.elapsed) < secs - 0.2 {
+            step_with_people(&mut game, &stands);
+            slowed |= look(&game);
+        }
+        assert_eq!(game.flat[0], 0.0, "run over before the bus came");
+        // (The computer's player put there as the bus is a fifth of a
+        // second off, as in the test before, with no time to step aside.)
+        game.squad.stand(1, bot, 0.0, 0.0);
+        game.at[1] = bot;
+        for _ in 0..12 {
+            step_with_people(&mut game, &stands);
+            slowed |= look(&game);
+        }
+        assert!(game.flat[0] > 0.0 && game.flat[1] > 0.0, "{:?}", &game.flat[..ARENA_SEATS]);
+        assert_eq!((game.health[0], game.health[1]), (HEALTH - SQUASH_DAMAGE, HEALTH - SQUASH_DAMAGE));
+        assert!(!slowed, "a bus slowed for the crossing");
+        // With the stopping turned on, as it was until then, the same bus
+        // stands short of the crossing and runs nobody over on it.
+        let mut game = with_people(31, &[0], stands);
+        game.stops_at_crossings = true;
+        game.buses = Some(steady_buses());
+        game.away[0] = true;
+        while f64::from(game.elapsed) < secs + 2.0 {
+            step_with_people(&mut game, &stands);
+        }
+        assert_eq!(game.flat[0], 0.0);
+        let (buses, clock) = (game.buses.expect("the buses go round"), game.bus_clock.expect("by the clock"));
+        assert_eq!(buses.going(0, clock).1, 0.0, "bus 0 is still going");
+    }
+
     /// Steps the traps of `game` on, a sixtieth of a second at a time,
     /// until the one numbered `snare` is armed.
-    fn until_armed(game: &mut Game, snare: u32) {
+    pub(super) fn until_armed(game: &mut Game, snare: u32) {
         for _ in 0..240 {
             if game.snares.get(snare).is_some_and(|laid| laid.armed()) {
                 return;
@@ -9759,7 +10396,7 @@ mod tests {
         // anchor and its stands; everyone else well away from where it
         // throws.
         game.outfits.kits[0] = Kit::default().holding(Utility::Snare, 2);
-        let from = Vec3::new(-6.0, ISLAND_TOP, 132.0);
+        let from = Vec3::new(-6.0, ISLAND_TOP, 127.0);
         let away = from + Vec3::new(12.0, 0.0, 2.0);
         game.at[0] = from;
         for seat in 1..ARENA_SEATS {
@@ -9848,7 +10485,7 @@ mod tests {
         let mut game = full_game();
         // Seat 1, one of the computer's, of another team than seat 0's,
         // throws a trap at where seat 0, a person, stands.
-        let at = Vec3::new(-6.0, ISLAND_TOP, 126.0);
+        let at = Vec3::new(-6.0, ISLAND_TOP, 121.0);
         let thrower = at + Vec3::new(0.0, 0.0, 6.0);
         for seat in 1..ARENA_SEATS {
             game.at[seat] = thrower;
@@ -9916,7 +10553,7 @@ mod tests {
         // A third trap, lying armed a little way off: a stick of dynamite
         // that blows within reach of it takes it, and the room is sent it
         // no longer.
-        let third = Vec3::new(4.0, ISLAND_TOP, 127.0);
+        let third = Vec3::new(4.0, ISLAND_TOP, 122.0);
         assert!(game.lay(1, third + Vec3::new(0.0, 0.0, 6.0), 0.0, 6.0));
         until_armed(&mut game, 2);
         assert!(game.snares.get(2).is_some_and(|laid| laid.at().distance(third) < 0.05));
@@ -9937,7 +10574,7 @@ mod tests {
         // Seat 0, a person, on its island with a sentry, clear of its
         // anchor and its stands; everyone else well away.
         game.outfits.kits[0] = Kit::default().holding(Utility::Sentry, 1);
-        let from = Vec3::new(-6.0, ISLAND_TOP, 132.0);
+        let from = Vec3::new(-6.0, ISLAND_TOP, 127.0);
         let away = from + Vec3::new(40.0, 0.0, 2.0);
         game.at[0] = from;
         for seat in 1..ARENA_SEATS {
@@ -10003,7 +10640,7 @@ mod tests {
         let mut game = full_game();
         // Seat 1, of another team than seat 0's, throws a sentry onto seat
         // 0's island; everyone else well away.
-        let thrower = Vec3::new(-6.0, ISLAND_TOP, 132.0);
+        let thrower = Vec3::new(-6.0, ISLAND_TOP, 127.0);
         let away = thrower + Vec3::new(40.0, 0.0, 2.0);
         for seat in 0..ARENA_SEATS {
             game.at[seat] = away;
@@ -10147,12 +10784,12 @@ mod tests {
         // and 4, a team, and seats 1 and 2, of two others; the computer in
         // the rest. Three on team 0's island, well apart, and seat 2 on
         // the island across the map.
-        let from = Vec3::new(-6.0, ISLAND_TOP, 132.0);
+        let from = Vec3::new(-6.0, ISLAND_TOP, 127.0);
         let stands = |seat: usize| match seat {
             0 => from,
-            4 => Vec3::new(4.0, ISLAND_TOP, 134.0),
-            2 => Vec3::new(0.0, ISLAND_TOP, -130.0),
-            _ => Vec3::new(6.0, ISLAND_TOP, 128.0),
+            4 => Vec3::new(4.0, ISLAND_TOP, 129.0),
+            2 => Vec3::new(0.0, ISLAND_TOP, -125.0),
+            _ => Vec3::new(6.0, ISLAND_TOP, 123.0),
         };
         let people = [0usize, 4, 1, 2];
         let mut game = with_people(11, &people, stands);

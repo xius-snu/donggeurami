@@ -65,15 +65,25 @@
 //! Bridge Wars' wares as `arena::Want`, as ever; another game's own, which
 //! are not Bridge Wars' (Last Stand's), by the number the game gave the
 //! card, as [`Picked`]; either read by that game itself.
+//!
+//! **The Black Market** (since 2026-12-13; Hajun: "it has a black market
+//! stall near the center of the map"): on each of Bridge Wars' maps one
+//! more stand, roofed in black ([`BLACK_ROOF_MATERIALS`]), whose outline
+//! opens a window of the same pieces titled "Black Market"
+//! (`words.market.black_market` in the file): one row of four cards, the
+//! four of its nine things this game's stall sells (`arena::BlackStock`,
+//! said nowhere else), each its picture, its name, its line and its price
+//! in amethyst ([`black_stall`]).
 
 use bevy::gltf::GltfMaterialName;
 use bevy::mesh::VertexAttributeValues;
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
+use roundtown_net::bridge_wars::black::{self, Stock};
 use roundtown_net::bridge_wars::{self as rules, Shop, price};
 use roundtown_net::{Item, Purse, Utility, Ware};
 
-use crate::arena::{Fighting, InArena, Outfit, Resources, Want};
+use crate::arena::{BlackStock, Fighting, InArena, Outfit, Resources, Want};
 use crate::builder;
 use crate::hud::{self, DialogUp, Picture, Pictures, TakesPress};
 use crate::island::{Land, Venue, is_material};
@@ -86,6 +96,10 @@ use crate::{Dead, Player};
 pub(crate) const ACTIVATION_MATERIAL: &str = "activation";
 pub(crate) const RED_ROOF_MATERIAL: &str = "RoofTiles_Red";
 pub(crate) const BLUE_ROOF_MATERIAL: &str = "bluemarket";
+/// What the Black Market's stand is roofed with (since 2026-12-13): the
+/// town's map's `RoofTiles_Black` and Mars's `BlackMarketBLack`, as Hajun
+/// named them, either.
+pub(crate) const BLACK_ROOF_MATERIALS: [&str; 2] = ["RoofTiles_Black", "BlackMarketBLack"];
 /// How far apart two corners can be and still be one outline's, or one
 /// roof's, in metres: an outline is 1.5 m by 2.5, its long sides drawn
 /// with a corner at each end and none between, and the two on an island
@@ -120,6 +134,9 @@ const OUTLINE_OVER: f32 = 0.02;
 /// words, on two lines, and it has its pips besides.
 const TOP_ITEMS: f32 = 16.0;
 const TOP_UPGRADES: f32 = 24.0;
+/// And the Black Market's, one row (since 2026-12-13): as low as the upgrade
+/// shop's, mine.
+const TOP_BLACK: f32 = 24.0;
 const HEADER: f32 = 6.0;
 const TITLE_IN: f32 = 1.2;
 const CARD_WIDTH: f32 = 15.5;
@@ -233,16 +250,18 @@ fn margin(venue: Venue) -> f32 {
     if venue == Venue::LastStand { 0.5 } else { 0.0 }
 }
 
-/// One map's shops: the outlines at its red stands, item shops, and at its
-/// blue ones, upgrade shops.
+/// One map's shops: the outlines at its red stands, item shops, at its
+/// blue ones, upgrade shops, and at its black one, the Black Market (since
+/// 2026-12-13; none on a map without one).
 #[derive(Clone, Default, Debug)]
 pub(crate) struct Stands {
     pub(crate) items: Vec<Zone>,
     pub(crate) upgrades: Vec<Zone>,
+    pub(crate) black: Vec<Zone>,
 }
 
 impl Stands {
-    /// Which shop someone whose feet are at `at` stands in, if either, or
+    /// Which shop someone whose feet are at `at` stands in, if any, or
     /// within `margin` of.
     pub(crate) fn at(&self, at: Vec3, margin: f32) -> Option<Shop> {
         let within = |zones: &[Zone]| zones.iter().any(|zone| zone.holds_within(at, margin));
@@ -250,6 +269,8 @@ impl Stands {
             Some(Shop::Items)
         } else if within(&self.upgrades) {
             Some(Shop::Upgrades)
+        } else if within(&self.black) {
+            Some(Shop::BlackMarket)
         } else {
             None
         }
@@ -321,9 +342,10 @@ struct Counter {
     shut: bool,
 }
 
-/// A shop's window, and which shop's.
+/// A shop's window, and which shop's (put away while you drive an RC
+/// Bomb's car, `arena::black::rc`).
 #[derive(Component)]
-struct ShopWindow(Shop);
+pub(crate) struct ShopWindow(Shop);
 /// A card: what a tap on it asks for ([`Pick`]), at which of the shops.
 #[derive(Component)]
 pub(crate) struct Card {
@@ -387,7 +409,7 @@ fn read_map(
     let Ok(&venue) = lands.get(ready.entity) else {
         return;
     };
-    let (mut outlines, mut red, mut blue) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut outlines, mut red, mut blue, mut black) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for part in children.iter_descendants(ready.entity) {
         let Ok((mesh, material)) = parts.get(part) else {
             continue;
@@ -397,6 +419,8 @@ fn read_map(
             Some(&mut red)
         } else if is_material(&material.0, BLUE_ROOF_MATERIAL) {
             Some(&mut blue)
+        } else if BLACK_ROOF_MATERIALS.iter().any(|roof| is_material(&material.0, roof)) {
+            Some(&mut black)
         } else {
             None
         };
@@ -418,6 +442,7 @@ fn read_map(
     let stands = Stands {
         items: shop_zones(&outlines, &red),
         upgrades: shop_zones(&outlines, &blue),
+        black: shop_zones(&outlines, &black),
     };
     if stands.items.is_empty() && stands.upgrades.is_empty() {
         // Bridge Wars' map has to have them; any other may not.
@@ -435,7 +460,15 @@ fn read_map(
             stands.upgrades.len()
         );
     }
-    info!("{venue:?}'s shops: {} item shops and {} upgrade shops", stands.items.len(), stands.upgrades.len());
+    if venue.is_arena() && stands.black.len() != 1 {
+        warn!("Bridge Wars' map has {} outlines at a stand roofed in {BLACK_ROOF_MATERIALS:?}, not one", stands.black.len());
+    }
+    info!(
+        "{venue:?}'s shops: {} item shops, {} upgrade shops and {} black market",
+        stands.items.len(),
+        stands.upgrades.len(),
+        stands.black.len()
+    );
     shops.set(venue, stands);
 }
 
@@ -520,7 +553,7 @@ fn watch(
     fighting: Res<Fighting>,
     (shops, stalls): (Res<Shops>, Res<Stalls>),
     dialog: Res<DialogUp>,
-    stock: Res<Resources>,
+    (stock, black): (Res<Resources>, Res<BlackStock>),
     outfit: Res<Outfit>,
     me: Query<(&Transform, &Venue, Has<Dead>), With<Player>>,
     windows: Query<(Entity, &ShopWindow)>,
@@ -558,15 +591,23 @@ fn watch(
         }
         return;
     }
-    let fresh =
-        up.is_some_and(|(_, which)| which.0 == shop) && !stock.is_changed() && !outfit.is_changed() && !stalls.is_changed();
+    let fresh = up.is_some_and(|(_, which)| which.0 == shop)
+        && !stock.is_changed()
+        && !outfit.is_changed()
+        && !stalls.is_changed()
+        && !black.is_changed();
     if fresh {
         return;
     }
     if let Some((window, _)) = up {
         commands.entity(window).despawn();
     }
-    let stall = stall_of(venue, shop, &outfit, &stock.held, &stalls);
+    let stall = stall_of(venue, shop, &outfit, &stock.held, &stalls, black.0);
+    // (A stall with nothing to sell puts up no window: the Black Market's
+    // in a game that has not said its four.)
+    if stall.shelves.iter().all(Vec::is_empty) {
+        return;
+    }
     open(&mut commands, &assets, &mut images, &mut pictures, shop, &stall);
 }
 
@@ -596,23 +637,45 @@ fn sells(venue: Venue, shop: Shop, stalls: &Stalls) -> bool {
 
 /// What the window of the `shop` of `venue`'s map shows, for someone with
 /// `outfit` holding `held`: Bridge Wars' own on its map
-/// ([`bridge_wars_stall`]); elsewhere, what the fight's game hands over
-/// ([`Stalls`]).
-fn stall_of(venue: Venue, shop: Shop, outfit: &Outfit, held: &Purse, stalls: &Stalls) -> Stall {
-    if venue.is_arena() {
-        bridge_wars_stall(shop, outfit, held)
-    } else {
-        stalls.of(shop).clone()
+/// ([`bridge_wars_stall`]; at the Black Market, the four of `black` its
+/// game sells, [`black_stall`]); elsewhere, what the fight's game hands
+/// over ([`Stalls`]).
+fn stall_of(venue: Venue, shop: Shop, outfit: &Outfit, held: &Purse, stalls: &Stalls, black: Option<Stock>) -> Stall {
+    match (venue.is_arena(), shop) {
+        (true, Shop::BlackMarket) => black.map_or_else(Stall::default, |four| black_stall(&four, outfit, held)),
+        (true, _) => bridge_wars_stall(shop, outfit, held),
+        (false, _) => stalls.of(shop).clone(),
     }
 }
 
+/// A stall with nothing on it.
+static NOTHING: Stall = Stall {
+    title: String::new(),
+    shelves: Vec::new(),
+};
+
 impl Stalls {
-    /// What `shop` shows.
+    /// What `shop` shows: nothing at a Black Market, which is Bridge Wars'
+    /// alone.
     pub(crate) fn of(&self, shop: Shop) -> &Stall {
         match shop {
             Shop::Items => &self.items,
             Shop::Upgrades => &self.upgrades,
+            Shop::BlackMarket => &NOTHING,
         }
+    }
+}
+
+/// The Black Market's window (since 2026-12-13), for someone with `outfit`
+/// holding `held`: its title out of the file, and one row of four cards,
+/// the four of its nine things that `four` says this game's stall sells,
+/// in the nine's order (Hajun: "4 of these items should be chosen at
+/// random on each game with no separate anouncement"; one row, the
+/// integrator's), each as [`offer`] makes Bridge Wars' cards.
+pub(crate) fn black_stall(four: &Stock, outfit: &Outfit, held: &Purse) -> Stall {
+    Stall {
+        title: ui().words.market.black_market.clone(),
+        shelves: vec![four.iter().map(|utility| offer(Ware::Utility(*utility), outfit, held)).collect()],
     }
 }
 
@@ -625,6 +688,7 @@ pub(crate) fn bridge_wars_stall(shop: Shop, outfit: &Outfit, held: &Purse) -> St
         title: match shop {
             Shop::Items => words.items.clone(),
             Shop::Upgrades => words.upgrades.clone(),
+            Shop::BlackMarket => ui().words.market.black_market.clone(),
         },
         shelves: shelves(shop)
             .into_iter()
@@ -682,6 +746,8 @@ fn shelves(shop: Shop) -> Vec<Vec<Ware>> {
                 .filter(|ware| *ware != Ware::FortifyAnchor || rules::FORTIFY_SOLD)
                 .collect(),
         ],
+        // The Black Market's four are its game's ([`black_stall`]).
+        Shop::BlackMarket => Vec::new(),
     }
 }
 
@@ -724,7 +790,8 @@ pub(crate) struct Offer {
 /// leaves it as it is (`hud::Picture::in_its_own_colours`). The trap's
 /// is the trap lying open, seen from over it.
 pub(crate) fn look_of(utility: Utility) -> (Picture, Color) {
-    let colours = ui().colours;
+    let file = ui();
+    let colours = file.colours;
     match utility {
         Utility::Fireball => (Picture::Fireball, colours.arena.fireball),
         Utility::Builder => (Picture::Builder, colours.hud.icon),
@@ -735,6 +802,36 @@ pub(crate) fn look_of(utility: Utility) -> (Picture, Color) {
         Utility::Leap => (Picture::Flask, colours.arena.potion_leap),
         Utility::Snare => (Picture::Snare, colours.arena.snare),
         Utility::Sentry => (Picture::Sentry, colours.arena.sentry),
+        // The Black Market's (since 2026-12-13), each in its own colour out
+        // of its own block of the file (`black`).
+        Utility::Slam => (Picture::Slam, file.black.slam.picture),
+        Utility::RcBomb => (Picture::RcBomb, file.black.rc.picture),
+        Utility::Dart => (Picture::Dart, file.black.dart.picture),
+        Utility::Emp => (Picture::Emp, file.black.emp.picture),
+        Utility::Graveyard => (Picture::Graveyard, file.black.graveyard.picture),
+        Utility::Knight => (Picture::Knight, file.black.knight.picture),
+        Utility::Giant => (Picture::Giant, file.black.giant.picture),
+        Utility::LuckyBox => (Picture::LuckyBox, file.black.lucky.picture),
+        Utility::Grip => (Picture::Grip, file.black.grip.picture),
+    }
+}
+
+/// What one of the Black Market's nine is called, out of its block of the
+/// file (`black`); nothing for anything else, whose name is the shops'
+/// (`words.market`).
+pub(crate) fn black_name(utility: Utility) -> String {
+    let black = &ui().black;
+    match utility {
+        Utility::Slam => black.slam.name.clone(),
+        Utility::RcBomb => black.rc.name.clone(),
+        Utility::Dart => black.dart.name.clone(),
+        Utility::Emp => black.emp.name.clone(),
+        Utility::Graveyard => black.graveyard.name.clone(),
+        Utility::Knight => black.knight.name.clone(),
+        Utility::Giant => black.giant.name.clone(),
+        Utility::LuckyBox => black.lucky.name.clone(),
+        Utility::Grip => black.grip.name.clone(),
+        _ => String::new(),
     }
 }
 
@@ -813,6 +910,39 @@ pub(crate) fn offer(ware: Ware, outfit: &Outfit, held: &Purse) -> Offer {
                         &[("damage", &whole(rules::SENTRY_DAMAGE)), ("seconds", &format!("{}", rules::SENTRY_EVERY))],
                     ),
                 ),
+                // The Black Market's (since 2026-12-13): each its name and
+                // its card's line out of its own block of the file, the
+                // numbers in it its rules'.
+                Utility::Slam => (
+                    &file.black.slam.name,
+                    fill(&file.black.slam.card, &[("seconds", &whole(black::slam::SLAM_FLAT))]),
+                ),
+                Utility::RcBomb => (
+                    &file.black.rc.name,
+                    fill(&file.black.rc.card, &[("damage", &whole(black::rc::RC_DAMAGE))]),
+                ),
+                Utility::Dart => (
+                    &file.black.dart.name,
+                    fill(&file.black.dart.card, &[("seconds", &whole(black::dart::DART_SLEEP))]),
+                ),
+                Utility::Emp => (
+                    &file.black.emp.name,
+                    fill(&file.black.emp.card, &[("seconds", &whole(black::emp::EMP_SECS + black::emp::EMP_AFTER))]),
+                ),
+                Utility::Graveyard => (
+                    &file.black.graveyard.name,
+                    fill(&file.black.graveyard.card, &[("count", &black::graveyard::GHOULS.to_string())]),
+                ),
+                Utility::Knight => (
+                    &file.black.knight.name,
+                    fill(&file.black.knight.card, &[("seconds", &whole(black::knight::KNIGHT_SECS))]),
+                ),
+                Utility::Giant => (
+                    &file.black.giant.name,
+                    fill(&file.black.giant.card, &[("seconds", &whole(black::giant::GIANT_SECS))]),
+                ),
+                Utility::LuckyBox => (&file.black.lucky.name, file.black.lucky.card.clone()),
+                Utility::Grip => (&file.black.grip.name, file.black.grip.card.clone()),
             };
             (picture, tint, name.clone(), stat, None)
         }
@@ -918,8 +1048,9 @@ pub(crate) fn offer(ware: Ware, outfit: &Outfit, held: &Purse) -> Offer {
             Ware::Sword(_) | Ware::Shield(_) | Ware::StrongerSwords | Ware::HealPool | Ware::Compass => State::Owned,
             // None of it, and not to be had: every button holds another
             // kind (five buttons since 2026-11-13; with the one there was,
-            // any other kind on it).
-            Ware::Utility(utility) if kit.slot_of(utility).is_none() => State::Taken,
+            // any other kind on it); or, for a Lucky Box, which takes a
+            // button of its own each, every button holds something.
+            Ware::Utility(utility) if kit.slot_for(utility).is_none() => State::Taken,
             _ => State::Max,
         },
     };
@@ -967,6 +1098,7 @@ fn open(
     let top = match shop {
         Shop::Items => TOP_ITEMS,
         Shop::Upgrades => TOP_UPGRADES,
+        Shop::BlackMarket => TOP_BLACK,
     };
     commands
         .spawn((
@@ -1013,7 +1145,7 @@ fn open(
                 ))
                     .with_children(|row| {
                         let height = match shop {
-                            Shop::Items => CARD_HEIGHT,
+                            Shop::Items | Shop::BlackMarket => CARD_HEIGHT,
                             Shop::Upgrades => UPGRADE_CARD_HEIGHT,
                         };
                         let width = card_width(shelf.len());
@@ -1303,8 +1435,10 @@ mod tests {
         let outlines = corners_up(&parts, ACTIVATION_MATERIAL);
         let roofs = corners_of(&parts, RED_ROOF_MATERIAL);
         let blue = corners_of(&parts, BLUE_ROOF_MATERIAL);
-        // Two outlines to an island, one at a red stand and one at a blue.
-        assert_eq!(boxes(&corners_of(&parts, ACTIVATION_MATERIAL)).len(), 2 * ARENA_TEAMS);
+        // Two outlines to an island, one at a red stand and one at a blue;
+        // and since 2026-12-13 a ninth, at the Black Market's stand
+        // ([`the_black_market_is_the_outline_at_the_black_stand_where_the_server_has_it`]).
+        assert_eq!(boxes(&corners_of(&parts, ACTIVATION_MATERIAL)).len(), 2 * ARENA_TEAMS + 1);
         assert_eq!(boxes(&roofs).len(), ARENA_TEAMS);
         assert_eq!(boxes(&blue).len(), ARENA_TEAMS);
         let zones = shop_zones(&outlines, &roofs);
@@ -1314,6 +1448,7 @@ mod tests {
         let shops = Stands {
             items: zones.clone(),
             upgrades: upgrades.clone(),
+            black: Vec::new(),
         };
         let land: Vec<[Vec3; 3]> = parts
             .iter()
@@ -1365,6 +1500,136 @@ mod tests {
         for zombie in 0..roundtown_net::bridge_wars::ZOMBIES {
             let at = roundtown_net::bridge_wars::zombie_spot(layout, zombie);
             assert!(!in_a_shop(&zones, Vec3::new(at.x, island::LAND_TOP_OF_THE_ISLANDS, at.y)), "zombie {zombie}");
+        }
+    }
+
+    #[test]
+    fn the_black_market_is_the_outline_at_the_black_stand_where_the_server_has_it() {
+        ArenaMap::ALL.into_iter().for_each(the_black_market_is_the_outline_at_the_black_stand_where_the_server_has_it_on);
+    }
+
+    /// The Black Market's stand (since 2026-12-13) on `arena`'s map: one
+    /// outline at a stand roofed in black, by either of Hajun's names for
+    /// it, where the server has it (`Layout::black_market`), with room to
+    /// stand in it, which is standing at the Black Market and at no other
+    /// shop; no team's island, and nobody arrives or rises in it.
+    fn the_black_market_is_the_outline_at_the_black_stand_where_the_server_has_it_on(arena: ArenaMap) {
+        let layout = arena.layout();
+        let parts = island::glb::read_venue(Venue::Arena(arena));
+        let outlines = corners_up(&parts, ACTIVATION_MATERIAL);
+        let roofs: Vec<Vec2> = BLACK_ROOF_MATERIALS.iter().flat_map(|roof| corners_of(&parts, roof)).collect();
+        assert!(!roofs.is_empty(), "{arena:?}: no roof in {BLACK_ROOF_MATERIALS:?}");
+        let black = shop_zones(&outlines, &roofs);
+        assert_eq!(black.len(), 1, "{arena:?}: {black:?}");
+        let zone = black[0];
+        assert!(
+            zone.middle().distance(layout.black_market) < 0.1,
+            "{arena:?}: the outline is at {}, the server's Black Market at {}",
+            zone.middle(),
+            layout.black_market
+        );
+        // As big as the other shops' outlines, 1.5 m by 2.5.
+        let size = zone.high - zone.low;
+        assert!((size.min_element() - 1.5).abs() < 0.1 && (size.max_element() - 2.49).abs() < 0.1, "{arena:?}: {size}");
+        // Near the middle of the map, on no team's island and at no team's
+        // shop: the stall is everyone's.
+        assert!(layout.black_market.length() < 10.0, "{arena:?}: {}", layout.black_market);
+        for team in 0..ARENA_TEAMS {
+            assert!(layout.black_market.distance(layout.islands[team]) > layout.island_radius);
+        }
+        let shops = Stands {
+            items: shop_zones(&outlines, &corners_of(&parts, RED_ROOF_MATERIAL)),
+            upgrades: shop_zones(&outlines, &corners_of(&parts, BLUE_ROOF_MATERIAL)),
+            black: black.clone(),
+        };
+        // Someone can stand in it: somewhere in it there is ground a body
+        // fits on, and standing there is standing at the Black Market,
+        // which the server agrees with, and at no other shop; jumping over
+        // it is not.
+        let land: Vec<[Vec3; 3]> = parts
+            .iter()
+            .filter(|part| !part.skinned)
+            .flat_map(|part| part.triangles.iter().copied())
+            .collect();
+        let map = island::Island::new(&land);
+        let middle = zone.middle();
+        let spots = [Vec2::ZERO, Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y].map(|way| middle + way * 0.45);
+        let stands = spots.into_iter().find_map(|spot| {
+            let ground = map.floor(spot, zone.floor + 1.0)?;
+            let body = [(crate::PLAYER_RADIUS, ground + crate::LAND_STEP_UP, ground + crate::PLAYER_HEIGHT)];
+            ((ground - zone.floor).abs() < 0.1 && map.walls_round(spot, &body).is_empty()).then_some((spot, ground))
+        });
+        let (spot, ground) = stands.unwrap_or_else(|| panic!("{arena:?}: nowhere to stand in the Black Market's outline"));
+        let feet = Vec3::new(spot.x, ground, spot.y);
+        assert_eq!(shops.at(feet, 0.0), Some(Shop::BlackMarket), "{arena:?}");
+        assert_eq!(shops.at(feet + Vec3::Y * 1.5, 0.0), None, "{arena:?}: jumping over it");
+        assert!(rules::at_a_shop(layout, spot, Shop::BlackMarket));
+        assert!(!rules::at_a_shop(layout, spot, Shop::Items) && !rules::at_a_shop(layout, spot, Shop::Upgrades));
+        for seat in 0..roundtown_net::ARENA_SEATS {
+            let at = island::arrival(Venue::Arena(arena), seat).translation;
+            assert!(!in_a_shop(&black, at), "{arena:?}: seat {seat} arrives in the Black Market");
+        }
+        for zombie in 0..rules::ZOMBIES {
+            let at = rules::zombie_spot(layout, zombie);
+            assert!(!in_a_shop(&black, Vec3::new(at.x, zone.floor, at.y)), "{arena:?}: zombie {zombie}");
+        }
+    }
+
+    #[test]
+    fn the_black_market_shows_this_game_s_four_for_amethyst_one_row_of_them() {
+        use roundtown_net::bridge_wars::black;
+        let bare = Outfit::default();
+        let four = [Utility::Slam, Utility::Dart, Utility::Knight, Utility::LuckyBox];
+        // Its own title, one row of four cards in the order it sells them,
+        // each the thing's own picture, name and line, priced in amethyst.
+        let stall = black_stall(&four, &bare, &[0, 0, 0, 10]);
+        assert_eq!(stall.title, ui().words.market.black_market);
+        assert_eq!(stall.title, "Black Market");
+        assert_eq!(stall.shelves.len(), 1);
+        assert_eq!(stall.shelves[0].len(), black::STOCK);
+        for (card, utility) in stall.shelves[0].iter().zip(four) {
+            assert_eq!(card.pick, Pick::Ware(Ware::Utility(utility)));
+            assert_eq!(card.picture, look_of(utility).0);
+            assert_eq!(card.name, black_name(utility));
+            assert!(!card.name.is_empty() && !card.stat.is_empty(), "{utility:?}: {card:?}");
+            let State::Buy { item, cost, able } = card.state else {
+                panic!("{utility:?}: {:?}", card.state);
+            };
+            assert_eq!(item, Item::Amethyst);
+            assert_eq!(Some((item, cost)), price(Ware::Utility(utility), &bare.kit, &bare.team));
+            assert!(able, "{utility:?}");
+        }
+        // Red, not to be had, with too little amethyst.
+        let poor = black_stall(&four, &bare, &[99, 99, 99, 0]);
+        assert!(poor.shelves[0].iter().all(|card| matches!(card.state, State::Buy { able: false, .. })));
+        // Holding the most of one, its card says so, as the others' do;
+        // a Lucky Box, a button each, only once every button is taken.
+        let mut outfit = Outfit::default();
+        outfit.kit = outfit.kit.holding(Utility::Knight, 1);
+        assert_eq!(offer(Ware::Utility(Utility::Knight), &outfit, &[0, 0, 0, 10]).state, State::Max);
+        outfit.kit = outfit.kit.holding(Utility::LuckyBox, 1);
+        assert!(matches!(offer(Ware::Utility(Utility::LuckyBox), &outfit, &[0, 0, 0, 10]).state, State::Buy { .. }));
+        for _ in 0..3 {
+            outfit.kit = outfit.kit.holding(Utility::LuckyBox, 1);
+        }
+        assert_eq!(offer(Ware::Utility(Utility::LuckyBox), &outfit, &[0, 0, 0, 10]).state, State::Taken);
+        // On Bridge Wars' map, the Black Market's window is this game's
+        // four; with none said, there is nothing to show; and nowhere else
+        // is there one.
+        let town = Venue::Arena(ArenaMap::Town);
+        let stalls = Stalls::default();
+        assert_eq!(stall_of(town, Shop::BlackMarket, &bare, &[0; 4], &stalls, Some(four)), black_stall(&four, &bare, &[0; 4]));
+        assert!(stall_of(town, Shop::BlackMarket, &bare, &[0; 4], &stalls, None).shelves.iter().all(Vec::is_empty));
+        assert!(stall_of(Venue::LastStand, Shop::BlackMarket, &bare, &[0; 4], &stalls, Some(four)).shelves.is_empty());
+        // Every one of the nine has its picture, its name and its line,
+        // short and plain enough for a card, as the other shops' are.
+        for utility in Utility::BLACK {
+            let card = offer(Ware::Utility(utility), &bare, &[0, 0, 0, 10]);
+            let drawn = |words: &str| words.chars().all(roundtown_net::text::allowed);
+            assert!(!card.name.is_empty() && !card.stat.is_empty() && drawn(&card.name) && drawn(&card.stat), "{utility:?}");
+            assert!(!card.name.contains('{') && !card.stat.contains('{'), "{utility:?}: {} / {}", card.name, card.stat);
+            assert!(card.stat.len() <= 16, "{utility:?}: {:?} is a long line for a card", card.stat);
+            assert!(card.name.split(' ').all(|word| word.len() <= 10), "{utility:?}: {:?} will not fit a card", card.name);
         }
     }
 
@@ -1438,9 +1703,14 @@ mod tests {
         assert_eq!(rules::sold_at(Ware::AnchorLaser), Shop::Upgrades);
         // Fortify Anchor, not since 2026-12-11 (`rules::FORTIFY_SOLD`).
         assert!(!rules::FORTIFY_SOLD && !upgrades.iter().flatten().any(|sold| *sold == Ware::FortifyAnchor));
+        // Every one of the nine of before on a shelf of the item shop's, and
+        // none of the Black Market's (since 2026-12-13), sold at its own
+        // stall alone, four a game ([`black_stall`]).
         for utility in Utility::ALL {
-            assert!(items.iter().flatten().any(|ware| *ware == Ware::Utility(utility)), "{utility:?} is not sold");
+            let shelved = items.iter().flatten().any(|ware| *ware == Ware::Utility(utility));
+            assert_eq!(shelved, !utility.black(), "{utility:?}");
         }
+        assert!(shelves(Shop::BlackMarket).is_empty());
         assert_eq!(items[0][..2], [Ware::Bridge, Ware::Utility(Utility::Builder)]);
         for (shop, rows) in [(Shop::Items, &items), (Shop::Upgrades, &upgrades)] {
             for ware in rows.iter().flatten() {
@@ -1656,6 +1926,7 @@ mod tests {
             Stands {
                 items: items.clone(),
                 upgrades: upgrades.clone(),
+                black: Vec::new(),
             },
         );
         for (zone, shop) in [(items[0], Shop::Items), (upgrades[0], Shop::Upgrades)] {
@@ -1701,6 +1972,7 @@ mod tests {
                 Stands {
                     items: vec![zone(5.0)],
                     upgrades: vec![zone(-5.0)],
+                    black: Vec::new(),
                 },
             );
         }
@@ -1730,7 +2002,7 @@ mod tests {
         };
         let open = |fighting: &Fighting, dialog: bool, you, stalls: &Stalls| shop_open(fighting, dialog, you, &shops, stalls);
         assert_eq!(open(&last_stand, false, on(items_at, Venue::LastStand), &stalls), Some((Venue::LastStand, Shop::Items)));
-        assert_eq!(stall_of(Venue::LastStand, Shop::Items, &bare, &[0; 4], &stalls), stalls.items);
+        assert_eq!(stall_of(Venue::LastStand, Shop::Items, &bare, &[0; 4], &stalls, None), stalls.items);
         assert_eq!(open(&last_stand, false, on(upgrades_at, Venue::LastStand), &stalls), None);
         let both = Stalls {
             upgrades: stalls.items.clone(),
@@ -1761,7 +2033,7 @@ mod tests {
         assert_eq!(open(&arena, false, on(items_at, Venue::Arena(roundtown_net::ArenaMap::Town)), &nothing), Some((Venue::Arena(roundtown_net::ArenaMap::Town), Shop::Items)));
         for shop in [Shop::Items, Shop::Upgrades] {
             let held = [3, 2, 1, 0];
-            let own = stall_of(Venue::Arena(roundtown_net::ArenaMap::Town), shop, &bare, &held, &stalls);
+            let own = stall_of(Venue::Arena(roundtown_net::ArenaMap::Town), shop, &bare, &held, &stalls, None);
             assert_eq!(own, bridge_wars_stall(shop, &bare, &held));
             let words = &ui().words.market;
             assert_eq!(&own.title, if shop == Shop::Items { &words.items } else { &words.upgrades });

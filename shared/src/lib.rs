@@ -381,7 +381,16 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// fifth of it or more ([`knock_off::Floe`]), so that every island's ice
 /// after its first turn is other than it was. An app from before would
 /// play every slide after the first break on other ice than the server's.
-pub const PROTOCOL_VERSION: u32 = 35;
+///
+/// 36 since 2026-12-13 (Hajun: "there is also modification to the 2
+/// bridgewars map, and it has a black market stall near the center of the
+/// map ... 4 of these items should be chosen at random on each game with
+/// no separate anouncement"): Bridge Wars' black market and its nine
+/// things ([`Utility::BLACK`]), four of them sold in a game, with all that
+/// each of them newly sends; his amethyst's rates and the pace a bridge
+/// comes down at after dynamite, which both sides count by. An app from
+/// before knows none of the nine and would count a bridge down otherwise.
+pub const PROTOCOL_VERSION: u32 = 36;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -809,6 +818,13 @@ pub fn protocol(app: &mut App) {
         .replicate::<Flattened>()
         .replicate::<Snared>()
         .replicate::<Sentry>()
+        .replicate::<UnitSeen>()
+        .replicate::<Jammed>()
+        // The EMP's rings, who has one round them and since when (the
+        // `emp` lane's, 2026-12-13).
+        .replicate::<bridge_wars::black::emp::EmpRings>()
+        // The Graveyard's rings (the `minions` lane's).
+        .replicate::<bridge_wars::black::graveyard::Graveyards>()
         .replicate::<bridge_wars::Buses>()
         .replicate::<table::Board>();
     // The four games of 2026-11-18 register their own, each in its own
@@ -944,12 +960,17 @@ pub const TOWN_ARRIVAL_RADIUS: f32 = 31.5;
 /// stands, 4.65 m either side of it across the island (a desk lay across
 /// it until then, which shoved whoever arrived to its edge), with the
 /// anchor's slab 5 m toward the town and a low pad, `gen1` to `gen4`, 5 m
-/// the other way. The server, which has no map, goes by this too.
+/// the other way. The server, which has no map, goes by this too. **125 m
+/// out since Hajun's export of 2026-12-13** (Hajun: "i made some change to
+/// pvptownmap like moving the islands a bit closer to center"), each
+/// island and everything on it 5 m nearer the middle, where the middle's
+/// paving was cut back from 76 m out to 72, so that the void between them
+/// is 42.6 m where it was 43.6.
 const TOWN_ISLANDS: [Vec2; 4] = [
-    Vec2::new(0.0, 130.0),
-    Vec2::new(-130.0, 0.0),
-    Vec2::new(0.0, -130.0),
-    Vec2::new(130.0, 0.0),
+    Vec2::new(0.0, 125.0),
+    Vec2::new(-125.0, 0.0),
+    Vec2::new(0.0, -125.0),
+    Vec2::new(125.0, 0.0),
 ];
 
 /// How far from its island's middle everyone on it but the first stands on
@@ -971,12 +992,15 @@ const TOWN_ISLAND_RADIUS: f32 = 10.4;
 /// bedwars)"). As the map of 2026-11-11 has them, each a quarter turn on
 /// from the last about the map's middle (the objects `spawn` to
 /// `spawn.003`); until then, placed one by one, they were (0, 124.92),
-/// (-123.84, 0.03), (-0.16, -124) and (123.83, -0.13).
+/// (-123.84, 0.03), (-0.16, -124) and (123.83, -0.13). 5 m nearer the
+/// middle since Hajun's export of 2026-12-13, with their islands, 124 m
+/// out until then (the one at the game's +Z is the object `spawn.004`
+/// since then, a copy of another island's, where it was `spawn`).
 const TOWN_ANCHORS: [Vec2; ARENA_TEAMS] = [
-    Vec2::new(0.16, 124.0),
-    Vec2::new(-124.0, 0.16),
-    Vec2::new(-0.16, -124.0),
-    Vec2::new(124.0, -0.16),
+    Vec2::new(0.16, 119.0),
+    Vec2::new(-119.0, 0.16),
+    Vec2::new(-0.16, -119.0),
+    Vec2::new(119.0, -0.16),
 ];
 
 /// How far out from its middle an anchor reaches, across the ground, in
@@ -1001,12 +1025,15 @@ pub const ANCHOR_RADIUS: f32 = 0.85;
 /// very middle (`amethystgen.004`), on the island he put in the void where
 /// the pond was ("another island in the middle that will be the 5th
 /// amysyst gen, so u need to bridge to it"). Each pad is 2 m square with
-/// its top [`PAD_TOP`] up.
+/// its top [`PAD_TOP`] up. The teams' four 5 m nearer the middle since
+/// Hajun's export of 2026-12-13, with their islands (135.92 m out until
+/// then; the one at the game's +Z is `gen2.001` since then, where it was
+/// `gen1`); the rest where they were.
 const TOWN_PADS: [Vec2; ARENA_TEAMS] = [
-    Vec2::new(0.16, 135.92),
-    Vec2::new(-135.92, 0.16),
-    Vec2::new(-0.16, -135.92),
-    Vec2::new(135.92, -0.16),
+    Vec2::new(0.16, 130.92),
+    Vec2::new(-130.92, 0.16),
+    Vec2::new(-0.16, -130.92),
+    Vec2::new(130.92, -0.16),
 ];
 const TOWN_SAPPHIRE_PADS: [Vec2; 4] = [
     Vec2::new(88.39, 88.39),
@@ -1022,8 +1049,35 @@ const TOWN_AMETHYST_PADS: [Vec2; 5] = [
     Vec2::ZERO,
 ];
 /// Which of [`TOWN_AMETHYST_PADS`] is the one in the very middle, on the island
-/// in the void, which nobody can walk to until someone has bridged to it.
+/// in the void, which nobody could walk to until someone had bridged to it;
+/// since Hajun's last export of 2026-12-13 (23:59, "ok i lied. noww im not
+/// gonna change pvptownmap again"), a jump from any of the four stone steps
+/// round it ([`TOWN_STEPS`]), which are reached by a bridge, or a bridge
+/// of its own.
 pub const MIDDLE_PAD: usize = 4;
+
+/// The town's four stone steps round the island in the void, one on
+/// each diagonal, by the smaller island out along it
+/// ([`TOWN_SAPPHIRE_PADS`]): the middles of their tops, 0.25 m up, level
+/// with the island's and the path's, 11.3 m from the middle of the map,
+/// as Hajun's export of 00:19 on 2026-12-14 has them (`Circle.020`, one
+/// object of four pieces, the material `stone`; the land's middle, by its
+/// area). His export of 23:59 on 2026-12-13 had them at the road's
+/// height, 0.25 m lower, which he had not meant (Hajun: "oh i didnt mean
+/// for the four stone steps to be low, so i moved it up 0.25m and
+/// reexported it"). Each 9.3 to
+/// 14.25 m out, 45 degrees wide at its inner edge and narrowing to a
+/// point outward, 34.7 m2: a jump from the island, 2.05 m of void at the
+/// least, 7.5 m of it from the step beside it, and some 13.7 m from the
+/// nearest corner of the path round the void, which is a bridge. (His
+/// export of 23:46 had them of the path's `path2` and four stone
+/// platforms more beyond them, gone again at 23:59.)
+const TOWN_STEPS: [Vec2; 4] = [
+    Vec2::new(7.99, 7.99),
+    Vec2::new(-7.99, 7.99),
+    Vec2::new(-7.99, -7.99),
+    Vec2::new(7.99, -7.99),
+];
 
 /// How high a pad's top is, in metres, and how far it reaches from its
 /// middle each way across the ground: a slab 2 m square, 0.25 m over the
@@ -1044,12 +1098,13 @@ const TOWN_SAPPHIRE_RADIUS: f32 = 12.0;
 /// game's `market`, which reads the outlines off the map); the server,
 /// which has no map, takes a purchase only from someone near one of these
 /// ([`bridge_wars::SHOP_SLACK`]). A test in the game keeps them where the
-/// map has them.
+/// map has them. 5 m nearer the middle since Hajun's export of
+/// 2026-12-13, with their islands.
 const TOWN_SHOPS: [Vec2; ARENA_TEAMS] = [
-    Vec2::new(5.0, 130.13),
-    Vec2::new(-130.13, 5.0),
-    Vec2::new(-5.0, -130.13),
-    Vec2::new(130.13, -5.0),
+    Vec2::new(5.0, 125.13),
+    Vec2::new(-125.13, 5.0),
+    Vec2::new(-5.0, -125.13),
+    Vec2::new(125.13, -5.0),
 ];
 
 /// Where each team's upgrade shop is, as [`TOWN_SHOPS`] are: the middle
@@ -1057,10 +1112,10 @@ const TOWN_SHOPS: [Vec2; ARENA_TEAMS] = [
 /// map's `bluemarket`), to the left of whoever arrives there, across the
 /// island's middle from the red one.
 const TOWN_UPGRADE_SHOPS: [Vec2; ARENA_TEAMS] = [
-    Vec2::new(-5.0, 130.13),
-    Vec2::new(-130.13, -5.0),
-    Vec2::new(5.0, -130.13),
-    Vec2::new(130.13, 5.0),
+    Vec2::new(-5.0, 125.13),
+    Vec2::new(-125.13, -5.0),
+    Vec2::new(5.0, -125.13),
+    Vec2::new(125.13, 5.0),
 ];
 
 /// Which of Hajun's maps a game of Bridge Wars is played on (since later
@@ -1075,8 +1130,10 @@ const TOWN_UPGRADE_SHOPS: [Vec2; ARENA_TEAMS] = [
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum ArenaMap {
     /// `pvptownmap.glb`: Round Town's middle in the sky, a void with an
-    /// island in it where its pond was, and four islands 130 m out on
-    /// the axes; the only map until 2026-12-11.
+    /// island in it where its pond was, the path round it four arcs with
+    /// the void between them on the diagonals (since 2026-12-13), and
+    /// four islands 125 m out on the axes (130 until 2026-12-13); the
+    /// only map until 2026-12-11.
     #[default]
     Town,
     /// `pvptownmap2.glb`, Hajun's second (its materials `mars`,
@@ -1184,8 +1241,16 @@ pub struct Layout {
     /// blue one.
     pub shops: [Vec2; ARENA_TEAMS],
     pub upgrade_shops: [Vec2; ARENA_TEAMS],
+    /// Where the Black Market is (since 2026-12-13; Hajun: "the 2
+    /// bridgewars map ... has a black market stall near the center of the
+    /// map"): the middle of the outline in front of its black-roofed stand,
+    /// `BlackMarketActivation` in his model, one to a map
+    /// ([`bridge_wars::Shop::BlackMarket`]).
+    pub black_market: Vec2,
     /// How far the middle of the map reaches from its middle: the town's
-    /// paving, 74 m for a zombie; Mars's island under the dome.
+    /// paving, 70 m for a zombie (74 until Hajun's export of 2026-12-13,
+    /// which cut it back from 76 m out to 72); Mars's island under the
+    /// dome.
     pub middle_radius: f32,
     /// The middles of the four landings with a rock on each that lie
     /// between the middle of the map and each of the smaller islands, by
@@ -1194,21 +1259,34 @@ pub struct Layout {
     /// the island under the dome and 25 from its smaller island
     /// (`nav::Region::Stone`). None on the town's map.
     pub stones: &'static [Vec2],
+    /// The middles of the stone steps round the island in the void, by the
+    /// smaller island out along each, where a map has them
+    /// (`nav::Region::Step`): the town's four since Hajun's last export of
+    /// 2026-12-13 ([`TOWN_STEPS`]), each a jump from the island and a
+    /// bridge from the path round the void; none on Mars.
+    pub steps: &'static [Vec2],
     /// How far from the middle of the map the zombies of the middle come
     /// up, where they come up there: the path round the void, on the
-    /// town's; on Mars, none, which has them on its landings.
+    /// town's, between its rim and its inner ring of benches since its
+    /// arcs of 2026-12-13 ([`bridge_wars::TOWN_ZOMBIE_RING`]); on Mars,
+    /// none, which has them on its landings.
     pub middle_ring: Option<f32>,
     /// Whether the town's buses drive round it: the town's alone, which
     /// has its ring of roads.
     pub buses: bool,
     /// How far out from its middle its grid reaches, each way, in metres
-    /// (`nav`): past its land's far edges, 140.4 m out on the town's map
-    /// and 77.1 on Mars (67.1 until Hajun's export of 2026-12-12).
+    /// (`nav`): past its land's far edges, 135.4 m out on the town's map
+    /// (140.4 until Hajun's export of 2026-12-13) and 77.1 on Mars (67.1
+    /// until Hajun's export of 2026-12-12).
     pub reach: f32,
 }
 
 impl Layout {
-    /// `pvptownmap.glb`'s, as it was the only map's until 2026-12-11.
+    /// `pvptownmap.glb`'s, as it was the only map's until 2026-12-11; as
+    /// Hajun's export of 2026-12-13 has it, its teams' islands 125 m out
+    /// (130 until then), the middle's paving 72 m out (76), and the path
+    /// round the void four arcs, one toward each team's island, with the
+    /// void between them on the diagonals.
     pub const TOWN: Layout = Layout {
         map: ArenaMap::Town,
         islands: TOWN_ISLANDS,
@@ -1222,11 +1300,18 @@ impl Layout {
         landings: None,
         shops: TOWN_SHOPS,
         upgrade_shops: TOWN_UPGRADE_SHOPS,
-        middle_radius: 74.0,
+        // On the island in the void, beside its amethyst pad, as Hajun's
+        // last export of 2026-12-13 (23:59; and his export of 23:46) has
+        // it, 0.6 m on from where his export of 18:00 had it, (3.407,
+        // 1.564), the island reaching 7.2 m out where it reached 6 (a test in
+        // the game reads it).
+        black_market: Vec2::new(3.972, 1.839),
+        middle_radius: bridge_wars::TOWN_RADIUS,
         stones: &[],
-        middle_ring: Some(TOWN_ARRIVAL_RADIUS),
+        steps: &TOWN_STEPS,
+        middle_ring: Some(bridge_wars::TOWN_ZOMBIE_RING),
         buses: true,
-        reach: 141.0,
+        reach: 136.0,
     };
 
     /// `pvptownmap2.glb`'s (since later on 2026-12-11), as its model has
@@ -1295,6 +1380,9 @@ impl Layout {
             Vec2::new(63.132, 70.195),
             Vec2::new(-70.195, 63.132),
         ],
+        // In the middle, under the dome, as Hajun's export of 2026-12-13
+        // has it (a test in the game reads it).
+        black_market: Vec2::new(-6.456, 4.792),
         middle_radius: 14.2,
         stones: &[
             Vec2::new(-27.584, 0.339),
@@ -1302,6 +1390,7 @@ impl Layout {
             Vec2::new(27.161, -0.084),
             Vec2::new(0.339, 27.584),
         ],
+        steps: &[],
         middle_ring: None,
         buses: false,
         reach: 82.0,
@@ -1489,13 +1578,61 @@ pub enum Utility {
     /// ... similar ux as trap, where u throw and it lands; after it lands,
     /// it stays there forever until its broken - every 1.5s, 8 dmg -
     /// ignores invisible players, no knockback - similar attack style as
-    /// anchor's laser"). The last of the kinds, so that the rest are sent
-    /// as they were.
+    /// anchor's laser").
     Sentry,
+    // The Black Market's nine (since 2026-12-13; Hajun: "black market
+    // item - 4 of these items should be chosen at random on each game with
+    // no separate anouncement"), sold at the black stall alone, for
+    // amethyst, four of them a game ([`bridge_wars::black`]). After the
+    // kinds there were, in the order of his sheet.
+    /// Aimed as a stick of dynamite is: you leap to where it comes down,
+    /// and every enemy round it lies flat (Hajun: "similar to brawlstar el
+    /// primo's flying elbow drop"; [`bridge_wars::black::slam`]).
+    Slam,
+    /// Pressed: a small car of yours to drive and blow up (Hajun's
+    /// `rcbombcar.blend`; [`bridge_wars::black::rc`]).
+    RcBomb,
+    /// Aimed as a fireball is: the first enemy it meets sleeps
+    /// ([`bridge_wars::black::dart`]).
+    Dart,
+    /// Pressed: a ring round you that turns another team's sentries,
+    /// lasers and traps off ([`bridge_wars::black::emp`]).
+    Emp,
+    /// Aimed as a stick of dynamite is: four zombies of yours rise where it
+    /// lands (Clash of Clans' graveyard spell;
+    /// [`bridge_wars::black::graveyard`]).
+    Graveyard,
+    /// Pressed: a copy of you that fights beside you for a minute
+    /// ([`bridge_wars::black::knight`]).
+    Knight,
+    /// Drunk as a potion is: twice as big for ten seconds
+    /// ([`bridge_wars::black::giant`]).
+    Giant,
+    /// Pressed: one of the other eight, thrown. Each takes a button of its
+    /// own (Hajun: "each fills up 1 inventory slot rather than stacking";
+    /// [`bridge_wars::black::lucky`]).
+    LuckyBox,
+    /// Pressed: your teammate pulled to you through the air (Overwatch's
+    /// Lifeweaver; [`bridge_wars::black::grip`]).
+    Grip,
+}
+
+/// How something on a button is used ([`Utility::handling`]): held and
+/// dragged to aim, and let go; pressed, and drunk over
+/// [`bridge_wars::DRINK_SECS`]; or pressed, and used at the press (since
+/// 2026-12-13, the Black Market's EMP, Knight and the rest: aimed or
+/// drunk was all there was until then).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Handling {
+    Aimed,
+    Drunk,
+    Pressed,
 }
 
 impl Utility {
-    pub const ALL: [Utility; 9] = [
+    /// Every kind there is, those of the shops on the islands first, then
+    /// the Black Market's ([`Utility::BLACK`]).
+    pub const ALL: [Utility; 18] = [
         Utility::Fireball,
         Utility::Builder,
         Utility::Speed,
@@ -1505,26 +1642,115 @@ impl Utility {
         Utility::Leap,
         Utility::Snare,
         Utility::Sentry,
+        Utility::Slam,
+        Utility::RcBomb,
+        Utility::Dart,
+        Utility::Emp,
+        Utility::Graveyard,
+        Utility::Knight,
+        Utility::Giant,
+        Utility::LuckyBox,
+        Utility::Grip,
     ];
+
+    /// The nine the black stall sells (since 2026-12-13), in Hajun's
+    /// sheet's order: four of them a game ([`bridge_wars::black::stock`]).
+    pub const BLACK: [Utility; 9] = [
+        Utility::Slam,
+        Utility::RcBomb,
+        Utility::Dart,
+        Utility::Emp,
+        Utility::Graveyard,
+        Utility::Knight,
+        Utility::Giant,
+        Utility::LuckyBox,
+        Utility::Grip,
+    ];
+
+    /// The first four of [`Utility::BLACK`]: what a stall is said to sell
+    /// where there is no stock to say (never, in a game of Bridge Wars,
+    /// which throws its own as it is made).
+    pub const BLACK_FIRST: [Utility; 4] = [Utility::Slam, Utility::RcBomb, Utility::Dart, Utility::Emp];
+
+    /// Whether it is one of the Black Market's nine, sold at its stall
+    /// alone ([`bridge_wars::Shop::BlackMarket`]).
+    pub const fn black(self) -> bool {
+        matches!(
+            self,
+            Utility::Slam
+                | Utility::RcBomb
+                | Utility::Dart
+                | Utility::Emp
+                | Utility::Graveyard
+                | Utility::Knight
+                | Utility::Giant
+                | Utility::LuckyBox
+                | Utility::Grip
+        )
+    }
+
+    /// How it is used: aimed, drunk, or pressed. Each kind on a line of its
+    /// own (the integrator's, 2026-12-13, `specs/1213/ITEMS.md`'s table, for
+    /// the Black Market's nine).
+    pub const fn handling(self) -> Handling {
+        match self {
+            Utility::Fireball => Handling::Aimed,
+            Utility::Builder => Handling::Aimed,
+            Utility::Speed => Handling::Drunk,
+            Utility::Invisibility => Handling::Drunk,
+            Utility::Healing => Handling::Drunk,
+            Utility::Dynamite => Handling::Aimed,
+            Utility::Leap => Handling::Drunk,
+            Utility::Snare => Handling::Aimed,
+            Utility::Sentry => Handling::Aimed,
+            // Ground Slam: "similar ui to dynamite where its a arched line
+            // + circular radius".
+            Utility::Slam => Handling::Aimed,
+            // RC Bomb: "you tap it and it spawns the rcbombcar".
+            Utility::RcBomb => Handling::Pressed,
+            // Sleep Dart: "A long narrow band similar to fireball".
+            Utility::Dart => Handling::Aimed,
+            // EMP: "on tap".
+            Utility::Emp => Handling::Pressed,
+            // Graveyard: "similar drag ui as dynamite".
+            Utility::Graveyard => Handling::Aimed,
+            // Knight: "on tap".
+            Utility::Knight => Handling::Pressed,
+            // Giant Potion: "similar tap/drink ui as potion".
+            Utility::Giant => Handling::Drunk,
+            // Lucky Box: "on tap".
+            Utility::LuckyBox => Handling::Pressed,
+            // Life Grip: pressed (the integrator's).
+            Utility::Grip => Handling::Pressed,
+        }
+    }
 
     /// Whether it is aimed, by holding its button and dragging, rather
     /// than pressed.
     pub const fn aimed(self) -> bool {
-        matches!(self, Utility::Fireball | Utility::Builder | Utility::Dynamite | Utility::Snare | Utility::Sentry)
+        matches!(self.handling(), Handling::Aimed)
     }
 
     /// Whether it takes [`bridge_wars::DRINK_SECS`] to drink before it
     /// does anything: every potion (the healing one too since Hajun's
     /// file of 2026-11-12, "after drinking time 1.6s, speed reduct, same
-    /// as speed potion").
+    /// as speed potion"), and the Giant Potion.
     pub const fn drunk(self) -> bool {
-        !self.aimed()
+        matches!(self.handling(), Handling::Drunk)
     }
 
-    /// Whether what it does lasts a while once it is drunk, with the time
-    /// left written over the button.
+    /// Whether it is used at the press, neither aimed nor drunk (since
+    /// 2026-12-13).
+    pub const fn pressed(self) -> bool {
+        matches!(self.handling(), Handling::Pressed)
+    }
+
+    /// Whether what it does lasts a while once it is used, with the time
+    /// left written over the button ([`Kit::lasts_until`]): the speed,
+    /// invisibility and leap potions; the Giant Potion; and the Knight,
+    /// while it lives (since 2026-12-13).
     pub const fn lasts(self) -> bool {
-        matches!(self, Utility::Speed | Utility::Invisibility | Utility::Leap)
+        matches!(self, Utility::Speed | Utility::Invisibility | Utility::Leap | Utility::Giant | Utility::Knight)
     }
 }
 
@@ -1555,13 +1781,50 @@ pub struct Kit {
     /// Until when they jump higher, for having drunk the leap potion
     /// (since 2026-11-14): sent after the rest.
     pub leap_until: u16,
+    /// Until when they are a giant, for having drunk the Giant Potion
+    /// (since 2026-12-13, the Black Market's; [`Kit::giant`]): set as it
+    /// is drunk ([`bridge_wars::Outfits::drink`]); what being one does is
+    /// [`bridge_wars::black::giant`]'s.
+    pub giant_until: u16,
+    /// Until when their Knight lives (since 2026-12-13, the Black
+    /// Market's; [`Kit::knighted`]): set as it comes and cleared as it
+    /// dies, by [`bridge_wars::black::knight`]; while it is not yet past,
+    /// the Knight's button shows its seconds and does nothing.
+    pub knight_until: u16,
 }
 
 impl Kit {
     /// Which button `utility` is on, if any: with some of it, or with none
-    /// left and what was drunk from it still lasting.
+    /// left and what was drunk from it still lasting. The first of them,
+    /// for a kind that takes a button to each one held, the Lucky Box
+    /// ([`Kit::stacks`]).
     pub fn slot_of(&self, utility: Utility) -> Option<usize> {
         self.slots.iter().position(|slot| slot.is_some_and(|stack| stack.utility == utility))
+    }
+
+    /// Whether every one of `utility` held takes a button of its own,
+    /// however many there are: the Lucky Box (since 2026-12-13; Hajun:
+    /// "each fills up 1 inventory slot rather than stacking"). Any other
+    /// kind is one stack on one button.
+    pub const fn stacks_apart(utility: Utility) -> bool {
+        matches!(utility, Utility::LuckyBox)
+    }
+
+    /// The buttons `utility` is on, in order: one at the most for every
+    /// kind but the Lucky Box, which may be on several.
+    pub fn stacks(&self, utility: Utility) -> impl Iterator<Item = usize> + '_ {
+        (0..UTILITY_SLOTS).filter(move |&slot| self.slots[slot].is_some_and(|stack| stack.utility == utility))
+    }
+
+    /// The button one more `utility` would go onto, if there is one: the
+    /// button that kind is on, or the first empty one; for a Lucky Box
+    /// always the first empty one. Whether there is room on it for one
+    /// more is the shop's to say ([`bridge_wars::most_held`]).
+    pub fn slot_for(&self, utility: Utility) -> Option<usize> {
+        if Self::stacks_apart(utility) {
+            return self.free_slot();
+        }
+        self.slot_of(utility).or(self.free_slot())
     }
 
     /// The first button with nothing on it: where a new kind of thing
@@ -1570,9 +1833,13 @@ impl Kit {
         self.slots.iter().position(Option::is_none)
     }
 
-    /// How many of `utility` they have.
+    /// How many of `utility` they have, on every button it is on.
     pub fn held(&self, utility: Utility) -> u8 {
-        self.slot_of(utility).and_then(|slot| self.slots[slot]).map_or(0, |stack| stack.count)
+        self.slots
+            .iter()
+            .flatten()
+            .filter(|stack| stack.utility == utility)
+            .fold(0u8, |held, stack| held.saturating_add(stack.count))
     }
 
     /// The first potion they have one of, button by button.
@@ -1582,14 +1849,14 @@ impl Kit {
 
     /// This kit with `count` of `utility` on the button that kind is on,
     /// or, with none, on the first empty one; as it is, with every button
-    /// taken by other kinds.
+    /// taken by other kinds. A Lucky Box goes onto an empty button each
+    /// time ([`Kit::slot_for`]).
     pub fn holding(mut self, utility: Utility, count: u8) -> Self {
-        if let Some(slot) = self.slot_of(utility).or(self.free_slot()) {
+        if let Some(slot) = self.slot_for(utility) {
             self.slots[slot] = Some(Stack { utility, count });
         }
         self
     }
-
 
     /// Whether they are running fast, `elapsed` seconds into the fight.
     pub fn fast(&self, elapsed: f32) -> bool {
@@ -1606,13 +1873,28 @@ impl Kit {
         f32::from(self.leap_until) > elapsed
     }
 
+    /// Whether they are a giant then, for the Giant Potion (since
+    /// 2026-12-13).
+    pub fn giant(&self, elapsed: f32) -> bool {
+        f32::from(self.giant_until) > elapsed
+    }
+
+    /// Whether their Knight lives then (since 2026-12-13): its button does
+    /// nothing meanwhile.
+    pub fn knighted(&self, elapsed: f32) -> bool {
+        f32::from(self.knight_until) > elapsed
+    }
+
     /// Until when, in whole seconds into the fight, what was drunk of
-    /// `potion` lasts: 0 for one that is over, or that does not last.
+    /// `potion` lasts, or the Knight lives: 0 for one that is over, or
+    /// that does not last.
     pub fn lasts_until(&self, potion: Utility) -> u16 {
         match potion {
             Utility::Speed => self.fast_until,
             Utility::Invisibility => self.unseen_until,
             Utility::Leap => self.leap_until,
+            Utility::Giant => self.giant_until,
+            Utility::Knight => self.knight_until,
             _ => 0,
         }
     }
@@ -1689,7 +1971,16 @@ pub mod bridge_wars {
         ARENA_SEATS, ARENA_TEAMS, ArenaMap, Item, Kit, Layout, PAD_HALF, PAD_TOP, Purse, Quat, Stack, TAU, Upgrades, Utility,
         Vec2, Vec3, Ware, arena_team,
     };
+    pub mod down;
+    pub mod jams;
+    pub mod units;
+    pub use down::{Down, Lying};
     use serde::{Deserialize, Serialize};
+
+    // The Black Market (since 2026-12-13): its stall's four a game, and the
+    // rules of each of the nine things it sells, a file to each
+    // (`shared/src/bridge_wars/black/`).
+    pub mod black;
 
     /// How long the waiting room waits for someone else to join before the
     /// computer fills the seats left, in seconds, counted from the last to
@@ -1996,8 +2287,10 @@ pub mod bridge_wars {
     /// interval)", "Gold: baserate = 1 per ~7.5sec (+-1 sec variable
     /// interval)", "Sapphire: base rate = 1 per 30 s (Tier I) ... Tier2 =
     /// 1per23s, Tier3 = 1per 12s", "Amethyst: base rate = 1 per 60 s (Tier
-    /// I) ... Tier2 = 1 per 40s, Tier3 = 1 per 25s": 40, 30 and 20 until
-    /// 2026-11-12).
+    /// I) ... Tier2 = 1 per 45s, Tier3 = 1 per 30s": 40, 30 and 20 until
+    /// 2026-11-12, and Tier II and III 40 and 25 until 2026-12-13, Hajun:
+    /// "i made some slight adjustment to amethyst generator rates per
+    /// level ... in bridgewarsgameevent.md").
     pub fn interval(item: Item, tier: u8) -> (f32, f32) {
         match (item, tier) {
             (Item::Silver, _) => (2.0, 0.5),
@@ -2006,8 +2299,8 @@ pub mod bridge_wars {
             (Item::Sapphire, 2) => (23.0, 0.0),
             (Item::Sapphire, _) => (12.0, 0.0),
             (Item::Amethyst, 0 | 1) => (60.0, 0.0),
-            (Item::Amethyst, 2) => (40.0, 0.0),
-            (Item::Amethyst, _) => (25.0, 0.0),
+            (Item::Amethyst, 2) => (45.0, 0.0),
+            (Item::Amethyst, _) => (30.0, 0.0),
         }
     }
 
@@ -2690,17 +2983,23 @@ pub mod bridge_wars {
 
     // ------------------------------------------------------------ the shop
 
-    /// Which of an island's two shops: the item shop at its red stand, or
-    /// the upgrade shop at its blue one.
+    /// Which shop: an island's item shop at its red stand, or its upgrade
+    /// shop at its blue one; or, since 2026-12-13, the Black Market, the
+    /// one black stall near the middle of the map ([`Layout::black_market`];
+    /// Hajun: "it has a black market stall near the center of the map. they
+    /// should contain these items"), which sells four of the nine things
+    /// of [`Utility::BLACK`] a game, for amethyst ([`black::stock`]).
     #[derive(Clone, Copy, PartialEq, Eq, Debug)]
     pub enum Shop {
         Items,
         Upgrades,
+        BlackMarket,
     }
 
-    /// Which shop sells `ware`.
+    /// Which shop sells `ware`: the Black Market's nine at its stall alone.
     pub fn sold_at(ware: Ware) -> Shop {
         match ware {
+            Ware::Utility(utility) if utility.black() => Shop::BlackMarket,
             Ware::Bridge | Ware::Sword(_) | Ware::Shield(_) | Ware::Utility(_) | Ware::Compass => Shop::Items,
             Ware::Forge
             | Ware::StrongerSwords
@@ -2856,6 +3155,25 @@ pub mod bridge_wars {
             .map(|(seat, _)| *seat)
     }
 
+    /// Whom an anchor's laser shoots next, of `standing` and of the units
+    /// `marks` (since 2026-12-13, for the Black Market): the nearer of the
+    /// player [`laser_target`] finds and the nearest unit of another team
+    /// within the same reach and height.
+    pub fn laser_aim(layout: &Layout, team: usize, standing: &[(usize, Vec3)], marks: &[units::Mark]) -> Option<units::Target> {
+        let anchor = layout.anchors[team % ARENA_TEAMS];
+        let seat = laser_target(layout, team, standing).map(|seat| {
+            let at = standing.iter().find(|(other, _)| *other == seat).map_or(Vec3::ZERO, |(_, at)| *at);
+            (seat, Vec2::new(at.x, at.z).distance_squared(anchor))
+        });
+        let unit = units::nearest_mark(marks, team as u8, anchor, PAD_TOP, LASER_REACH, LASER_HIGH);
+        match (seat, unit) {
+            (Some((seat, near)), Some((unit, far))) => Some(if far < near { units::Target::Unit(unit) } else { units::Target::Seat(seat) }),
+            (Some((seat, _)), None) => Some(units::Target::Seat(seat)),
+            (None, Some((unit, _))) => Some(units::Target::Unit(unit)),
+            (None, None) => None,
+        }
+    }
+
     /// What a laser has done in a frame: `team`'s anchor shot whoever is
     /// in `seat`, for `damage` before their shield.
     #[derive(Clone, Copy, PartialEq, Debug)]
@@ -2863,6 +3181,14 @@ pub mod bridge_wars {
         pub team: u8,
         pub seat: usize,
         pub damage: f32,
+    }
+
+    /// What the lasers have done in a frame ([`Wards::shoot_with`], since
+    /// 2026-12-13): their shots at players, and at units.
+    #[derive(Clone, PartialEq, Debug, Default)]
+    pub struct Zaps {
+        pub seats: Vec<Zap>,
+        pub units: Vec<units::UnitZap>,
     }
 
     /// What keeps each team's anchor, beside its health, by team (since
@@ -2933,24 +3259,58 @@ pub mod bridge_wars {
             teams: &[Upgrades; ARENA_TEAMS],
             standing: &[(usize, Vec3)],
         ) -> Vec<Zap> {
-            let mut zaps = Vec::new();
+            self.shoot_with(layout, dt, anchors, teams, standing, &[], &jams::Jams::default()).seats
+        }
+
+        /// The lasers as [`Wards::shoot`] has them, at the units `marks`
+        /// too, the nearer of a player and a unit ([`laser_aim`]); and a
+        /// laser that `jams` has off shoots nobody and saves no shot up,
+        /// waiting [`jams::JAM_WAKES`] once it is on again (since
+        /// 2026-12-13).
+        #[allow(clippy::too_many_arguments)]
+        pub fn shoot_with(
+            &mut self,
+            layout: &Layout,
+            dt: f32,
+            anchors: &[f32; ARENA_TEAMS],
+            teams: &[Upgrades; ARENA_TEAMS],
+            standing: &[(usize, Vec3)],
+            marks: &[units::Mark],
+            jams: &jams::Jams,
+        ) -> Zaps {
+            let mut zaps = Zaps::default();
             for team in 0..ARENA_TEAMS {
                 let damage = laser_damage(&teams[team]);
                 if damage <= 0.0 || anchors[team] <= 0.0 {
                     self.laser_in[team] = 0.0;
                     continue;
                 }
+                if jams.laser_off(team as u8) {
+                    self.laser_in[team] = self.laser_in[team].max(jams::JAM_WAKES);
+                    continue;
+                }
                 self.laser_in[team] = (self.laser_in[team] - dt).max(0.0);
                 if self.laser_in[team] > 0.0 {
                     continue;
                 }
-                if let Some(seat) = laser_target(layout, team, standing) {
-                    self.laser_in[team] = LASER_EVERY;
-                    zaps.push(Zap {
-                        team: team as u8,
-                        seat,
-                        damage,
-                    });
+                match laser_aim(layout, team, standing, marks) {
+                    Some(units::Target::Seat(seat)) => {
+                        self.laser_in[team] = LASER_EVERY;
+                        zaps.seats.push(Zap {
+                            team: team as u8,
+                            seat,
+                            damage,
+                        });
+                    }
+                    Some(units::Target::Unit(unit)) => {
+                        self.laser_in[team] = LASER_EVERY;
+                        zaps.units.push(units::UnitZap {
+                            team: team as u8,
+                            unit,
+                            damage,
+                        });
+                    }
+                    None => {}
                 }
             }
             zaps
@@ -2964,10 +3324,32 @@ pub mod bridge_wars {
     /// stack up to 3 times", ten of one person's lying at once,
     /// [`SNARES_EACH`]), three sentries (Hajun, 2026-12-12: "can stack up
     /// to 3 times", ten standing, [`SENTRIES_EACH`]), and nine of anything
-    /// else (mine: one figure in the button's corner).
+    /// else (mine: one figure in the button's corner). The Black Market's
+    /// nine, each on a line of its own, as Hajun's sheet has them ("max
+    /// stack"); the Lucky Box one to a button, and any number of buttons
+    /// ("no max buy, but each fills up 1 inventory slot rather than
+    /// stacking": [`Kit::stacks_apart`]).
     pub const fn most_held(utility: Utility) -> u8 {
         match utility {
             Utility::Fireball | Utility::Dynamite | Utility::Snare | Utility::Sentry => 3,
+            // Ground Slam: "max stack 2".
+            Utility::Slam => 2,
+            // RC Bomb: "max stack 1".
+            Utility::RcBomb => 1,
+            // Sleep Dart: "max stack 3".
+            Utility::Dart => 3,
+            // EMP: "max stack 3".
+            Utility::Emp => 3,
+            // Graveyard: "max stack 2".
+            Utility::Graveyard => 2,
+            // Knight: "max stack 1".
+            Utility::Knight => 1,
+            // Giant Potion: "max stack 1".
+            Utility::Giant => 1,
+            // Lucky Box: one to a button.
+            Utility::LuckyBox => 1,
+            // Life Grip: "max stack 2".
+            Utility::Grip => 2,
             _ => 9,
         }
     }
@@ -3049,10 +3431,11 @@ pub mod bridge_wars {
             Ware::Shield(1) if kit.shield < 1 => Some((Item::Silver, 24)),
             Ware::Shield(2) if kit.shield < 2 => Some((Item::Gold, 12)),
             Ware::Shield(3) if kit.shield < 3 => Some((Item::Amethyst, 6)),
+            // (A Lucky Box onto an empty button, always: [`Kit::slot_for`].)
             Ware::Utility(utility)
-                if match kit.slot_of(utility) {
-                    Some(_) => kit.held(utility) < most_held(utility),
-                    None => kit.free_slot().is_some(),
+                if match kit.slot_for(utility) {
+                    Some(slot) => kit.slots[slot].map_or(0, |stack| stack.count) < most_held(utility),
+                    None => false,
                 } =>
             {
                 Some(match utility {
@@ -3076,6 +3459,26 @@ pub mod bridge_wars {
                     Utility::Snare => (Item::Amethyst, 1),
                     // Since 2026-12-12 (Hajun: "Sentry: 6 Gold").
                     Utility::Sentry => (Item::Gold, 6),
+                    // The Black Market's (since 2026-12-13), each "cost: N
+                    // amethyst" in Hajun's sheet.
+                    // Ground Slam: "cost: 2 amethyst".
+                    Utility::Slam => (Item::Amethyst, 2),
+                    // RC Bomb: "cost: 3 amethyst".
+                    Utility::RcBomb => (Item::Amethyst, 3),
+                    // Sleep Dart: "cost: 1 amethyst".
+                    Utility::Dart => (Item::Amethyst, 1),
+                    // EMP: "cost: 2 amethyst".
+                    Utility::Emp => (Item::Amethyst, 2),
+                    // Graveyard: "cost: 3 amethyst".
+                    Utility::Graveyard => (Item::Amethyst, 3),
+                    // Knight: "cost: 3 amethyst".
+                    Utility::Knight => (Item::Amethyst, 3),
+                    // Giant Potion: "cost: 2 amethyst".
+                    Utility::Giant => (Item::Amethyst, 2),
+                    // Lucky Box: "cost: 2 amethyst".
+                    Utility::LuckyBox => (Item::Amethyst, 2),
+                    // Life Grip: "cost: 1 amethyst".
+                    Utility::Grip => (Item::Amethyst, 1),
                 })
             }
             Ware::Forge => step(&[2, 4, 6, 8], team.forge),
@@ -3117,9 +3520,10 @@ pub mod bridge_wars {
             Ware::Sword(tier) => kit.sword = tier,
             Ware::Shield(tier) => kit.shield = tier,
             Ware::Utility(utility) => {
-                // Onto the button its kind is on, or the first empty one:
-                // the price was only there with one of the two.
-                if let Some(slot) = kit.slot_of(utility).or(kit.free_slot()) {
+                // Onto the button its kind is on, or the first empty one
+                // (a Lucky Box always the first empty one): the price was
+                // only there with one of the two.
+                if let Some(slot) = kit.slot_for(utility) {
                     kit.slots[slot].get_or_insert(Stack { utility, count: 0 }).count += 1;
                 }
             }
@@ -3381,17 +3785,30 @@ pub mod bridge_wars {
     /// And from 27 m on it gains two metres on a runner every second: 60
     /// m and more from the land, beside the hole, half a second is too
     /// long to take, and 85 m from it nobody gets there.
-    pub const CASCADE_WAIT: f32 = 0.6;
-    pub const CASCADE_SPEED: f32 = 6.0;
+    ///
+    /// Since 2026-12-13 it is quicker on every count, as Hajun's sheet
+    /// has it (`bridgewarsgameevent.md`, the Dynamite: "the first plank
+    /// 0.2s after the blast, then along the bridge starting at 8m per
+    /// second and speeding up by 2m per second every second up to 16m per
+    /// second (a run is 10)"; 0.6 s, 6 and 12 until then). So it is at a
+    /// run's pace a second on, 9 m from the hole, and at its fastest, 1.6
+    /// times a run, four seconds on, 48 m from it. Whoever stands beside
+    /// the hole and sets off at once is off with a quarter of a second in
+    /// hand if the shore is 20 m off, barely at 30, and not at all at 40,
+    /// which a bridge from an island to the middle is; from half way
+    /// along such a bridge, toward its far end, there is a second and a
+    /// half to set off in. A body carrying a plank gets off nothing.
+    pub const CASCADE_WAIT: f32 = 0.2;
+    pub const CASCADE_SPEED: f32 = 8.0;
     pub const CASCADE_QUICKENS: f32 = 2.0;
-    pub const CASCADE_TOP: f32 = 12.0;
+    pub const CASCADE_TOP: f32 = 16.0;
     pub const CASCADE_JOIN: f32 = 0.3;
     /// The longest after a blast any plank of its bridge falls, in
     /// seconds: whatever is further from the hole than the falling gets
     /// in this long goes with it then, all together. A time is sent in
     /// thousandths of a second in a `u16` ([`super::Blasted::later`]),
     /// which holds 65 of them; and no bridge anyone has built is as long
-    /// as this is at the falling's pace, 700 m.
+    /// as this is at the falling's pace, 940 m.
     pub const CASCADE_LONGEST: f32 = 60.0;
 
     /// How long after a blast the plank whose middle is `far` metres
@@ -3847,6 +4264,13 @@ pub mod bridge_wars {
         /// `None` for anyone else. `ground` says how high the ground is at
         /// a place, if there is any.
         pub fn step(&mut self, dt: f32, feet: &[Option<Vec3>], ground: &dyn Fn(Vec2) -> Option<f32>) -> Snapped {
+            self.step_with(dt, feet, &jams::Jams::default(), ground)
+        }
+
+        /// The traps as [`Snares::step`] has them; and one that `jams` has
+        /// off holds nobody who walks onto it and is not used up (since
+        /// 2026-12-13).
+        pub fn step_with(&mut self, dt: f32, feet: &[Option<Vec3>], jams: &jams::Jams, ground: &dyn Fn(Vec2) -> Option<f32>) -> Snapped {
             let mut snapped = Snapped::default();
             let seats = feet.len().min(ARENA_SEATS);
             if self.held.len() < seats {
@@ -3932,7 +4356,10 @@ pub mod bridge_wars {
                 }
                 let from = before.unwrap_or(now);
                 let team = arena_team(seat);
-                let stepped = self.laid.iter().position(|snare| snare.armed() && snare.team() != team && trodden(snare.at(), from, now));
+                let stepped = self
+                    .laid
+                    .iter()
+                    .position(|snare| snare.armed() && snare.team() != team && trodden(snare.at(), from, now) && !jams.snare_off(snare.id));
                 let Some(index) = stepped else {
                     continue;
                 };
@@ -4076,6 +4503,8 @@ pub mod bridge_wars {
         pub landed: Vec<u32>,
         pub shots: Vec<SentryShot>,
         pub gone: Vec<(u32, SentryEnd)>,
+        /// Its shots at units (since 2026-12-13, [`Sentries::step_with`]).
+        pub at_units: Vec<units::UnitShot>,
     }
 
     /// Whoever of another team than `team`'s a sentry standing at `at`
@@ -4096,6 +4525,25 @@ pub mod bridge_wars {
             })
             .min_by(|a, b| far(a.1).total_cmp(&far(b.1)))
             .map(|(seat, _)| *seat)
+    }
+
+    /// Whom a sentry standing at `at` shoots next, of `standing` and of the
+    /// units `marks` (since 2026-12-13, for the Black Market): the nearer
+    /// of the player [`sentry_target`] finds and the nearest unit of another
+    /// team within the same reach and height.
+    pub fn sentry_aim(at: Vec3, team: u8, standing: &[(usize, Vec3)], marks: &[units::Mark]) -> Option<units::Target> {
+        let foot = Vec2::new(at.x, at.z);
+        let seat = sentry_target(at, team, standing).map(|seat| {
+            let feet = standing.iter().find(|(other, _)| *other == seat).map_or(at, |(_, feet)| *feet);
+            (seat, Vec2::new(feet.x, feet.z).distance_squared(foot))
+        });
+        let unit = units::nearest_mark(marks, team, foot, at.y, SENTRY_REACH, SENTRY_HIGH);
+        match (seat, unit) {
+            (Some((seat, near)), Some((unit, far))) => Some(if far < near { units::Target::Unit(unit) } else { units::Target::Seat(seat) }),
+            (Some((seat, _)), None) => Some(units::Target::Seat(seat)),
+            (None, Some((unit, _))) => Some(units::Target::Unit(unit)),
+            (None, None) => None,
+        }
     }
 
     /// Every sentry of a game, with the rules of them (since 2026-12-12;
@@ -4209,6 +4657,22 @@ pub mod bridge_wars {
         /// falling. `ground` says how high the ground is at a place, if
         /// there is any.
         pub fn step(&mut self, dt: f32, standing: &[(usize, Vec3)], ground: &dyn Fn(Vec2) -> Option<f32>) -> Volley {
+            self.step_with(dt, standing, &[], &jams::Jams::default(), ground)
+        }
+
+        /// The sentries as [`Sentries::step`] has them, shooting at the
+        /// units `marks` too, the nearer of a player and a unit
+        /// ([`sentry_aim`], [`Volley::at_units`]); and one that `jams` has
+        /// off shoots nobody and saves no shot up, waiting
+        /// [`jams::JAM_WAKES`] once it is on again (since 2026-12-13).
+        pub fn step_with(
+            &mut self,
+            dt: f32,
+            standing: &[(usize, Vec3)],
+            marks: &[units::Mark],
+            jams: &jams::Jams,
+            ground: &dyn Fn(Vec2) -> Option<f32>,
+        ) -> Volley {
             let mut volley = Volley::default();
             // Whether there is ground at a sentry's own height for it to
             // stand on where it is: under its middle or within a hand's
@@ -4254,19 +4718,36 @@ pub mod bridge_wars {
                 if !sentry.standing {
                     continue;
                 }
+                if jams.sentry_off(sentry.id) {
+                    sentry.reload = sentry.reload.max(jams::JAM_WAKES);
+                    continue;
+                }
                 sentry.reload = (sentry.reload - dt).max(0.0);
                 if sentry.reload > 0.0 {
                     continue;
                 }
-                if let Some(seat) = sentry_target(sentry.at(), sentry.team(), standing) {
-                    sentry.reload = SENTRY_EVERY;
-                    volley.shots.push(SentryShot {
-                        id: sentry.id,
-                        by: sentry.by,
-                        from: sentry.at(),
-                        seat,
-                        damage: SENTRY_DAMAGE,
-                    });
+                match sentry_aim(sentry.at(), sentry.team(), standing, marks) {
+                    Some(units::Target::Seat(seat)) => {
+                        sentry.reload = SENTRY_EVERY;
+                        volley.shots.push(SentryShot {
+                            id: sentry.id,
+                            by: sentry.by,
+                            from: sentry.at(),
+                            seat,
+                            damage: SENTRY_DAMAGE,
+                        });
+                    }
+                    Some(units::Target::Unit(unit)) => {
+                        sentry.reload = SENTRY_EVERY;
+                        volley.at_units.push(units::UnitShot {
+                            id: sentry.id,
+                            by: sentry.by,
+                            from: sentry.at(),
+                            unit,
+                            damage: SENTRY_DAMAGE,
+                        });
+                    }
+                    None => {}
                 }
             }
             volley
@@ -4289,6 +4770,12 @@ pub mod bridge_wars {
     pub struct Outfits {
         pub kits: Vec<Kit>,
         pub teams: [Upgrades; ARENA_TEAMS],
+        /// The four of the Black Market's nine its stall sells this game
+        /// (since 2026-12-13, [`black::stock`]): thrown by whoever runs
+        /// the game as it is made, the server online and the device
+        /// offline, and said to every device with its seat. None, nothing
+        /// of the nine is sold (another game's outfits: Last Stand's).
+        pub stock: Option<black::Stock>,
         /// How much longer each seat is blind, in seconds, and whose
         /// island it last sprang a trap on and has not stepped off since.
         blind_left: Vec<f32>,
@@ -4318,13 +4805,29 @@ pub mod bridge_wars {
             self.teams.get(usize::from(arena_team(seat))).copied().unwrap_or_default()
         }
 
-        /// Sells `ware` to the one in `seat`, out of `purse` ([`buy`]).
+        /// Sells `ware` to the one in `seat`, out of `purse` ([`buy`]):
+        /// one of the Black Market's nine only if it is among this game's
+        /// four ([`Outfits::sold`]).
         pub fn buy(&mut self, seat: usize, ware: Ware, purse: &mut Purse) -> bool {
+            if !self.sold(ware) {
+                return false;
+            }
             self.seat(seat + 1);
             let Some(team) = self.teams.get_mut(usize::from(arena_team(seat))) else {
                 return false;
             };
             buy(ware, purse, &mut self.kits[seat], team)
+        }
+
+        /// Whether `ware` is sold in this game at all: everything of the
+        /// islands' shops, and of the Black Market's nine the four of its
+        /// stock (since 2026-12-13; Hajun: "4 of these items should be
+        /// chosen at random on each game").
+        pub fn sold(&self, ware: Ware) -> bool {
+            match ware {
+                Ware::Utility(utility) if utility.black() => self.stock.is_some_and(|stock| stock.contains(&utility)),
+                _ => true,
+            }
         }
 
         /// The one in `seat` uses one `utility` off the button it is on:
@@ -4351,7 +4854,7 @@ pub mod bridge_wars {
         /// [`DRINK_SECS`] over it already: the drinking is the drinker's
         /// own device's.
         pub fn drink(&mut self, seat: usize, potion: Utility, elapsed: f32) -> Option<Utility> {
-            if potion.aimed() || !self.spend(seat, potion) {
+            if !potion.drunk() || !self.spend(seat, potion) {
                 return None;
             }
             let kit = &mut self.kits[seat];
@@ -4359,9 +4862,27 @@ pub mod bridge_wars {
                 Utility::Speed => kit.fast_until = (elapsed + FAST_SECS).ceil() as u16,
                 Utility::Invisibility => kit.unseen_until = (elapsed + UNSEEN_SECS).ceil() as u16,
                 Utility::Leap => kit.leap_until = (elapsed + LEAP_SECS).ceil() as u16,
+                // The Giant Potion (since 2026-12-13): its while, the time
+                // on its button; what being a giant does is
+                // [`black::giant`]'s, which goes by [`Kit::giant`].
+                Utility::Giant => kit.giant_until = (elapsed + black::giant::GIANT_SECS).ceil() as u16,
                 _ => {}
             }
             Some(potion)
+        }
+
+        /// The one in `seat` opens the Lucky Box on the button numbered
+        /// `slot`, or, with none there, the first they have (since
+        /// 2026-12-13; [`black::lucky`]): it is gone, its button empty, and
+        /// one of the other eight is theirs, thrown by `dice` from those
+        /// they hold fewer of than a button holds, onto its stack or onto
+        /// an empty button. Which, if they had a box and anything could be
+        /// given.
+        pub fn open_lucky_box(&mut self, seat: usize, slot: usize, dice: &mut dyn FnMut() -> f32) -> Option<Utility> {
+            let kit = self.kits.get_mut(seat)?;
+            let (got, opened) = black::lucky::open(kit, slot, dice)?;
+            *kit = opened;
+            Some(got)
         }
 
         /// The one in `seat` has died: their sword, what was on their
@@ -4418,6 +4939,13 @@ pub mod bridge_wars {
         /// [`HEAL_POOL_EVERY`] a team's pool heals whoever of the team
         /// stands on its island, on the map `layout` is.
         pub fn tick(&mut self, layout: &Layout, dt: f32, elapsed: f32, standing: &[(usize, Vec2)]) -> Ticked {
+            self.tick_with(layout, dt, elapsed, standing, &jams::Jams::default())
+        }
+
+        /// The potions, the traps and the pools as [`Outfits::tick`] has
+        /// them; and a team's blindness trap that `jams` has off blinds
+        /// nobody and is not used up (since 2026-12-13).
+        pub fn tick_with(&mut self, layout: &Layout, dt: f32, elapsed: f32, standing: &[(usize, Vec2)], jams: &jams::Jams) -> Ticked {
             let mut ticked = Ticked::default();
             for kit in &mut self.kits {
                 if kit.fast_until != 0 && !kit.fast(elapsed) {
@@ -4429,16 +4957,27 @@ pub mod bridge_wars {
                 if kit.leap_until != 0 && !kit.leaping(elapsed) {
                     kit.leap_until = 0;
                 }
+                if kit.giant_until != 0 && !kit.giant(elapsed) {
+                    kit.giant_until = 0;
+                }
+                if kit.knight_until != 0 && !kit.knighted(elapsed) {
+                    kit.knight_until = 0;
+                }
                 // A button with none left on it is empty, unless what was
                 // drunk from it still lasts: the speed potion's while they
                 // run fast, the invisibility's while they are unseen, the
-                // leap potion's while they leap.
+                // leap potion's while they leap; and since 2026-12-13 the
+                // Giant Potion's while they are a giant, and the Knight's
+                // while it lives.
                 let (fast, unseen, leaping) = (kit.fast_until != 0, kit.unseen_until != 0, kit.leap_until != 0);
+                let (giant, knighted) = (kit.giant_until != 0, kit.knight_until != 0);
                 for slot in &mut kit.slots {
                     let lasting = |stack: &Stack| match stack.utility {
                         Utility::Speed => fast,
                         Utility::Invisibility => unseen,
                         Utility::Leap => leaping,
+                        Utility::Giant => giant,
+                        Utility::Knight => knighted,
                         _ => false,
                     };
                     if slot.is_some_and(|stack| stack.count == 0 && !lasting(&stack)) {
@@ -4468,6 +5007,7 @@ pub mod bridge_wars {
                     && island != usize::from(arena_team(seat))
                     && self.trapped_on[seat].is_none()
                     && self.teams[island].traps > 0
+                    && !jams.blind_off(island as u8)
                 {
                     self.teams[island].traps -= 1;
                     self.trapped_on[seat] = Some(island as u8);
@@ -4510,9 +5050,12 @@ pub mod bridge_wars {
     /// `layout` is. An island's two shops are 10 m apart: at either,
     /// someone is not at the other.
     pub fn at_a_shop(layout: &Layout, at: Vec2, shop: Shop) -> bool {
-        let shops = match shop {
+        let shops: &[Vec2] = match shop {
             Shop::Items => &layout.shops,
             Shop::Upgrades => &layout.upgrade_shops,
+            // The one black stall (since 2026-12-13), with the slack the
+            // others have.
+            Shop::BlackMarket => std::slice::from_ref(&layout.black_market),
         };
         shops.iter().any(|shop| shop.distance(at) < SHOP_SLACK)
     }
@@ -4600,12 +5143,35 @@ pub mod bridge_wars {
     }
 
     /// How far the middle of the town's map reaches for a zombie, in
-    /// metres: the paving ends 76 m out ([`Layout::middle_radius`]).
-    pub const TOWN_RADIUS: f32 = 74.0;
+    /// metres: the paving ends 72 m out ([`Layout::middle_radius`]; 76,
+    /// and this 74, until Hajun's export of 2026-12-13).
+    pub const TOWN_RADIUS: f32 = 70.0;
+
+    /// How far from the middle of the town's map the four zombies of the
+    /// middle come up ([`Layout::middle_ring`], [`zombie_spot`]), in
+    /// metres: on the path round the void, between its rim, 27.5 m out,
+    /// and its inner ring of benches, 31 m out at their nearest, with
+    /// room for a body and ground 2 m off each way (30 to 31 m has it at
+    /// every spot). Where everyone arrives in the town
+    /// ([`TOWN_ARRIVAL_RADIUS`](super::TOWN_ARRIVAL_RADIUS)), 31.5, on
+    /// the diagonals, until Hajun's export of 2026-12-13, which has the
+    /// void there. Mine.
+    pub const TOWN_ZOMBIE_RING: f32 = 30.5;
+
+    /// How far round from the middle of the arc of the town's path it
+    /// comes up on each round of the middle's zombies does ([`zombie_spot`]),
+    /// in radians, by the round: either side of the amethyst pad in the
+    /// middle of the arc, 18 and 32 degrees off it and then 25, so that
+    /// none is within 10 m of the pad nor 3 m of another, and every one
+    /// is 4 m or more from the void between the arcs, which is 39.5
+    /// degrees round at that ring. Mine.
+    const ARC_SPOTS: [f32; 5] = [0.314, -0.314, 0.559, -0.559, 0.436];
 
     /// Where the zombie numbered `index` comes up, and comes up again from
     /// the void: "all over the map". The first four in the middle, on the
-    /// path round the pond, between the roads out; the next four on the
+    /// path round the void, one on each of its arcs (on the diagonals
+    /// between the roads out until Hajun's export of 2026-12-13, which
+    /// has the void there; [`ARC_SPOTS`]); the next four on the
     /// smaller islands, 4 m from each one's pad, toward the middle of the
     /// map; the next on the teams' islands, 4 m to one side of each one's
     /// middle; and so on round again, each round a little further along
@@ -4625,7 +5191,7 @@ pub mod bridge_wars {
         let turned = Vec2::from_angle(round as f32 * TAU / 5.0);
         match (place / 4, layout.middle_ring) {
             (0, Some(ring)) => {
-                let angle = which as f32 * TAU / 4.0 + TAU / 8.0 + (round as f32 - 2.0) * TAU / 30.0;
+                let angle = which as f32 * TAU / 4.0 + ARC_SPOTS[round % ARC_SPOTS.len()];
                 Vec2::from_angle(angle) * ring
             }
             (0, None) => home + turned.rotate(-home.normalize() * 3.0),
@@ -4720,8 +5286,9 @@ pub mod bridge_wars {
 
     /// The crossings painted across the ring, one at each of its corners
     /// across both its halves (Hajun's: twelve stripes to each, 8 m long,
-    /// lying along the road), which a bus stops short of while anyone is
-    /// on one (since 2026-11-17; Hajun: "the bus will stop before the
+    /// lying along the road), which a bus stopped short of while anyone was
+    /// on one, from 2026-11-17 until 2026-12-13 ([`STOPS_AT_CROSSINGS`],
+    /// off since then; Hajun: "the bus will stop before the
     /// crosswalk if there is a person on the crosswalk until they cross it
     /// - there are 4 crosswalks, if no player on that crosswalk, just same
     /// speed pass through crosswalk. It will not stop for ppl who are not
@@ -4772,11 +5339,37 @@ pub mod bridge_wars {
     pub const BUS_GRAZE: f32 = 0.15;
     pub const BUS_NOSE: f32 = 0.25;
 
+    /// Whether a bus stops short of a crossing anyone of the players is
+    /// on, and runs over nobody of them there ([`Buses::drive`],
+    /// [`stopped_for`]): it did from 2026-11-17 (Hajun: "the bus will stop
+    /// before the crosswalk if there is a person on the crosswalk until
+    /// they cross it") until 2026-12-13, when Hajun had it go on through,
+    /// with the town's map that has the void running up to the crossings
+    /// (Hajun: "i also want some code change for that map - bus will no
+    /// longer stop even if player is in crossway"). Off, a bus goes over a
+    /// crossing as over any other road, at full speed, and its front runs
+    /// over whoever it comes to there as anywhere ([`Bus::runs_over`]); the
+    /// stopping is kept as it was behind this, and its tests run with it
+    /// on (the server's game has its own word, which they turn on).
+    pub const STOPS_AT_CROSSINGS: bool = false;
+
+    /// Which crossing whoever has their feet at `at` is stopped for by the
+    /// buses, `stopping` being whether the buses stop at all
+    /// ([`STOPS_AT_CROSSINGS`]): the one they are on ([`crossing_at`]), with
+    /// the stopping on; none with it off. A bus stops short of the
+    /// crossing ([`Buses::drive`]), and runs nobody of the players over on
+    /// it, which is what everyone who looks asks here: the server and
+    /// the device, for whom to stop for and whom to run over, and the
+    /// computer's players, for where they need mind no bus.
+    pub fn stopped_for(at: Vec3, stopping: bool) -> Option<usize> {
+        if stopping { crossing_at(at) } else { None }
+    }
+
     /// Which crossing someone whose feet are at `at` is on, if any: the
     /// middle of their body on its paint, or within [`CROSSING_GRACE`] of
     /// it, and their feet no higher over the road than a bus hits
     /// ([`BUS_TALL`]), nor fallen away under it. Whoever is on one, a bus
-    /// stops for ([`Buses::drive`]) and none runs over.
+    /// stopped for while it stopped at crossings ([`stopped_for`]).
     pub fn crossing_at(at: Vec3) -> Option<usize> {
         if at.y > BUS_ROAD + BUS_TALL || at.y < BUS_ROAD - 1.0 {
             return None;
@@ -4920,8 +5513,8 @@ pub mod bridge_wars {
         /// alongside it, nor anyone it is carrying, inside it or on its
         /// roof. Never by a bus standing still: it is the front coming on
         /// that does it. (Nor, but that is for whoever asks to see to,
-        /// anyone of the players on a crossing ([`crossing_at`]), whom a
-        /// bus stops for.)
+        /// anyone of the players a bus stops for on a crossing
+        /// ([`stopped_for`]): nobody, since 2026-12-13.)
         pub fn runs_over(&self, before: &Bus, was: Vec3, now: Vec3, radius: f32) -> bool {
             if now.y > BUS_ROAD + BUS_TALL || now.y < BUS_ROAD - 1.0 {
                 return false;
@@ -5086,7 +5679,10 @@ pub mod bridge_wars {
         /// onto anyone on one); stands while anyone is on it; and goes on,
         /// gathering speed ([`BUS_GATHERS`]), once nobody is. A crossing
         /// nobody is on it goes over at full speed. Whether how any of
-        /// them is going has changed, which is what is then sent.
+        /// them is going has changed, which is what is then sent. Who is on
+        /// each is by [`stopped_for`]: nobody, with the stopping off since
+        /// 2026-12-13 ([`STOPS_AT_CROSSINGS`]), so that every bus goes round
+        /// at full speed.
         pub fn drive(&mut self, clock: f64, crowded: [bool; 4]) -> bool {
             let mut changed = false;
             for (number, leg) in self.0.iter_mut().enumerate() {
@@ -5908,6 +6504,10 @@ pub struct Snare {
     pub to_y: f32,
     pub to_z: f32,
     pub at: f64,
+    /// Which it is, of its game's ([`bridge_wars::Laid::id`], since
+    /// 2026-12-13): for a device to know it by, as the server says it is
+    /// switched off ([`Jammed`]).
+    pub id: u32,
 }
 
 impl Snare {
@@ -5962,6 +6562,27 @@ impl Sentry {
     }
 }
 
+/// A unit in a game of Bridge Wars as the room is sent it (since
+/// 2026-12-13, [`bridge_wars::units`]): which it is, of its game's; what it
+/// is; whose, by seat, so on that seat's team; its health and the most it
+/// has; how it lies, if it does, and until when by the server's clock, in
+/// seconds since 1970, which every device has (the game's `clock`); and
+/// whether its lane has it unseen or a giant. On the unit's own entity with
+/// its [`Spot`] and [`Venue`] (a walker with a [`Member`] too, so that a
+/// device draws it as anyone's body), re-sent only as any of it changes.
+/// On a device it is what marks a body or a thing a unit, online and off.
+#[derive(Component, Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+pub struct UnitSeen {
+    pub id: u32,
+    pub kind: bridge_wars::units::UnitKind,
+    pub owner: u8,
+    pub health: f32,
+    pub full: f32,
+    pub down: Option<(bridge_wars::Down, f64)>,
+    pub unseen: bool,
+    pub giant: bool,
+}
+
 /// The builder a Bridge Builder has sent off, walking and laying its bridge
 /// (since 2026-11-14; Hajun: "right now, the bridge bot is not visible to
 /// other players, just the bridge that it creates. make your bridgebot
@@ -5985,13 +6606,22 @@ pub struct BuilderOf(pub u8);
 /// over them, and stands them up as the server does; its own player it
 /// lays flat itself the moment its own bus reaches them
 /// ([`Ask::RunOver`]), and reads here only that the server has it so.
+///
+/// Since 2026-12-13 each with how they lie ([`bridge_wars::Down`]): run
+/// over, slammed by a Ground Slam, or asleep from a Sleep Dart, which a
+/// device draws on the back.
 #[derive(Component, Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
-pub struct Flattened(pub Vec<(u8, f64)>);
+pub struct Flattened(pub Vec<(u8, f64, bridge_wars::Down)>);
 
 impl Flattened {
     /// Until when whoever is in `seat` lies flat, if they do.
     pub fn until(&self, seat: usize) -> Option<f64> {
-        self.0.iter().find(|(flat, _)| usize::from(*flat) == seat).map(|&(_, until)| until)
+        self.how(seat).map(|(_, until)| until)
+    }
+
+    /// How whoever is in `seat` lies, and until when, if they do.
+    pub fn how(&self, seat: usize) -> Option<(bridge_wars::Down, f64)> {
+        self.0.iter().find(|(flat, ..)| usize::from(*flat) == seat).map(|&(_, until, how)| (how, until))
     }
 }
 
@@ -6014,6 +6644,21 @@ impl Snared {
     }
 }
 
+/// What in a game of Bridge Wars is switched off for a while (since
+/// 2026-12-13, [`bridge_wars::jams`], the Black Market's EMP): which
+/// sentries, by their numbers, which teams' anchors' lasers, and which
+/// traps, by their numbers, each with until when, by the server's clock, in
+/// seconds since 1970. On the game's own entity beside its [`Snared`], and
+/// sent to the room whenever it changes. A trap that is off is sent to
+/// everyone in the game while it is ([`Snare`]), and no longer after. An
+/// island's blindness trap that is off is the server's alone.
+#[derive(Component, Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+pub struct Jammed {
+    pub sentries: Vec<(u32, f64)>,
+    pub lasers: Vec<(u8, f64)>,
+    pub snares: Vec<(u32, f64)>,
+}
+
 /// Using what is on one of the buttons in Bridge Wars ([`Ask::Use`]).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 pub enum Use {
@@ -6034,6 +6679,73 @@ pub enum Use {
     /// Throw a sentry this way, as a trap is thrown, to come down this far
     /// from me, in metres (since 2026-12-12, [`Utility::Sentry`]).
     Sentry { heading: f32, far: f32 },
+    // The Black Market's (since 2026-12-13, [`Utility::BLACK`]), each on
+    // the server to a function of its own (`server/src/arena/black/`), and
+    // offline the same (`src/arena/black/`). The Giant Potion is drunk as
+    // a potion is ([`Use::Potion`]).
+    /// Ground Slam: leap this way, to come down this far from me, in
+    /// metres, as a stick of dynamite is thrown.
+    Slam { heading: f32, far: f32 },
+    /// RC Bomb: my car comes out in front of me.
+    Rc,
+    /// Sleep Dart: thrown this way, as a fireball is.
+    Dart { heading: f32 },
+    /// EMP: its ring round me.
+    Emp,
+    /// Graveyard: its ring this way, this far from me, in metres, as a
+    /// stick of dynamite comes down.
+    Graveyard { heading: f32, far: f32 },
+    /// Knight: mine comes.
+    Knight,
+    /// Lucky Box: the one on this button of mine is opened (or, with none
+    /// there, the first I have): which button, so that what comes out of
+    /// it may go onto that one ([`bridge_wars::Outfits::open_lucky_box`]).
+    LuckyBox { slot: u8 },
+    /// Life Grip: my teammate is pulled to me.
+    Grip,
+}
+
+impl Use {
+    /// What of a button it uses.
+    pub const fn utility(&self) -> Utility {
+        match self {
+            Use::Fireball { .. } => Utility::Fireball,
+            Use::Builder => Utility::Builder,
+            Use::Potion(potion) => *potion,
+            Use::Dynamite { .. } => Utility::Dynamite,
+            Use::Snare { .. } => Utility::Snare,
+            Use::Sentry { .. } => Utility::Sentry,
+            Use::Slam { .. } => Utility::Slam,
+            Use::Rc => Utility::RcBomb,
+            Use::Dart { .. } => Utility::Dart,
+            Use::Emp => Utility::Emp,
+            Use::Graveyard { .. } => Utility::Graveyard,
+            Use::Knight => Utility::Knight,
+            Use::LuckyBox { .. } => Utility::LuckyBox,
+            Use::Grip => Utility::Grip,
+        }
+    }
+
+    /// Whether it is one of the Black Market's, used at a press or aimed,
+    /// and not drunk: what goes to the black things' own functions
+    /// (`black` on the server and on the device).
+    pub const fn black(&self) -> bool {
+        !matches!(self, Use::Potion(_)) && self.utility().black()
+    }
+
+    /// Whether every number in it is a number: a heading or a distance
+    /// that is not is nothing to act on.
+    pub fn sane(&self) -> bool {
+        match *self {
+            Use::Fireball { heading } | Use::Dart { heading } => heading.is_finite(),
+            Use::Dynamite { heading, far }
+            | Use::Snare { heading, far }
+            | Use::Sentry { heading, far }
+            | Use::Slam { heading, far }
+            | Use::Graveyard { heading, far } => heading.is_finite() && far.is_finite(),
+            _ => true,
+        }
+    }
 }
 
 // ---------------------------------------------------------------- friends
@@ -6512,6 +7224,16 @@ pub mod chat {
         /// `bridge_wars::Sentries`): its thrower's kill, as a stick of
         /// dynamite's is.
         Sentry,
+        /// A Knight of the killer's, a Graveyard's zombie of theirs, and an
+        /// RC Bomb of theirs, its blast (since 2026-12-13, the Black
+        /// Market; `bridge_wars::units`): each its owner's kill, as a
+        /// sentry's is. What each is said by in the chat is its lane's.
+        Knight,
+        Ghoul,
+        RcBomb,
+        /// A Ground Slam of the killer's (since 2026-12-13,
+        /// `bridge_wars::black::slam`): its 20 as it came down.
+        Slam,
     }
 
     /// Something that has happened in a game of Bridge Wars, for the chat:
@@ -9531,11 +10253,25 @@ pub enum Ask {
     /// Something about land ([`land::Ask`], since 2026-12-06, protocol
     /// 29): what the sign on my plot is to say.
     Land(land::Ask),
+    /// In a game of Bridge Wars, my punch has landed on the unit numbered
+    /// this ([`UnitSeen::id`], since 2026-12-13), which is of another team
+    /// than mine, thrown on the run if `running`: the server takes a blow
+    /// off it, as off a sentry ([`Ask::HitSentry`]), if I stand near
+    /// enough it.
+    HitUnit { id: u32, running: bool },
+    /// In a game of Bridge Wars, put this into the game to be looked at
+    /// ([`bridge_wars::units::Try`], since 2026-12-13): taken only by a
+    /// debug build's server run with `RT_BM_TRY=1`, never the VM's.
+    Try(bridge_wars::units::Try),
     /// In a game of Bridge Wars, my punch has landed on the sentry numbered
     /// this ([`Sentry::id`], since 2026-12-12, protocol 34), which is of
     /// another team than mine: the server takes a blow off it, as off an
     /// anchor ([`Ask::HitAnchor`]), if I stand near enough it.
     HitSentry { id: u32 },
+    /// In a game of Bridge Wars, about the car of my RC Bomb
+    /// ([`bridge_wars::black::rc::Asked`], since 2026-12-13): where I have
+    /// driven it, or its bomb pressed.
+    Rc(bridge_wars::black::rc::Asked),
 }
 
 /// Someone in a channel of the town who rides in a car someone else
@@ -9610,15 +10346,20 @@ pub enum Tell {
     Joined { seat: u8 },
     /// You are in a game of Bridge Wars, in this seat, on this map (since
     /// later on 2026-12-11): your island is [`arena_island`] of it, your
-    /// team [`arena_team`].
-    Seated { seat: u8, map: ArenaMap },
+    /// team [`arena_team`]. And, since 2026-12-13, the four things its
+    /// Black Market sells ([`bridge_wars::black::stock`]), said nowhere
+    /// but on the stall's own cards.
+    Seated { seat: u8, map: ArenaMap, stock: bridge_wars::black::Stock },
     /// The player whose [`Member::id`] is `by` punched you, standing at
     /// `from` (in the island's space, or on a bus, in the bus's): your own
     /// device knocks your body back from there, and sends where it goes as
     /// it does any move. `running`, they hit you on the move; `blown`, it
     /// was their fireball's blast, which knocks harder
-    /// ([`bridge_wars::FIREBALL_KNOCK`]; since 2026-11-30).
-    Knocked { by: u64, from: Spot, running: bool, blown: bool },
+    /// ([`bridge_wars::FIREBALL_KNOCK`]; since 2026-11-30). `giant`, it
+    /// was a giant's blow, which knocks twice as far (since 2026-12-13,
+    /// the Giant Potion, [`bridge_wars::black::giant::knock_given`]); your
+    /// own device halves what it takes while you are one.
+    Knocked { by: u64, from: Spot, running: bool, blown: bool, giant: bool },
     /// What you asked for cannot be done.
     Refused(Refusal),
     /// The shop has sold you this ([`Ask::Buy`]): its price is out of what
@@ -9648,8 +10389,15 @@ pub enum Tell {
     /// [`Tell::Arrive`] follows, standing you where your body stood all
     /// the while. A device that never left the game, its app only put
     /// away for a moment, is told none of this: it is let in where it
-    /// stands and carries on. And on which map the game is.
-    Back { seat: u8, metres: f32, compass: bool, map: ArenaMap },
+    /// stands and carries on. And on which map the game is, and what its
+    /// Black Market sells (since 2026-12-13).
+    Back {
+        seat: u8,
+        metres: f32,
+        compass: bool,
+        map: ArenaMap,
+        stock: bridge_wars::black::Stock,
+    },
     /// You are at a table of `game`, in this seat ([`table`], since
     /// 2026-11-18): the game is begun afresh here. Sent as you are seated,
     /// and again to a device that comes back to a game it was in.
@@ -9735,6 +10483,13 @@ pub enum Tell {
     /// 29): what came of asking for your sign to say something. To
     /// whoever asked.
     Land(land::Tell),
+    /// In a game of Bridge Wars, `team`'s anchor's laser (`from` none) or a
+    /// sentry of `team`'s standing with its foot at `from` has shot the
+    /// unit numbered `unit` (since 2026-12-13, [`UnitSeen`]): told to
+    /// everyone in the game as it happens, for the line to be drawn, as
+    /// [`Tell::Zapped`] and [`Tell::Sentried`] are. What it took comes as
+    /// the unit's health does.
+    UnitShot { team: u8, unit: u32, from: Option<[f32; 3]> },
     /// In a game of Bridge Wars, a sentry of `team`'s standing with its
     /// foot at (`x`, `y`, `z`) has shot whoever is in `seat` (since
     /// 2026-12-12, `bridge_wars::Sentries`, protocol 34): told to everyone
@@ -9742,6 +10497,51 @@ pub enum Tell {
     /// as an anchor's laser's is ([`Tell::Zapped`]). What it took comes as
     /// their health does ([`ArenaRound`]).
     Sentried { x: f32, y: f32, z: f32, team: u8, seat: u8 },
+    /// In a game of Bridge Wars, a Sleep Dart thrown by whoever is in
+    /// `seat` has set out from (`x`, `y`, `z`) the way `heading` says
+    /// (since 2026-12-13, [`bridge_wars::black::dart`]): told to everyone
+    /// in the game as it happens, for it to be drawn flying; `dart` names
+    /// it until it stops ([`Tell::DartStopped`]).
+    DartThrown { dart: u32, seat: u8, x: f32, y: f32, z: f32, heading: f32 },
+    /// In a game of Bridge Wars, the Sleep Dart named `dart` has stopped
+    /// `flown` metres from where it set out (since 2026-12-13): on whoever
+    /// it put to sleep, on land or an anchor, or at the end of its range.
+    /// Told to everyone in the game. Who sleeps comes as everyone lying
+    /// down does ([`Flattened`], [`UnitSeen`]).
+    DartStopped { dart: u32, flown: f32 },
+    /// In a game of Bridge Wars, the Ground Slam you asked for is on
+    /// (since 2026-12-13, [`bridge_wars::black::slam`]): leave the ground
+    /// now and come down at `to` in `secs` seconds, where the server lays
+    /// down whoever is there then. To you alone: your body is your
+    /// device's to fly (`bridge_wars::black::slam::Leap`), and everyone
+    /// else sees it fly as it sees you walk.
+    Slam { to: [f32; 3], secs: f32 },
+    /// In a game of Bridge Wars, the Ground Slam of whoever is in `seat`
+    /// has come down at `at` (since 2026-12-13): told to everyone in the
+    /// game but them as it happens, for the ring that goes out from it in
+    /// their team's colour. Who it laid down comes as `Flattened` does,
+    /// and what it took as their health does.
+    Slammed { seat: u8, at: [f32; 3] },
+    /// In a game of Bridge Wars, whoever is in the pull's `by` has pulled
+    /// their teammate in its `seat` with a Life Grip (since 2026-12-13,
+    /// [`bridge_wars::black::grip::Pull`]): told to everyone in the game as
+    /// it begins, for the ribbon from one to the other and the bubble round
+    /// the one pulled to be drawn until they land; and to the one pulled,
+    /// a person, for their own device to fly their body along it, deaf to
+    /// its stick, having been put back where the server has them first
+    /// ([`Tell::PutBack`]). Where everyone else's copy of them is comes as
+    /// it does.
+    Grip(bridge_wars::black::grip::Pull),
+    /// In a game of Bridge Wars, about an RC Bomb's car
+    /// ([`bridge_wars::black::rc::Told`], since 2026-12-13): out, put
+    /// back, gone, or its blast knocking you.
+    Rc(bridge_wars::black::rc::Told),
+    /// In a game of Bridge Wars, the Lucky Box you opened has given you one
+    /// of `got` (since 2026-12-13, [`bridge_wars::black::lucky`]): told to
+    /// you alone, for "You got Giant Potion x1 from the Lucky Box!" across
+    /// the top of your screen. What is on your buttons comes as everyone's
+    /// kit does ([`Kits`]).
+    Lucky { got: Utility },
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -10518,7 +11318,7 @@ mod tests {
         let mut dice = steady(0.5);
         let mut mint = Mint::new(ArenaMap::Town, 0.0, &mut dice);
         // A silver every 2 s and a gold every 7.5 s from each team's pad,
-        // a sapphire every 30 s and an amethyst every 40 s: after 29 s,
+        // a sapphire every 30 s and an amethyst every 60 s: after 29 s,
         // 14 silver and 3 gold a pad, and neither of the others yet.
         let (dt, mut elapsed) = (1.0 / 60.0, 0.0);
         let mut made = Vec::new();
@@ -10653,12 +11453,13 @@ mod tests {
         let sapphire = times(Item::Sapphire, 400.0);
         assert_eq!(sapphire[..6], [30.0, 60.0, 90.0, 120.0, 143.0, 166.0]);
         assert_eq!(sapphire[sapphire.len() - 4..], [350.0, 372.0, 384.0, 396.0]);
-        // An amethyst every 60 s to four minutes, every 40 s to eight,
-        // and every 25 s after.
-        let amethyst = times(Item::Amethyst, 530.0);
+        // An amethyst every 60 s to four minutes, every 45 s to eight
+        // (since 2026-12-13, Hajun's sheet; 40 until then), and from
+        // eight, when the wait in hand had 30 s to go, every 30 (25).
+        let amethyst = times(Item::Amethyst, 540.0);
         assert_eq!(amethyst[..3], [60.0, 120.0, 180.0]);
-        assert_eq!(amethyst[3..6], [240.0, 280.0, 320.0]);
-        assert_eq!(amethyst[amethyst.len() - 4..], [440.0, 480.0, 505.0, 530.0]);
+        assert_eq!(amethyst[3..6], [240.0, 285.0, 330.0]);
+        assert_eq!(amethyst[amethyst.len() - 4..], [420.0, 465.0, 510.0, 540.0]);
         // What is written over a generator: the next is always ahead,
         // never further than a wait, and at the moment one comes it is
         // the one after.
@@ -10667,8 +11468,8 @@ mod tests {
         assert_eq!(next_at(Item::Sapphire, 120.0), 143.0);
         assert_eq!(next_at(Item::Sapphire, 360.0), 372.0);
         assert_eq!(next_at(Item::Amethyst, 239.5), 240.0);
-        assert_eq!(next_at(Item::Amethyst, 240.0), 280.0);
-        assert_eq!(next_at(Item::Amethyst, 480.0), 505.0);
+        assert_eq!(next_at(Item::Amethyst, 240.0), 285.0);
+        assert_eq!(next_at(Item::Amethyst, 480.0), 510.0);
         for item in [Item::Sapphire, Item::Amethyst] {
             let mut at = 0.0;
             while at < PLAY_SECS {
@@ -10736,8 +11537,8 @@ mod tests {
         assert_eq!(interval(Item::Sapphire, 2).0, 23.0);
         assert_eq!(interval(Item::Sapphire, 3).0, 12.0);
         assert_eq!(interval(Item::Amethyst, 1).0, 60.0);
-        assert_eq!(interval(Item::Amethyst, 2).0, 40.0);
-        assert_eq!(interval(Item::Amethyst, 3).0, 25.0);
+        assert_eq!(interval(Item::Amethyst, 2).0, 45.0);
+        assert_eq!(interval(Item::Amethyst, 3).0, 30.0);
         // In order, each once, all before the draw; and an event is this
         // frame's only in the frame its time passes.
         assert!(TIMETABLE.windows(2).all(|pair| pair[0].0 < pair[1].0));
@@ -10904,11 +11705,13 @@ mod tests {
         assert!(price(Ware::Utility(Utility::Sentry), &sentries, &none).is_some());
         assert_eq!(price(Ware::Utility(Utility::Sentry), &sentries.holding(Utility::Sentry, 3), &none), None);
         assert_eq!((bridge_wars::most_held(Utility::Sentry), bridge_wars::SENTRIES_EACH), (3, 10));
-        // What is aimed and what is drunk; and of what is drunk, what
-        // lasts.
+        // What is aimed, what is drunk and what is used at a press, each
+        // one of the three; and of what is drunk, what lasts, and the
+        // Knight, which lasts while it lives (since 2026-12-13).
         for utility in Utility::ALL {
-            assert_ne!(utility.aimed(), utility.drunk(), "{utility:?}");
-            assert!(!utility.lasts() || utility.drunk());
+            let ways = [utility.aimed(), utility.drunk(), utility.pressed()];
+            assert_eq!(ways.iter().filter(|way| **way).count(), 1, "{utility:?}");
+            assert!(!utility.lasts() || utility.drunk() || utility == Utility::Knight);
         }
         assert!(Utility::Fireball.aimed() && Utility::Builder.aimed() && Utility::Dynamite.aimed() && Utility::Healing.drunk());
         assert!(Utility::Snare.aimed() && !Utility::Snare.lasts());
@@ -10965,6 +11768,108 @@ mod tests {
     }
 
     #[test]
+    fn the_black_market_sells_its_nine_for_amethyst_at_its_stall_alone() {
+        use bridge_wars::{Outfits, Shop, at_a_shop, black, buy, most_held, price, sold_at};
+        let (bare, none) = (Kit::default(), Upgrades::default());
+        // Hajun's sheet's prices and stacks, every one for amethyst.
+        let sheet = [
+            (Utility::Slam, 2, 2),
+            (Utility::RcBomb, 3, 1),
+            (Utility::Dart, 1, 3),
+            (Utility::Emp, 2, 3),
+            (Utility::Graveyard, 3, 2),
+            (Utility::Knight, 3, 1),
+            (Utility::Giant, 2, 1),
+            (Utility::LuckyBox, 2, 1),
+            (Utility::Grip, 1, 2),
+        ];
+        assert_eq!(sheet.map(|(utility, ..)| utility), Utility::BLACK);
+        for (utility, cost, most) in sheet {
+            let ware = Ware::Utility(utility);
+            assert!(utility.black() && Utility::ALL.contains(&utility));
+            assert_eq!(price(ware, &bare, &none), Some((Item::Amethyst, cost)), "{utility:?}");
+            assert_eq!((sold_at(ware), most_held(utility)), (Shop::BlackMarket, most), "{utility:?}");
+            // Held to its most, none more (but the Lucky Box, a button to
+            // each).
+            let full = bare.holding(utility, most);
+            assert_eq!(price(ware, &full, &none).is_some(), utility == Utility::LuckyBox, "{utility:?}");
+        }
+        assert_eq!(Utility::ALL.iter().filter(|utility| utility.black()).count(), 9);
+        assert!(Utility::ALL.iter().filter(|utility| !utility.black()).all(|utility| sold_at(Ware::Utility(*utility)) == Shop::Items));
+        // The three ways: aimed as dynamite or a fireball is, drunk, or at a
+        // press.
+        let ways = |handling| Utility::BLACK.into_iter().filter(|utility| utility.handling() == handling).collect::<Vec<_>>();
+        assert_eq!(ways(Handling::Aimed), [Utility::Slam, Utility::Dart, Utility::Graveyard]);
+        assert_eq!(ways(Handling::Drunk), [Utility::Giant]);
+        assert_eq!(ways(Handling::Pressed), [Utility::RcBomb, Utility::Emp, Utility::Knight, Utility::LuckyBox, Utility::Grip]);
+        // Lucky Boxes, each on a button of its own, as many as there are
+        // buttons free.
+        let (mut purse, mut kit, mut team): (Purse, Kit, Upgrades) = ([0, 0, 0, 30], bare.holding(Utility::Fireball, 1), none);
+        for slot in 1..UTILITY_SLOTS {
+            assert!(buy(Ware::Utility(Utility::LuckyBox), &mut purse, &mut kit, &mut team));
+            assert_eq!(kit.slots[slot], Some(Stack { utility: Utility::LuckyBox, count: 1 }));
+            assert_eq!(usize::from(kit.held(Utility::LuckyBox)), slot);
+        }
+        assert!(!buy(Ware::Utility(Utility::LuckyBox), &mut purse, &mut kit, &mut team), "no button free");
+        assert_eq!(purse, [0, 0, 0, 30 - 2 * 4]);
+        assert_eq!(kit.stacks(Utility::LuckyBox).count(), 4);
+        // The stall is one, the map's, sold at with the others' slack.
+        for map in ArenaMap::ALL {
+            let layout = map.layout();
+            assert!(at_a_shop(layout, layout.black_market, Shop::BlackMarket));
+            assert!(at_a_shop(layout, layout.black_market + Vec2::new(4.0, 2.0), Shop::BlackMarket));
+            assert!(!at_a_shop(layout, layout.black_market + Vec2::new(4.0, 4.0), Shop::BlackMarket));
+            assert!(!at_a_shop(layout, layout.black_market, Shop::Items) && !at_a_shop(layout, layout.shops[0], Shop::BlackMarket));
+        }
+        // Of the nine, a game's outfits sell this game's four alone, and
+        // with no stock, none.
+        let mut outfits = Outfits::default();
+        outfits.stock = black::stock_named("slam,dart,emp,knight");
+        let mut purse: Purse = [0, 0, 0, 20];
+        assert!(outfits.buy(0, Ware::Utility(Utility::Slam), &mut purse));
+        assert!(!outfits.buy(0, Ware::Utility(Utility::Grip), &mut purse), "not this game's");
+        assert!(outfits.buy(0, Ware::Utility(Utility::Dart), &mut purse));
+        assert!(outfits.buy(0, Ware::Sword(1), &mut [99; 4]), "the islands' shops as ever");
+        assert_eq!(purse, [0, 0, 0, 17]);
+        let mut none_sold = Outfits::default();
+        assert!(!none_sold.buy(0, Ware::Utility(Utility::Slam), &mut purse) && purse == [0, 0, 0, 17]);
+    }
+
+    #[test]
+    fn the_giant_potion_lasts_its_while_and_the_knight_its_life_and_both_go_with_a_death() {
+        use bridge_wars::{Outfits, black};
+        let mut outfits = Outfits::default();
+        outfits.seat(2);
+        outfits.kits[1] = Kit::default().holding(Utility::Giant, 1).holding(Utility::Knight, 1).holding(Utility::Emp, 1);
+        // Pressed things are neither drunk nor drinkable.
+        assert_eq!(outfits.drink(1, Utility::Emp, 30.0), None);
+        assert_eq!(outfits.drink(1, Utility::Knight, 30.0), None);
+        assert_eq!(outfits.drink(1, Utility::Giant, 30.2), Some(Utility::Giant));
+        let kit = outfits.kits[1];
+        assert_eq!(kit.giant_until, (30.2 + black::giant::GIANT_SECS).ceil() as u16);
+        assert!(kit.giant(40.0) && !kit.giant(41.0));
+        assert_eq!(kit.lasts_until(Utility::Giant), 41);
+        // Its button stays, none on it, while it lasts, and goes after.
+        let layout = ArenaMap::Town.layout();
+        outfits.tick(layout, 0.1, 35.0, &[]);
+        assert_eq!(outfits.kits[1].slots[0], Some(Stack { utility: Utility::Giant, count: 0 }));
+        outfits.tick(layout, 0.1, 41.5, &[]);
+        assert_eq!((outfits.kits[1].slots[0], outfits.kits[1].giant_until), (None, 0));
+        // The Knight's while is its lane's to set; its button stays with
+        // none on it while it lives.
+        outfits.kits[1].knight_until = 90;
+        let _ = outfits.spend(1, Utility::Knight);
+        assert!(outfits.kits[1].knighted(60.0));
+        outfits.tick(layout, 0.1, 60.0, &[]);
+        assert_eq!(outfits.kits[1].slots[1], Some(Stack { utility: Utility::Knight, count: 0 }));
+        assert_eq!(outfits.kits[1].lasts_until(Utility::Knight), 90);
+        // A death takes both.
+        outfits.kits[1].giant_until = 99;
+        outfits.die(1);
+        assert_eq!((outfits.kits[1].giant_until, outfits.kits[1].knight_until), (0, 0));
+    }
+
+    #[test]
     fn the_buttons_fill_in_the_order_things_are_bought_one_kind_to_each() {
         use bridge_wars::{FAST_SECS, Outfits, buy, most_held, price};
         let none = Upgrades::default();
@@ -10979,10 +11884,10 @@ mod tests {
             assert_eq!((kit.slot_of(utility), kit.held(utility)), (Some(slot), 1));
         }
         assert_eq!(kit.free_slot(), None);
-        // There are nine kinds (the sentry since 2026-12-12) and five
-        // buttons: with five kinds held, another is not to be had until a
-        // button is empty.
-        assert_eq!(Utility::ALL.len(), UTILITY_SLOTS + 4);
+        // There are eighteen kinds (the sentry since 2026-12-12, the Black
+        // Market's nine since 2026-12-13) and five buttons: with five kinds
+        // held, another is not to be had until a button is empty.
+        assert_eq!(Utility::ALL.len(), UTILITY_SLOTS + 13);
         assert_eq!(price(Ware::Utility(Utility::Dynamite), &kit, &none), None);
         assert_eq!(price(Ware::Utility(Utility::Leap), &kit, &none), None);
         let held = purse;
@@ -11693,9 +12598,10 @@ mod tests {
             to_y: lob.to.y,
             to_z: lob.to.z,
             at: 1_794_000_000.25,
+            id: u32::MAX,
         };
         let sent = postcard::to_allocvec(&thrown).unwrap();
-        assert!(sent.len() <= 33, "{} bytes", sent.len());
+        assert!(sent.len() <= 38, "{} bytes", sent.len());
         assert_eq!(postcard::from_bytes::<Snare>(&sent).unwrap(), thrown);
         // A device that has it late has its way through the air as old as
         // it is by then.
@@ -11956,6 +12862,34 @@ mod tests {
         ));
         let killed = postcard::to_allocvec(&chat::Feed::Killed { seat: 3, by: 5, with: chat::Weapon::Sentry }).unwrap();
         assert_eq!(postcard::from_bytes::<chat::Feed>(&killed).unwrap(), chat::Feed::Killed { seat: 3, by: 5, with: chat::Weapon::Sentry });
+        // And since 2026-12-13 a blow at a unit, a try of a debug build's,
+        // a shot at a unit, and a kill by one.
+        // (And an RC Bomb's car driven, and told of: `black::rc`.)
+        let drove = bridge_wars::black::rc::Asked::Drive { id: 4, at: [1.0, 2.0, 3.0], yaw: 0.5 };
+        assert!(matches!(postcard::from_bytes::<Ask>(&postcard::to_allocvec(&Ask::Rc(drove)).unwrap()).unwrap(), Ask::Rc(asked) if asked == drove));
+        let out = bridge_wars::black::rc::Told::Over { seat: 2, id: 4, at: [1.0, 2.0, 3.0], blew: true };
+        assert!(matches!(postcard::from_bytes::<Tell>(&postcard::to_allocvec(&Tell::Rc(out)).unwrap()).unwrap(), Tell::Rc(told) if told == out));
+        let hit = postcard::to_allocvec(&Ask::HitUnit { id: 70_000, running: true }).unwrap();
+        assert!(matches!(postcard::from_bytes::<Ask>(&hit).unwrap(), Ask::HitUnit { id: 70_000, running: true }));
+        let tried = Ask::Try(bridge_wars::units::Try::Down { who: 1, kind: bridge_wars::Down::Asleep, secs: 5.0 });
+        let back = postcard::from_bytes::<Ask>(&postcard::to_allocvec(&tried).unwrap()).unwrap();
+        assert!(matches!(back, Ask::Try(bridge_wars::units::Try::Down { who: 1, kind: bridge_wars::Down::Asleep, secs: 5.0 })));
+        let told = postcard::to_allocvec(&Tell::UnitShot { team: 2, unit: 9, from: Some([1.0, 0.25, -3.0]) }).unwrap();
+        assert!(matches!(
+            postcard::from_bytes::<Tell>(&told).unwrap(),
+            Tell::UnitShot { team: 2, unit: 9, from: Some([1.0, 0.25, -3.0]) }
+        ));
+        for with in [chat::Weapon::Knight, chat::Weapon::Ghoul, chat::Weapon::RcBomb, chat::Weapon::Slam] {
+            let killed = postcard::to_allocvec(&chat::Feed::Killed { seat: 3, by: 5, with }).unwrap();
+            assert_eq!(postcard::from_bytes::<chat::Feed>(&killed).unwrap(), chat::Feed::Killed { seat: 3, by: 5, with });
+        }
+        // Ground Slam's (the `slam` lane's).
+        let slam = postcard::to_allocvec(&Tell::Slam { to: [1.5, 0.25, -130.0], secs: 0.66 }).unwrap();
+        assert!(matches!(postcard::from_bytes::<Tell>(&slam).unwrap(), Tell::Slam { to: [1.5, 0.25, -130.0], secs: 0.66 }));
+        let slammed = postcard::to_allocvec(&Tell::Slammed { seat: 6, at: [1.5, 0.25, -130.0] }).unwrap();
+        assert!(matches!(postcard::from_bytes::<Tell>(&slammed).unwrap(), Tell::Slammed { seat: 6, at: [1.5, 0.25, -130.0] }));
+        let jammed = Jammed { sentries: vec![(3, 1_794_000_013.5)], lasers: vec![(1, 1_794_000_013.5)], snares: vec![(70_000, 1_794_000_012.0)] };
+        assert_eq!(postcard::from_bytes::<Jammed>(&postcard::to_allocvec(&jammed).unwrap()).unwrap(), jammed);
     }
 
     #[test]
@@ -12052,6 +12986,197 @@ mod tests {
         let mut wards = Wards::default();
         let broken = [0.0, ANCHOR_HEALTH, ANCHOR_HEALTH, ANCHOR_HEALTH];
         assert!(wards.shoot(&Layout::TOWN, dt, &broken, &teams, &standing).is_empty());
+    }
+
+    // ------------------------------------- jams and units (2026-12-13)
+
+    #[test]
+    fn a_jammed_sentry_shoots_nobody_saves_no_shot_and_shoots_again_no_sooner_than_it_wakes() {
+        use bridge_wars::jams::{JAM_WAKES, Jam, Jams};
+        use bridge_wars::{Lob, Sentries};
+        let ground = snare_ground(true);
+        let lob = Lob::thrown(Vec3::new(0.0, 0.25, 8.0), 0.0, 6.0, 0.25);
+        let mut sentries = Sentries::default();
+        let id = sentries.throw(0, lob);
+        // Down and ready, with nobody about.
+        for _ in 0..120 {
+            sentries.step(SNARE_FRAME, &[], &ground);
+        }
+        let foe = [(1, Vec3::new(0.0, 0.25, -2.0))];
+        let mut jams = Jams::default();
+        jams.tick(10.0);
+        jams.off(Jam::Sentry(id), 13.0);
+        let mut now = 10.0;
+        // Off for three seconds with someone in its reach all the while.
+        while now < 13.0 {
+            jams.tick(now);
+            let volley = sentries.step_with(SNARE_FRAME, &foe, &[], &jams, &ground);
+            assert!(volley.shots.is_empty() && volley.at_units.is_empty(), "shot at {now}");
+            now += f64::from(SNARE_FRAME);
+        }
+        // On again: the first shot no sooner than a moment after.
+        let on = now;
+        let first = loop {
+            jams.tick(now);
+            let volley = sentries.step_with(SNARE_FRAME, &foe, &[], &jams, &ground);
+            now += f64::from(SNARE_FRAME);
+            if !volley.shots.is_empty() {
+                break now;
+            }
+            assert!(now < on + 2.0, "it never shot again");
+        };
+        assert!(first - on >= f64::from(JAM_WAKES) - 1e-3, "{} s after it was on", first - on);
+        assert!(first - on <= f64::from(JAM_WAKES) + 0.05, "{} s after it was on", first - on);
+        // Another sentry was never off.
+        let other = sentries.throw(2, lob);
+        assert!(!jams.sentry_off(other));
+    }
+
+    #[test]
+    fn a_jammed_laser_zaps_nobody_and_zaps_again_no_sooner_than_it_wakes() {
+        use bridge_wars::jams::{JAM_WAKES, Jam, Jams};
+        use bridge_wars::{ANCHOR_HEALTH, Wards};
+        let dt = 0.05;
+        let anchor = TOWN_ANCHORS[0];
+        let foe = vec![(1, Vec3::new(anchor.x + 2.0, PAD_TOP, anchor.y))];
+        let anchors = [ANCHOR_HEALTH; ARENA_TEAMS];
+        let mut teams = [Upgrades::default(); ARENA_TEAMS];
+        teams[0].laser = 1;
+        teams[2].laser = 1;
+        let mut wards = Wards::default();
+        let mut jams = Jams::default();
+        jams.tick(0.0);
+        jams.off(Jam::Laser(0), 5.0);
+        let mut now = 0.0;
+        while now < 5.0 {
+            jams.tick(now);
+            let zaps = wards.shoot_with(&Layout::TOWN, dt, &anchors, &teams, &foe, &[], &jams);
+            assert!(zaps.seats.is_empty() && zaps.units.is_empty(), "zapped at {now}");
+            now += f64::from(dt);
+        }
+        let on = now;
+        let first = loop {
+            jams.tick(now);
+            let zaps = wards.shoot_with(&Layout::TOWN, dt, &anchors, &teams, &foe, &[], &jams);
+            now += f64::from(dt);
+            if !zaps.seats.is_empty() {
+                assert_eq!(zaps.seats[0].team, 0);
+                break now;
+            }
+            assert!(now < on + 2.0, "it never zapped again");
+        };
+        assert!(first - on >= f64::from(JAM_WAKES) - 1e-3 && first - on <= f64::from(JAM_WAKES) + 2.0 * f64::from(dt), "{}", first - on);
+    }
+
+    #[test]
+    fn a_jammed_trap_holds_nobody_is_not_used_up_and_holds_the_next_after() {
+        use bridge_wars::jams::{Jam, Jams};
+        use bridge_wars::Snares;
+        let ground = snare_ground(true);
+        let mut snares = Snares::default();
+        let spot = Vec3::new(0.0, 0.25, 2.0);
+        let id = armed_snare(&mut snares, 0, spot, &ground);
+        let mut jams = Jams::default();
+        jams.tick(0.0);
+        jams.off(Jam::Snare(id), 1.0);
+        // Seat 1, of another team, walks right over it while it is off.
+        let mut feet = [None; ARENA_SEATS];
+        for step in 0..=30 {
+            feet[1] = Some(Vec3::new(0.0, 0.25, 5.0 - step as f32 * 0.2));
+            let snapped = snares.step_with(SNARE_FRAME, &feet, &jams, &ground);
+            assert!(snapped.sprung.is_empty() && snapped.gone.is_empty());
+        }
+        assert!(snares.hold(1).is_none() && snares.get(id).is_some_and(|snare| snare.armed()), "still laid, and armed");
+        // On again, the next to walk onto it is held.
+        jams.tick(2.0);
+        feet[1] = None;
+        snares.step_with(SNARE_FRAME, &feet, &jams, &ground);
+        feet[2] = Some(Vec3::new(0.0, 0.25, 4.0));
+        snares.step_with(SNARE_FRAME, &feet, &jams, &ground);
+        feet[2] = Some(spot);
+        let snapped = snares.step_with(SNARE_FRAME, &feet, &jams, &ground);
+        assert_eq!(snapped.sprung.len(), 1);
+        assert_eq!(snapped.sprung[0].seat, 2);
+        assert!(snares.get(id).is_none());
+    }
+
+    #[test]
+    fn a_jammed_blindness_trap_blinds_nobody_is_not_used_up_and_springs_after() {
+        use bridge_wars::Outfits;
+        use bridge_wars::jams::{Jam, Jams};
+        let mut outfits = Outfits::default();
+        outfits.seat(ARENA_SEATS);
+        outfits.teams[1] = Upgrades { traps: 1, ..Upgrades::default() };
+        let mut jams = Jams::default();
+        jams.tick(0.0);
+        jams.off(Jam::Blind(1), 5.0);
+        let theirs = TOWN_ISLANDS[1];
+        let ticked = outfits.tick_with(&Layout::TOWN, 0.1, 300.0, &[(0, theirs)], &jams);
+        assert!(ticked.sprung.is_empty() && !outfits.kits[0].blind);
+        assert_eq!(outfits.teams[1].traps, 1, "not used up");
+        // Another team's is not off: seat 1 on team 2's island would be blinded
+        // by its trap; and once team 1's is on, it springs on seat 0 still there.
+        jams.tick(6.0);
+        let ticked = outfits.tick_with(&Layout::TOWN, 0.1, 300.1, &[(0, theirs)], &jams);
+        assert_eq!(ticked.sprung, vec![(0, 1)]);
+        assert!(outfits.kits[0].blind);
+        assert_eq!(outfits.teams[1].traps, 0);
+    }
+
+    #[test]
+    fn sentries_and_lasers_aim_at_the_nearer_of_a_player_and_a_unit_never_their_own_team_s() {
+        use bridge_wars::units::{Mark, Target};
+        use bridge_wars::{ANCHOR_HEALTH, LASER_REACH, Lob, SENTRY_REACH, Sentries, Wards, laser_aim, laser_target, sentry_aim, sentry_target};
+        // A sentry of team 0's standing at the origin.
+        let at = Vec3::new(0.0, 0.25, 0.0);
+        let player = [(1, Vec3::new(0.0, 0.25, 5.0))];
+        let nearer = [Mark { unit: 7, team: 2, at: Vec3::new(3.0, 0.25, 0.0) }];
+        let further = [Mark { unit: 7, team: 2, at: Vec3::new(8.0, 0.25, 0.0) }];
+        let ours = [Mark { unit: 8, team: 0, at: Vec3::new(1.0, 0.25, 0.0) }];
+        let high = [Mark { unit: 9, team: 3, at: Vec3::new(1.0, 6.0, 0.0) }];
+        let out = [Mark { unit: 10, team: 3, at: Vec3::new(SENTRY_REACH + 0.5, 0.25, 0.0) }];
+        assert_eq!(sentry_aim(at, 0, &player, &nearer), Some(Target::Unit(7)));
+        assert_eq!(sentry_aim(at, 0, &player, &further), Some(Target::Seat(1)));
+        assert_eq!(sentry_aim(at, 0, &player, &ours), Some(Target::Seat(1)));
+        assert_eq!(sentry_aim(at, 0, &[], &ours), None);
+        assert_eq!(sentry_aim(at, 0, &[], &high), None);
+        assert_eq!(sentry_aim(at, 0, &[], &out), None);
+        assert_eq!(sentry_aim(at, 0, &[], &further), Some(Target::Unit(7)));
+        // With no units, what it always gave.
+        let (teammate, two) = ([(4, Vec3::ZERO)], [(2, Vec3::new(1.0, 0.25, 1.0)), (1, Vec3::new(0.0, 0.25, 5.0))]);
+        for standing in [&player[..], &teammate[..], &two[..], &[][..]] {
+            assert_eq!(sentry_aim(at, 0, standing, &[]), sentry_target(at, 0, standing).map(Target::Seat));
+        }
+        // An anchor's laser, the same.
+        let anchor = TOWN_ANCHORS[0];
+        let pad = |x: f32| Vec3::new(anchor.x + x, PAD_TOP, anchor.y);
+        let player = [(1, pad(5.0))];
+        let nearer = [Mark { unit: 3, team: 1, at: pad(2.0) }];
+        let ours = [Mark { unit: 4, team: 0, at: pad(1.0) }];
+        let out = [Mark { unit: 5, team: 1, at: pad(LASER_REACH + 0.5) }];
+        assert_eq!(laser_aim(&Layout::TOWN, 0, &player, &nearer), Some(Target::Unit(3)));
+        assert_eq!(laser_aim(&Layout::TOWN, 0, &player, &ours), Some(Target::Seat(1)));
+        assert_eq!(laser_aim(&Layout::TOWN, 0, &[], &out), None);
+        let teammate = [(4, pad(1.0))];
+        for standing in [&player[..], &teammate[..], &[][..]] {
+            assert_eq!(laser_aim(&Layout::TOWN, 0, standing, &[]), laser_target(&Layout::TOWN, 0, standing).map(Target::Seat));
+        }
+        // And each shoots at a unit as at a player, apart.
+        let mut teams = [Upgrades::default(); ARENA_TEAMS];
+        teams[0].laser = 1;
+        let zaps = Wards::default().shoot_with(&Layout::TOWN, 0.05, &[ANCHOR_HEALTH; ARENA_TEAMS], &teams, &player, &nearer, &Default::default());
+        assert!(zaps.seats.is_empty());
+        assert_eq!(zaps.units.len(), 1);
+        assert_eq!((zaps.units[0].team, zaps.units[0].unit), (0, 3));
+        let ground = snare_ground(true);
+        let mut sentries = Sentries::default();
+        let lob = Lob::thrown(Vec3::new(0.0, 0.25, 6.0), 0.0, 6.0, 0.25);
+        let id = sentries.throw(0, lob);
+        let mark = [Mark { unit: 11, team: 1, at: Vec3::new(0.0, 0.25, -2.0) }];
+        let shot = (0..240)
+            .find_map(|_| sentries.step_with(SNARE_FRAME, &[], &mark, &Default::default(), &ground).at_units.first().copied())
+            .expect("it shot the unit");
+        assert_eq!((shot.id, shot.by, shot.unit, shot.from), (id, 0, 11, lob.to));
     }
 
     #[test]
@@ -12219,6 +13344,16 @@ mod tests {
         // No team's island has the first of every round of them.
         let firsts: Vec<Vec2> = (0..4).map(|round| zombie_home(&Layout::TOWN, round * 12 + 8).0).collect();
         assert!(TOWN_ISLANDS.iter().all(|island| firsts.contains(island)), "{firsts:?}");
+        // Each where a body stands on the map as baked, on either map: the
+        // town's of the middle on the arcs of its path since Hajun's export
+        // of 2026-12-13, off the void between them.
+        for map in ArenaMap::ALL {
+            let grid = crate::nav::Grid::arena(map);
+            for index in 0..ZOMBIES {
+                let spot = zombie_spot(map.layout(), index);
+                assert!(grid.clear(spot), "{map:?}: zombie {index} at {spot}");
+            }
+        }
     }
 
     #[test]
@@ -12271,7 +13406,7 @@ mod tests {
     }
 
     #[test]
-    fn a_bridge_s_falling_sets_out_slower_than_a_run_and_ends_a_little_faster_than_one() {
+    fn a_bridge_s_falling_sets_out_slower_than_a_run_and_ends_faster_than_one() {
         use bridge_wars::{CASCADE_LONGEST, CASCADE_QUICKENS, CASCADE_SPEED, CASCADE_TOP, CASCADE_WAIT, RUN_SPEED, build_pace, cascade_after};
         // The bridge from an island to the middle, on Hajun's map.
         let span = nav::Nav::arena(ArenaMap::Town).grid().span(nav::Region::Team(0), nav::Region::Middle, 0.0).expect("a span");
@@ -12289,10 +13424,13 @@ mod tests {
             .collect();
         assert!(gaps.windows(2).all(|pair| pair[1] <= pair[0] + 1e-4), "{gaps:?}");
         assert!((gaps[0] - each / CASCADE_SPEED).abs() < 0.02 && (gaps[gaps.len() - 1] - each / CASCADE_TOP).abs() < 1e-3);
-        // Slower than a run as it sets out, and in the end faster than
-        // one, by a little ("accelerate slightly (but not too much)").
-        assert!(CASCADE_SPEED < RUN_SPEED && CASCADE_TOP > RUN_SPEED && CASCADE_TOP <= RUN_SPEED * 1.25);
-        assert!(CASCADE_QUICKENS > 0.0 && CASCADE_QUICKENS <= 3.0);
+        // As Hajun's sheet has it since 2026-12-13: "the first plank 0.2s
+        // after the blast, then along the bridge starting at 8m per second
+        // and speeding up by 2m per second every second up to 16m per
+        // second (a run is 10)". Slower than a run as it sets out, and in
+        // the end faster than one.
+        assert_eq!((CASCADE_WAIT, CASCADE_SPEED, CASCADE_QUICKENS, CASCADE_TOP), (0.2, 8.0, 2.0, 16.0));
+        assert!(CASCADE_SPEED < RUN_SPEED && CASCADE_TOP > RUN_SPEED);
         // How long whoever stands on the middle of the plank `stood`
         // planks from the hole may take to set off, at `pace`, and still
         // be off a bridge whose shore is `shore` planks from the hole:
@@ -12303,38 +13441,36 @@ mod tests {
                 .map(|plank| cascade_after(plank as f32 * each) - (plank as f32 + 0.5 - stood as f32) * each / pace)
                 .fold(f32::INFINITY, f32::min)
         };
-        // Blown at one end, which takes four planks or five: from right
-        // beside the hole there is three quarters of a second to set off
-        // in ("its rare to fall off a bridge if you react right away and u
-        // start running toward safety"), which is what the plank they
-        // stand on gave them before; and they are at the far shore with
-        // the falling under a second behind them ("u need to run full
-        // speed to barely or even fail to escape").
+        // ("so people standing on it have to run full speed right away to
+        // barely make it, and on a very long bridge far from land they
+        // dont".) Beside the hole, a run set off at once is off with a
+        // quarter of a second in hand with 20 m to the shore, barely with
+        // 30, and not with 40 (until 2026-12-13, three quarters of a
+        // second all the way to 40).
+        let planks_in = |metres: f32| (metres / each).round() as usize;
+        let near = spare(1, planks_in(20.0), RUN_SPEED);
+        assert!(near > 0.2 && near < 0.35, "{near} s with 20 m to go");
+        let barely = spare(1, planks_in(30.0), RUN_SPEED);
+        assert!(barely > 0.0 && barely < 0.15, "{barely} s with 30 m to go");
+        assert!(spare(1, planks_in(40.0), RUN_SPEED) < 0.0);
+        // Blown at one end of the bridge from an island to the middle,
+        // which takes four planks or five: from right beside the hole,
+        // about nothing; further along it there is more, and it is never
+        // less for being further from the hole: a second and more from
+        // half way along.
         let shore = planks - 5;
         let beside = spare(1, shore, RUN_SPEED);
-        assert!(beside > 0.7 && beside < 0.8, "{beside} s beside the hole");
-        let ashore = cascade_after(shore as f32 * each) - (shore as f32 - 0.5) * each / RUN_SPEED;
-        assert!(ashore > 0.7 && ashore < 1.0, "{ashore} s behind them at the shore");
-        // Further along it there is more, and it is never less for being
-        // further from the hole: a second and more from the third plank
-        // on, where there were three and more.
+        assert!(beside > -0.35 && beside < 0.1, "{beside} s beside the hole");
         let along: Vec<f32> = (1..shore).map(|stood| spare(stood, shore, RUN_SPEED)).collect();
         assert!(along.windows(2).all(|pair| pair[1] >= pair[0] - 1e-4), "{along:?}");
-        assert!(along[1] > 0.85 && along[2] > 1.0 && along[shore / 2] > 2.0, "{along:?}");
+        assert!(along[shore / 2] > 1.0, "{along:?}");
         // Carrying a plank, at a builder's pace, nobody beside the hole
-        // gets there: it takes a run.
-        assert!(spare(1, shore, RUN_SPEED * build_pace(&Upgrades::default())) < 0.0);
-        // And a very long bridge ("even if u react right away and u run
-        // full speed and ur rllly far from land then ok u will still fail
-        // to reach land"): beside the hole with 60 m to the shore, half a
-        // second is too long to take; with 95, no time at all is short
-        // enough.
-        let planks_in = |metres: f32| (metres / each).round() as usize;
-        let long = spare(1, planks_in(60.0), RUN_SPEED);
-        assert!(long > 0.3 && long < 0.5, "{long}");
-        assert!(spare(1, planks_in(95.0), RUN_SPEED) < 0.0);
-        // Half way along a bridge as long as that, there is still time.
-        assert!(spare(planks_in(47.0), planks_in(95.0), RUN_SPEED) > 1.0);
+        // gets off even a short one: it takes a run.
+        assert!(spare(1, planks_in(10.0), RUN_SPEED * build_pace(&Upgrades::default())) < 0.0);
+        // A very long bridge: from the third plank, 60 m from the shore
+        // is too far; half way along one 95 m long, there is still time.
+        assert!(spare(3, planks_in(60.0), RUN_SPEED) < 0.0);
+        assert!(spare(planks_in(47.0), planks_in(95.0), RUN_SPEED) > 1.5);
         // However far, no later than a time can be sent.
         assert_eq!(cascade_after(1.0e6), CASCADE_LONGEST);
         assert!(CASCADE_LONGEST * 1000.0 < f32::from(u16::MAX));
@@ -12610,6 +13746,35 @@ mod tests {
     }
 
     #[test]
+    fn a_bus_stops_for_nobody_on_a_crossing_since_hajun_turned_it_off() {
+        use bridge_wars::{BUS_SPEED, BUSES, Buses, CROSSING_OUT, CROSSINGS, Leg, STOPS_AT_CROSSINGS, crossing_at, stopped_for};
+        // Hajun, 2026-12-13: "bus will no longer stop even if player is in
+        // crossway". Somebody on each crossing is on it, and stopped for
+        // only with the stopping turned on, as it was until then.
+        assert!(!STOPS_AT_CROSSINGS);
+        let on: [Vec3; 4] = std::array::from_fn(|index| {
+            let at = Vec2::new(CROSSINGS[index].cos(), -CROSSINGS[index].sin()) * CROSSING_OUT;
+            Vec3::new(at.x, 0.02, at.y)
+        });
+        for (index, &at) in on.iter().enumerate() {
+            assert_eq!(crossing_at(at), Some(index));
+            assert_eq!(stopped_for(at, STOPS_AT_CROSSINGS), None);
+            assert_eq!(stopped_for(at, true), Some(index));
+        }
+        // Somebody on every crossing all the while: a whole lap of every
+        // lane at full speed, nothing changed, nothing sent.
+        let crowded = on.map(|at| stopped_for(at, STOPS_AT_CROSSINGS).is_some());
+        let mut buses = Buses(std::array::from_fn(|lane| Leg { from: 0.0, round: 3.0 * lane as f64, speed: BUS_SPEED, gathers: 0.0 }));
+        let (frame, mut clock, start) = (1.0 / 60.0, 0.0f64, buses);
+        for _ in 0..(32.0 / frame) as usize {
+            clock += frame;
+            assert!(!buses.drive(clock, crowded));
+        }
+        assert_eq!(buses, start);
+        assert!((0..BUSES).all(|lane| buses.going(lane, clock).1 == BUS_SPEED));
+    }
+
+    #[test]
     fn a_bus_stops_short_of_a_crossing_anyone_is_on_until_nobody_is_and_goes_over_one_nobody_is_on() {
         use bridge_wars::{
             BUS_BRAKE, BUS_GATHERS, BUS_HALF_LENGTH, BUS_HALF_WIDTH, BUS_SPEED, BUS_STOP_SHORT, BUSES, Bus, Buses, CROSSING_ACROSS,
@@ -12830,11 +13995,18 @@ mod tests {
 
     #[test]
     fn who_lies_flat_is_said_by_seat_with_until_when() {
-        let flat = Flattened(vec![(3, 100.5), (9, 104.0)]);
+        use bridge_wars::Down;
+        let flat = Flattened(vec![(3, 100.5, Down::RunOver), (9, 104.0, Down::Asleep), (5, 99.0, Down::Slammed)]);
         assert_eq!(flat.until(3), Some(100.5));
         assert_eq!(flat.until(9), Some(104.0));
         assert_eq!(flat.until(0), None);
+        assert_eq!(flat.how(9), Some((Down::Asleep, 104.0)));
+        assert_eq!(flat.how(5), Some((Down::Slammed, 99.0)));
+        assert_eq!(flat.how(3), Some((Down::RunOver, 100.5)));
         assert_eq!(Flattened::default().until(3), None);
+        // And as it goes over the network, the kinds with it.
+        let bytes = postcard::to_allocvec(&flat).unwrap();
+        assert_eq!(postcard::from_bytes::<Flattened>(&bytes).unwrap(), flat);
     }
 
     // ---------------------------------------- the four games of 2026-11-18
@@ -12878,7 +14050,8 @@ mod tests {
         assert_eq!(sent(&Minigame::BlendIn), [2]);
         assert_eq!(sent(&Ask::RunOver { bus: 2 }), [20, 2]);
         assert_eq!(sent(&Ask::Join(Minigame::LastStand)), [21, 5]);
-        assert_eq!(sent(&Tell::Back { seat: 1, metres: 0.0, compass: false, map: ArenaMap::Mars })[0], 12);
+        let stock = [Utility::Slam, Utility::Dart, Utility::Emp, Utility::Knight];
+        assert_eq!(sent(&Tell::Back { seat: 1, metres: 0.0, compass: false, map: ArenaMap::Mars, stock })[0], 12);
         assert_eq!(sent(&Tell::Entered { game: Minigame::KnockOff, seat: 3 }), [13, 3, 3]);
         // And each game's own come back as they went.
         let asks = [

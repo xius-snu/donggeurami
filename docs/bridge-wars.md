@@ -12,6 +12,8 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+000000000000000. On 2026-12-13 and 14 there is a Black Market, a third stand near the middle of both maps that sells for amethyst four of nine new things thrown for each game, which the computer's players buy and use too; the town's map is as Hajun changed it that night, and its buses stop for nobody
+00000000000000. On 2026-12-13 the button of anything held and dragged to aim has four short marks on its rim, and a potion's button none
 0000000000000. On the evening of 2026-12-12 there is a sentry to throw, which stands where it lands and shoots whoever of another team comes near until it is broken, and the computer's players use it; and ten of one person's traps lie at once
 000000000000. On the afternoon of 2026-12-12 Mars is as Hajun changed it, its islands further out and a landing with a rock on it between the middle and each smaller island, which the computer's players go over; and one of them left with no way home jumps for ground a jump off
 00000000000. On 2026-12-12 a fireball costs 50 silver, its blast reaches 4 m, and it holes a bridge 5 m round, too long to jump
@@ -88,6 +90,143 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **On 2026-12-13 and 14 there is a Black Market, a third stand near the
+  middle of both maps that sells for amethyst four of nine new things
+  thrown for each game, which the computer's players buy and use too; the
+  town's map is as Hajun changed it that night, and its buses stop for
+  nobody** (Hajun: "first i made some slight adjustment to amethyst
+  generator rates per level. also dynamite's bridge breaking speed. both
+  are in bridgewarsgameevent.md. there is also modification to the 2
+  bridgewars map, and it has a black market stall near the center of the
+  map. they should contain these items. ... black market item - 4 of
+  these items should be chosen at random on each game with no separate
+  anouncement. add these items on parallel workflow so u can do it
+  faster, efficiently, and also good quality, and also update the bots to
+  use these accordingly too, and then build apk and push to git and
+  deploy server when you are done."; and through the night:
+  "groundslam should deal some damage too like maybe 20dmg.", "i made
+  some change to pvptownmap like moving the islands a bit closer to
+  center and also putting a gap between the inner amethyst semicircles.
+  i also want some code change for that map - bus will no longer stop
+  even if player is in crossway. adjust the bots so the strategy works
+  with the reworked map.", "if u bridge from the crosswalk part, it will
+  be 0.25m lower than the path2 or the center circle, so make it so even
+  if u bridge from crosswalk part the bridge will be 0.25m higher", "oh
+  i didnt mean for the four stone steps to be low, so i moved it up
+  0.25m and reexported it", "ye rc bomb can do some knockback on
+  detonation too"). **The whole account is `docs/black-market/`**:
+  `README.md` first (his words, what there is, what met at the merge,
+  what was checked and where, the calls that were not his), then a file
+  for each part, written by whoever built it and added to by whoever
+  checked it, and `ITEMS.md`, every call made where he had not said.
+  Here, only what it is. **The stall**: black, near the middle of each
+  map (the town's on the island in the void, Mars' under the dome;
+  `Layout::black_market`), opened by standing in its outline; four of
+  the nine, thrown from the game's seed, the same for everyone, said
+  nowhere but on its cards; all for amethyst, all on the five buttons.
+  **The nine** (his sheet has each in his words): the **Ground Slam**
+  (2 amethyst, two held; aimed as dynamite: you leap there, everyone of
+  another team within 3 m lies flat 2 s and loses 20; a Leap Potion and
+  a jump escapes it), the **RC Bomb** (3, one; his `rcbombcar.glb` in
+  your team's colour, driven by the stick at 12 m/s with the camera on
+  it and all but the stick, the jump and the bomb put away, 20 s on the
+  bomb's button, 40 health: 55 within its red ring, a knock one and a
+  half times a fireball's, 55 off an anchor, a 5 m hole in a bridge),
+  the **Sleep Dart** (1, three; aimed as the fireball, narrower: the
+  first of another team it meets sleeps 5 s face up, "zZZ" and the
+  seconds over them, woken by any damage), the **EMP** (2, three; a
+  faint purple ring 12 m round you, going with you, for 8 s: every
+  sentry, anchor's laser, trap and blindness trap of another team's it
+  reaches is off, a red X over it, until 13 s after the press), the
+  **Graveyard** (3, two; aimed as dynamite: four zombies of yours rise
+  in its ring half a second apart, 60 health, 8 a blow, a player's
+  pace), the **Knight** (3, one; a copy of you, "{name}'s Knight", 80
+  health and a Silver Sword, 60 s counted on its button, sharing your
+  potions), the **Giant Potion** (2, one; 10 s twice the size, knocking
+  twice as far and knocked half as far, 50 more health, 0.8 of the
+  pace), the **Lucky Box** (2, one to a button; opens into one of the
+  other eight, "You got Giant Potion x1 from the Lucky Box!"), and the
+  **Life Grip** (1, two; your teammate pulled through the air and
+  everything in the way to in front of you, out of a fall too, and
+  refused, nothing spent, where there is no ground by you). A body
+  that is nobody's seat and has health (a Knight, a Graveyard's zombie,
+  an RC car) is a **unit** (`bridge_wars::Units`), hit, blasted and shot
+  as a sentry is, its kills its owner's; lying down is of three kinds
+  (`bridge_wars::Down`: run over, slammed, asleep). **The town's map**
+  is his export of 00:19 on 2026-12-14: the teams' islands 125 m out
+  (130 until then), a gap of void between the inner arcs of path on
+  each diagonal, the island in the void 7.2 m round with the stall on
+  it, four stone steps round it a short jump off; **its buses stop for
+  nobody** (`bridge_wars::STOPS_AT_CROSSINGS`, off); the amethyst's
+  Tier II and III one every 45 and 30 s, and dynamite's falling bridge
+  from 0.2 s after the blast at 8 m/s quickening to 16, as his sheet
+  has them (`docs/bridge-wars-map.md`). **A bridge begun on the road
+  needed nothing**: every plank lies at the paths' height wherever its
+  bridge begins (`nav::PLANK_TOP`), so one begun on the low road joins
+  the path, the arcs and the island; walked on and off in a hidden run.
+  **The computer's players** buy at the stall by who they are, use each
+  of the nine for what it is for and answer other people's
+  (`shared/src/bots/black.rs`, `docs/black-market/bots.md`); their ways
+  on the town's map are baked again (`arena.nav`), and Mars' too
+  (`mars.nav`). Protocol 36: `Use`, `Utility`, `Tell` and `Ask` have new
+  variants and the game's room new replicated things, so an app from
+  before is told to update. Checked: the three suites on the landing commit (the game's 804,
+  `roundtown_net`'s 521, the server's 315); every part in hidden runs
+  of the desktop build by its builder and again by a checker, offline on
+  both maps by day and by night and against servers on this PC; all nine
+  together by a session that built none of them, 14 hidden runs; the
+  computer's players by whole games (the six first joined 100 a map with
+  the stall and with it shunned; the Ground Slam, the Life Grip and the
+  RC Bomb 100 on the town's map, and 100 on Mars); and the build that lands, the test driver out of it, run hidden as a game of the computer's alone, offline, on the Intel card: the town's map for 170 s with the Ground Slam, the RC Bomb, the Life Grip and the Lucky Box at the stall, and Mars for 150 s with the RC Bomb, the Ground Slam, the Life Grip and the EMP, neither log with a panic, an error or a warning in it (no pictures taken: nothing of those two runs was looked at). **Not seen on a phone, and nobody
+  has played a game with any of it.** Mine, with the builders': every
+  call in `docs/black-market/ITEMS.md` and each part's own file; the
+  ones most worth his eye are in `README.md`, "Calls that were the
+  integrator's".
+- **On 2026-12-13 the button of anything held and dragged to aim has four
+  short marks on its rim, and a potion's button none** (Hajun: "right
+  now, i think the drag button vs tap button are indistinguishable. i
+  want it so its visually intuitive if an item is a drag button or a tap
+  button, what do u think are some ideas for how to make it obvious").
+  I offered six ways; he asked for pictures first ("ye show me pictures
+  first"), and four were mocked up in the game itself, by day and by
+  night, the fireball's held one with its real aim on the ground: a
+  joystick's knob in the drag buttons (and, held, a bigger ring the knob
+  followed the finger round), these marks, the potions' buttons solid
+  with a shadow, and the first and the third together. He chose: "i like
+  just #2. aim ticks. lets go with that. dont need to rebuild apk after
+  it."
+  - **What**: each of the five buttons for things to use
+    (`hud::utility_slot`) has four marks, top, bottom, left and right,
+    as a sight has (`hud::slot_tick`, `UtilityTick`), each going in from
+    the inside of the rim across its middle, under the picture and the
+    count. They are shown while what is on the button is aimed
+    (`Utility::aimed`: the fireball, the bridge builder, the dynamite,
+    the trap, the sentry) and put away while it is a potion, or nothing
+    (`utility::ticked`, `show_ticks`, written only as what is on the
+    buttons changes). Their colour is `colours.arena.slot_tick` in
+    `ui.ron`, `#ffffffcc`, taken again as the file changes on desktop.
+    The same goes for Bridge Race and Last Stand, which have these
+    buttons (the dynamite there is marked).
+  - **Mine**: the marks' size (2.4 by 0.5 of the short side on a button
+    of 14, a sixth of the way to its middle, about as wide as the rim)
+    and their colour (a little more solid than the rim's `#ffffff80`);
+    putting them under the picture and the count; showing them whether
+    the button is held or not.
+  - **Checked**: the game's unit tests, one new
+    (`a_button_has_the_marks_on_its_rim_while_what_is_on_it_is_aimed_and_not_while_it_is_drunk`:
+    every kind of thing on every button), 781 passing, and two failing
+    on Hajun's new exports of both maps, made that afternoon while this
+    was built and not yet baked (`nav_bake::the_grid_built_in_is_the_map_s_as_it_is`:
+    "pvptownmap.glb is not the map shared/src/arena.nav was baked from";
+    `market::tests::the_shops_are_the_outlines_...`: 9 shop outlines
+    where 8 were looked for), nothing of this change; the desktop build, hidden, in
+    a game of Bridge Wars offline on the town's map with a throwaway
+    module (taken out) that put five things on your buttons and changed
+    them for five others halfway, by day and by night: the marks on the
+    fireball, the dynamite and the sentry, then on the trap, the builder
+    and the fireball, none on the four potions, and seen enlarged,
+    evenly round the rim. **Not seen on a phone**, and in no APK (his
+    word); nothing for the server, protocol 35 still; not committed.
 - **On the evening of 2026-12-12 there is a sentry to throw, which stands
   where it lands and shoots whoever of another team comes near until it
   is broken, and the computer's players use it; and ten of one person's
