@@ -7,6 +7,57 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 97: the Lifeline
+
+2026-12-15, 06:11 here (21:11 UTC on 2026-12-14). What is in it: the
+entry of 2026-12-15 at the top of `docs/black-market/grip.md` (Hajun's
+ask of the night of 2026-12-14: the Black Market's Life Grip turned
+round, "you teleport to your teammate, after a shrinking timer effect
+like the potion effect", with a new name: the Lifeline). **Protocol
+39**: since the deploy of 21:26:11 UTC (`docs/online.md`) APK 96 and
+older are told to update, and this is the one that plays online.
+
+- **One commit, `ec11d04`**, on `f4ccfe8`, pushed before the APK was
+  made.
+- **Built from a clean copy of `ec11d04`**, written out through an
+  index of its own, its 914 files checked against the commit by hash;
+  and what of the tree's `assets/` git does not have copied in (177
+  files: the sounds, the cars, the `.blend1` and `.original` files, and
+  the `.blend` of a fourth map Hajun has begun, which nothing loads).
+  The tree has another session's Knock Off work of 2026-12-10, still not
+  committed: the copy's is the commit's.
+- **Tested in that copy**: the game's 814 unit tests pass in it, cargo
+  compiling both crates from the copy; `roundtown_net`'s 605 and the
+  server's 336 pass in the deploy's copy (`docs/online.md`); the
+  iPhone's type-check passes on the commit itself, in the worktree it
+  was written in (nothing linked or run).
+- `versionCode` 97, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 6 m 10 s
+  (`release-android`), stripped from 213,241,328 bytes to 115,282,320
+  (53,664 fewer than APK 96's, for all that there is more in it),
+  `GameActivity_onCreate` in it and all eleven `MainActivity` natives
+  the Java declares; `arena.nav`, `mars.nav` and `volcano.nav` in it
+  (`RTNAV5`); "Lifeline" and "Join teammate" in it and "Pull teammate"
+  no longer; none of the test driver's strings.
+- Gradle 6 s. **146,665,698 bytes** (53,664 fewer than APK 96, the
+  library's own), 1,218 entries; the library equal to the stripped one;
+  326 of the game's files under `assets/` (and Gradle's two `dexopt`
+  profiles), each equal byte for byte to the one on disk; nothing new,
+  changed or gone since APK 96 (the thing's two words are in
+  `assets/ui.ron`, which is compiled in and not packed); no `.blend`;
+  `assets/`, 660 files, hashed the same before Gradle and after. His
+  third map as he exported it at 21:29:36 on 2026-12-14 (`6cc32aaa` by
+  sha256), on the disk and in the APK.
+- **Not put on a phone**: none was attached. The Lifeline has been seen
+  only in the desktop build (`docs/black-market/grip.md` has what was
+  looked at there, and that a finger put down elsewhere on a touch
+  screen, which puts its wait down, could not be tried).
+- **For whoever builds in the tree next**: as at APK 96, the copies'
+  builds (the Android library, the server's for the VM) went into the
+  repository's `target/` under the names the tree's own have;
+  `src/lib.rs`, `shared/src/lib.rs` and `server/src/main.rs` were
+  touched after them, so that cargo builds the tree's own again.
+
 ## APK 96: the volcano's lava drawn as lava, and the computer's players' way home
 
 2026-12-15, 03:24 here (18:24 UTC on 2026-12-14). What is in it: the

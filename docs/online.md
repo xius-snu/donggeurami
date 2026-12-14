@@ -7,6 +7,68 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 39 deployed (21:26:11 UTC on 2026-12-14, 06:26 on 2026-12-15 here)
+
+Hajun's ask of the night of 2026-12-14: the Black Market's Life Grip
+turned round, "instead of making ur teammate teleport to you, you
+teleport to your teammate, after a shrinking timer effect like the
+potion effect" (the Lifeline: the entry of 2026-12-15 at the top of
+`docs/black-market/grip.md`). He had been told it would be an APK of its
+own with a protocol of its own and a deploy; going ahead with the deploy
+was by the rule here, a deploy with every change to `shared/`.
+
+- **Protocol 39**: nothing is sent that was not sent before, but what
+  `Use::Grip` and `Tell::Grip` say means the other body (whoever used it
+  is the one carried), so an app from before would fly the wrong one.
+  **APK 96 and older are told to update from now**; APK 97 is the one
+  that plays online (`docs/building.md`).
+- **Built from a copy** of `ec11d04` (pushed first), written out
+  through an index of its own, its 914 files checked against the commit
+  by hash, and laid over it the six files of another session's Knock
+  Off work of 2026-12-10, deployed since then and still not committed
+  (each the same, by sha256, as at the five deploys before). In that
+  copy `roundtown_net`'s 605 pass and the server's 336, cargo compiling
+  both crates from that copy for the tests and for the VM; in release
+  `a56e1a65` by sha256 (14,948,704 bytes), the same on the VM.
+- **Before**: nobody connected since 18:38 UTC (the last `stats:` line
+  at 18:36:24, of this PC's own game after the deploy before; looked at
+  20:59, 21:21 and 21:26). The binary before (`9c2ae2db`) kept as
+  `roundtown-server.prev-2026-12-15b-38`; the database dumped to
+  `/var/backups/roundtown/before-39-2026-12-15.dump` (76,673 bytes,
+  twelve tables with data); none of the knobs only tests may use in the
+  env (its names read, no value of it). The server before had logged
+  three packets it could not read (`renetcode`, 18:45, 19:44 and 21:19
+  UTC), with nobody connected: a stranger's at the port, none of ours.
+- **After**: the usual start-up lines alone ("the tables are in season
+  4, the clock in season 4"); this PC's own account online from the
+  desktop build of the commit (the scripted driver in it), hidden, 11 s
+  after the restart (21:26:22 UTC), the town's clock the server's to
+  within 11 ms.
+- **A game played on it**, from this PC, hidden, its own account, the
+  desktop build with the scripted driver in it (never committed):
+  Bridge Wars, **on Mars as it was thrown** (in the waiting room at
+  21:27:31 UTC, in seat 2); the stall's four as the server said them
+  the Ground Slam, the EMP, the Graveyard and **the Lifeline**; three
+  minutes stood at home while the computer's seven played; then the
+  device left (21:30:39), its body standing in its place as a closed
+  app's does. **And the computer's teammate used a Lifeline there**, 50
+  s after: "seat 6 used the Lifeline: seat 6 carried to seat 2, 33.4 m
+  to [65.5, 0.2, 65.5] in 1.16 s" (21:31:29 UTC), home to this PC's
+  seat, five seconds before a raider broke the anchor there: bought,
+  waited for and carried by the server's own players on the VM, seen by
+  no device. The server gave the game up a minute after the device
+  left (21:31:41: "the teams came [0, 0, 3, 0]", "swings told: seat 2 0
+  (0 over seven a second, 0 blows of no swing)"), rating it as any is.
+  No warning, no error and no panic in the journal from the restart on.
+- **Not done**: a person's Lifeline on the VM (it wants amethyst from
+  the middle of the map, and the knobs that hand things out are tests':
+  the whole of it was played by two copies against a server on this PC,
+  `docs/black-market/grip.md`); one seen from a device on the VM; a
+  game with two people in it; a phone; an iPhone.
+- **To go back**: `roundtown-server.prev-2026-12-15b-38` is protocol
+  38, the Life Grip as it was: APK 95 and 96 play on it, and APK 97 is
+  told to update by it.
+
 ## The server deployed again at protocol 38 (18:32:24 UTC on 2026-12-14, 03:32 on 2026-12-15 here)
 
 Hajun's ask of the small hours of 2026-12-15, having been on the

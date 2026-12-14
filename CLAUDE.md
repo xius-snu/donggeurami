@@ -19,20 +19,18 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-15: **in the tree `PROTOCOL_VERSION` 39 and
-`versionCode` 97** (the Lifeline, below), **neither in an APK nor on the
-VM until the entries of APK 97 and of its deploy say so**
-(`docs/building.md`, `docs/online.md`); live until then are
-`PROTOCOL_VERSION` 38 (since the night of
-2026-12-14 to 15: Bridge Wars' third map, below; so **APK 94 and older
-are told to update**), **APK 96** (`versionCode`, built 03:24 on
+As of 2026-12-15: `PROTOCOL_VERSION` 39 (since the morning of
+2026-12-15: the Black Market's Lifeline, below; so **APK 96 and older
+are told to update**), **APK 97** (`versionCode`, built 06:11 on
 2026-12-15 here, not put on a phone from here, `docs/building.md`), and
-the server deployed at 18:32:24 UTC on 2026-12-14 (03:32 on 2026-12-15
+the server deployed at 21:26:11 UTC on 2026-12-14 (06:26 on 2026-12-15
 here, nobody connected) with
 everything in `server/` and `shared/`, another session's uncommitted
 Knock Off work of 2026-12-10 among it (`docs/online.md`; the binary
-before kept as `.prev-2026-12-15-38`, the database dumped to
-`before-way-home-2026-12-15.dump`); before it at 15:26:34 UTC on
+before kept as `.prev-2026-12-15b-38`, the database dumped to
+`before-39-2026-12-15.dump`); before it at 18:32:24 UTC on 2026-12-14
+(03:32 on 2026-12-15 here; `.prev-2026-12-15-38`,
+`before-way-home-2026-12-15.dump`), at 15:26:34 UTC on
 2026-12-14 (00:26 on 2026-12-15 here; `.prev-2026-12-15-37`,
 `before-38-2026-12-15.dump`), at 12:28:27 UTC on 2026-12-14
 (21:28 here; `.prev-2026-12-14-37`, `before-bots-2026-12-14.dump`), at
@@ -51,13 +49,13 @@ on 2026-12-08
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-08-30` and the database dumped before it
 (`/var/backups/roundtown/before-31-2026-12-08.dump`). **All of it
-committed and pushed, up to APK 96**, but
+committed and pushed, up to APK 97**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
 **Hajun's ask of the night of 2026-12-14** (done on 2026-12-15;
-protocol 39, APK 97; **not seen on a phone, nobody has played with
-it**): the Black Market's Life Grip turned round and called the
+protocol 39, APK 97, deployed; **not seen on a phone, nobody has
+played with it**): the Black Market's Life Grip turned round and called the
 Lifeline: pressed, it is waited for as a potion is drunk, and then you
 are carried to your teammate, where it pulled your teammate to you; the
 computer's players use it so too (`docs/black-market/grip.md`). Before
