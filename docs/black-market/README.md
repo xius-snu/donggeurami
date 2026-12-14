@@ -5,6 +5,18 @@ nine things thrown for each game; the town's map as Hajun changed it that night,
 buses that stop for nobody; and the computer's players taught all of it. Protocol 36,
 APK 91. **None of it has been seen on a phone, and no person has played with it.**
 
+**Since the afternoon of 2026-12-14 the Lucky Box is not sold** (Hajun, having played the
+stall that morning: "remove lucky box item from black market - i think that doesnt add
+much content"): the stall's four are thrown out of the other eight, every four as likely
+as any other (`bridge_wars::black::LUCKY_SOLD`, off; `black::sold`, `black::stock`). The
+box itself is kept behind that switch, as everything he has had removed is: its button,
+its words, what opens out of it, its tests, and `RT_ARENA_STOCK=...,lucky` to try it
+with. He took its paragraph out of `bridgewarsgameevent.md` himself. Wherever this file
+and the ones beside it say "the nine", eight of them are sold. **And that day the
+computer's players were taught to go for amethyst, to spend it, to buy at the stall and
+to use each of the eight as he said** (seven files here, `1214-*.md`; the account of the
+whole is the entry of that day at the top of `docs/bridge-wars.md`).
+
 This file is the account of the whole of it. Each part has its own file here, written by
 whoever built it and added to by whoever checked it:
 
@@ -16,6 +28,7 @@ whoever built it and added to by whoever checked it:
 | `bmmaps.md` | the two maps' stalls, the town's map as re-exported, buses that stop for nobody, the amethyst's rates and dynamite's falling |
 | `slam.md`, `rc.md`, `dart.md`, `emp.md`, `minions.md` (the Knight and the Graveyard), `giant.md`, `grip.md` | the things |
 | `bots.md` | the computer's players: what they buy, how they use each of the nine, how they answer them |
+| `1214-centre.md`, `1214-purse.md`, `1214-fight.md`, `1214-car.md`, `1214-summons.md`, `1214-blasts.md`, `1214-wards.md` | the computer's players' round of 2026-12-14, a file to each part: amethyst and the middle of the map; what they spend and buy; the Ground Slam, the Sleep Dart and the Giant Potion; the RC Bomb; the EMP, the Graveyard, the Knight and the Life Grip; dynamite and the fireball; where traps and sentries go |
 
 ## Hajun's words
 
@@ -83,7 +96,7 @@ on the five buttons; what is aimed has the four ticks on its button's rim.
 | Graveyard | 3 | 2 | aimed as dynamite: four zombies of yours rise in its ring, half a second apart |
 | Knight | 3 | 1 | a copy of you, "{name}'s Knight", 80 health and a Silver Sword, for 60 s |
 | Giant Potion | 2 | 1 | 10 s twice the size: knocks twice as far, knocked half as far, 50 more health, 0.8 of the pace |
-| Lucky Box | 2 | one to a button | opens into one of the other eight, sold that game or not |
+| Lucky Box (not sold since 2026-12-14) | 2 | one to a button | opens into one of the other eight, sold that game or not |
 | Life Grip | 1 | 2 | pulls your teammate through the air to in front of you |
 
 **What they share** (`bmhooks.md`): a body that is nobody's seat and has health is a

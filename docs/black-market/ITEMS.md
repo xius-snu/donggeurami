@@ -41,13 +41,14 @@ to say.
 | Graveyard | `Graveyard` | 3 | 2 | aimed, as dynamite |
 | Knight | `Knight` | 3 | 1 | pressed |
 | Giant Potion | `Giant` | 2 | 1 | drunk |
-| Lucky Box | `LuckyBox` | 2 | one to a button, any number | pressed |
+| Lucky Box (not sold since 2026-12-14, `black::LUCKY_SOLD`) | `LuckyBox` | 2 | one to a button, any number | pressed |
 | Life Grip | `Grip` | 1 | 2 | pressed |
 
 - Sold only at the black stall, for amethyst, and only the four thrown for that game: the
   same four for everyone, thrown by the server as it makes the game (offline: the device),
   every four of the nine as likely as any other, never said anywhere but on the stall's own
-  cards. The Lucky Box may be one of the four.
+  cards. The Lucky Box may be one of the four. (Since 2026-12-14 it is not: Hajun had it
+  taken out of the stall, and the four are thrown from the other eight.)
 - Like everything on the buttons, all of it is lost on death.
 - A kill by a unit, by a car's blast or by anything else of someone's is its owner's (as a
   sentry's is its thrower's): counted for them, theirs the spoils, and said in the chat by

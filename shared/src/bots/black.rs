@@ -133,6 +133,12 @@ pub struct Tally {
     pub refused: [u32; 9],
     pub blows: u32,
     pub driven: u32,
+    /// What each part of Hajun's asks of 2026-12-14 counts for itself, a
+    /// file to each.
+    pub car: car::Counts,
+    pub fight: fight::Counts,
+    pub stall: stall::Counts,
+    pub summons: summons::Counts,
 }
 
 /// How a bot stands toward a unit of another team's it has seen
@@ -204,7 +210,8 @@ struct Wheel {
     since: f32,
     mark: Option<Mark>,
     /// The car's way to what it is driven at, and when that was last
-    /// found.
+    /// found (with `car::DRIVES_TO_THE_MIDDLE`, when it is looked for
+    /// next).
     path: Vec<Vec2>,
     looked_at: f32,
     /// What it does about being hit with the stick in its hand, or about
@@ -254,6 +261,14 @@ pub(super) struct Mind {
     /// Whoever carries an EMP's ring onto its island: who, whether it goes
     /// for them, and until when.
     hunts: Option<(usize, bool, f32)>,
+    /// What it has in mind for each part of what Hajun asked of them on
+    /// 2026-12-14, a file to each: the RC Bomb; the Ground Slam, the Sleep
+    /// Dart and the Giant Potion; buying at the stall; the EMP, the
+    /// Graveyard, the Knight and the Life Grip.
+    car: car::State,
+    fight: fight::State,
+    stall: stall::State,
+    summons: summons::State,
 }
 
 impl Mind {
@@ -341,12 +356,18 @@ fn black_buys(bot: &Bot, view: &View) -> Option<Ware> {
     let purse = view.purses.get(seat).copied().unwrap_or_default();
     let kit = view.outfits.kit(seat);
     let team = view.outfits.team(seat);
-    let keeps = if kit.sword < 3 { bot.black.keeps } else { 0 };
+    // (The less, the more amethyst there is about: since 2026-12-14,
+    // `stall::keeps_now`.)
+    let keeps = stall::keeps_now(bot, view);
     bot.black.wish.iter().find_map(|&(kind, many)| {
         let ware = Ware::Utility(kind);
         let (item, cost) = price(ware, &kit, &team)?;
         let had = kit.held(kind) + if kind == Utility::LuckyBox { bot.black.opened } else { 0 };
-        (stock.contains(&kind) && had < many && purse[item.index()] >= cost.saturating_add(keeps)).then_some(ware)
+        // (And a button to put it on, since 2026-12-14; `price` above has
+        // no price for a thing with no button for it already, so this
+        // changes nothing but says it here: the checker's, the same day.)
+        let button = !stall::THINKS_AGAIN || kit.slot_for(kind).is_some();
+        (stock.contains(&kind) && had < many && button && purse[item.index()] >= cost.saturating_add(keeps)).then_some(ware)
     })
 }
 
@@ -441,8 +462,10 @@ impl Squad {
         let leanings = &bot.persona.carries[9..];
         // (0.3 to 2.2 until 2026-12-14: over 100 games on the town's map
         // each thing was come by in a third of the games its stall sold
-        // it in.)
-        let mut buttons = (dice.between(0.5, 2.5) * (0.75 + 0.5 * bot.competence)) as usize;
+        // it in. 0.5 to 2.5 until later that day, and more since: Hajun,
+        // "make them buy black market items (right now they rarely do)",
+        // `stall::wished_buttons`.)
+        let mut buttons = stall::wished_buttons(dice.roll(), bot.competence);
         let mut odds: Vec<f32> = stock.iter().map(|kind| if joined(*kind) { leanings[place(*kind)] } else { 0.0 }).collect();
         let mut wish = Vec::new();
         while buttons > 0 && odds.iter().any(|odd| *odd > 0.0) {
@@ -458,7 +481,7 @@ impl Squad {
             let leaning = std::mem::replace(&mut odds[which], 0.0);
             // And not surely even that one: a slight leaning is mostly
             // nothing bought.
-            if dice.roll() >= (leaning * 1.6).min(0.95) {
+            if dice.roll() >= stall::takes_up(leaning) {
                 continue;
             }
             let kind = stock[which];
@@ -475,9 +498,24 @@ impl Squad {
         }
         bot.black.wish = wish;
         // The sword first, the stall first, or a part of the sword's price
-        // kept: one that lives to fight keeps more.
-        let saves = (dice.between(-0.6, 1.6) + 0.5 * (bot.temper.pvp - 0.5)).clamp(0.0, 1.0);
+        // kept: one that lives to fight keeps more. (-0.6 to 1.6 until
+        // 2026-12-14: a third of lives kept the whole price, and what the
+        // stall sells for three, the Graveyard, the Knight and the RC Bomb,
+        // were seldom come by on the town's map; `stall::SAVES`.)
+        let saves = (dice.between(stall::SAVES.0, stall::SAVES.1) + 0.5 * (bot.temper.pvp - 0.5)).clamp(0.0, 1.0);
         bot.black.keeps = (saves * 4.0).round() as u16;
+        // (And how much amethyst about takes the bite out of that: since
+        // 2026-12-14, `stall::keeps_now`.)
+        if stall::KEEPS_LESS_WITH_PLENTY {
+            bot.black.stall.plenty = Some(dice.around(stall::PLENTY.0, stall::PLENTY.1));
+        }
+        // (And whether it holds amethyst for the stall from the red stand,
+        // and how rich it keeps a button more for it: since 2026-12-14,
+        // `stall::stall_reserve`, `stall::keeps_a_button`.)
+        self.throw_holds(bot);
+        if stall::RICHER_KEEPS {
+            bot.black.stall.rich = Some(self.black_dice.around(stall::RICH.0, stall::RICH.1));
+        }
     }
 
     /// How many of its buttons the bot has for the things its island's
@@ -488,7 +526,13 @@ impl Squad {
     /// here, the first time ([`Squad::wish`]).
     pub(super) fn black_room(&mut self, bot: &mut Bot, view: &View) -> usize {
         self.wish(bot, view);
-        if bot.black.wish.is_empty() || self.black_stand(view.nav, bot.body.at.xz()).is_none() {
+        // (With amethyst to spare and nothing left it means to buy, it
+        // thinks again: since 2026-12-14, `stall::think_again`.)
+        self.think_again(bot, view);
+        // (One more as it grows rich: since 2026-12-14,
+        // `stall::keeps_a_button`.)
+        let more = usize::from(stall::keeps_a_button(bot, view));
+        if (bot.black.wish.is_empty() && more == 0) || self.black_stand(view.nav, bot.body.at.xz()).is_none() {
             return crate::UTILITY_SLOTS;
         }
         let kit = view.outfits.kit(bot.seat);
@@ -501,20 +545,25 @@ impl Squad {
                 _ => usize::from(kit.slot_of(kind).is_none()),
             })
             .sum();
-        crate::UTILITY_SLOTS.saturating_sub(kept)
+        crate::UTILITY_SLOTS.saturating_sub(kept + more)
     }
 
     /// Where a bot stands to buy at the Black Market's stall, if there is
     /// a way there from `here` over land and planks: the clear ground
     /// nearest the stall, found once a game. No way of its own is made to
     /// it: a bot comes by the stall as it comes for the amethyst beside
-    /// it, over whatever its team has built.
+    /// it, over whatever its team has built. Since 2026-12-14 a jump on
+    /// the way counts too, as it does for its own stands
+    /// ([`Squad::reachable`]): a team whose way in is a bridge to one of the
+    /// stone steps round the island in the void (the town's map) had the
+    /// stall out of reach, a jump from where its bridge ended
+    /// (`stall::BY_A_JUMP`).
     pub(super) fn black_stand(&mut self, nav: &Nav, here: Vec2) -> Option<Vec2> {
         let stand = *self.stall.get_or_insert_with(|| {
             let stall = nav.layout().black_market;
             nav.grid().nearest_clear(stall, STALL_WITHIN).filter(|stand| stand.distance(stall) < STALL_WITHIN)
         });
-        stand.filter(|stand| nav.connected(here, *stand))
+        stand.filter(|stand| if stall::BY_A_JUMP { Self::reachable(nav, here, *stand) } else { nav.connected(here, *stand) })
     }
 
     /// How much keener the bot is on the amethyst of the pad in the very
@@ -532,24 +581,45 @@ impl Squad {
     /// there and can pay for this moment, and a way to the stall; from near
     /// by whatever it is about, and from further off only if it is `out`,
     /// one that goes for amethyst anyway.
-    pub(super) fn black_offers(&mut self, bot: &Bot, view: &View, out: bool, offers: &mut Vec<(f32, Goal)>) {
-        let Some(ware) = black_buys(bot, view) else {
+    ///
+    /// Since 2026-12-14 (Hajun: "make them buy black market items (right
+    /// now they rarely do)"): from further off too when it can pay, whatever
+    /// it is about, a little less keenly than one out for amethyst; and
+    /// either the keener the longer it has been able to pay
+    /// ([`Squad::stall_urge`]), never over what is more pressing (0.87, as
+    /// its own stands).
+    pub(super) fn black_offers(&mut self, bot: &mut Bot, view: &View, out: bool, offers: &mut Vec<(f32, Goal)>) {
+        let ware = black_buys(bot, view);
+        let urge = if view.stock.is_some() { self.stall_urge(bot, view, ware.is_some()) } else { 0.0 };
+        let Some(ware) = ware else {
             return;
         };
         let here = bot.body.at.xz();
         let Some(stand) = self.black_stand(view.nav, here) else {
+            self.black_tally.stall.cut_off += 1;
             return;
         };
         let away = here.distance(stand);
+        let told = &mut self.black_tally.stall;
         let dice = &mut self.black_dice;
+        let pressing = offers.iter().any(|(_, goal)| matches!(goal, Goal::Defend | Goal::Guard | Goal::Retreat));
+        let urge = if pressing { 0.0 } else { urge };
         let score = if away < dice.around(STALL_NEAR.0, STALL_NEAR.1) {
+            told.near += 1;
             0.68 + dice.around(0.0, 0.1)
         } else if out {
-            0.5 + dice.around(0.04, 0.16) - away / 300.0
+            told.out += 1;
+            // (A metre counted against the stall three quarters what it
+            // was, since 2026-12-14: from its own island it was out of the
+            // question.)
+            0.5 + dice.around(0.04, 0.16) - away / if stall::FROM_FURTHER { 400.0 } else { 300.0 } + urge
+        } else if stall::FROM_FURTHER {
+            told.further += 1;
+            0.46 + dice.around(0.0, 0.12) - away / 400.0 + urge
         } else {
             return;
         };
-        offers.push((score, Goal::Shop(ware)));
+        offers.push((score.min(0.87), Goal::Shop(ware)));
     }
 
     // ------------------------------------------------------------- using
@@ -596,7 +666,16 @@ impl Squad {
         // The Giant Potion is drunk, as any potion is.
         if ready(bot, Utility::Giant) && self.giant(bot, view, &facts, &nerves, dt) {
             bot.drinking = Some((now + DRINK_SECS, Utility::Giant));
-            bot.black.again[place(Utility::Giant)] = now + GIANT_SECS;
+            // (Not again for the drink and a moment, since 2026-12-14, mine:
+            // a drink a blow spilt was not tried again for ten seconds, as
+            // long as a giant lasts, and half of them were spilt. A giant
+            // drinks none meanwhile: `Squad::giant`.)
+            bot.black.again[place(Utility::Giant)] = now
+                + if fight::GIANT_AGAIN_SOON {
+                    DRINK_SECS + self.black_dice.around(fight::GIANT_AGAIN.0, fight::GIANT_AGAIN.1)
+                } else {
+                    GIANT_SECS
+                };
             self.black_tally.asked[place(Utility::Giant)] += 1;
             return None;
         }
@@ -681,6 +760,24 @@ impl Squad {
     /// where they cannot see to. One who is winning their fight, or stands
     /// at their shop, is in none of these troubles. Now and then, a poor
     /// player's, for a teammate in no trouble at all.
+    ///
+    /// **And since 2026-12-14 for the fight** (Hajun: "use it when ur in a
+    /// fight and u want teammate support to fight the battle, or use it
+    /// when u are the only defender in ur base and there is an invader and
+    /// u need help to neutralize the enemy raider and ur in ur base, or use
+    /// it offensively too to bring ur teammate to go on the raid with u";
+    /// `black/summons.rs` has the numbers): home to it, it on its own
+    /// island's land with someone of another team's on it or at its anchor
+    /// and its teammate away from it; to a raid, as it comes ashore on the
+    /// island it raids, a teammate that is whole; and to its fight, from
+    /// some way off, a teammate that is whole. In none of the three a
+    /// teammate in a fight of their own, at another team's anchor, lying
+    /// down or held (mine: for a person as for one of the computer's, never
+    /// pulled out of a fight or away from an anchor they hit). Where the
+    /// teammate would come down among the other teams is no longer a never
+    /// for these three (a pull into a fight is the point) but the less
+    /// ready the more of them wait there, a wit the less again; and still
+    /// a never for a teammate that is hurt.
     fn grip(&mut self, bot: &mut Bot, view: &View, facts: &Facts, nerves: &Nerves, dt: f32) -> Option<Use> {
         let nav = view.nav;
         let (mate, at) = facts.mate?;
@@ -705,18 +802,61 @@ impl Squad {
             || (theirs >= 2 && seen.health < nerves.shy + 0.2);
         // Laid flat by a bus, nobody by: on a road, where the next comes.
         let on_the_road = seen.flat && !seen.asleep && theirs == 0 && seen.up_in > 3.0 && view.traffic.is_some();
-        let keen = if falling {
-            6.0 * (0.4 + 0.6 * bot.competence)
-        } else if pressed && mine < theirs {
-            1.2 * (0.5 + 0.5 * bot.temper.wits)
-        } else if on_the_road && mine == 0 {
-            0.25 * (0.3 + 0.7 * bot.temper.wits)
-        } else if !pressed && mine == 0 && theirs == 1 {
-            0.05 * slip(bot.competence)
-        } else {
-            0.0
+        // (His three of 2026-12-14.)
+        let numbers = self.summons_numbers(bot);
+        let pull = summons::Pull::of(bot, view, facts, at, front);
+        let team = arena_team(bot.seat);
+        let away = there.distance(here);
+        let wits = bot.temper.wits;
+        let on_land = |region: Region| nav.grid().region(here) == Some(region) && !nav.on_plank(here);
+        let free = !pull.mate_fights && !pull.mate_at_an_anchor && !seen.flat && seen.held.is_none() && !(seen.health < nerves.shy + 0.1 && pull.waiting > 0);
+        let crowd = 1.0 / (1.0 + (0.4 + 0.6 * wits) * pull.waiting.saturating_sub(1) as f32);
+        let mate_defends = self.bots.get(mate).and_then(Option::as_ref).is_some_and(|mate| matches!(mate.goal, Goal::Defend | Goal::Guard));
+        let home = summons::GRIP_HOME && free && pull.raided && on_land(Region::Team(team)) && !pull.mate_home && seen.health >= numbers.grip_hale - 0.15;
+        let raid = summons::GRIP_TO_A_RAID
+            && free
+            && !mate_defends
+            && !(pull.mate_home && pull.raided)
+            && seen.health >= (numbers.grip_hale + 0.1).min(0.9)
+            && away >= 0.6 * numbers.grip_far
+            && match bot.goal {
+                Goal::Raid(victim) => {
+                    on_land(Region::Team(victim))
+                        && nav.grid().region(there) != Some(Region::Team(victim))
+                        && bot.raiding_since.is_some_and(|since| (numbers.grip_after..numbers.grip_after + summons::GRIP_RAID_FOR).contains(&(view.elapsed - since)))
+                }
+                _ => false,
+            };
+        let support = summons::GRIP_TO_ITS_FIGHT && free && pull.fights && seen.health >= numbers.grip_hale && away >= numbers.grip_far;
+        // (Hurt, the readier for help; past its nerve, no readier, for it
+        // may be gone before they are there to help: mine.)
+        let hurt = match view.seats[bot.seat].health {
+            hp if hp < nerves.shy => 1.0,
+            hp if hp < 0.6 => 1.3,
+            _ => 1.0,
         };
-        (self.black_dice.roll() < dt * keen).then_some(Use::Grip)
+        let (case, keen) = if falling {
+            (0, 6.0 * (0.4 + 0.6 * bot.competence))
+        } else if pressed && mine < theirs {
+            (1, 1.2 * (0.5 + 0.5 * bot.temper.wits))
+        } else if on_the_road && mine == 0 {
+            (2, 0.25 * (0.3 + 0.7 * bot.temper.wits))
+        } else if home {
+            (4, summons::GRIP_KEEN[1] * (0.6 + 0.4 * wits) * crowd)
+        } else if raid {
+            (5, summons::GRIP_KEEN[2] * (0.5 + 0.5 * wits) * crowd)
+        } else if support {
+            (3, summons::GRIP_KEEN[0] * (0.5 + 0.5 * wits) * crowd * hurt)
+        } else if !pressed && mine == 0 && theirs == 1 {
+            (6, 0.05 * slip(bot.competence))
+        } else {
+            (6, 0.0)
+        };
+        if self.black_dice.roll() >= dt * keen {
+            return None;
+        }
+        self.noted(bot, summons::GRIP, case, view.elapsed);
+        Some(Use::Grip)
     }
 
     /// Whether the bot slams now, and where (Hajun: "ur player character
@@ -753,11 +893,17 @@ impl Squad {
         }
         let up = |other: usize| view.seats.get(other).is_some_and(|seen| !seen.flat);
         // In the air, as someone on a Leap Potion is: it passes under them.
-        let aloft = |at: Vec3| nav.ground(at.xz()).is_none_or(|ground| at.y > ground + 0.5);
-        let mut best: Option<(Vec2, f32)> = None;
-        let better = |best: &mut Option<(Vec2, f32)>, to: Vec2, keen: f32| {
-            if keen > 0.0 && best.is_none_or(|(_, other)| keen > other) {
-                *best = Some((to, keen));
+        // (Only on a Leap Potion, as the slam's own rule has it, since
+        // 2026-12-14: `fight::ALOFT_ONLY_ON_A_LEAP`.)
+        let now = view.elapsed;
+        let aloft = |other: usize, at: Vec3| {
+            let high = nav.ground(at.xz()).is_none_or(|ground| at.y > ground + crate::bridge_wars::black::slam::SLAM_ESCAPE_HIGH);
+            high && (!fight::ALOFT_ONLY_ON_A_LEAP || view.outfits.kit(other).leaping(now))
+        };
+        let mut best: Option<(Vec2, f32, fight::Why, Option<usize>)> = None;
+        let better = |best: &mut Option<(Vec2, f32, fight::Why, Option<usize>)>, to: Vec2, keen: f32, why: fight::Why, on: Option<usize>| {
+            if keen > 0.0 && best.is_none_or(|(_, other, ..)| keen > other) {
+                *best = Some((to, keen, why, on));
             }
         };
         let raid = matches!(bot.goal, Goal::Raid(_)) && matches!(bot.aim, Aim::Anchor | Aim::Cover) && bot.raiding_since.is_some();
@@ -768,27 +914,44 @@ impl Squad {
             if !(SLAM_NEAREST..=SLAM_FURTHEST + 1.0).contains(&away) || !up(foe) {
                 continue;
             }
-            let to = aimed(self.foresee(nav, foe, at.xz(), slam_secs(away)));
+            let secs = slam_secs(away);
+            let foreseen = self.foresee(nav, foe, at.xz(), secs);
+            let lead = if fight::SLAM_WHEN_SURE { fight::AIM_LEAD } else { 1.0 };
+            let to = aimed(at.xz() + (foreseen - at.xz()) * lead);
             if !lands(to) {
                 continue;
             }
+            // (Higher or lower than where it comes down by more than its
+            // reach and a little: not caught, since 2026-12-14.)
+            let floor = nav.ground(to).unwrap_or(level);
+            // (Where each will be as it comes down, since 2026-12-14, mine:
+            // where they stood as it left the ground missed whoever was
+            // running, and someone running at it most of all.)
+            let then = |other: usize, at: Vec3| if fight::SLAM_WHERE_THEY_WILL_BE { self.foresee(nav, other, at.xz(), secs) } else { at.xz() };
             let caught = facts
                 .foes
                 .iter()
-                .filter(|&&(other, at)| up(other) && !aloft(at) && at.xz().distance(to) < SLAM_RADIUS * 0.85 && (at.y - level).abs() < SLAM_HIGH)
+                .filter(|&&(other, at)| up(other) && !aloft(other, at) && then(other, at).distance(to) < SLAM_RADIUS * 0.85 && (at.y - floor).abs() < SLAM_HIGH - 0.3)
                 .count();
-            // One alone: the more, the more hurt they are, and with its
-            // teammate by to follow it up; seldom someone whole with
-            // nobody by.
-            let backed = facts.mate.is_some_and(|(_, mate)| mate.xz().distance(to) < 8.0);
-            let keen = match caught {
-                0 if aloft(at) => 0.3 * slip(bot.competence),
-                0 => 0.0,
-                1 => 0.35 * (0.2 + 0.8 * bot.temper.pvp) * (1.5 - view.seats[foe].health).max(0.5) * if backed { 1.5 } else { 1.0 },
-                many => 1.6 * (0.4 + 0.6 * bot.temper.wits) * (many - 1) as f32,
-            } * if raid || to.distance(anchor) < 6.0 { 1.5 } else { 1.0 }
-                * if hurt { slip(bot.competence) } else { 1.0 };
-            better(&mut best, to, keen);
+            // One alone, by which of Hajun's it is ([`Squad::slam_one`]);
+            // two and more, the readier the better it reads a game, and
+            // more so on a raid or at its own anchor (Hajun: "or use it
+            // when there is multiple ppl fighting").
+            let at_anchors = raid || to.distance(anchor) < 6.0;
+            let (keen, why) = match caught {
+                0 if aloft(foe, at) => (0.3 * slip(bot.competence), fight::Why::Aloft),
+                0 => (0.0, fight::Why::Aloft),
+                1 => {
+                    let (keen, why) = self.slam_one(bot, view, facts, nerves, foe, at);
+                    (keen * if at_anchors && why == fight::Why::Engage { 1.5 } else { 1.0 }, why)
+                }
+                many => (
+                    5.0 * (0.45 + 0.55 * bot.temper.wits) * (many - 1) as f32 * if at_anchors { 1.5 } else { 1.0 } * if hurt { slip(bot.competence) } else { 1.0 },
+                    fight::Why::Crowd,
+                ),
+            };
+            let keen = keen * self.slam_sure(bot, foe, slam_secs(away)) * self.slam_not_theirs(bot, view, facts, nerves, foe, at);
+            better(&mut best, to, keen, why, Some(foe));
         }
         for car in view.units.iter().filter(|unit| unit.kind == UnitKind::Car && unit.team() != team && !unit.unseen) {
             let at = car.at().xz();
@@ -799,7 +962,7 @@ impl Squad {
             let going = (at - car.was.xz()) / dt.max(1e-3);
             let to = aimed(at + going * slam_secs(away));
             if lands(to) {
-                better(&mut best, to, 2.0 * (0.2 + 0.8 * bot.temper.wits));
+                better(&mut best, to, 2.0 * (0.2 + 0.8 * bot.temper.wits), fight::Why::Car, None);
             }
         }
         // Cut off: across to land, home's before any other.
@@ -819,14 +982,19 @@ impl Squad {
                 }
             }
             if let Some((to, _)) = across {
-                better(&mut best, to, 3.0);
+                better(&mut best, to, 3.0, fight::Why::Across, None);
             }
         }
-        let (to, keen) = best?;
+        let (to, keen, why, on) = best?;
         if self.black_dice.roll() >= dt * keen {
             return None;
         }
+        self.fight_used(bot, why, view.elapsed, on, None);
         let off = to - here;
+        // Turned on whoever was after it: in the fight with them now.
+        if let (fight::Why::Bait, Some(on)) = (why, on) {
+            self.turned_on(bot, on, view.elapsed, slam_secs(off.length()));
+        }
         Some(Use::Slam {
             heading: heading(off),
             far: off.length(),
@@ -857,19 +1025,24 @@ impl Squad {
         let layout = nav.layout();
         let me = view.seats[bot.seat];
         let wanted = match bot.goal {
-            Goal::Raid(victim) if bot.raiding_since.is_some() => match bot.aim {
+            Goal::Raid(victim) if bot.raiding_since.is_some() && bot.aim == Aim::Loot => Some(layout.pads[usize::from(victim) % ARENA_TEAMS]),
+            Goal::Raid(victim) if bot.raiding_since.is_some() && !fight::DART_THE_DEFENDER => match bot.aim {
                 Aim::Anchor | Aim::Cover => Some(layout.anchors[usize::from(victim) % ARENA_TEAMS]),
-                Aim::Loot => Some(layout.pads[usize::from(victim) % ARENA_TEAMS]),
-                Aim::Players => None,
+                _ => None,
             },
-            _ => None,
+            // (Their anchor, ashore for it or on its way in near:
+            // `Squad::dart_for_anchor`.)
+            _ => self.dart_for_anchor(bot, view),
         };
+        // One against two: the one of them it puts to sleep, and the other
+        // ([`Squad::one_of_two`]).
+        let pair = self.one_of_two(bot, view, facts);
         // Carrying a lot, as it counts a lot; and its teammate, if they are
         // hurt, for whoever is on them.
         let purse = view.purses.get(bot.seat).copied().unwrap_or_default();
         let loaded = f32::from(purse[2] + purse[3]) >= nerves.rich;
         let beset = facts.mate.filter(|&(mate, _)| view.seats[mate].health < 0.5).map(|(_, at)| at.xz());
-        let mut best: Option<(usize, Vec2, f32)> = None;
+        let mut best: Option<(usize, Vec2, f32, fight::Why)> = None;
         for &(foe, at) in &facts.foes {
             let seen = view.seats[foe];
             let there = at.xz();
@@ -880,25 +1053,38 @@ impl Squad {
             if seen.flat || away > DART_RANGE * nerves.range || away < 1.0 || !(DART_HEIGHT - DART_OVER + 0.15..DART_HEIGHT + DART_UNDER - 0.15).contains(&rise) {
                 continue;
             }
-            let why = if wanted.is_some_and(|wanted| there.distance(wanted) < 12.0) {
-                1.2 * (0.4 + 0.6 * bot.temper.wits)
+            let for_loot = bot.aim == Aim::Loot && bot.raiding_since.is_some();
+            let (why, case) = if wanted.is_some_and(|wanted| there.distance(wanted) < 12.0) {
+                if for_loot {
+                    (1.2 * (0.4 + 0.6 * bot.temper.wits), fight::Why::Loot)
+                } else {
+                    // (Hajun, 2026-12-14: "use it to sleep the defender when
+                    // raiding so that u can break the anchor".)
+                    (2.0 * (0.5 + 0.5 * bot.temper.wits), fight::Why::Defender)
+                }
+            } else if pair.is_some_and(|(sleeper, _)| sleeper == foe) {
+                // (Hajun: "or use it when its 1v2 so u sleep one and just
+                // focus on one".)
+                (2.4 * (0.4 + 0.6 * bot.temper.wits) * (0.6 + 0.4 * bot.temper.pvp), fight::Why::Pair)
             } else if matches!(bot.goal, Goal::Retreat) && away < 12.0 {
-                1.5
+                // (Hajun: "or use it when someone is chasing u and ur low
+                // hp".)
+                (1.5 * if self.after_it(bot, foe, there) { 1.3 } else { 0.7 }, fight::Why::Chased)
             } else if bot.laying.is_some() && away < 10.0 {
                 // (Laying its bridge, with someone coming at it over it.)
-                1.2
-            } else if me.health < nerves.shy + 0.15 && away < 6.0 {
-                1.0
+                (1.2, fight::Why::Getaway)
+            } else if me.health < nerves.shy + 0.15 && away < 9.0 && self.after_it(bot, foe, there) {
+                (1.2, fight::Why::Chased)
             } else if loaded && away < 8.0 {
-                0.8
+                (0.8, fight::Why::Getaway)
             } else if beset.is_some_and(|mate| there.distance(mate) < 4.0) {
-                0.6 * (0.4 + 0.6 * bot.temper.wits)
+                (0.6 * (0.4 + 0.6 * bot.temper.wits), fight::Why::Mate)
             } else if matches!(bot.goal, Goal::Defend | Goal::Guard) && there.distance(layout.anchors[team]) < 6.0 {
-                0.6 * (0.4 + 0.6 * bot.temper.wits)
+                (0.6 * (0.4 + 0.6 * bot.temper.wits), fight::Why::Home)
             } else if bot.foe == Some(foe) {
-                0.12 + 0.5 * bot.persona.sneaks
+                (0.12 + 0.5 * bot.persona.sneaks, fight::Why::Duel)
             } else {
-                0.0
+                (0.0, fight::Why::Duel)
             };
             let wasted = seen.health < nerves.finish && away < REACH + 1.5;
             let crossed = facts.mate.is_some_and(|(_, mate)| {
@@ -908,11 +1094,11 @@ impl Squad {
             // (Its teammate at them already: the next blow wakes them.)
             let mobbed = facts.mate.is_some_and(|(_, mate)| mate.xz().distance(there) < REACH + 1.0);
             let keen = why * if wasted { slip(bot.competence) } else { 1.0 } * if crossed { 0.15 } else { 1.0 } * if mobbed { 0.3 } else { 1.0 };
-            if keen > 0.0 && best.is_none_or(|(_, _, other)| keen > other) {
-                best = Some((foe, there, keen));
+            if keen > 0.0 && best.is_none_or(|(_, _, other, _)| keen > other) {
+                best = Some((foe, there, keen, case));
             }
         }
-        let (foe, there, keen) = best?;
+        let (foe, there, keen, case) = best?;
         if self.black_dice.roll() >= dt * keen {
             return None;
         }
@@ -931,6 +1117,10 @@ impl Squad {
         if !matches!(met, Some(Stop::Slept(_))) && self.black_dice.roll() >= slip(bot.competence) {
             return None;
         }
+        let other = pair.filter(|_| case == fight::Why::Pair).map(|(_, other)| other);
+        self.fight_used(bot, case, view.elapsed, Some(foe), other);
+        // A defender, or one of two, it leaves asleep ([`Squad::darted`]).
+        self.darted(bot, foe, other, case, view.elapsed, to.distance(here) / DART_SPEED);
         let off = (0.11 - 0.09 * bot.competence) * self.black_dice.bell() * 0.5;
         Some(Use::Dart { heading: straight + off })
     }
@@ -953,7 +1143,10 @@ impl Squad {
             .count();
         let laser = view.anchors[victim] > 0.0 && theirs.laser > 0;
         let things = sentries + usize::from(laser) + usize::from(theirs.traps > 0);
-        0.07 * things.min(3) as f32 * (0.3 + 0.7 * bot.temper.wits)
+        // (0.07 and 0.3 + 0.7 of its wits until 2026-12-14, when it came to
+        // press its EMP coming up to the island it raids: four games in
+        // five that came by one on the town's map pressed none.)
+        summons::EMP_PAYS * things.min(3) as f32 * (0.4 + 0.6 * bot.temper.wits)
     }
 
     /// Whether the bot presses its EMP now (Hajun: "every enemy sentry,
@@ -966,12 +1159,42 @@ impl Squad {
     /// of theirs being one wherever it stands. With nothing for the ring
     /// to switch off, only as a slip, in a fight or on a raid ("and
     /// sometimes does, a bot being a bot").
-    fn emp(&mut self, bot: &mut Bot, view: &View, _facts: &Facts, nerves: &Nerves, dt: f32) -> Option<Use> {
+    ///
+    /// **And since 2026-12-14 as Hajun says** ("use it before raiding
+    /// someones base to disable their sentries/anchor lasers, or where
+    /// there is a lot of sentries anywhere on the map like more than 2, and
+    /// u are unavailable to break them directly cuz of another person in
+    /// the area"): readiest coming up to the island it raids, where it is
+    /// going there guarded by their laser or a sentry, from so far off
+    /// that its ring reaches them a moment later; then among as many
+    /// sentries of other teams' as it counts a lot (about three) with
+    /// someone of theirs about; and by a sentry or two with nobody about,
+    /// which it could break by hand, less readily than before.
+    fn emp(&mut self, bot: &mut Bot, view: &View, facts: &Facts, nerves: &Nerves, dt: f32) -> Option<Use> {
         let nav = view.nav;
         let here = bot.body.at.xz();
         let team = arena_team(bot.seat);
         let ring = EMP_RADIUS * nerves.ring;
         let layout = nav.layout();
+        let numbers = self.summons_numbers(bot);
+        // (Since 2026-12-14, mine.) Its own ring still going, what it
+        // reaches is off already: not pressed again. And what a ring of its
+        // teammate's reaches, likewise, is not counted.
+        if view.pulses.iter().any(|pulse| usize::from(pulse.seat) == bot.seat && pulse.left > numbers.emp_again) {
+            return None;
+        }
+        // (Nor in the five seconds after its ring is gone, while what it
+        // reached is off still, `EMP_AFTER`, a little less as it goes.)
+        if bot.black.summons.last[summons::EMP].is_some_and(|(_, when)| view.elapsed - when < crate::bridge_wars::black::emp::EMP_SECS + crate::bridge_wars::black::emp::EMP_AFTER - numbers.emp_again) {
+            return None;
+        }
+        let covered = |at: Vec2, width: f32| {
+            view.pulses.iter().any(|pulse| {
+                usize::from(pulse.seat) != bot.seat
+                    && arena_team(usize::from(pulse.seat)) == team
+                    && view.seats.get(usize::from(pulse.seat)).is_some_and(|seen| seen.at.xz().distance(at) < EMP_RADIUS + width - 1.0)
+            })
+        };
         // (Tried twice on 2026-12-14 and taken out: on a raid, whatever
         // stood up to 10 m past the ring counted too, the ring going with
         // whoever pressed it; and then only their laser and the sentries
@@ -980,14 +1203,18 @@ impl Squad {
         // off, one of four or five without it, and it was pressed in no
         // more games. One that holds an EMP is the readier to raid a team
         // with something for it instead: `Squad::emp_pays`.)
-        let sentries = view.sentries.iter().filter(|sentry| sentry.standing && sentry.team() != team && sentry.at().xz().distance(here) < ring).count();
+        let sentries = view
+            .sentries
+            .iter()
+            .filter(|sentry| sentry.standing && sentry.team() != team && sentry.at().xz().distance(here) < ring && !covered(sentry.at().xz(), 0.0))
+            .count();
         let theirs = (0..ARENA_TEAMS).filter(|other| *other != usize::from(team));
         let lasers = theirs
             .clone()
-            .filter(|&other| view.anchors[other] > 0.0 && view.outfits.team(other).laser > 0 && layout.anchors[other].distance(here) < ring)
+            .filter(|&other| view.anchors[other] > 0.0 && view.outfits.team(other).laser > 0 && layout.anchors[other].distance(here) < ring && !covered(layout.anchors[other], 0.0))
             .count();
         let blinds = theirs
-            .filter(|&other| view.outfits.team(other).traps > 0 && nav.grid().region(here) == Some(Region::Team(other as u8)))
+            .filter(|&other| view.outfits.team(other).traps > 0 && nav.grid().region(here) == Some(Region::Team(other as u8)) && !covered(layout.islands[other], layout.island_radius))
             .count();
         // (And the traps of other teams it knows of: those it saw come
         // down, `Squad::see_snares`, which is none while they see none.)
@@ -998,16 +1225,80 @@ impl Squad {
             .count();
         let off = sentries + lasers + blinds + traps;
         let busy = bot.foe.is_some() || matches!(bot.goal, Goal::Raid(_) | Goal::Defend);
-        let keen = if off > 0 {
-            1.1 * (0.35 + 0.65 * bot.temper.wits) * off.min(3) as f32
+        // (His two of 2026-12-14, `black/summons.rs`.) Coming up to the
+        // island it raids: where it is going there (their anchor, or their
+        // pad for what lies on it), with their laser at it or a sentry of
+        // theirs within the ring's reach of it, no further off than the
+        // ring and so much more as this bot leaves itself, so that the
+        // ring, going with it, reaches them a moment later.
+        let wits = bot.temper.wits;
+        let raid = match bot.goal {
+            Goal::Raid(victim) if summons::EMP_BEFORE_A_RAID => {
+                let victim = usize::from(victim) % ARENA_TEAMS;
+                let to = if bot.aim == Aim::Loot && bot.raiding_since.is_some() { layout.pads[victim] } else { layout.anchors[victim] };
+                let laser = view.anchors[victim] > 0.0 && view.outfits.team(victim).laser > 0 && to.distance(layout.anchors[victim]) < 1.0 && !covered(layout.anchors[victim], 0.0);
+                let guarded = view
+                    .sentries
+                    .iter()
+                    .any(|sentry| sentry.standing && usize::from(sentry.team()) == victim && sentry.at().xz().distance(to) < 0.85 * EMP_RADIUS && !covered(sentry.at().xz(), 0.0));
+                // (And their blindness trap, which goes off as it sets foot
+                // on their island: pressed as far short of their island as
+                // short of what it goes for there. Mine, of his "to disable
+                // their sentries/anchor lasers": the ring's own rule has
+                // it switch the trap off too.)
+                let island = layout.islands[victim];
+                let blind = view.outfits.team(victim).traps > 0
+                    && nav.grid().region(here) != Some(Region::Team(victim as u8))
+                    && here.distance(island) < ring + layout.island_radius + numbers.emp_lead * 0.6
+                    && !covered(island, layout.island_radius);
+                ((laser || guarded) && here.distance(to) < ring + numbers.emp_lead) || blind
+            }
+            _ => false,
+        };
+        // Among a lot of sentries of other teams', with someone of theirs
+        // about so that it cannot break them one by one; and by a sentry or
+        // two it could break by hand with nobody about, less readily.
+        let about = |at: Vec2| facts.foes.iter().any(|(_, foe)| foe.xz().distance(at) < summons::EMP_AREA);
+        let guarding = view
+            .sentries
+            .iter()
+            .filter(|sentry| sentry.standing && sentry.team() != team && sentry.at().xz().distance(here) < ring)
+            .any(|sentry| about(sentry.at().xz()));
+        // (A lot of sentries about it: those its ring would reach a few
+        // steps on too, the ring going with it.)
+        let crowded = view
+            .sentries
+            .iter()
+            .filter(|sentry| sentry.standing && sentry.team() != team && sentry.at().xz().distance(here) < ring + 4.0 && !covered(sentry.at().xz(), 0.0))
+            .count();
+        let many = summons::EMP_AMONG_SENTRIES && sentries > 0 && crowded as f32 >= numbers.emp_many && (about(here) || guarding);
+        let a_few = summons::EMP_AMONG_SENTRIES && lasers + blinds + traps == 0 && !matches!(bot.goal, Goal::Raid(_));
+        let by_hand = summons::EMP_AMONG_SENTRIES && lasers + blinds + traps == 0 && sentries <= 2 && !about(here) && !guarding;
+        let (case, keen) = if raid {
+            (0, summons::EMP_KEEN[0] * (0.5 + 0.5 * wits))
+        } else if many {
+            (1, summons::EMP_KEEN[1] * (0.5 + 0.5 * wits))
+        } else if off > 0 {
+            let fewer = if by_hand {
+                summons::EMP_BY_HAND
+            } else if a_few {
+                summons::EMP_A_FEW
+            } else {
+                1.0
+            };
+            (2, 1.1 * (0.35 + 0.65 * wits) * off.min(3) as f32 * fewer)
         } else if busy {
             // (0.08 until 2026-12-14: a third of the rings in 100 games
             // switched nothing off.)
-            0.025 * slip(bot.competence)
+            (3, 0.025 * slip(bot.competence))
         } else {
-            0.0
+            (3, 0.0)
         };
-        (self.black_dice.roll() < dt * keen).then_some(Use::Emp)
+        if self.black_dice.roll() >= dt * keen {
+            return None;
+        }
+        self.noted(bot, summons::EMP, case, view.elapsed);
+        Some(Use::Emp)
     }
 
     /// Whether the bot throws its Graveyard now, and where (Hajun: "it
@@ -1016,6 +1307,17 @@ impl Squad {
     /// side of it; beside its own anchor with another team at it, toward
     /// them; between itself and whoever is after it as it gets away; and,
     /// less readily, at whoever it fights wherever that is.
+    ///
+    /// **Since 2026-12-14 as Hajun says** ("use it both defensively and
+    /// offensively, defensively when someone raiding ur base or they
+    /// chasing u when ur low hp, or offensively when u raid a base u can
+    /// summon it at the center of their island, or even offensively just
+    /// anywhere in the map when ur fighting and ur mid to high hp"): at
+    /// whoever raids its base, them and not beside its anchor, the
+    /// readiest; on a raid, at whoever of theirs is by what it has come
+    /// for, or at that; between itself and whoever is after it, hurt; and
+    /// in a fight anywhere only with as much of its health as it counts
+    /// "mid" (thrown a life, about half), at whoever it fights.
     /// **Never** but where its ring, as the Graveyard's own rule lays it
     /// (`bridge_wars::black::graveyard::ring_at`), has ground in it for a
     /// zombie to rise on (one with none is refused) and is staying. With
@@ -1056,32 +1358,89 @@ impl Squad {
                 let way = (here - from).normalize_or_zero();
                 (1..12).map(|step| from + way * step as f32).find(|at| nav.grid().height(*at).is_some() && nav.walkable_at(*at))
             });
-        let found = if let Goal::Raid(victim) = bot.goal
-            && bot.raiding_since.is_some()
-            && let Some(theirs) = match bot.aim {
-                Aim::Anchor | Aim::Cover if view.anchors[usize::from(victim) % ARENA_TEAMS] > 0.0 => Some(layout.anchors[usize::from(victim) % ARENA_TEAMS]),
-                Aim::Loot => Some(layout.pads[usize::from(victim) % ARENA_TEAMS]),
-                _ => None,
+        // (Since 2026-12-14, his: `black/summons.rs`.) Whoever raids its
+        // base, on the land of its island or at its standing anchor, the
+        // one nearest the anchor: at them, the Graveyard's ring on them or
+        // just past them, wherever the bot is that its throw reaches.
+        let hp = view.seats[bot.seat].health;
+        let numbers = self.summons_numbers(bot);
+        let wits = bot.temper.wits;
+        let on_its_land = |at: Vec2| nav.grid().region(at) == Some(Region::Team(team as u8)) && !nav.on_plank(at);
+        let raider = facts
+            .foes
+            .iter()
+            .map(|(_, at)| at.xz())
+            .filter(|at| on_its_land(*at) || (view.anchors[team] > 0.0 && at.distance(mine) < 12.0))
+            .min_by(|a, b| a.distance_squared(mine).total_cmp(&b.distance_squared(mine)))
+            .and_then(|foe| summons::graveyard_at(here, foe))
+            .filter(|at| summons::GRAVEYARD_AT_RAIDERS && fits(*at));
+        // On a raid, on their island: at whoever of theirs is by what it
+        // has come for, or at that (their anchor, their pad, or, there for
+        // the people, the middle of their island: "u can summon it at the
+        // center of their island").
+        let raiding = match bot.goal {
+            // (Ashore, or, since later on 2026-12-14, mine, coming up to
+            // their island, where the defenders meet a raider on Mars's
+            // landings.)
+            Goal::Raid(victim) if bot.raiding_since.is_some() || here.distance(layout.islands[usize::from(victim) % ARENA_TEAMS]) < layout.island_radius + 8.0 => {
+                let victim = usize::from(victim) % ARENA_TEAMS;
+                let spot = match bot.aim {
+                    Aim::Anchor | Aim::Cover if view.anchors[victim] > 0.0 => Some(layout.anchors[victim]),
+                    Aim::Loot => Some(layout.pads[victim]),
+                    Aim::Players => Some(layout.islands[victim]),
+                    _ => None,
+                };
+                spot.and_then(|spot| {
+                    let defender = facts
+                        .foes
+                        .iter()
+                        .filter(|(seat, at)| usize::from(arena_team(*seat)) % ARENA_TEAMS == victim && (at.xz().distance(spot) < 12.0 || at.xz().distance(here) < 9.0))
+                        .map(|(_, at)| at.xz())
+                        .min_by(|a, b| a.distance_squared(here).total_cmp(&b.distance_squared(here)));
+                    summons::graveyard_at(here, defender.unwrap_or(spot))
+                })
             }
-        {
-            Some((theirs + (here - theirs).normalize_or(Vec2::X) * 2.6, 0.8 * (0.4 + 0.6 * bot.temper.zeal)))
+            _ => None,
+        };
+        // (Getting away hurt from whoever is after it, between them first,
+        // on its own island too: mine.)
+        // (And, since 2026-12-14, hurt under its "mid" with someone on it:
+        // "they chasing u when ur low hp". Mine, that someone on it within
+        // 9 m is chasing it, whether or not it has turned to run yet.)
+        let getaway = chaser.filter(|_| fleeing || (summons::GRAVEYARD_WHOLE_IN_A_FIGHT && hp < numbers.mid));
+        let found = if let Some(at) = raider.filter(|_| getaway.is_none()) {
+            Some((at, summons::GRAVEYARD_KEEN[0] * (0.6 + 0.4 * wits), 0))
+        } else if let Some(at) = raiding {
+            Some((at, summons::GRAVEYARD_KEEN[1] * (0.5 + 0.5 * bot.temper.zeal), 2))
         } else if view.anchors[team] > 0.0 && !at_mine.is_empty() {
             let toward = at_mine.iter().copied().sum::<Vec2>() / at_mine.len() as f32;
-            Some((mine + (toward - mine).normalize_or(Vec2::X) * 2.6, 1.0 * (0.5 + 0.5 * bot.temper.wits)))
+            Some((mine + (toward - mine).normalize_or(Vec2::X) * 2.6, 1.0 * (0.5 + 0.5 * bot.temper.wits), 0))
         } else if let Some(end) = ashore {
-            Some((end, 0.7 * (0.4 + 0.6 * bot.temper.wits)))
-        } else if let Some(chaser) = chaser.filter(|_| fleeing) {
+            Some((end, 0.7 * (0.4 + 0.6 * bot.temper.wits), 0))
+        } else if let Some(chaser) = getaway {
             let off = chaser - here;
-            Some((here + off.normalize_or(Vec2::X) * (off.length() * 0.5).max(DYNAMITE_NEAREST + 0.3), 1.2))
-        } else if let Some(foe) = bot.foe.and_then(|foe| view.seats.get(foe)).map(|seen| seen.at.xz()).filter(|at| at.distance(here) < 9.0) {
+            Some((here + off.normalize_or(Vec2::X) * (off.length() * 0.5).max(DYNAMITE_NEAREST + 0.3), 1.2, 1))
+        } else if let Some(foe) = bot
+            .foe
+            .and_then(|foe| view.seats.get(foe))
+            .map(|seen| seen.at.xz())
+            .filter(|at| at.distance(here) < 9.0)
+            .filter(|_| !summons::GRAVEYARD_WHOLE_IN_A_FIGHT || hp >= numbers.mid)
+        {
             // (In a fight wherever it is, since 2026-12-14: at whoever it
-            // fights, the readier the more it is one for a fight.)
-            let off = foe - here;
-            Some((here + off.normalize_or(Vec2::X) * (off.length() * 0.6).max(DYNAMITE_NEAREST + 0.3), 0.3 * (0.3 + 0.7 * bot.temper.pvp)))
+            // fights, the readier the more it is one for a fight; and, as
+            // Hajun has it, only with half its health or so, "when ur
+            // fighting and ur mid to high hp".)
+            if summons::GRAVEYARD_WHOLE_IN_A_FIGHT {
+                summons::graveyard_at(here, foe).map(|at| (at, summons::GRAVEYARD_KEEN[2] * (0.4 + 0.6 * bot.temper.pvp), 3))
+            } else {
+                let off = foe - here;
+                Some((here + off.normalize_or(Vec2::X) * (off.length() * 0.6).max(DYNAMITE_NEAREST + 0.3), 0.3 * (0.3 + 0.7 * bot.temper.pvp), 3))
+            }
         } else {
             None
         };
-        let (at, keen) = found?;
+        let (at, keen, case) = found?;
         if !fits(at) {
             return None;
         }
@@ -1090,6 +1449,7 @@ impl Squad {
         if self.black_dice.roll() >= dt * keen {
             return None;
         }
+        self.noted(bot, summons::GRAVEYARD, if watched { case } else { 4 }, view.elapsed);
         let off = at - here;
         Some(Use::Graveyard {
             heading: heading(off),
@@ -1105,6 +1465,17 @@ impl Squad {
     /// near; hurt in a fight; and, less readily, in any fight. With nobody anywhere about and nowhere
     /// to go, a minute of it thrown away, only as a slip. **Never** while
     /// it has one, nor with no ground under it (each is refused).
+    ///
+    /// **Since 2026-12-14 as Hajun says** ("use it both defensively and
+    /// offensively, usually before u fight or during the fight, not before
+    /// u go to a sapphire island to just collect resource, use both in
+    /// raids or just normal pvp, or even defensively when someone raid
+    /// u"): readier in a fight and going to one, and at home with someone
+    /// of another team's on its island; on a raid only with someone of
+    /// another team's within 40 m; **never** on its way to a pad, a shop or
+    /// a bridge to lay with nobody to fight (the careful one's Knight far
+    /// from home is gone). And once called, it goes looking for the fight
+    /// while its Knight lives ([`Squad::summons_offers`]).
     fn knight(&mut self, bot: &mut Bot, view: &View, facts: &Facts, nerves: &Nerves, dt: f32) -> Option<Use> {
         let now = view.elapsed;
         let nav = view.nav;
@@ -1119,28 +1490,72 @@ impl Squad {
         let team = arena_team(bot.seat);
         let layout = nav.layout();
         let at_home = nav.grid().region(here) == Some(Region::Team(team));
-        let near = facts.about(here, 14.0);
+        // (Since 2026-12-14, mine: of the other teams, only whoever its
+        // Knight can get at, over ground and bridges, as a Knight goes for
+        // nobody else (`bridge_wars::black::walkers`), and no more than a
+        // Knight sees up or down. Someone across a hole, or on a roof, is no
+        // fight for a Knight, which lands no blow.)
+        let level = bot.body.at.y;
+        let gettable: Vec<Vec2> = facts
+            .foes
+            .iter()
+            .filter(|(_, at)| !summons::KNIGHT_NOT_WASTED || at.xz().distance(here) > 40.0 || (nav.connected(here, at.xz()) && (at.y - level).abs() < 2.5))
+            .map(|(_, at)| at.xz())
+            .collect();
+        let nearest = gettable.iter().map(|at| at.distance(here)).fold(f32::INFINITY, f32::min);
+        let near = gettable.iter().filter(|at| at.distance(here) < 14.0).count();
         let friends = 1 + usize::from(facts.mate.is_some_and(|(_, mate)| mate.xz().distance(here) < 14.0));
         let mine = usize::from(team) % ARENA_TEAMS;
         let anchor_beset = view.anchors[mine] > 0.0 && facts.about(layout.anchors[mine], 8.0) > 0 && here.distance(layout.anchors[mine]) < 16.0;
         let far_alone = here.distance(layout.islands[mine]) > 60.0 && friends == 1;
-        let keen = match bot.goal {
-            Goal::Raid(victim) if here.distance(layout.islands[usize::from(victim) % ARENA_TEAMS]) < layout.island_radius + nerves.knight_near => {
-                0.6 * (0.5 + 0.5 * bot.temper.zeal)
+        // (Since 2026-12-14, Hajun's: `black/summons.rs`.) Someone of
+        // another team's on its island's land, it at home.
+        let raided = at_home && gettable.iter().any(|at| nav.grid().region(*at) == Some(Region::Team(team)) && !nav.on_plank(*at) && at.distance(here) < 20.0);
+        let mended = summons::KNIGHT_NOT_FOR_RESOURCES;
+        let pvp = bot.temper.pvp;
+        let (case, keen) = match bot.goal {
+            // (On a raid, from 2026-12-14 only with someone of another
+            // team's within 40 m: their island empty, it is a minute of
+            // a Knight for nothing.)
+            Goal::Raid(victim)
+                if here.distance(layout.islands[usize::from(victim) % ARENA_TEAMS]) < layout.island_radius + nerves.knight_near
+                    && (!mended || nearest < 40.0) =>
+            {
+                (0, if mended { summons::KNIGHT_KEEN[0] } else { 0.6 } * (0.5 + 0.5 * bot.temper.zeal))
             }
-            _ if at_home && near > friends => 1.5,
-            _ if anchor_beset => 1.2,
-            _ if view.seats[bot.seat].health < nerves.shy + 0.1 && facts.nearest < 6.0 => 1.0,
-            Goal::Hunt | Goal::Defend | Goal::Guard if facts.nearest < 14.0 => 0.5 * (0.3 + 0.7 * bot.temper.pvp),
+            _ if at_home && near > friends => (2, 1.5),
+            _ if anchor_beset => (2, 1.2),
+            _ if mended && raided => (2, summons::KNIGHT_KEEN[1]),
+            _ if view.seats[bot.seat].health < nerves.shy + 0.1 && nearest < 6.0 => (3, 1.0),
+            Goal::Hunt | Goal::Defend | Goal::Guard if nearest < if mended { 20.0 } else { 14.0 } => (1, if mended { summons::KNIGHT_KEEN[2] * (0.4 + 0.6 * pvp) } else { 0.5 * (0.3 + 0.7 * pvp) }),
             // (In a fight wherever it is, since 2026-12-14: out in the
             // middle too, where most of them are.)
-            _ if bot.foe.is_some() && facts.nearest < 8.0 => 0.3 * (0.3 + 0.7 * bot.temper.pvp),
-            // (The careful, out alone a long way from home.)
-            Goal::Fetch(..) | Goal::Scout(_) | Goal::Lay(..) if far_alone => 0.04 * bot.temper.minds,
-            Goal::Idle | Goal::Collect if facts.nearest > 40.0 => 0.02 * slip(bot.competence),
-            _ => 0.0,
+            // (Since 2026-12-14, mine: the less ready the nearer it is to
+            // getting away, its Knight being little use to one that is gone.)
+            _ if bot.foe.is_some() && nearest < 8.0 => (
+                1,
+                if mended {
+                    summons::KNIGHT_KEEN[3] * (0.4 + 0.6 * pvp) * (view.seats[bot.seat].health - nerves.shy).clamp(0.1, 0.4) / 0.4
+                } else {
+                    0.3 * (0.3 + 0.7 * pvp)
+                },
+            ),
+            // (The careful, out alone a long way from home: until
+            // 2026-12-14, when Hajun said "not before u go to a sapphire
+            // island to just collect resource". Half the Knights of 100
+            // games on the town's map were called so, and eleven of twelve
+            // were called with nobody within 40 m.)
+            Goal::Fetch(..) | Goal::Scout(_) | Goal::Lay(..) if far_alone && !mended => (4, 0.04 * bot.temper.minds),
+            // (A slip, nobody about: not on its way to a pad or a shop.)
+            Goal::Idle if facts.nearest > 40.0 => (5, if mended { 0.01 } else { 0.02 } * slip(bot.competence)),
+            Goal::Collect if facts.nearest > 40.0 && !mended => (5, 0.02 * slip(bot.competence)),
+            _ => (5, 0.0),
         };
-        (self.black_dice.roll() < dt * keen).then_some(Use::Knight)
+        if self.black_dice.roll() >= dt * keen {
+            return None;
+        }
+        self.noted(bot, summons::KNIGHT, case, now);
+        Some(Use::Knight)
     }
 
     /// Whether the bot puts its Giant Potion to its mouth now (Hajun: "it
@@ -1167,19 +1582,40 @@ impl Squad {
             .filter(|(_, at)| at.xz().distance(here) < nerves.giant_near)
             .any(|(_, at)| out_over_the_void(nav, at.xz()) || flung(nav, here, at.xz()) > 0.3);
         let hurt = view.seats[bot.seat].health < nerves.shy + 0.15;
-        let keen = if going_in && facts.nearest > nerves.sip && facts.nearest < nerves.giant_near {
+        // Hajun's three first (since 2026-12-14, `Squad::giant_case`): at
+        // home against an invader, holding the middle's amethyst, and on
+        // its way into a raid.
+        // (Whoever of another team is nearest that it could get at on foot,
+        // since 2026-12-14: `fight::GIANT_FOR_WHOM_IT_CAN_REACH`.)
+        let nearest = self.nearest_at_hand(bot, view, facts);
+        let (keen, why) = if let Some(case) = self.giant_case(bot, view, facts, nerves) {
+            case
+        } else if going_in && facts.nearest > nerves.sip && nearest < nerves.giant_near {
             // (1.5 until 2026-12-14: half of the potions come by in 100
             // games were never drunk.)
-            2.2 * (0.4 + 0.6 * daring(bot.temper.bold)) * if edge { 1.5 } else { 1.0 }
-        } else if going_in && hurt && facts.nearest > nerves.sip && facts.nearest < 14.0 {
+            // (Seeing someone off its island, as readily as it drinks
+            // against an invader: `fight::INVADED`.)
+            let (keen, why) = match bot.goal {
+                Goal::Defend | Goal::Guard => (fight::INVADED, fight::Why::Invaded),
+                _ => (fight::GIANT_IN_A_FIGHT, fight::Why::Fight),
+            };
+            (keen * (0.4 + 0.6 * daring(bot.temper.bold)) * if edge { 1.5 } else { 1.0 }, why)
+        } else if going_in && hurt && facts.nearest > nerves.sip && nearest < 14.0 {
             // (Hurt in a fight it means to stay in: the fifty more.)
-            1.2
+            (1.2, fight::Why::Hurt)
         } else if facts.nearest > 40.0 {
-            0.02 * slip(bot.competence)
+            // (A fiftieth as often since 2026-12-14, mine: a slip so often
+            // a second, over minutes of nobody about, was a fifth of all
+            // the potions drunk, and spent on nobody.)
+            (0.02 * slip(bot.competence) * if fight::GIANT_SELDOM_ALONE { 0.02 } else { 1.0 }, fight::Why::Alone)
         } else {
-            0.0
+            (0.0, fight::Why::Alone)
         };
-        self.black_dice.roll() < dt * keen
+        let drinks = self.black_dice.roll() < dt * keen;
+        if drinks {
+            self.fight_used(bot, why, view.elapsed, bot.foe, None);
+        }
+        drinks
     }
 
     /// Whom or what an RC car at `from` would best be driven at, if
@@ -1260,6 +1696,10 @@ impl Squad {
     /// looked for now and then, not every frame. From then on it drives it
     /// ([`Squad::drive`]).
     fn rc(&mut self, bot: &mut Bot, view: &View, facts: &Facts, nerves: &Nerves, dt: f32) -> Option<Use> {
+        // (From somewhere safe, as Hajun asked on 2026-12-14: `black/car.rs`.)
+        if car::FROM_SAFETY {
+            return self.send_car(bot, view, facts, nerves, dt);
+        }
         let nav = view.nav;
         let now = view.elapsed;
         let here = bot.body.at.xz();
@@ -1284,6 +1724,8 @@ impl Squad {
         if self.black_dice.roll() >= worth {
             return None;
         }
+        self.black_tally.car.sent[car::sent_from(nav, arena_team(bot.seat), here, &facts.foes)] += 1;
+        self.black_tally.car.set_out[car::mark_kind(view, Some(mark))] += 1;
         bot.black.wheel = Some(Wheel {
             since: now,
             mark: Some(mark),
@@ -1308,6 +1750,11 @@ impl Squad {
     /// then on. Nothing, and the way it walks left to the rest, with no
     /// car out or the stick let go.
     fn drive(&mut self, bot: &mut Bot, view: &View, dt: f32, order: &mut Order) -> Option<Vec2> {
+        // (Toward the middle, at anyone it sees, as Hajun asked on
+        // 2026-12-14: `black/car.rs`.)
+        if car::DRIVES_TO_THE_MIDDLE {
+            return self.drive_car(bot, view, dt, order);
+        }
         let (now, seat, nav) = (view.elapsed, bot.seat, view.nav);
         let Some(car) = view.units.iter().find(|unit| unit.kind == UnitKind::Car && usize::from(unit.owner) == seat) else {
             // (A car asked for comes a frame later, or not at all.)
@@ -1338,6 +1785,9 @@ impl Squad {
                 blow: wheel.hit == Some(true) && !own,
                 ..Drive::default()
             });
+            if wheel.hit == Some(true) && !own {
+                self.black_tally.car.blew_at[car::mark_kind(view, wheel.mark)] += 1;
+            }
         }
         if wheel.hit.is_some() {
             bot.black.wheel = Some(wheel);
@@ -1356,7 +1806,9 @@ impl Squad {
         if there.is_none() && now - wheel.looked_at >= 0.5 {
             wheel.looked_at = now;
             wheel.path.clear();
+            let was = wheel.mark;
             wheel.mark = self.car_mark(bot, view, &facts, &nerves, at).map(|(mark, _, _)| mark);
+            self.black_tally.car.changed += u32::from(was.is_some() && wheel.mark.is_some() && was != wheel.mark);
             there = wheel.mark.and_then(spot);
         }
         let Some(there) = there else {
@@ -1401,6 +1853,9 @@ impl Squad {
         }
         let ending = now - wheel.since > RC_SECS - 0.3 - nerves.rc_within;
         let blow = !own && (near || ((failing || stuck || ending) && caught));
+        if blow {
+            self.black_tally.car.blew_at[car::mark_kind(view, wheel.mark)] += 1;
+        }
         order.rc = Some(Drive {
             to: Some(to),
             blow,
@@ -1436,6 +1891,9 @@ impl Squad {
     /// yet: [`Squad::mind_downed`].)
     pub(super) fn mind_others(&mut self, bot: &mut Bot, view: &View) {
         let now = view.elapsed;
+        // A defender it put to sleep on its way in: their anchor, ashore
+        // (since 2026-12-14, `fight::DART_THEN_THE_ANCHOR`).
+        self.mind_darted(bot, view);
         let seat = bot.seat;
         let team = arena_team(seat);
         let here = bot.body.at.xz();
@@ -1731,6 +2189,12 @@ impl Squad {
         way.map_or(walk, |way| way * walk.length().max(RUN_SPEED * 0.9))
     }
 }
+
+// What Hajun asked of them on 2026-12-14, a file to each part of it.
+mod car;
+mod fight;
+mod stall;
+mod summons;
 
 #[cfg(test)]
 mod tests;

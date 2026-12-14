@@ -13,6 +13,13 @@ use crate::bridge_wars::{Lob, Mint, Outfits, at_a_shop, sold_at};
 use crate::nav::Grid;
 use crate::{Kit, Purse};
 
+// The tests of each part of what Hajun asked on 2026-12-14, a file to each
+// (`black/tests/`).
+mod car;
+mod fight;
+mod stall;
+mod summons;
+
 /// The seat every test's bot sits in: team 1, its teammate in seat 1, and
 /// everyone in seats 0, 2, 3, 4, 6 and 7 of another team.
 const SEAT: usize = 5;
@@ -251,14 +258,16 @@ fn no_two_kinds_lean_to_the_nine_alike_and_none_to_all() {
 }
 
 /// What a bot means to buy at the stall is of the game's four alone, on
-/// two buttons at the most, and thrown: the same kind in the same game
-/// means to buy nothing in one life, one thing in another and two in a
-/// third; and what it keeps back for the Aura Sword is anything from
-/// nothing to the sword's whole price.
+/// three buttons at the most (two until 2026-12-14), and thrown: the same
+/// kind in the same game means to buy nothing in one life, one thing in
+/// another, two in a third and three in a fourth, and most lives something
+/// (since 2026-12-14, Hajun: "make them buy black market items (right now
+/// they rarely do)"; `stall::wished_buttons`); and what it keeps back for
+/// the Aura Sword is anything from nothing to the sword's whole price.
 #[test]
 fn a_wish_is_of_the_games_four_and_thrown_each_life() {
     let stock = [Utility::Slam, Utility::Dart, Utility::Knight, Utility::LuckyBox];
-    let mut sizes = [0usize; 3];
+    let mut sizes = [0usize; 4];
     let mut kept = [0usize; 5];
     for who in EVERYONE {
         for seed in 0..60 {
@@ -267,7 +276,7 @@ fn a_wish_is_of_the_games_four_and_thrown_each_life() {
             let room = squad.black_room(&mut bot, &scene.view());
             let wish = bot.black.wish().to_vec();
             let buttons: usize = wish.iter().map(|&(kind, many)| if kind == Utility::LuckyBox { usize::from(many) } else { 1 }).sum();
-            assert!(buttons <= 2 && room >= crate::UTILITY_SLOTS - buttons, "{who} wants {wish:?}");
+            assert!(buttons <= 3 && room >= crate::UTILITY_SLOTS - buttons, "{who} wants {wish:?}");
             for &(kind, many) in &wish {
                 assert!(stock.contains(&kind), "{who} wants {kind:?}, which is not sold");
                 assert!((1..=crate::bridge_wars::most_held(kind).max(1)).contains(&many), "{who} wants {many} of {kind:?}");
@@ -280,7 +289,12 @@ fn a_wish_is_of_the_games_four_and_thrown_each_life() {
             assert_eq!(bot.black.wish(), wish.as_slice());
         }
     }
-    assert!(sizes[0] >= 100 && sizes[1] >= 100 && sizes[2] >= 12, "nothing, one thing and two: {sizes:?}");
+    // (Of 960 lives, nothing in 100 or more and two things in 12 or more
+    // until 2026-12-14; since then nothing in under a third of them.)
+    assert!(
+        (20..320).contains(&sizes[0]) && sizes[1] >= 100 && sizes[2] >= 100 && sizes[3] >= 12,
+        "nothing, one thing, two and three: {sizes:?}"
+    );
     assert!(kept.iter().all(|count| *count >= 40), "from none of the sword's price to all of it: {kept:?}");
 }
 
@@ -349,7 +363,7 @@ fn with_no_stall_nothing_is_wished_and_nothing_thrown() {
     assert_eq!(squad.black_room(&mut bot, &scene.view()), crate::UTILITY_SLOTS);
     assert_eq!(squad.black_pull(&bot, &scene.view()), 0.0);
     let mut offers = Vec::new();
-    squad.black_offers(&bot, &scene.view(), true, &mut offers);
+    squad.black_offers(&mut bot, &scene.view(), true, &mut offers);
     assert!(offers.is_empty() && bot.black.wish().is_empty());
     assert_eq!(squad.black_dice.0, before, "dice were thrown for a stall that sells nothing");
 }
@@ -440,11 +454,11 @@ fn what_it_means_to_buy_draws_it_to_the_middle() {
         // Not yet paid for: the pull alone, and no going to the stall.
         pulls.push(squad.black_pull(&bot, &scene.view()));
         let mut offers = Vec::new();
-        squad.black_offers(&bot, &scene.view(), true, &mut offers);
+        squad.black_offers(&mut bot, &scene.view(), true, &mut offers);
         assert!(offers.is_empty(), "to the stall with nothing to pay with");
         // Paid for, and near: across to it, whatever it is about.
         scene.purses[SEAT][Item::Amethyst.index()] = 2;
-        squad.black_offers(&bot, &scene.view(), false, &mut offers);
+        squad.black_offers(&mut bot, &scene.view(), false, &mut offers);
         assert!(matches!(offers.as_slice(), [(score, Goal::Shop(Ware::Utility(Utility::Slam)))] if *score >= 0.68), "{offers:?}");
         // Holding it, nothing more is wanted.
         scene.give(SEAT, Utility::Slam, 1);
@@ -683,8 +697,9 @@ fn an_emp_is_for_what_stands_in_its_ring() {
     assert!(times(40, |seed| pressed(seed, "INTJ", 0.0, &[], false, 12.0)).is_empty());
 }
 
-/// A Graveyard is thrown beside the bot's own anchor toward whoever is at
-/// it, on ground, in a throw's reach; between itself and whoever is after
+/// A Graveyard is thrown at whoever is at the bot's own anchor (beside the
+/// anchor toward them until 2026-12-14), on ground, in a throw's reach;
+/// between itself and whoever is after
 /// it as it gets away; and with nobody about, not at all.
 #[test]
 fn a_graveyard_goes_by_the_anchor_or_between_it_and_its_chaser() {
@@ -716,7 +731,10 @@ fn a_graveyard_goes_by_the_anchor_or_between_it_and_its_chaser() {
     for (_, yard) in &at_home {
         let Use::Graveyard { heading, far } = *yard else { panic!("{yard:?}") };
         let to = stood + ahead(heading) * far;
-        assert!(nav.walkable_at(to) && to.distance(anchor) < 3.5, "it goes down at {to}, the anchor is at {anchor}");
+        // (Beside the anchor, within 3.5 m of it, until 2026-12-14; at
+        // whoever raids its base since, Hajun: "defensively when someone
+        // raiding ur base".)
+        assert!(nav.walkable_at(to) && to.distance(raider) < crate::bridge_wars::black::graveyard::GRAVEYARD_RADIUS, "it goes down at {to}, the raider is at {raider}");
         assert!(to.distance(raider) < to.distance(stood) + 3.0);
     }
     // Getting away: between it and whoever is after it.
@@ -736,8 +754,9 @@ fn a_graveyard_goes_by_the_anchor_or_between_it_and_its_chaser() {
     assert!((0..40).all(|seed| thrown(seed, &|_, _| {}).is_none()), "a graveyard with nobody about");
 }
 
-/// A Knight is called as a raid comes up to their island, each from as
-/// far off as it likes; at once, nearly, by one outnumbered at home;
+/// A Knight is called as a raid comes up to their island with someone of
+/// theirs home, each from as far off as it likes; at once, nearly, by one
+/// outnumbered at home;
 /// never while one lives; and with nobody anywhere about, by a good
 /// player not at all.
 #[test]
@@ -767,8 +786,11 @@ fn a_knight_is_called_for_a_raid_or_when_outnumbered() {
             scene.nav.hear(1, 0, index, from.lerp(to, f32::from(index) / f32::from(rungs)));
         }
     };
+    // (Someone of theirs home: since 2026-12-14 a Knight is not called for
+    // a raid on an island with nobody of another team's within 40 m.)
     let raid = |scene: &mut Scene, bot: &mut Bot| {
         bridge(scene);
+        scene.stand(2, theirs);
         bot.goal = Goal::Raid(2);
     };
     let void = |_: &mut Scene, bot: &mut Bot| bot.goal = Goal::Raid(2);
@@ -801,8 +823,14 @@ fn a_knight_is_called_for_a_raid_or_when_outnumbered() {
 /// and by a good player never alone.
 #[test]
 fn a_giant_potion_is_drunk_going_in_and_not_alone() {
+    // (Out in the middle since 2026-12-14, and away from the very middle's
+    // amethyst pad, which the land is round: on its own island someone of
+    // another team is an invader, and by the middle's pads someone coming
+    // is coming for them, each a case of its own drunk for from further
+    // off: `fight::a_giant_is_drunk_at_home_against_an_invader`,
+    // `fight::a_giant_is_drunk_holding_the_middle`.)
     let drunk = |seed: u64, competence: f32, foe: Option<Vec2>, secs: f32| -> Option<f32> {
-        let (mut scene, mut squad, mut bot) = set(land(30.0, Region::Team(1)), seed, "ESTP", Vec2::new(-10.0, 0.0), competence);
+        let (mut scene, mut squad, mut bot) = set(land(30.0, Region::Middle), seed, "ESTP", Vec2::new(-10.0, 20.0), competence);
         if let Some(at) = foe {
             scene.stand(0, at);
             bot.foe = Some(0);
@@ -814,22 +842,22 @@ fn a_giant_potion_is_drunk_going_in_and_not_alone() {
         })
         .map(|(when, ())| when)
     };
-    let going_in = times(40, |seed| drunk(seed, 0.5, Some(Vec2::new(-0.5, 0.0)), 5.0));
+    let going_in = times(40, |seed| drunk(seed, 0.5, Some(Vec2::new(-0.5, 20.0)), 5.0));
     assert!(going_in.len() >= 36, "drunk in {} of 40", going_in.len());
     assert!(spread(&going_in, 0.8));
     // 12 m off: near enough for some and not for others (15.5 m until
     // 2026-12-14, when they thought of it from 11 to 20 m off; from 8.5
     // to 15 now).
-    let further = times(40, |seed| drunk(seed, 0.5, Some(Vec2::new(2.0, 0.0)), 5.0)).len();
+    let further = times(40, |seed| drunk(seed, 0.5, Some(Vec2::new(2.0, 20.0)), 5.0)).len();
     assert!((6..=34).contains(&further), "12 m off: {further} of 40");
-    assert!(times(40, |seed| drunk(seed, 0.5, Some(Vec2::new(5.5, 0.0)), 5.0)).is_empty(), "drunk at someone 15.5 m off");
-    assert!(times(40, |seed| drunk(seed, 0.5, Some(Vec2::new(-7.0, 0.0)), 5.0)).is_empty(), "drunk with them on it");
+    assert!(times(40, |seed| drunk(seed, 0.5, Some(Vec2::new(5.5, 20.0)), 5.0)).is_empty(), "drunk at someone 15.5 m off");
+    assert!(times(40, |seed| drunk(seed, 0.5, Some(Vec2::new(-7.0, 20.0)), 5.0)).is_empty(), "drunk with them on it");
     assert!(times(40, |seed| drunk(seed, 1.0, None, 30.0)).len() <= 3, "a good player's, alone");
     assert!(times(40, |seed| drunk(seed, 0.0, None, 30.0)).len() < 20, "even a poor one mostly keeps it");
     // Nor to get away on.
     let fleeing = (0..40).all(|seed| {
-        let (mut scene, mut squad, mut bot) = set(land(30.0, Region::Team(1)), seed, "ESTP", Vec2::new(-10.0, 0.0), 0.5);
-        scene.stand(0, Vec2::new(-0.5, 0.0));
+        let (mut scene, mut squad, mut bot) = set(land(30.0, Region::Middle), seed, "ESTP", Vec2::new(-10.0, 20.0), 0.5);
+        scene.stand(0, Vec2::new(-0.5, 20.0));
         bot.foe = Some(0);
         bot.goal = Goal::Retreat;
         let nerves = squad.nerves(&mut bot);

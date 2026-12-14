@@ -1309,7 +1309,22 @@ and the game is as that file has it. The rules both sides play by are
   roundtown_server many -- --ignored --nocapture` (`RT_GAMES`, `RT_SEED`,
   `RT_STALLS=1|2` for where one got nowhere). Online, tuning them is a
   server deploy alone; `RT_ARENA_BOTS=old` in the VM's env goes back to
-  bots that keep to their islands.
+  bots that keep to their islands. **Since 2026-12-14** (Hajun's, by
+  his cases for each thing; a file to each part,
+  `docs/black-market/1214-*.md`, each part behind switches of its own;
+  **nobody has played against them**): they go for amethyst more, wait
+  by the pads of the ring and the island in the void and raid by the
+  middle on the town's map (`bots/centre.rs`), spend what they hold,
+  from a kill too, and buy at the black stall (`bots/purse.rs`,
+  `bots/black/stall.rs`), use each of the stall's eight things
+  (`bots/black/fight.rs`, `car.rs`, `summons.rs`), throw a stick of
+  dynamite **only at someone of another team on a long bridge**
+  (`bots/blasts.rs`), stand a sentry by their own anchor and lay a trap
+  on the bridge in, **never where someone held could hit the anchor**
+  (`bots/wards.rs`). **The server's whole-game tests play eight fixed
+  games each, and any change to the players moves their dice: a bar that
+  trips is judged by many more games before it is moved, and the reason
+  written beside it.**
 - **A punch** lands on whoever is in the range drawn in front of you
   (`src/range.rs`) and knocks them back, which is how people go into the
   void (`start_punch`, `Shove::knock`; the numbers are `ui.ron`'s `melee`,
@@ -1358,8 +1373,10 @@ and the game is as that file has it. The rules both sides play by are
   `docs/black-market/README.md` and the files beside it; **not seen on a
   phone, nobody has played it**): a third stand, black, near the middle
   of each map (on the island in the void; on Mars under the dome;
-  `Layout::black_market`), opened as the other two are, selling **four of
-  nine things thrown for each game** from its seed, the same for
+  `Layout::black_market`), opened as the other two are, selling **four
+  things thrown for each game** out of eight (of nine until 2026-12-14,
+  when Hajun had the Lucky Box taken out, "i think that doesnt add much
+  content": `black::LUCKY_SOLD`, off) from its seed, the same for
   everyone and said nowhere but on its cards (`bridge_wars::black::stock`,
   `Outfits::stock`), each for amethyst and on the five buttons:
   **Ground Slam** (2, two held; aimed as dynamite: you leap there, and
@@ -1377,8 +1394,9 @@ and the game is as that file has it. The rules both sides play by are
   you, "{name}'s Knight", 80 health and a Silver Sword, 60 s counted on
   its button, sharing your potions), **Giant Potion** (2, one; 10 s twice the
   size, knocking twice as far and knocked half as far, 50 more health,
-  0.8 of the pace), **Lucky Box** (2, one to a button; opens into one of
-  the other eight), **Life Grip** (1, two; your teammate pulled through
+  0.8 of the pace), **Lucky Box** (not sold since 2026-12-14; 2, one to a
+  button; opens into one of the other eight), **Life Grip** (1, two; your
+  teammate pulled through
   the air and everything in the way to in front of you, out of a fall
   too, nothing touching them meanwhile; refused, nothing spent, where
   there is no ground by you).
@@ -1391,8 +1409,9 @@ and the game is as that file has it. The rules both sides play by are
   `shared/src/bridge_wars/black/`, the server's half in
   `server/src/arena/black/`, offline's in `src/arena/black/`, what is
   drawn in `src/black/`; the computer's players buy at the stall by who
-  they are, use each of the nine and answer them
-  (`shared/src/bots/black.rs`). **Its RC car's model,
+  they are, use each of them and answer them
+  (`shared/src/bots/black.rs` and the files under `bots/black/`). **Its
+  RC car's model,
   `assets/rcbombcar.glb`, is Hajun's own**, in git with its `.blend`.
 - Also: `src/gear.rs` (swords, shields, the blindfold), `src/fire.rs`,
   `src/dynamite.rs`, `src/compass.rs`, `src/range.rs` (the punch's range),

@@ -1,5 +1,10 @@
 # The computer's players and the Black Market (lane `bots`)
 
+**Since the evening of 2026-12-14 what they do with each thing is as Hajun said it for
+each** (and the Lucky Box is not sold): the seven files `1214-*.md` beside this one, a file
+to each part, and the entry of that evening at the top of `docs/bridge-wars.md` for the
+whole. What follows is the brain as it was joined to the stall the night before.
+
 ## 2026-12-14, later: the Ground Slam, the Life Grip and the RC Bomb joined (the second session, part B, cut short)
 
 Part B joined the brain to the last three (`c7a1e4f`, the integrator writing this up from

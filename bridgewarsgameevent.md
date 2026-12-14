@@ -169,7 +169,7 @@ Black Market Items (choose 4 random items from this list each game):
 
 
 
-Ground Slam: cost: 2 amethyst, max stack 2; (similar to brawlstar el primo's flying elbow drop - similar ui to dynamite where its a arched line + circular radius):  - ur player character will jump/lunge toward the center of where u aimed it at and on landing, it will flatten every enemy character in that radius for 2 seconds and deal 20 damage to each. you cannot escape by jumping, but u can escape if u used leap potion and jumped. 
+Ground Slam: cost: 2 amethyst, max stack 2; (similar to brawlstar el primo's flying elbow drop - similar ui to dynamite where its a arched line + circular radius):  - ur player character will jump/lunge toward the center of where u aimed it at and on landing, it will flatten every enemy character in that radius for 2 seconds and deal 20 damage to each. you cannot escape by jumping, but u can escape if u used leap potion and jumped.
 
 
 
@@ -189,19 +189,15 @@ Graveyard: (cost: 3 amethyst, max stack 2), similar drag ui as dynamite, with th
 
 
 
-Knight: (cost: 3 amethyst, max stack 1), on tap, it summons a copy of your character with ur name + 's Knight. and it follows u and has 80hp and iron sword, and attacks nearby enemies within its vision radius, and stays alive for 60s (timer on the ui item icon like potion's timer) or until it dies. it should get the same potion effect that u drink while its active, so if u drink speed potion, it should also get speed effect. 
+Knight: (cost: 3 amethyst, max stack 1), on tap, it summons a copy of your character with ur name + 's Knight. and it follows u and has 80hp and iron sword, and attacks nearby enemies within its vision radius, and stays alive for 60s (timer on the ui item icon like potion's timer) or until it dies. it should get the same potion effect that u drink while its active, so if u drink speed potion, it should also get speed effect.
 
 
 
-Giant Potion: (cost: 2 amethyst, max stack 1), similar tap/drink ui as potion, when u drink it, for 10 second, ur two times as big, your punches knock 2x as far, you take half the knockback, and u have 50 extra hp, but ur speed is 0.8x. 
+Giant Potion: (cost: 2 amethyst, max stack 1), similar tap/drink ui as potion, when u drink it, for 10 second, ur two times as big, your punches knock 2x as far, you take half the knockback, and u have 50 extra hp, but ur speed is 0.8x.
 
 
 
-Lucky Box: (cost: 2 amethyst, no max buy, but each fills up 1 inventory slot rather than stacking), on tap, the box disappears from ur items slot and u get one random black market item from the total list of black market items, with small white text middle top notification of "You got Giant Potion x1 from the Lucky Box!" sth like that, so that u can get black market items that are not even available in that round. - stacking of the received item should depend on that item type, so if its stackable onto an existing item slot u have it should stack, if not a new slot, if u already have that item with max stack of it, then choose another item to give.
-
-
-
-Life Grip: (cost: 1 amethyst, max stack 2) similar to overwatch lifeweaver's life grip ability, it pulls your teammate through the air wherever they are to in front of you, on solid land or bridge: not void, no collision, so even if ur teammate is next to a collision between them and you, it should still pull them through that thing until they reach where u are so that its glitchless. pull shouldnt be instant, but like transition time similar to the time it takes for lifeweaver to pull you, similar visual effects and mechanism. if in front of you is void, then put ur teammate on nearest ground beside you instead. 
+Life Grip: (cost: 1 amethyst, max stack 2) similar to overwatch lifeweaver's life grip ability, it pulls your teammate through the air wherever they are to in front of you, on solid land or bridge: not void, no collision, so even if ur teammate is next to a collision between them and you, it should still pull them through that thing until they reach where u are so that its glitchless. pull shouldnt be instant, but like transition time similar to the time it takes for lifeweaver to pull you, similar visual effects and mechanism. if in front of you is void, then put ur teammate on nearest ground beside you instead.
 
 
 

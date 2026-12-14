@@ -5,14 +5,16 @@
 //! anouncement"): which four of its nine things ([`Utility::BLACK`]) its
 //! stall sells in a game ([`stock`]), and, a file to each, the rules of
 //! the nine themselves, which both the server and a device offline play
-//! by.
+//! by. **Eight of the nine are sold since 2026-12-14**: the Lucky Box is
+//! off ([`LUCKY_SOLD`], Hajun's).
 //!
 //! **The stall** is [`super::Shop::BlackMarket`], at the map's
 //! [`crate::Layout::black_market`]; it sells for amethyst only
 //! ([`super::price`]), and only this game's four ([`super::Outfits::sold`],
 //! which the server and a device offline both buy through). The four are
-//! thrown by whoever runs the game as it makes it, every four of the nine
-//! as likely as any other, and said to each device with its seat
+//! thrown by whoever runs the game as it makes it, every four of those it
+//! may sell ([`sold`]) as likely as any other, and said to each device with
+//! its seat
 //! (`Tell::Seated`, `Tell::Back`): nowhere on the screen but on the
 //! stall's own cards.
 //!
@@ -43,13 +45,28 @@ pub const STOCK: usize = 4;
 /// The four the stall sells in a game, in [`Utility::BLACK`]'s order.
 pub type Stock = [Utility; STOCK];
 
+/// Whether the stall may sell the Lucky Box: **off since 2026-12-14**
+/// (Hajun, having played the Black Market that morning: "remove lucky box
+/// item from black market - i think that doesnt add much content"). Off, no
+/// game's four has it ([`stock`]), so nobody comes by one: the box itself,
+/// what opens it and what it gives are all kept, here, on the server, on a
+/// device and in the computer's players, and the test knob may still name
+/// it ([`stock_named`]). On, it is one of the nine again, as likely as any.
+/// (Until then: "The Lucky Box may be one of the four", the integrator's.)
+pub const LUCKY_SOLD: bool = false;
+
+/// The things the stall may sell in a game, in [`Utility::BLACK`]'s order:
+/// the nine, but the Lucky Box while it is off ([`LUCKY_SOLD`]).
+pub fn sold() -> Vec<Utility> {
+    Utility::BLACK.into_iter().filter(|utility| LUCKY_SOLD || *utility != Utility::LuckyBox).collect()
+}
+
 /// The four of a game, thrown by `dice` (each roll from 0 up to 1): every
-/// four of the nine as likely as any other, the Lucky Box among them as
-/// likely as anything (the integrator's: "The Lucky Box may be one of the
-/// four"). In the order of [`Utility::BLACK`], whatever order they were
-/// thrown in, so that the stall's cards stand in one order.
+/// four of those the stall may sell ([`sold`]) as likely as any other. In
+/// the order of [`Utility::BLACK`], whatever order they were thrown in, so
+/// that the stall's cards stand in one order.
 pub fn stock(dice: &mut dyn FnMut() -> f32) -> Stock {
-    let mut pool = Utility::BLACK;
+    let mut pool = sold();
     // The first four of a shuffle (Fisher and Yates'), each place taking
     // one of those not yet taken, as likely as another.
     for place in 0..STOCK {
@@ -105,12 +122,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_four_of_the_nine_is_as_likely_as_any_other() {
-        // 126 fours there are of nine; thrown 126 times 400 over, each
-        // comes about 400 times (its spread about 20).
+    fn every_four_of_those_sold_is_as_likely_as_any_other_and_the_lucky_box_is_in_none() {
+        // 70 fours there are of eight (126 of nine, with the Lucky Box
+        // sold); thrown 400 times over for each, each comes about 400
+        // times (its spread about 20).
+        let sold = sold();
+        assert_eq!(sold.len(), if LUCKY_SOLD { 9 } else { 8 });
+        assert_eq!(sold.contains(&Utility::LuckyBox), LUCKY_SOLD);
+        let fours = (0..4).fold(1, |fours, taken| fours * (sold.len() - taken) / (taken + 1));
+        assert_eq!(fours, if LUCKY_SOLD { 126 } else { 70 });
         let mut dice = crate::bots::Dice::new(13);
         let mut seen = std::collections::HashMap::new();
-        let throws = 126 * 400;
+        let throws = fours * 400;
         for _ in 0..throws {
             let four = stock(&mut || dice.roll());
             // Four different ones of the nine, in the nine's order.
@@ -118,15 +141,17 @@ mod tests {
             assert!(four.windows(2).all(|pair| place_of(pair[0]) < place_of(pair[1])), "{four:?}");
             *seen.entry(four).or_insert(0u32) += 1;
         }
-        assert_eq!(seen.len(), 126);
+        assert_eq!(seen.len(), fours);
         for (four, count) in &seen {
             assert!((310..=490).contains(count), "{four:?} came {count} times of {throws}");
         }
-        // Each of the nine in four games of nine, the Lucky Box too.
+        // Each of those sold in as many games as any other (half of them,
+        // of eight); the Lucky Box, off, in none.
         for utility in Utility::BLACK {
             let games: u32 = seen.iter().filter(|(four, _)| four.contains(&utility)).map(|(_, count)| count).sum();
             let share = games as f32 / throws as f32;
-            assert!((share - 4.0 / 9.0).abs() < 0.01, "{utility:?} in {share} of games");
+            let due = if sold.contains(&utility) { 4.0 / sold.len() as f32 } else { 0.0 };
+            assert!((share - due).abs() < 0.01, "{utility:?} in {share} of games");
         }
         // Dice at their ends throw four all the same.
         assert_eq!(stock(&mut || 0.0), [Utility::Slam, Utility::RcBomb, Utility::Dart, Utility::Emp]);

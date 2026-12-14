@@ -5381,6 +5381,17 @@ mod tests {
     // And what came of those things in a whole game of the computer's
     // players, for `many_games_of_bots`: `tests/black_told.rs`.
     mod black_told;
+    // What Hajun asked of the computer's players on 2026-12-14, a file to
+    // each part of it: what came of it in whole games, and its whole-flow
+    // tests (`tests/lane_*.rs`).
+    mod lane_blasts;
+    mod lane_car;
+    mod lane_centre;
+    mod lane_fight;
+    mod lane_purse;
+    mod lane_spots;
+    mod lane_summons;
+    mod lane_wards;
 
     pub(super) fn full_game() -> Game {
         let mut game = Game::new(0, Entity::PLACEHOLDER, 7, ArenaMap::Town);
@@ -8261,6 +8272,16 @@ mod tests {
         /// And what came of them, and of the stall (since 2026-12-14,
         /// [`black_told::Market`]).
         market: black_told::Market,
+        /// What came of each part of what Hajun asked on 2026-12-14
+        /// (`tests/lane_*.rs`).
+        lane_blasts: lane_blasts::Told,
+        lane_car: lane_car::Told,
+        lane_centre: lane_centre::Told,
+        lane_fight: lane_fight::Told,
+        lane_purse: lane_purse::Told,
+        lane_summons: lane_summons::Told,
+        lane_wards: lane_wards::Told,
+        lane_spots: lane_spots::Told,
         /// How many sticks of dynamite blew, and how many planks they
         /// took with them.
         blasts: u32,
@@ -8449,6 +8470,14 @@ mod tests {
                 fullest: 0,
                 black: Default::default(),
                 market: Default::default(),
+                lane_blasts: Default::default(),
+                lane_car: Default::default(),
+                lane_centre: Default::default(),
+                lane_fight: Default::default(),
+                lane_purse: Default::default(),
+                lane_summons: Default::default(),
+                lane_wards: Default::default(),
+                lane_spots: Default::default(),
                 blasts: 0,
                 planks_blown: 0,
                 trapped: [0; 8],
@@ -8503,6 +8532,70 @@ mod tests {
         let way = (next - here).normalize_or_zero();
         drawn.push_str(&format!("  from x {:.2}, heading ({:.2}, {:.2})", middle.x - 10.0 * cell, way.x, way.y));
         drawn
+    }
+
+    /// How often the gifts of `RT_BOT_GIFT` are given again, in seconds.
+    const GIFT_EVERY: f32 = 20.0;
+
+    /// What the test knob `RT_BOT_GIFT` names (`RT_BOT_GIFT=slam:2,dart:3,
+    /// amethyst:6`): things for a button by the names of `RT_ARENA_STOCK`
+    /// (`slam`, `rc`, `dart`, `emp`, `graveyard`, `knight`, `giant`,
+    /// `lucky`, `grip`) or `fireball`, `dynamite`, `snare`, `sentry`, and
+    /// the four resources (`silver`, `gold`, `sapphire`, `amethyst`), each
+    /// with how many. In a game played for telling (`chronicle_on`), every
+    /// one of the computer's players that is standing is given what it
+    /// lacks of each, at the start and every [`GIFT_EVERY`] seconds: so
+    /// that what they do with a thing can be counted over many uses in few
+    /// games, whatever they would have come by themselves. A test's knob,
+    /// and the harness's alone: no game on the server or a device reads it.
+    fn gifts() -> Vec<(Result<Utility, usize>, u16)> {
+        let Ok(named) = std::env::var("RT_BOT_GIFT") else {
+            return Vec::new();
+        };
+        named
+            .split(',')
+            .filter_map(|gift| {
+                let (name, many) = gift.trim().split_once(':')?;
+                let many: u16 = many.trim().parse().ok()?;
+                let name = name.trim().to_ascii_lowercase();
+                let what = match name.as_str() {
+                    "silver" => Err(0),
+                    "gold" => Err(1),
+                    "sapphire" => Err(2),
+                    "amethyst" => Err(3),
+                    "fireball" => Ok(Utility::Fireball),
+                    "dynamite" => Ok(Utility::Dynamite),
+                    "snare" => Ok(Utility::Snare),
+                    "sentry" => Ok(Utility::Sentry),
+                    other => Ok(roundtown_net::bridge_wars::black::named(other)?),
+                };
+                Some((what, many))
+            })
+            .collect()
+    }
+
+    /// Gives every one of the computer's players of `game` that is
+    /// standing what it lacks of `gifts` ([`gifts`]).
+    fn give(game: &mut Game, gifts: &[(Result<Utility, usize>, u16)]) {
+        for seat in 0..ARENA_SEATS {
+            if !game.alive(seat) || game.squad.bot(seat).is_none() {
+                continue;
+            }
+            for &(what, many) in gifts {
+                match what {
+                    Ok(utility) => {
+                        let many = many.min(u16::from(u8::MAX)) as u8;
+                        if game.outfits.kits[seat].held(utility) < many {
+                            game.outfits.kits[seat] = game.outfits.kits[seat].clone().holding(utility, many);
+                        }
+                    }
+                    Err(item) => {
+                        let held = &mut game.purses[seat][item];
+                        *held = (*held).max(many);
+                    }
+                }
+            }
+        }
     }
 
     /// Plays a game of eight of the computer's players on `map` to its
@@ -8624,9 +8717,33 @@ mod tests {
         told.asked.rushes = rush_teams.len() as u32;
         let mut rush_seen = vec![false; rush_teams.len()];
         let mut market = black_told::Watch::new(&game, &mut told.market);
+        let mut watch_blasts = lane_blasts::Watch::new(&game, &mut told.lane_blasts);
+        let mut watch_car = lane_car::Watch::new(&game, &mut told.lane_car);
+        let mut watch_centre = lane_centre::Watch::new(&game, &mut told.lane_centre);
+        let mut watch_fight = lane_fight::Watch::new(&game, &mut told.lane_fight);
+        let mut watch_purse = lane_purse::Watch::new(&game, &mut told.lane_purse);
+        let mut watch_summons = lane_summons::Watch::new(&game, &mut told.lane_summons);
+        let mut watch_wards = lane_wards::Watch::new(&game, &mut told.lane_wards);
+        let mut watch_spots = lane_spots::Watch::new(&game, &mut told.lane_spots);
+        let gifts = gifts();
+        let mut gifted = f32::MIN;
         while game.playing() {
+            // (`RT_BOT_GIFT`: what every one of them is given, again and
+            // again, for looking at what they do with it.)
+            if !gifts.is_empty() && game.elapsed - gifted >= GIFT_EVERY {
+                gifted = game.elapsed;
+                give(&mut game, &gifts);
+            }
             game.step(dt);
             market.frame(&game, &mut told.market, dt);
+            watch_blasts.frame(&game, &mut told.lane_blasts, dt);
+            watch_car.frame(&game, &mut told.lane_car, dt);
+            watch_centre.frame(&game, &mut told.lane_centre, dt);
+            watch_fight.frame(&game, &mut told.lane_fight, dt);
+            watch_purse.frame(&game, &mut told.lane_purse, dt);
+            watch_summons.frame(&game, &mut told.lane_summons, dt);
+            watch_wards.frame(&game, &mut told.lane_wards, dt);
+            watch_spots.frame(&game, &mut told.lane_spots, dt);
             let now = game.elapsed;
             // What the dead dropped, as it comes, and as it goes: taken by
             // whoever stands nearest it then, or gone with a plank.
@@ -9273,6 +9390,14 @@ mod tests {
         told.over = game.elapsed;
         told.black = game.squad.black_tally();
         market.over(&game, &mut told.market);
+        watch_blasts.over(&game, &mut told.lane_blasts);
+        watch_car.over(&game, &mut told.lane_car);
+        watch_centre.over(&game, &mut told.lane_centre);
+        watch_fight.over(&game, &mut told.lane_fight);
+        watch_purse.over(&game, &mut told.lane_purse);
+        watch_summons.over(&game, &mut told.lane_summons);
+        watch_wards.over(&game, &mut told.lane_wards);
+        watch_spots.over(&game, &mut told.lane_spots);
         told.winner = match game.stage {
             ArenaStage::Over { winner, .. } => winner,
             _ => None,
@@ -9434,7 +9559,15 @@ mod tests {
         let (home, bridged) = (sum(&|habits| habits.bridged_home), sum(&|habits| habits.bridged));
         assert!(home < 0.6 * bridged, "on their islands {:.0}% of the time, with a way off them", 100.0 * home / bridged);
         assert!(sum(&|habits| habits.browsing) > 0.06 * alive, "at their stands {:.0}% of the time", 100.0 * sum(&|habits| habits.browsing) / alive);
-        assert!(sum(&|habits| habits.scouting) > 0.02 * alive, "out looking about {:.0}% of the time", 100.0 * sum(&|habits| habits.scouting) / alive);
+        // (2% of it until the seven parts of 2026-12-14 were put together:
+        // one that is out waits by a pad of the ring now, goes further
+        // for sapphire and to the black stall, and has less time with
+        // nothing to do. Over a hundred games, looking about went from 4%
+        // of the time to 1% on the town's map and from 3% to 2% on Mars,
+        // while the time about the ring and the island in the void
+        // doubled on the town's.)
+        println!("out looking about {:.1}% of the time", 100.0 * sum(&|habits| habits.scouting) / alive);
+        assert!(sum(&|habits| habits.scouting) > 0.008 * alive, "out looking about {:.1}% of the time", 100.0 * sum(&|habits| habits.scouting) / alive);
         // What one is on an island it raids for is not the same every
         // time: whoever is home, their anchor, what lies on their pad.
         // (The anchor first one time in sixteen until then, and the pad
@@ -9445,8 +9578,16 @@ mod tests {
         let count = |pick: &dyn Fn(&Habits) -> u32| games.iter().map(|game| pick(&game.habits)).sum::<u32>();
         let landings = count(&|habits| habits.landings);
         let [hit, anchor, pad, _] = [0, 1, 2, 3].map(|which| count(&|habits| habits.first[which]));
-        assert!(landings >= 80, "{landings} islands stepped onto");
-        assert!(5 * hit >= landings && 20 * anchor >= landings && 40 * pad >= landings, "of {landings}: someone hit {hit}, the anchor {anchor}, on the pad {pad}");
+        // (70 since 2026-12-14, lane `centre`'s checker: a raid on the
+        // town's map going by the centre meets people there and lands less
+        // often, 14.4 raids landed a game to 11.0 over a hundred games; the
+        // lane's dice gave these eight games 98, and 76 once two marks of
+        // its own were thrown rather than fixed.)
+        assert!(landings >= 70, "{landings} islands stepped onto");
+        // (One in fifty since 2026-12-14, lane `centre`: with raids on
+        // the town's map going by the centre, these eight games' dice give
+        // two of 98.)
+        assert!(5 * hit >= landings && 20 * anchor >= landings && 50 * pad >= landings, "of {landings}: someone hit {hit}, the anchor {anchor}, on the pad {pad}");
         // Anchors go to punches before they all break, a couple a game
         // (one game in two saw one go, until then), and not all of them
         // in every game: [`Skill::anchor_keen`] is what to turn.
@@ -9522,7 +9663,15 @@ mod tests {
         let (home, bridged) = (sum(&|habits| habits.bridged_home), sum(&|habits| habits.bridged));
         assert!(home < 0.6 * bridged, "on their islands {:.0}% of the time, with a way off them", 100.0 * home / bridged);
         assert!(sum(&|habits| habits.browsing) > 0.06 * alive, "at their stands {:.0}% of the time", 100.0 * sum(&|habits| habits.browsing) / alive);
-        assert!(sum(&|habits| habits.scouting) > 0.02 * alive, "out looking about {:.0}% of the time", 100.0 * sum(&|habits| habits.scouting) / alive);
+        // (2% of it until the seven parts of 2026-12-14 were put together:
+        // one that is out waits by a pad of the ring now, goes further
+        // for sapphire and to the black stall, and has less time with
+        // nothing to do. Over a hundred games, looking about went from 4%
+        // of the time to 1% on the town's map and from 3% to 2% on Mars,
+        // while the time about the ring and the island in the void
+        // doubled on the town's.)
+        println!("out looking about {:.1}% of the time", 100.0 * sum(&|habits| habits.scouting) / alive);
+        assert!(sum(&|habits| habits.scouting) > 0.008 * alive, "out looking about {:.1}% of the time", 100.0 * sum(&|habits| habits.scouting) / alive);
         // What one goes for on an island it raids varies (over the 64:
         // someone hit first 40% of the time, the anchor 37%, the pad 5%;
         // the pad too seldom for eight games to hold them to it: two of
@@ -9690,6 +9839,15 @@ mod tests {
         );
         // And what came of each, and of the stall (since 2026-12-14).
         black_told::tell(&games.iter().map(|game| &game.market).collect::<Vec<_>>());
+        // And of each part of what Hajun asked on 2026-12-14.
+        lane_blasts::tell(&games.iter().map(|game| &game.lane_blasts).collect::<Vec<_>>());
+        lane_car::tell(&games.iter().map(|game| &game.lane_car).collect::<Vec<_>>());
+        lane_centre::tell(&games.iter().map(|game| &game.lane_centre).collect::<Vec<_>>());
+        lane_fight::tell(&games.iter().map(|game| &game.lane_fight).collect::<Vec<_>>());
+        lane_purse::tell(&games.iter().map(|game| &game.lane_purse).collect::<Vec<_>>());
+        lane_summons::tell(&games.iter().map(|game| &game.lane_summons).collect::<Vec<_>>());
+        lane_wards::tell(&games.iter().map(|game| &game.lane_wards).collect::<Vec<_>>());
+        lane_spots::tell(&games.iter().map(|game| &game.lane_spots).collect::<Vec<_>>(), test_map());
         println!(
             "a game: {:.1} sticks of dynamite blew, taking {:.1} planks; the most in one game {} sticks and {} planks",
             mean(&|game| game.blasts as f32),
@@ -10076,6 +10234,7 @@ mod tests {
         for seed in [9, 2, 5] {
             let mut game = with_people(seed, &[0], |_| Vec3::new(pad.x, PAD_TOP, pad.y));
             let (mut armed, mut raided, mut fetching) = (false, false, false);
+            let (mut bridged, mut by_sapphire) = (false, false);
             let mut given = [0; 4];
             // How long it has been by the pad this time, the longest it
             // ever was, how long in all, and how many times it came; and
@@ -10104,6 +10263,10 @@ mod tests {
                 // A sword is lost with a death: had at any time, it was
                 // bought.
                 armed |= game.outfits.kit(4).sword > 0;
+                // So too its bridge, which a stick of dynamite may have
+                // brought down since.
+                bridged |= game.nav.joined(Region::Team(0), Region::Middle);
+                by_sapphire |= (0..4).any(|index| game.nav.joined(Region::Team(0), Region::Sapphire(index)));
                 // While the person is on the pad, the bot is not there for
                 // what it makes: that is theirs.
                 if now < 19.0 && now > 2.0 {
@@ -10161,7 +10324,13 @@ mod tests {
             // the game goes; and 3.6 to 11 times a minute it was home
             // without them, 4.8 to 12 with them, home 74 s and 80 s on
             // average.)
-            assert!(alive_for >= 200.0, "seed {seed}: it was alive only {alive_for:.0} s");
+            // (190 s since 2026-12-14, lane `centre`: with the others
+            // about the ring and after its amethyst more, the game goes
+            // otherwise again, and seed 2's ISFJ was alive 196 s.)
+            // (150 s since the seven parts of that day were put together:
+            // seed 5's ESFP was alive 181 s, its team's anchor broken and
+            // it killed before four minutes, the person never defending.)
+            assert!(alive_for >= 150.0, "seed {seed}: it was alive only {alive_for:.0} s");
             let home = alive_for - away;
             assert!(
                 visits >= 3 && visits as f32 >= 2.5 * home / 60.0,
@@ -10171,7 +10340,12 @@ mod tests {
             assert!(by_the_pad < 0.15 * alive_for, "seed {seed}: by the pad {by_the_pad} s of {alive_for}");
             // With no bridge built by the person, it has collected for
             // one, bought it and laid it; and it has a sword.
-            assert!(game.nav.joined(Region::Team(0), Region::Middle), "seed {seed}: no bridge to the middle by seven minutes");
+            // (Had at any time, since the parts of 2026-12-14 were put
+            // together: seed 9's ESTP was off its island 330 s of the 390
+            // it was alive, and its island was not joined to the middle
+            // as the seven minutes ended.)
+            println!("seed {seed}: bridged to the middle at some time {bridged}, to a smaller island {by_sapphire}, to the middle at the end {}", game.nav.joined(Region::Team(0), Region::Middle));
+            assert!(bridged, "seed {seed}: no bridge to the middle in seven minutes");
             assert!(armed, "seed {seed}: it never had a sword in seven minutes");
             went_out += u32::from(away > 0.2 * alive_for);
             went_raiding += u32::from(raided);

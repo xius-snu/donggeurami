@@ -28,6 +28,15 @@
 //!   people's.
 
 mod black;
+// What Hajun asked of them on 2026-12-14, a file to each part of it
+// (`docs/bridge-wars.md`): dynamite and the fireball (`blasts`), the middle
+// and its amethyst (`centre`), and what sapphire and amethyst buy (`purse`).
+mod blasts;
+mod centre;
+mod purse;
+// (And, asked a little later that day, where the trap and the sentry are
+// laid: `wards`.)
+mod wards;
 pub mod mingle;
 
 pub use black::Tally;
@@ -73,6 +82,20 @@ const FALL_GRAVITY: f32 = 33.0;
 /// How high a rise a body walks up, in metres: the game's step, and the
 /// centimetre the map's floors are kept to.
 const STEP: f32 = 0.51;
+/// Whether a body walks over a crack in a deck narrower than its feet
+/// (since 2026-12-14, [`Body::over_a_crack`]).
+pub const CRACKS_CROSSED: bool = true;
+/// Whether one cut off from home with a bridge in mind that it is no
+/// longer laying is stranded as any other ([`Squad::think`]): since
+/// 2026-12-14.
+pub const STALE_BRIDGES_STRAND: bool = true;
+/// How wide a crack a body walks over, in metres: a little under what a
+/// person's feet span in the game, whose body is held up by whatever is
+/// under its legs, 0.21 m out all round (its `UNDER_THE_LEGS`).
+const FEET: f32 = 0.4;
+/// And how much higher or lower the far side of one may be, in metres: the
+/// steepest bridge rises 0.06 m across a body's legs.
+const CRACK_RISE: f32 = 0.3;
 /// This near a point of its way a bot has come to it, in metres.
 const ARRIVED: f32 = 0.35;
 /// How far ahead of its feet a bot's bridge is laid, in metres, at the
@@ -251,13 +274,16 @@ const SNARE_IDLE: f32 = 0.25;
 /// it puts none there with nothing to do; how long after one it may put
 /// the next, in seconds; how far from an anchor it puts one to watch over
 /// it, in metres, and with someone of another team how near that anchor
-/// for that; and, in a fight, with them how near it.
+/// for that; and, in a fight, with them how near it. How far from an
+/// anchor it puts one is 2.4 to 4.2 m since 2026-12-14, out of the way of a
+/// blow on the anchor (1.8 to 3.6 until then; Hajun, that day: "a bit near
+/// their anchor"; `wards`).
 const SENTRY_KEEN: f32 = 1.2;
 const SENTRY_IDLE: f32 = 0.06;
 const SENTRY_APART: (f32, f32) = (4.5, 8.0);
 const SENTRY_HOME: (f32, f32) = (1.5, 4.5);
 const SENTRY_AGAIN: (f32, f32) = (8.0, 20.0);
-const SENTRY_BY_ANCHOR: (f32, f32) = (1.8, 3.6);
+const SENTRY_BY_ANCHOR: (f32, f32) = (2.4, 4.2);
 const SENTRY_GUARD: f32 = 14.0;
 const SENTRY_FIGHT: f32 = 8.0;
 /// And another team's: how likely it is to go and break one that has it
@@ -888,6 +914,56 @@ impl Body {
         JUMP_UP * if self.high { leap_speed() } else { 1.0 }
     }
 
+    /// Where a body on the ground `here`, walking to `whole` this frame
+    /// and finding nothing under it there, steps instead: onto the ground
+    /// that begins again on the same line no further on than its feet
+    /// span ([`FEET`]), at the height it is at ([`CRACK_RISE`]), if there
+    /// is any: **over a crack in a deck narrower than its feet** (since
+    /// 2026-12-14, mine; [`CRACKS_CROSSED`]).
+    ///
+    /// A bridge mended from the shore stops short of the old bridge's
+    /// broken end by up to a plank's cut, and the two decks' ends may
+    /// stand a hand apart (0.2 m, in a game of the computer's alone on
+    /// 2026-12-14, 4 m out along the bridge to an island on the town's
+    /// map). The squares the computer's players find their way over are
+    /// half a metre, so their way went straight over it; and a body, put
+    /// down a stride on each frame only where there is ground, stopped at
+    /// it and ran on the spot for as long as its way lay over it (forty
+    /// seconds and more; 16 of the 19 times anyone got nowhere in a
+    /// hundred games were at two such cracks). A person's body walks over
+    /// one: it is held up by whatever is under its legs, which reach 0.21 m
+    /// out all round. So does this one, since then; a hole a body's feet
+    /// do not span is as it was, walked up to and no further.
+    fn over_a_crack(&self, nav: &Nav, here: Vec2, whole: Vec2) -> Option<Vec2> {
+        if !CRACKS_CROSSED || nav.ground(whole).is_some() || nav.ground(here).is_none() {
+            return None;
+        }
+        let stride = whole - here;
+        let reach = stride.length();
+        if reach < 1e-4 {
+            return None;
+        }
+        let way = stride / reach;
+        const BY: f32 = 0.02;
+        // Where the ground ends ahead of it.
+        let mut edge = 0.0;
+        while edge + BY < reach && nav.ground(here + way * (edge + BY)).is_some() {
+            edge += BY;
+        }
+        // And where it begins again, no further on than its feet span.
+        let mut over = edge + BY;
+        while over <= edge + FEET {
+            // (A finger's width onto it, not on its very edge.)
+            let to = here + way * (over + BY);
+            if nav.ground(here + way * over).is_some() {
+                let level = nav.ground(to).is_some_and(|there| (there - self.at.y).abs() <= CRACK_RISE);
+                return (level && nav.walkable_at(to)).then_some(to);
+            }
+            over += BY;
+        }
+        None
+    }
+
     /// Whether it is on the ground and its own to move: not in the air,
     /// nor being carried along by a knock.
     pub fn free(&self, nav: &Nav) -> bool {
@@ -1032,7 +1108,10 @@ impl Body {
             let open = |to: Vec2| {
                 (nav.walkable_at(to) || astray) && nav.ground(to).is_some_and(|there| there - self.at.y <= STEP)
             };
-            if let Some(to) = tries.into_iter().find(|&to| to != here && open(to)) {
+            // (Or, with nowhere to put its foot, over a crack in the deck
+            // narrower than its feet: [`Body::over_a_crack`].)
+            let to = tries.into_iter().find(|&to| to != here && open(to)).or_else(|| self.over_a_crack(nav, here, whole));
+            if let Some(to) = to {
                 self.at.x = to.x;
                 self.at.z = to.y;
                 if let Some(ground) = nav.ground(to) {
@@ -1168,7 +1247,8 @@ pub struct Plan {
     /// From when it bridges in off the ring to the island in the void,
     /// for its amethyst, if nobody has yet (since Hajun's map of
     /// 2026-12-11, [`Region::Core`]), in seconds into the fight: thrown
-    /// for each game from [`CORE_FROM`].
+    /// for each game from [`CORE_FROM`], and since 2026-12-14 from what the
+    /// map has it ([`Tactics::core_from`]: sooner on the town's).
     pub core_from: f32,
     /// Whether its bridge to a smaller island leaves from its own island,
     /// whatever it opened with, and not from the middle: thrown for each
@@ -1207,7 +1287,10 @@ impl Plan {
 /// the middle and to a smaller island, and nobody has bridged there yet
 /// ([`Squad::next_span`]). Mine: after the sapphire, as Bedwars' players
 /// go for the emeralds in the middle once they have their diamonds, the
-/// first of them a little before the second amethyst tier (4:00).
+/// first of them a little before the second amethyst tier (4:00). Since
+/// 2026-12-14 each map's own ([`Tactics::core_from`]): the town's sooner,
+/// 60 to 180 s (Hajun: "should be around center in the ring and the middle
+/// island"), and this Mars's, which does not use it.
 pub const CORE_FROM: (f32, f32) = (100.0, 260.0);
 
 /// How the computer's players play each map of Bridge Wars (since later
@@ -1262,6 +1345,35 @@ pub struct Tactics {
     /// where a bridge all the way in is 21.6 m; nothing on Mars, which
     /// has no steps.
     pub core_by_step: f32,
+    /// **What amethyst is worth to them** (since 2026-12-14, the `centre`
+    /// part; Hajun: "update the bots in bridgewars so they kinda try to get
+    /// amethyst a bit more than now ... for pvptownmap2, it is ok, but still
+    /// should get more amethyst slightly more than now"): how much each
+    /// piece lying on an amethyst pad adds to going for it, before how keen
+    /// the bot is leans it (0.08 until then, both maps); how many metres
+    /// off it loses a whole point over (300); and from when the other
+    /// teams' pads of the ring are fair to it, in seconds, thrown for each
+    /// bot (only late until then). Mine, all of them, more on the town's
+    /// than on Mars (`bots/centre.rs`).
+    pub amethyst_each: f32,
+    pub amethyst_far: f32,
+    pub others_from: (f32, f32),
+    /// How likely the one that keeps the base is to go out for its
+    /// amethyst when it thinks of it, before who it is leans it
+    /// (`centre::KEEPERS_GO_FOR_AMETHYST`); how likely one in the mood to be
+    /// out is to go and wait by a pad of the ring when it thinks of it
+    /// (`centre::WAITS_IN_THE_RING`); and how likely a raid is to go by the
+    /// centre (`centre::RAIDS_BY_THE_CENTRE`), the town's alone (Hajun: "on
+    /// pvptownmap2 ... it is ok", its ways already running by the middle).
+    pub keeper_errands: f32,
+    pub ring_waits: f32,
+    pub by_the_centre: f32,
+    /// From when a team bridges in to the island in the void, in seconds,
+    /// thrown for each team each game ([`Plan::core_from`]; [`CORE_FROM`]
+    /// until 2026-12-14): sooner on the town's, "should be around center in
+    /// the ring and the middle island", the stall being there too. Mars,
+    /// whose middle is on the way, does not use it.
+    pub core_from: (f32, f32),
 }
 
 impl Tactics {
@@ -1275,6 +1387,17 @@ impl Tactics {
         // jump over the void with amethyst on the far side, which not
         // everyone takes.)
         core_by_step: 0.55,
+        amethyst_each: 0.1,
+        // (560 as its part left it; the integrator's, with the seven
+        // parts together: at 560 they took half as much amethyst again as
+        // before and a third less sapphire, their games an eleventh
+        // longer and a tenth fewer raids in them.)
+        amethyst_far: 420.0,
+        others_from: (110.0, 300.0),
+        keeper_errands: 0.45,
+        ring_waits: 1.0,
+        by_the_centre: 0.8,
+        core_from: (60.0, 180.0),
     };
     /// Mars's ([`ArenaMap::Mars`]).
     pub const MARS: Tactics = Tactics {
@@ -1283,6 +1406,16 @@ impl Tactics {
         schemes: [1.6, 1.0, 0.0],
         flank: (4.0, 5.5),
         core_by_step: 0.0,
+        amethyst_each: 0.1,
+        // (As its part left it. The integrator tried 450 to 540 with the
+        // seven parts together: a twentieth more amethyst at 540 and a
+        // tenth fewer raids set off, for Hajun's "slightly more".)
+        amethyst_far: 420.0,
+        others_from: (180.0, 420.0),
+        keeper_errands: 0.35,
+        ring_waits: 0.7,
+        by_the_centre: 0.0,
+        core_from: CORE_FROM,
     };
 
     /// How they play `map`.
@@ -1538,7 +1671,10 @@ impl Persona {
             side: sided as u8 % 2,
             middle_from: if opening == Opening::Sapphire { self.middle_from } else { 0.0 },
             target: ((team + 1 + aimed as usize % 3) % ARENA_TEAMS) as u8,
-            core_from: CORE_FROM.0 + (CORE_FROM.1 - CORE_FROM.0) * sided.fract(),
+            core_from: {
+                let (from, to) = if centre::SOONER_TO_THE_CORE { tactics.core_from } else { CORE_FROM };
+                from + (to - from) * sided.fract()
+            },
             sapphire_from_home: aimed.fract() < tactics.sapphire_from_home,
             core_by_step: aimed.fract() < by_step,
         }
@@ -2674,6 +2810,14 @@ pub struct Bot {
     /// may next use one of its things, the units and sleepers it has made
     /// up its mind about.
     black: black::Mind,
+    /// What it has in mind for each part of what Hajun asked of them on
+    /// 2026-12-14, a file to each: the middle and its amethyst, what
+    /// sapphire and amethyst buy, and dynamite and the fireball.
+    centre: centre::State,
+    purse: purse::State,
+    blasts: blasts::State,
+    /// And for where it lays a trap and a sentry (asked a little later).
+    wards: wards::State,
 }
 
 impl Bot {
@@ -2829,6 +2973,10 @@ impl Bot {
             smashing: None,
             sentries_minded: Vec::new(),
             black: black::Mind::default(),
+            centre: centre::State::default(),
+            purse: purse::State::default(),
+            blasts: blasts::State::default(),
+            wards: wards::State::default(),
         }
     }
 
@@ -3283,6 +3431,16 @@ pub struct Squad {
     /// What they have done with the Black Market's things so far
     /// ([`Squad::black_tally`]).
     black_tally: Tally,
+    /// And in each part of what Hajun asked of them on 2026-12-14
+    /// (`blasts`, `centre`, `purse`: a `Counts` each).
+    blasts_told: blasts::Counts,
+    centre_told: centre::Counts,
+    /// Dice of their own for what of the middle and its amethyst is thrown
+    /// (`centre`, since 2026-12-14), as the Black Market's have theirs: so
+    /// that every other throw of the game's dice is as it was.
+    centre_dice: Dice,
+    purse_told: purse::Counts,
+    wards_told: wards::Counts,
     /// Whether they buy nothing at the stall in this game
     /// ([`Squad::shun_the_stall`]).
     shuns_the_stall: bool,
@@ -3323,6 +3481,11 @@ impl Squad {
             black_dice: Dice::new(seed ^ 0xB1AC_0A2C_E700_0009),
             stall: None,
             black_tally: Tally::default(),
+            blasts_told: blasts::Counts::default(),
+            centre_told: centre::Counts::default(),
+            centre_dice: Dice::new(seed ^ 0xCE47_2E00_A3E7_0014),
+            purse_told: purse::Counts::default(),
+            wards_told: wards::Counts::default(),
             shuns_the_stall: false,
             dice,
             map,
@@ -3568,6 +3731,12 @@ impl Squad {
         bot.leapt_back = false;
         bot.cutting = None;
         bot.means_to_cut = None;
+        // (What each part of Hajun's asks of 2026-12-14 forgets with a
+        // life is its own to say.)
+        bot.blasts.died(now);
+        bot.centre.died(now);
+        bot.purse.died(now);
+        bot.wards.died(now);
         // Whoever it stood against it has not forgotten; where it stood
         // it has.
         if let Some(vigil) = &mut bot.vigil {
@@ -3669,6 +3838,7 @@ impl Squad {
         }
         bot.tries = 0;
         bot.think_at = now;
+        self.purse_bought(seat, ware, now);
     }
 
     /// How much it matters to its team that the bot in `seat` has what it
@@ -4302,26 +4472,27 @@ impl Squad {
     /// to the island of another team that is still in the game, never
     /// its own island's, and never that of a team with a person on it,
     /// who would be left across the water from their own stands.
+    ///
+    /// **Since 2026-12-14 never at a bridge with nobody of another team out
+    /// on it that it sees, and never at one shorter than its own least**
+    /// (Hajun: "dont use it on tiny bridges, cuz its so wasteful, use it on
+    /// longer bridges, especially bridges of other ppl's main island to the
+    /// center island or the sapphire to player island bridges, but only
+    /// when u see an enemy on that bridge: dont just use it even when
+    /// noone is on the bridge"; [`blasts::ONLY_AT_SOMEONE`],
+    /// [`blasts::LONG_BRIDGES_ONLY`]); so never `unmanned`
+    /// ([`blasts::UNMANNED_STICKS`]); and a long bridge of his two kinds is
+    /// thrown at readier than any other ([`Squad::readiness`]).
     fn worth_blowing(&mut self, bot: &Bot, view: &View, at: Vec2, unmanned: bool) -> bool {
         let nav = view.nav;
         let grid = nav.grid();
         let seat = bot.seat;
         let team = arena_team(seat);
         let home = Region::Team(team);
-        let taken = nav.would_blast(at, DYNAMITE_RADIUS);
-        if taken.is_empty() {
+        let Some(bridge) = blasts::Going::of(nav, at, DYNAMITE_RADIUS, true) else {
             return false;
-        }
-        let falls = nav.cascade(&taken);
-        let going: Vec<(Vec2, Vec2)> = taken
-            .iter()
-            .copied()
-            .chain(falls.iter().map(|fall| fall.0))
-            .filter_map(|(seat, chain, plank)| {
-                let rungs = nav.rungs(seat, chain);
-                Some((*rungs.get(usize::from(plank))?, *rungs.get(usize::from(plank) + 1)?))
-            })
-            .collect();
+        };
+        let going = &bridge.planks;
         let on = |at: Vec2| grid.height(at).is_none() && going.iter().any(|&(a, b)| over_plank(at, a, b));
         if on(bot.body.at.xz()) {
             return false;
@@ -4331,19 +4502,39 @@ impl Squad {
             return false;
         }
         if unmanned {
+            if !blasts::UNMANNED_STICKS {
+                return false;
+            }
             let lands = |land: Region| going.iter().any(|&(a, b)| [a, b].into_iter().any(|end| grid.height(end).is_some() && grid.region(end) == Some(land)));
             let theirs = (0..ARENA_TEAMS as u8).filter(|&other| other != team && lands(Region::Team(other))).collect::<Vec<u8>>();
             let of = |other: u8| view.seats.iter().enumerate().filter(move |&(seat, _)| seat < ARENA_SEATS && arena_team(seat) == other);
             let fair = !theirs.is_empty() && theirs.iter().all(|&other| of(other).any(|(_, seen)| seen.in_play) && !of(other).any(|(_, seen)| seen.person && seen.in_play));
             return fair && !lands(home);
         }
+        if blasts::ONLY_AT_SOMEONE
+            && !view
+                .seats
+                .iter()
+                .enumerate()
+                .any(|(other, seen)| other < ARENA_SEATS && seen.alive && !seen.unseen && arena_team(other) != team && on(seen.at.xz()))
+        {
+            return false;
+        }
+        if blasts::LONG_BRIDGES_ONLY && bridge.metres < bot.blasts.long_enough.unwrap_or(blasts::LONG_ENOUGH.1) {
+            return false;
+        }
         // Nor, for most, a bridge that leaves the land it stands on, not
         // being its own island: it came over one of them, and may have no
         // other way back. The bold and the careless do it all the same.
+        // (Since 2026-12-14 only one that would leave it no way home: one
+        // from a smaller island on to another team's island, with its own
+        // way home standing, is one of Hajun's two kinds, and thrown at;
+        // [`blasts::Going::strands`]. Mine.)
         let here = bot.body.at.xz();
         let stood = grid.region(here).filter(|land| grid.height(here).is_some() && *land != home && *land != Region::Middle);
         if let Some(land) = stood
             && going.iter().any(|&(a, b)| [a, b].into_iter().any(|end| grid.height(end).is_some() && grid.region(end) == Some(land)))
+            && (!blasts::READIER_FOR_HIS_TWO || blasts::Going::strands(nav, at, here, nav.heart(home)))
             && self.dice.roll() >= (0.3 + 0.4 * (bot.temper.bold - 1.0) - 0.25 * (bot.temper.minds - 1.0)).clamp(0.05, 0.8)
         {
             return false;
@@ -4360,7 +4551,12 @@ impl Squad {
             let on_it = view.seats.iter().enumerate().filter(|&(other, seen)| seen.alive && arena_team(other) != team && on(seen.at.xz())).count();
             let odds = (0.4 + 0.35 * bot.temper.minds - 0.25 * (bot.temper.bold - 1.0) + if cornered { 0.2 } else { 0.0 } + if on_it > 1 { 0.2 } else { 0.0 })
                 * if mates().any(|(_, seen)| away(seen)) { 0.4 } else { 1.0 };
+            // (Not of Hajun's two kinds, since 2026-12-14: less ready.)
+            let odds = if blasts::READIER_FOR_HIS_TWO { odds * blasts::OWN_ISLAND } else { odds };
             return self.dice.roll() < odds;
+        }
+        if blasts::READIER_FOR_HIS_TWO {
+            return self.dice.roll() < Self::readiness(bot, blasts::Kind::of(&bridge.lands, team));
         }
         true
     }
@@ -4798,16 +4994,37 @@ impl Squad {
     /// throw goes. How near, how slow, how fast, how far, how hurt: this
     /// life's ([`SnareWays`]). Whether it has one, and may throw it, is the
     /// caller's.
-    fn snare_spot(&mut self, bot: &Bot, ways: &SnareWays, view: &View, dt: f32) -> Option<Vec2> {
+    ///
+    /// Since 2026-12-14 (Hajun: "trap bots should gravitate toward placing
+    /// the trap on the bridge that comes towards their anchor, not directly
+    /// in front of their anchor cuz enemy can break ur anchor even while
+    /// trapped if u place the trap right next to the anchor"; `wards`):
+    /// **never where someone it held could hit its own team's anchor**
+    /// ([`wards::CLEAR`]), whatever it is for, so that one at its anchor is
+    /// met by a trap on their way in, out of a blow's reach of it, and
+    /// never at their feet there; at home, calmly, it lays one on the way
+    /// in to its anchor, where its team's sentries and laser reach
+    /// ([`Squad::ward_snare`]), in place of the mouth of a bridge now and
+    /// then; and away from home it lays fewer ([`wards::Leans::abroad`]).
+    fn snare_spot(&mut self, bot: &mut Bot, ways: &SnareWays, view: &View, dt: f32) -> Option<Vec2> {
         let nav = view.nav;
         let seat = bot.seat;
         let team = arena_team(seat);
         let here = bot.body.at.xz();
+        let own_anchor = nav.layout().anchors[usize::from(team) % ARENA_TEAMS];
         let fits = |at: Vec2| {
             (DYNAMITE_NEAREST + 0.3..=DYNAMITE_FURTHEST - 0.3).contains(&at.distance(here))
                 && nav.ground(at).is_some_and(|ground| (ground - bot.body.at.y).abs() < 1.5)
                 && !view.snares.iter().any(|snare| snare.team() == team && snare.at().xz().distance(at) < ways.apart)
+                && !(wards::NO_SNARE_BY_THE_ANCHOR && at.distance(own_anchor) < wards::CLEAR)
         };
+        // How much of its keenness is left it for a use away from home
+        // (since 2026-12-14, `wards`): all of it standing on its own island
+        // or for a spot within the way in to its anchor, and this life's
+        // share of it further off.
+        let abroad = if wards::SNARES_ON_THE_WAY_IN { bot.wards.leans().abroad } else { 1.0 };
+        let at_home = nav.grid().region(here) == Some(Region::Team(team)) && nav.grid().height(here).is_some();
+        let homely = |at: Vec2| if at_home || at.distance(own_anchor) <= wards::WAY_IN { 1.0 } else { abroad };
         // How long one thrown that far takes to be armed, about: in the
         // air about as long as it is far, and then the wait.
         let arms = |far: f32| 0.45 + 0.04 * far + crate::bridge_wars::SNARE_ARMS;
@@ -4824,19 +5041,44 @@ impl Squad {
             })
             .collect();
         if foes.is_empty() && !matches!(bot.goal, Goal::Idle | Goal::Guard | Goal::Defend) {
-            return None;
+            // (Since 2026-12-14, at home it lays one on the way in to its
+            // anchor whatever it is about: `wards`.)
+            if !wards::SNARES_ON_THE_WAY_IN {
+                return None;
+            }
+            let at = self.ward_snare(bot, ways, view, dt, &[]);
+            if at.is_some() {
+                self.laid_for(wards::SnareUse::WayIn);
+            }
+            return at;
         }
         let wits = 0.4 + 0.6 * bot.temper.wits;
-        // At its anchor, while it stands.
+        // At its anchor, while it stands. Since 2026-12-14 (`wards`), out of
+        // a blow's reach of the anchor alone: at the feet of one coming at it
+        // slowly, or on their way in ahead of them, as far out as clears the
+        // anchor and a little, thrown; nothing for one already in reach of it.
         let anchor = view.nav.layout().anchors[usize::from(team) % ARENA_TEAMS];
         if view.anchors[usize::from(team) % ARENA_TEAMS] > 0.0 {
             let at_it = foes
                 .iter()
                 .filter(|(_, at, _)| at.distance(anchor) < ways.guard)
-                .map(|&(_, at, going)| if going.length() < ways.still { at } else { anchor + (at - anchor).normalize_or_zero() * self.dice.between(1.2, 2.4) })
+                .map(|&(_, at, going)| {
+                    if going.length() < ways.still {
+                        at
+                    } else if wards::NO_SNARE_BY_THE_ANCHOR {
+                        let out = (wards::CLEAR + self.dice.between(0.3, 1.8)).min(at.distance(anchor) - 0.8);
+                        anchor + (at - anchor).normalize_or_zero() * out
+                    } else {
+                        anchor + (at - anchor).normalize_or_zero() * self.dice.between(1.2, 2.4)
+                    }
+                })
                 .find(|at| fits(*at));
             if let Some(at) = at_it {
-                return (self.dice.roll() < dt * SNARE_KEEN * (0.6 + 0.4 * bot.temper.zeal + 0.4 * bot.temper.wits)).then_some(at);
+                let laid = self.dice.roll() < dt * SNARE_KEEN * (0.6 + 0.4 * bot.temper.zeal + 0.4 * bot.temper.wits);
+                if laid {
+                    self.laid_for(wards::SnareUse::AtAnchor);
+                }
+                return laid.then_some(at);
             }
         }
         // Ahead of someone coming over a bridge at it.
@@ -4849,7 +5091,11 @@ impl Squad {
             })
             .next();
         if let Some(at) = crossing {
-            return (self.dice.roll() < dt * SNARE_KEEN * wits).then_some(at);
+            let laid = self.dice.roll() < dt * SNARE_KEEN * wits * homely(at);
+            if laid {
+                self.laid_for(wards::SnareUse::Crossing);
+            }
+            return laid.then_some(at);
         }
         // On its own way behind it, with someone after it.
         let after_it = foes
@@ -4864,8 +5110,22 @@ impl Squad {
         {
             let behind = here + (at - here).normalize_or_zero() * self.dice.between(2.8, 4.0);
             if fits(behind) {
-                return (self.dice.roll() < dt * SNARE_KEEN * wits).then_some(behind);
+                let laid = self.dice.roll() < dt * SNARE_KEEN * wits * homely(behind);
+                if laid {
+                    self.laid_for(wards::SnareUse::Chased);
+                }
+                return laid.then_some(behind);
             }
+        }
+        // At home: on the way in to its anchor, under its team's sentries
+        // and laser (since 2026-12-14, `wards`).
+        if wards::SNARES_ON_THE_WAY_IN {
+            let calm: Vec<Vec2> = foes.iter().map(|&(_, at, _)| at).collect();
+            let at = self.ward_snare(bot, ways, view, dt, &calm);
+            if at.is_some() {
+                self.laid_for(wards::SnareUse::WayIn);
+            }
+            return at;
         }
         // At home with nothing else to do: the mouth of a bridge onto its
         // island, a pace or so in from where it comes ashore.
@@ -4888,6 +5148,7 @@ impl Squad {
             })
             .filter(|at| nav.walkable_at(*at) && fits(*at))
             .min_by(|a, b| a.distance_squared(here).total_cmp(&b.distance_squared(here)))
+            .inspect(|_| self.laid_for(wards::SnareUse::Mouth))
     }
 
     /// Where the bot would have a sentry of its own stand just now, if
@@ -4905,6 +5166,14 @@ impl Squad {
     /// team's ([`SENTRY_APART`]), nor where nobody could stand, nor nearer
     /// or further than a throw goes. Whether it has one, and may throw it,
     /// is the caller's.
+    ///
+    /// Since 2026-12-14 (Hajun: "bots should gravitate toward putting them
+    /// in their own island like a bit near their anchor"; `wards`): at home
+    /// with nobody near, whatever it is about, it sets one a bit out from
+    /// its anchor toward the way people come in ([`Squad::home_sentry`]), in
+    /// place of the idle way; by its anchor no nearer than 2.4 m
+    /// ([`SENTRY_BY_ANCHOR`]); and in a fight away from home or on a raid
+    /// it sets fewer ([`wards::Leans::abroad`]).
     fn sentry_spot(&mut self, bot: &Bot, view: &View, dt: f32) -> Option<Vec2> {
         let nav = view.nav;
         let seat = bot.seat;
@@ -4932,6 +5201,9 @@ impl Squad {
         let by_anchor = |anchor: Vec2, toward: Vec2| anchor + (toward - anchor).normalize_or(-anchor.normalize_or(Vec2::X)) * 0.5 * (SENTRY_BY_ANCHOR.0 + SENTRY_BY_ANCHOR.1);
         // (Where, how keen, what about, and how far from that, thrown.)
         let near = (DYNAMITE_NEAREST + 0.4, DYNAMITE_NEAREST + 1.4);
+        // (What is left of its keenness away from home, since 2026-12-14.)
+        let abroad = if wards::SENTRIES_AT_HOME { bot.wards.leans().abroad } else { 1.0 };
+        let mut why = wards::SentryUse::ByAnchor;
         let mut found: Option<(Vec2, f32, Vec2, (f32, f32))> = None;
         // By its anchor, with someone of another team at it.
         let mine = usize::from(team) % ARENA_TEAMS;
@@ -4959,7 +5231,9 @@ impl Squad {
         {
             let at = here + (here - foe.xz()).normalize_or(Vec2::X) * 0.5 * (near.0 + near.1);
             if fits(at, SENTRY_APART.0) {
-                found = Some((at, SENTRY_KEEN * (0.15 + 0.85 * wits), here, near));
+                let homely = if at.distance(anchor) <= wards::WAY_IN { 1.0 } else { abroad };
+                found = Some((at, SENTRY_KEEN * (0.15 + 0.85 * wits) * homely, here, near));
+                why = wards::SentryUse::Fight;
             }
         }
         // By the anchor of the island it raids, while that stands.
@@ -4972,7 +5246,8 @@ impl Squad {
             let theirs = layout.anchors[victim];
             let at = by_anchor(theirs, here);
             if view.anchors[victim] > 0.0 && fits(at, SENTRY_APART.0) {
-                found = Some((at, SENTRY_KEEN * (0.3 + 0.7 * zeal), theirs, SENTRY_BY_ANCHOR));
+                found = Some((at, SENTRY_KEEN * (0.3 + 0.7 * zeal) * abroad, theirs, SENTRY_BY_ANCHOR));
+                why = wards::SentryUse::Raid;
             }
         }
         if let Some((at, keen, about, far)) = found {
@@ -4983,7 +5258,20 @@ impl Squad {
             let way = Vec2::from_angle(self.dice.between(-0.6, 0.6)).rotate((at - about).normalize_or(Vec2::X));
             let swung = about + way * self.dice.around(far.0, far.1);
             let apart = self.dice.around(SENTRY_APART.0, SENTRY_APART.1);
-            return [swung, at].into_iter().find(|&at| fits(at, apart));
+            let set = [swung, at].into_iter().find(|&at| fits(at, apart));
+            if set.is_some() {
+                self.set_for(why);
+            }
+            return set;
+        }
+        // At home, a bit out from its anchor toward the way in (since
+        // 2026-12-14, `wards`).
+        if wards::SENTRIES_AT_HOME {
+            let set = self.home_sentry(bot, view, dt, &foes);
+            if set.is_some() {
+                self.set_for(wards::SentryUse::Home);
+            }
+            return set;
         }
         // At home with nothing to do and nobody about, now and then.
         let home = Region::Team(team);
@@ -5014,6 +5302,7 @@ impl Squad {
         if places.is_empty() {
             return None;
         }
+        self.set_for(wards::SentryUse::Home);
         Some(places[((self.dice.roll() * places.len() as f32) as usize).min(places.len() - 1)])
     }
 
@@ -5784,7 +6073,7 @@ impl Squad {
         // each time than the last ([`NERVE`]).
         let outnumbered = if near.len() >= 2 { 0.15 * wits } else { 0.0 };
         let give_way = (if mortal { skill.careful_below } else { skill.retreat_below }) + (1.0 - bot.temper.bold) * 0.15 + bot.nerve + outnumbered;
-        let stays = (winning || finishing) && me.health > 0.12;
+        let stays = (winning || finishing || self.fight_stays(bot, view)) && me.health > 0.12;
         if me.health < give_way && pressed && !stays {
             offers.push((0.95, Goal::Retreat));
         } else if bot.goal == Goal::Retreat && me.health < skill.recovered + bot.nerve && nearest_foe < 16.0 && !stays {
@@ -5911,8 +6200,24 @@ impl Squad {
             view.anchors[team] > 0.0,
             room,
         );
-        let payable = |ware: Ware| price(ware, &kit, &upgrades).is_some_and(|(item, cost)| purse[item.index()] >= cost);
-        if let Some(&ware) = list.iter().find(|&&ware| payable(ware)) {
+        // (The red stand's things bought with amethyst, all but the Aura
+        // Sword and the Bridge Builder, leave it what it holds for the
+        // stall: since 2026-12-14, `stall_reserve`.)
+        let reserve = self.stall_reserve(bot, view);
+        let payable = |ware: Ware| {
+            price(ware, &kit, &upgrades).is_some_and(|(item, cost)| {
+                let held = if item == Item::Amethyst && !matches!(ware, Ware::Sword(3) | Ware::Utility(Utility::Builder)) { reserve } else { 0 };
+                purse[item.index()] >= cost.saturating_add(held)
+            })
+        };
+        // (What it notes of itself for the whole games' count: `purse`.)
+        self.purse_note(bot, view, &list, &spots);
+        // (At a stand, what that stand sells first; and the keener to go
+        // and buy the longer it holds the sapphire or amethyst for it,
+        // since 2026-12-14: `purse`.)
+        let (picked, at_the_stand) = purse::pick(&list, &payable, here, &spots);
+        let urge = self.purse_urge(bot, view, picked, nearest_foe, &offers);
+        if let Some(ware) = picked {
             // (With no way home, at the nearest stand of another island
             // that it can get to: [`Squad::stand_for`].)
             let score = if on_home {
@@ -5924,7 +6229,7 @@ impl Squad {
             } else {
                 0.0
             };
-            offers.push((score, Goal::Shop(ware)));
+            offers.push((Self::spend_score(score, urge, at_the_stand, &offers), Goal::Shop(ware)));
         }
         // What it would take from a pad: the price of the first few
         // things on its list, less what it holds.
@@ -6061,22 +6366,43 @@ impl Squad {
         // elsewhere as it goes out for a pad (`black_offers`).
         let pull = self.black_pull(bot, view);
         self.black_offers(bot, view, goes_for_pads, &mut offers);
-        if goes_for_pads {
-            let base = 0.5;
+        // (And what each part of his asks of 2026-12-14 about the
+        // stall's things would have it do: `black/car.rs`, `fight.rs`,
+        // `summons.rs`.)
+        self.car_offers(bot, view, &mut offers);
+        self.fight_offers(bot, view, &mut offers);
+        self.summons_offers(bot, view, &mut offers);
+        // **Amethyst, more** (since 2026-12-14; Hajun: "update the bots in
+        // bridgewars so they kinda try to get amethyst a bit more than
+        // now"): worth more and from further off, the other teams' pads of
+        // the ring fair from a time thrown for each bot and not only late,
+        // and the one that keeps the base out for its own now and then
+        // while nobody is near its island (`centre.rs`: `amethyst_score`,
+        // `amethyst_fair`, `keeper_errand`).
+        let errand = !goes_for_pads && self.keeper_errand(bot, view, keeper && !with_person);
+        if goes_for_pads || errand {
             let layout = nav.layout();
             for (pad, &at) in layout.amethyst_pads.iter().enumerate() {
                 let stock = view.mint.held(FIRST_AMETHYST + pad);
-                if stock > 0 && (pad == team || pad == MIDDLE_PAD || late) && reach(here, at) {
+                let ours = pad == team || pad == MIDDLE_PAD;
+                if stock > 0 && (ours || (goes_for_pads && (late || self.amethyst_fair(bot, view)))) && reach(here, at) {
                     let pull = if pad == MIDDLE_PAD { pull } else { 0.0 };
-                    let score = base + 0.06 + 0.08 * stock.min(2) as f32 - here.distance(at) / 300.0 + pull;
+                    let score = self.amethyst_score(bot, view, pad, stock, pull);
                     offers.push((score, Goal::Fetch(at, Item::Amethyst)));
                 }
             }
+        }
+        // And by a pad of the ring, or on the island in the void, waiting
+        // for the next piece, one in the mood to be out with nothing
+        // pressing (`centre::ring_offers`).
+        self.ring_offers(bot, view, bot.out && can_go_home, &reach, &mut offers);
+        if goes_for_pads {
+            let layout = nav.layout();
             let beside = beside(layout, team as u8);
             for (pad, &at) in layout.sapphire_pads.iter().enumerate() {
                 let stock = view.mint.held(8 + pad);
                 if stock > 0 && (beside.contains(&(pad as u8)) || late) && reach(here, at) {
-                    let score = base + 0.07 * stock.min(4) as f32 - here.distance(at) / 300.0;
+                    let score = centre::sapphire_score(layout.map, stock, here.distance(at));
                     offers.push((score, Goal::Fetch(at, Item::Sapphire)));
                 }
             }
@@ -6269,11 +6595,13 @@ impl Squad {
         // it may be). Thought of every so often, not at every thought,
         // and meant for a while once thought of: it goes when there is
         // nothing it would sooner do, a schemer sooner than on a raid.
+        // (Never since 2026-12-14, a stick being for a bridge with
+        // someone on it: [`blasts::UNMANNED_STICKS`].)
         let holds = kit.held(Utility::Dynamite) > 0;
         if !holds || bot.means_to_cut.is_some_and(|until| now >= until) {
             bot.means_to_cut = None;
         }
-        if holds && bot.means_to_cut.is_none() && bot.cutting.is_none() && now >= bot.cut_again && now >= bot.raids_from {
+        if holds && blasts::UNMANNED_STICKS && bot.means_to_cut.is_none() && bot.cutting.is_none() && now >= bot.cut_again && now >= bot.raids_from {
             bot.cut_again = now + self.dice.around(CUT_AGAIN.0, CUT_AGAIN.1);
             let keen = (CUT_KEEN[0] + CUT_KEEN[1] * bot.persona.schemes + CUT_KEEN[2] * (bot.temper.shoves - 1.0)).clamp(0.03, 0.9);
             if self.dice.roll() < keen {
@@ -6312,10 +6640,17 @@ impl Squad {
         let means = offers.iter().any(|(score, goal)| *score > 0.0 && !matches!(goal, Goal::Idle | Goal::Scout(_)));
         // (Not once the zombies are about: out of everyone's reach is
         // then where anyone would be, and the game has its end coming.)
+        // (A bridge it is no longer laying, left in its mind, is nothing
+        // it is at: one cut off on another island with such a one stood
+        // there for five minutes of a game, until then never taken as
+        // stranded; [`STALE_BRIDGES_STRAND`], the integrator's of
+        // 2026-12-14, found by the checker of that day's part about the
+        // middle.)
+        let at_a_bridge = bot.laying.is_some() && (!STALE_BRIDGES_STRAND || matches!(bot.goal, Goal::Lay(..)));
         let stranded = !can_go_home
             && !on_home
             && !means
-            && bot.laying.is_none()
+            && !at_a_bridge
             && bot.body.free(nav)
             && nav.falls_in(here).is_none()
             && self.undead.is_empty();
@@ -6578,7 +6913,9 @@ impl Squad {
     /// bolder it is), or one of the two smaller islands beside its own.
     /// One of those it can get to and is not standing at, by chance, and
     /// a little to one side of it, so that no two stand on one spot. None
-    /// with nowhere to go: its island joined to nothing yet.
+    /// with nowhere to go: its island joined to nothing yet. On the town's
+    /// map since 2026-12-14 the ring and the island in the void more than
+    /// anywhere, and never where a bus sweeps ([`Squad::ring_lookouts`]).
     fn lookout(&mut self, bot: &Bot, view: &View) -> Option<Vec2> {
         let nav = view.nav;
         let here = bot.body.at.xz();
@@ -6593,18 +6930,32 @@ impl Squad {
         let core = nav.heart(Region::Core);
         let middle = if nav.grid().region(core) == Some(Region::Core) && Self::reachable(nav, here, core) { core } else { nav.heart(Region::Middle) };
         let layout = nav.layout();
-        let mut places: Vec<(f32, Vec2)> = vec![
-            (2.0, spots[usize::from(team) % ARENA_TEAMS].rim),
-            (1.4, layout.amethyst_pads[usize::from(team) % ARENA_TEAMS]),
-            (0.8, middle),
-        ];
-        for other in (0..ARENA_TEAMS).filter(|&other| other != usize::from(team) && in_play(other)) {
-            places.push((0.9 * bot.temper.bold, spots[other].rim));
-        }
-        for island in beside(layout, team) {
-            places.push((1.4, layout.sapphire_pads[usize::from(island) % 4]));
-        }
-        places.retain(|(_, at)| here.distance(*at) > 8.0 && Self::reachable(nav, here, *at));
+        // **On the town's map, about the ring and the island in the void**
+        // (since 2026-12-14; Hajun: "in pvptownmap the bots are soo rarely
+        // seen around the center - should be around center in the ring and
+        // the middle island rather than on the street too"): its places
+        // there, and never where a bus sweeps (`centre::ring_lookouts`).
+        // Where its team's way comes ashore, the first place until then,
+        // is on that map's road.
+        let mut places: Vec<(f32, Vec2)> = match self.ring_lookouts(bot, view, &in_play) {
+            Some(places) => places,
+            None => {
+                let mut places = vec![
+                    (2.0, spots[usize::from(team) % ARENA_TEAMS].rim),
+                    (1.4, layout.amethyst_pads[usize::from(team) % ARENA_TEAMS]),
+                    (0.8, middle),
+                ];
+                for other in (0..ARENA_TEAMS).filter(|&other| other != usize::from(team) && in_play(other)) {
+                    places.push((0.9 * bot.temper.bold, spots[other].rim));
+                }
+                for island in beside(layout, team) {
+                    places.push((1.4, layout.sapphire_pads[usize::from(island) % 4]));
+                }
+                places
+            }
+        };
+        let ring = centre::LOOKS_ABOUT_THE_RING && layout.buses;
+        places.retain(|(_, at)| here.distance(*at) > 8.0 && Self::reachable(nav, here, *at) && !(ring && centre::in_a_lane(layout, *at)));
         if places.is_empty() {
             return None;
         }
@@ -6612,7 +6963,7 @@ impl Squad {
         let (_, at) = places[pick(&mut self.dice, &odds)];
         let aside = Vec2::from_angle(self.dice.roll() * std::f32::consts::TAU) * self.dice.between(1.0, 3.0);
         nav.nearest_walkable(at + aside)
-            .filter(|to| Self::reachable(nav, here, *to))
+            .filter(|to| Self::reachable(nav, here, *to) && !(ring && centre::in_a_lane(layout, *to)))
             .or(Some(at))
     }
 
@@ -7255,7 +7606,18 @@ impl Squad {
         // 2026-11-30, `bridge_wars::FIREBALL_PLANKS`), with nobody of its
         // own team on them and itself well clear. (Never at someone out on
         // a bridge until then.)
-        if kit.held(Utility::Fireball) > 0 && now >= bot.throw_at && bot.drinking.is_none() {
+        //
+        // **Since 2026-12-14 four cases more, first** (Hajun: "u can use it
+        // as engagement fight like now, but u could also use it defensively
+        // when ur low hp and someone is chasing u, and especially more if
+        // theyre chasing u on a bridge so u can fireball backwards at them
+        // so the bridge behind u breaks or u can also use it offensively
+        // when raiding a base, or use it at rc cars or multiple graveyard
+        // zombies"): each at its own pace, by who it is, and never at
+        // planks it or its teammate stands on ([`Squad::fire_case`]).
+        // Engaging is as it was.
+        if kit.held(Utility::Fireball) > 0 && bot.drinking.is_none() {
+            let case = self.fire_case(bot, view, dt);
             let mates: Vec<Vec2> = view
                 .seats
                 .iter()
@@ -7275,14 +7637,17 @@ impl Squad {
                 .iter()
                 .enumerate()
                 .filter(|&(other, seen)| seen.alive && !seen.unseen && arena_team(other) != arena_team(seat))
-                .map(|(_, seen)| seen.at)
-                .filter(|at| (4.0..FIREBALL_RANGE - 1.5).contains(&at.xz().distance(here)) && (at.y - bot.body.at.y).abs() < 1.0)
-                .filter(|at| (nav.grid().height(at.xz()).is_some() && !nav.on_plank(at.xz())) || takes_planks(at.xz()))
-                .min_by(|a, b| a.xz().distance_squared(here).total_cmp(&b.xz().distance_squared(here)));
-            if let Some(target) = target {
-                let off = target.xz() - here;
+                .map(|(other, seen)| (other, seen.at))
+                .filter(|(_, at)| (4.0..FIREBALL_RANGE - 1.5).contains(&at.xz().distance(here)) && (at.y - bot.body.at.y).abs() < 1.0)
+                .filter(|(_, at)| (nav.grid().height(at.xz()).is_some() && !nav.on_plank(at.xz())) || takes_planks(at.xz()))
+                .min_by(|a, b| a.1.xz().distance_squared(here).total_cmp(&b.1.xz().distance_squared(here)))
+                .filter(|_| case.is_none() && now >= bot.throw_at);
+            let engaged = target.map(|(whom, target)| (target.xz(), blasts::Fire::Engage, Some(whom)));
+            if let Some((at, fire, whom)) = case.or(engaged) {
+                let off = at - here;
                 order.throw = Some((-off.x).atan2(-off.y));
                 bot.throw_at = now + skill.throw_every;
+                self.blasts_fire(bot, now, fire, whom);
             }
         }
 
@@ -7304,6 +7669,14 @@ impl Squad {
         // anchor, on an island none of its people are home on, now and
         // then burns the bridge they would come home over
         // ([`Squad::burn_behind`]).
+        //
+        // **Since 2026-12-14 at someone of another team out on a long
+        // bridge alone** (Hajun: "only when u see an enemy on that bridge:
+        // dont just use it even when noone is on the bridge"): never burnt
+        // behind a raid nor cut with nobody on it
+        // ([`blasts::UNMANNED_STICKS`]), never at a short bridge, and a
+        // long one of his two kinds readier than another
+        // ([`Squad::worth_blowing`]).
         let ashore = nav.grid().height(here).is_some();
         if kit.held(Utility::Dynamite) > 0
             && now >= bot.blast_at
@@ -7344,7 +7717,7 @@ impl Squad {
                 .min_by(|a, b| a.0.total_cmp(&b.0))
                 .map(|(_, at)| at);
             let burn = match bot.goal {
-                Goal::Raid(victim) if aim.is_none() && ashore && bot.burns && bot.aim == Aim::Anchor && bot.raiding_since.is_some() => {
+                Goal::Raid(victim) if blasts::UNMANNED_STICKS && aim.is_none() && ashore && bot.burns && bot.aim == Aim::Anchor && bot.raiding_since.is_some() => {
                     self.burn_behind(bot, view, usize::from(victim))
                 }
                 _ => None,
@@ -7354,7 +7727,7 @@ impl Squad {
             // no way over ([`Squad::cut_off`]): now and then, by who it
             // is.
             let cut = match bot.goal {
-                Goal::Scout(_) if aim.is_none() && ashore && bot.cuts && bot.looking.is_some() => {
+                Goal::Scout(_) if blasts::UNMANNED_STICKS && aim.is_none() && ashore && bot.cuts && bot.looking.is_some() => {
                     // (The one it came to cut, if it did come to.)
                     let meant = bot.cutting.map(|(_, at)| at).filter(|at| (DYNAMITE_NEAREST + 0.3..=DYNAMITE_FURTHEST).contains(&at.distance(here)));
                     meant.or_else(|| self.cut_off(bot, view))
@@ -7365,11 +7738,30 @@ impl Squad {
             if let Some(at) = aim.or(burn).or(cut)
                 && self.dice.roll() < dt * 4.0
             {
-                if self.worth_blowing(bot, view, at, unmanned) {
+                // (How long a bridge has to be for it, this life; and,
+                // since 2026-12-14, nothing yet while whoever is on it is
+                // a step from the land: it waits for them to be out.)
+                self.long_enough(bot);
+                let waits = blasts::WAITS_FOR_THEM && !unmanned && !self.far_enough_out(bot, view, at);
+                if waits {
+                    // (It looks again in a moment.)
+                } else if self.worth_blowing(bot, view, at, unmanned) {
                     let off = at - here;
                     order.blast = Some(((-off.x).atan2(-off.y), off.length()));
                     bot.blast_at = now + self.dice.around(6.0, 12.0);
                     bot.means_to_cut = None;
+                    let why = if aim.is_some() {
+                        match blasts::Going::of(nav, at, DYNAMITE_RADIUS, true).map(|going| blasts::Kind::of(&going.lands, team)) {
+                            Some(kind) if kind.named() => blasts::Why::Named,
+                            Some(blasts::Kind::Ours) => blasts::Why::Ours,
+                            _ => blasts::Why::Long,
+                        }
+                    } else if burn.is_some() {
+                        blasts::Why::Burnt
+                    } else {
+                        blasts::Why::Cut
+                    };
+                    self.blasts_lob(bot, now, why);
                 } else {
                     bot.blast_at = now + self.dice.around(2.5, 6.0);
                 }
@@ -7383,6 +7775,10 @@ impl Squad {
         // away, by who it is ([`Squad::snare_spot`]); not with a potion at
         // its mouth, a plank in its arms or its feet off the ground, and
         // not again for a while after.
+        // (This life's leanings for both, since 2026-12-14: `wards`.)
+        if kit.held(Utility::Snare) > 0 || kit.held(Utility::Sentry) > 0 {
+            self.ward_leans(bot);
+        }
         if kit.held(Utility::Snare) > 0 && now >= bot.snare_at && bot.drinking.is_none() && bot.laying.is_none() && bot.body.free(nav) {
             let ways = self.snare_ways(bot);
             if let Some(at) = self.snare_spot(bot, &ways, view, dt) {
@@ -7614,7 +8010,11 @@ impl Squad {
                     bot.think_at = bot.think_at.min(now);
                     return Vec2::ZERO;
                 }
-                self.walk_to(bot, view, pad, pace, 2.0)
+                // (Into the town's ring on its own side first, and round
+                // inside it, rather than across the road at a slant: since
+                // 2026-12-14, `centre::ring_way`.)
+                let to = centre::ring_way(bot, view.nav, pad).unwrap_or(pad);
+                self.walk_to(bot, view, to, pace, 2.0)
             }
             Goal::Defend => self.walk_to(bot, view, spots.guard, pace, 1.0),
             Goal::Guard => {
@@ -7696,7 +8096,13 @@ impl Squad {
                 let on_island = nav.grid().region(here) == Some(Region::Team(victim as u8)) && !nav.on_plank(here);
                 if !on_island {
                     bot.raiding_since = None;
-                    let walk = self.walk_to(bot, view, theirs.heart, pace, 2.0);
+                    // **By the centre first** (since 2026-12-14; Hajun: "even
+                    // when they go on raid they should like first head near
+                    // the center then go to another island rather than going
+                    // by the edge"): a place in the ring, thrown for the raid,
+                    // and on from there; or straight (`centre::raid_way`).
+                    let to = self.raid_way(bot, view, victim).unwrap_or(theirs.heart);
+                    let walk = self.walk_to(bot, view, to, pace, 2.0);
                     self.vault(bot, view, walk, dt);
                     return walk;
                 }
@@ -7834,6 +8240,10 @@ impl Squad {
                         None => {
                             let until = now + self.dice.around(LOOK_ABOUT.0, LOOK_ABOUT.1);
                             bot.looking = Some(until);
+                            // (Where, counted for telling it by whole
+                            // games: in the ring or on the island in the
+                            // void, or elsewhere; `centre.rs`.)
+                            self.centre_told.looks[usize::from(!centre::about_the_ring(nav, here))] += 1;
                             // (And whether, with a stick of dynamite on
                             // it, it is one for cutting a bridge it finds
                             // itself at the end of: the schemers and
@@ -7877,6 +8287,9 @@ impl Squad {
                     over(self, bot);
                     return Vec2::ZERO;
                 }
+                // (Into the town's ring on its own side first: since
+                // 2026-12-14, `centre::ring_way`.)
+                let to = centre::ring_way(bot, view.nav, to).unwrap_or(to);
                 self.walk_to(bot, view, to, pace, 2.0)
             }
         }
@@ -8447,8 +8860,21 @@ impl Squad {
                         return None;
                     }
                 }
-                // Hurt and out on a bridge, it starts nothing.
-                if on_plank && me.health < 0.5 && away > 3.0 {
+                // Hurt and out on a bridge, it starts nothing. **Nor, hurt,
+                // with whoever is out on one, from the land** (since
+                // 2026-12-14, mine; [`HURT_LEAVES_BRIDGES`]): until then,
+                // hurt on the land, it went at someone out on a bridge,
+                // and with its first step onto the planks let them be, as
+                // above, and went about its business, back onto the land,
+                // where it went at them again: to and fro at the bridge's
+                // end, a step each way, for as long as they stood there.
+                // Which nobody did for long, until a trap of its team's
+                // held someone on the way in to its anchor for ten seconds
+                // (the traps of 2026-12-14, `wards`): three of the five
+                // times anyone got nowhere in sixty games of the seven
+                // lanes together were this.
+                let on_one = on_plank || (HURT_LEAVES_BRIDGES && out_over_the_void(nav, there));
+                if on_one && me.health < 0.5 && away > 3.0 {
                     return None;
                 }
                 // Someone it can walk to; or, with only the void between
@@ -8839,7 +9265,7 @@ impl Squad {
                     });
                     bot.chains += 1;
                     match self.begun.iter_mut().find(|begun| (begun.0, begun.1) == (from, to)) {
-                        Some(begun) => begun.2 += 1,
+                        Some(begun) => begun.2 = begun.2.saturating_add(1),
                         None => self.begun.push((from, to, 1)),
                     }
                     self.claims.retain(|claim| claim.2 != bot.seat);
@@ -8864,7 +9290,10 @@ impl Squad {
                 };
                 bot.chains += 1;
                 match self.begun.iter_mut().find(|begun| (begun.0, begun.1) == (from, to)) {
-                    Some(begun) => begun.2 += 1,
+                    // (Held at its most: in a game with a car on every
+                    // button, 2026-12-14, one span was begun across 256
+                    // times.)
+                    Some(begun) => begun.2 = begun.2.saturating_add(1),
                     None => self.begun.push((from, to, 1)),
                 }
                 bot.laying = Some(laying);
@@ -8964,6 +9393,10 @@ fn build_on(bot: &mut Bot, speed: f32, dt: f32, order: &mut Order) {
     }
     bot.sent = (sent.next <= planks).then_some(sent);
 }
+
+/// Whether a hurt bot on the land starts nothing with whoever is out on a
+/// bridge (since 2026-12-14, [`Squad::foe`]).
+pub const HURT_LEAVES_BRIDGES: bool = true;
 
 /// Whether `at` is over the plank between the rungs `a` and `b`: within
 /// its width of its middle line, between the two or a step past either.
@@ -9298,11 +9731,25 @@ fn shopping(
         // (Not a new kind onto the last buttons it keeps for what it means
         // to buy at the Black Market's stall, `room`: since 2026-12-13.)
         let crowded = kit.slot_of(kind).is_none() && kit.slots.iter().flatten().count() >= room;
+        // (One more of what stacks, with amethyst to spare: since
+        // 2026-12-14, `purse::keeps_with_spare`.)
+        let keeps = purse::keeps_with_spare(kind, keeps, purse, kit);
         if ready && held < keeps && !crowded && price(Ware::Utility(kind), kit, team).is_some() {
             let turn = 0.76 - 0.05 * (kinds.len() - 1) as f32;
             let again = if held > 0 { 0.6 } else { 1.0 };
             wanted.push((turn * again * button, Ware::Utility(kind)));
         }
+    }
+    // A kind more of the amethyst's things it leans to, onto a free button,
+    // with amethyst to spare (since 2026-12-14; Hajun: "use the
+    // sapphire/amethyst they get ... they could buy multiple if they have
+    // enough"): last of its buttons, and only where a button is free of
+    // what it keeps for the stall.
+    if let Some(kind) = purse::spare_amethyst(persona, purse, kit, &kinds)
+        && kit.slots.iter().flatten().count() < room
+        && price(Ware::Utility(kind), kit, team).is_some()
+    {
+        wanted.push((0.5 * button, Ware::Utility(kind)));
     }
     if kit.sword >= 2 && kit.shield < 2 {
         wanted.push((0.72 * shield, Ware::Shield(2)));
@@ -9314,6 +9761,14 @@ fn shopping(
 
 #[cfg(test)]
 mod tests {
+    // The tests of each part of what Hajun asked on 2026-12-14, a file to
+    // each (`bots/tests/`).
+    mod blasts;
+    mod centre;
+    mod mended;
+    mod purse;
+    mod wards;
+
     use std::sync::Arc;
 
     use super::*;
@@ -11525,8 +11980,13 @@ mod tests {
         // Someone coming over the bridge at a walk, 9 m off and nearer, a
         // few minutes into a game, with the bot minding its own island and
         // a stick of dynamite on a button.
+        //
+        // (Since 2026-12-14 on a bridge of 44 m, the islands 56 m apart: no
+        // stick is thrown at one shorter than the bot's least, 22 to 38 m,
+        // and `bridged`'s is 18; Hajun: "dont use it on tiny bridges".)
+        let long = || blasts::bridged_apart(56.0, Region::Team(1), Region::Middle).0;
         let thrown = |at: Vec2, mate: Option<Vec2>, holds: u8, seed: u64, walks: f32| {
-            let mut rig = Rig::new(bridged(), seed, "INTP", at, 200.0);
+            let mut rig = Rig::new(long(), seed, "INTP", at, 200.0);
             rig.outfits.kits[5] = Kit::default().holding(Utility::Dynamite, holds);
             rig.mate = mate;
             let mut person = Vec2::new(15.0, 0.0);
@@ -11556,11 +12016,25 @@ mod tests {
             assert!(out_over_the_void(&nav, down), "it comes down off the bridge, at {down}");
             assert!(down.x <= person.x + 0.5 && down.x > 6.0, "at {down}, with them at {person}");
         }
-        assert!((6..16).contains(&threw), "it threw it {threw} times of sixteen");
+        // (Six to fifteen of sixteen until 2026-12-14; since, its own
+        // island's bridge, no bridge of Hajun's two kinds, less readily,
+        // `blasts::OWN_ISLAND`, and only at someone out on it,
+        // `blasts::WAITS_FOR_THEM`: now and then, and not every time.)
+        assert!((2..13).contains(&threw), "it threw it {threw} times of sixteen");
         // Not with none to throw; nor at where one of its own stands on
         // the planks that would go.
         assert!(thrown(home, None, 0, 1, 3.0).is_none());
         assert!(thrown(home, Some(Vec2::new(9.0, 0.0)), 1, 1, 3.0).is_none());
+        // Nor at its own island's bridge of 18 m, short: never.
+        for seed in 0..16 {
+            let mut rig = Rig::new(bridged(), seed, "INTP", home, 200.0);
+            rig.outfits.kits[5] = Kit::default().holding(Utility::Dynamite, 1);
+            let mut person = Vec2::new(15.0, 0.0);
+            for _ in 0..(2.5 / Rig::FRAME) as usize {
+                person.x -= 3.0 * Rig::FRAME;
+                assert!(rig.step(Some(person)).blast.is_none(), "seed {seed}: at a bridge of 18 m");
+            }
+        }
         // From out on a bridge itself, never at anyone on that bridge,
         // however far along it they stand: it would go down with them.
         // (Until 2026-11-15, when a stick took four planks and no more,
@@ -11569,7 +12043,7 @@ mod tests {
         // first.
         for (out, walks) in [(Vec2::new(8.0, 0.0), 0.0), (Vec2::new(11.0, 0.0), 2.0)] {
             for seed in 0..6 {
-                let mut rig = Rig::new(bridged(), seed, "INTP", out, 200.0);
+                let mut rig = Rig::new(long(), seed, "INTP", out, 200.0);
                 rig.outfits.kits[5] = Kit::default().holding(Utility::Dynamite, 1);
                 let mut person = Vec2::new(15.0, 0.0);
                 for _ in 0..(2.5 / Rig::FRAME) as usize {
@@ -12150,8 +12624,10 @@ mod tests {
     fn a_stick_of_dynamite_is_never_thrown_under_its_own_side_nor_to_strand_a_team_with_a_person_on_it() {
         // The island of team 1 at the origin, joined to the middle by one
         // bridge; whoever throws, and whoever stands where, case by case.
-        let span = two_islands().1;
-        let nav = bridged();
+        // (Since 2026-12-14 a bridge of 44 m, the middle 56 m off: none is
+        // thrown at one shorter than the bot's least, and `bridged`'s is
+        // 18; Hajun: "dont use it on tiny bridges".)
+        let (nav, span) = blasts::bridged_apart(56.0, Region::Team(1), Region::Middle);
         let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
         let purses = [[0u16; 4]; ARENA_SEATS];
         let mut outfits = Outfits::default();
@@ -12206,8 +12682,12 @@ mod tests {
             }
             yes
         };
-        let (home, middle) = (Vec2::new(3.0, 1.0), Vec2::new(27.0, 2.0));
-        let out = |rung: usize| span.rung(rung);
+        let (home, middle) = (Vec2::new(3.0, 1.0), Vec2::new(53.0, 2.0));
+        // (Rungs from its island's end as the old bridge's were, up to
+        // eight; the old bridge's ninth and tenth, by the middle, as near
+        // the middle's end of this one.)
+        let last = span.planks();
+        let out = |rung: usize| if rung >= 9 { span.rung(last + rung - 13) } else { span.rung(rung) };
         assert!(nav.grid().region(middle) == Some(Region::Middle) && nav.grid().height(middle).is_some());
         // **Never the bridge it stands on**, however far along it whoever
         // it would throw at stands: the whole of it goes.
@@ -12215,14 +12695,21 @@ mod tests {
         // **Nor one that one of its own team stands on.**
         assert_eq!(asked(6, middle, out(9), false, &[(1, out(9), false), (2, out(5), false)]), 0);
         // From the land, at someone of another team out on their own
-        // bridge, with none of its own on it: every time, and a person
-        // as soon as one of the computer's. A bridge someone is fighting
-        // over is fair.
-        assert_eq!(asked(6, middle, out(9), false, &[(1, out(9), true), (5, home, false)]), 40);
-        assert_eq!(asked(6, middle, out(9), false, &[(1, out(9), false), (5, home, false)]), 40);
-        // **With nobody on it**, to leave a team no way over: only the way
-        // of a team still in the game, all of them the computer's.
-        assert_eq!(asked(6, middle, out(10), true, &[(1, home, false), (5, home, false)]), 40);
+        // bridge, with none of its own on it: nearly every time, and a
+        // person as soon as one of the computer's. A bridge someone is
+        // fighting over is fair. (Every time until 2026-12-14; since, a
+        // long bridge of Hajun's two kinds by a throw, most likely,
+        // `blasts::READY`.)
+        let theirs = asked(6, middle, out(9), false, &[(1, out(9), true), (5, home, false)]);
+        assert!((30..=40).contains(&theirs), "{theirs} of forty");
+        let computers = asked(6, middle, out(9), false, &[(1, out(9), false), (5, home, false)]);
+        assert!((30..=40).contains(&computers), "{computers} of forty");
+        // **With nobody on it**, to leave a team no way over: never since
+        // 2026-12-14 (Hajun: "dont just use it even when noone is on the
+        // bridge"; `blasts::UNMANNED_STICKS`, off). Until then the way of
+        // a team still in the game, all of them the computer's, every
+        // time.
+        assert_eq!(asked(6, middle, out(10), true, &[(1, home, false), (5, home, false)]), 0);
         // Not with a person on that team, wherever they are: they would
         // be left with a bridge to lay again.
         assert_eq!(asked(6, middle, out(10), true, &[(1, home, true), (5, home, false)]), 0);

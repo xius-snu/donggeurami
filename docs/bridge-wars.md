@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+000000000000000000. On the evening of 2026-12-14 the computer's players go for amethyst more and are about the middle of the town's map, spend what they hold, buy at the Black Market and use each of its eight things as Hajun said, keep their dynamite for someone on a long bridge, stand their sentries by their anchor and lay their traps on the bridge in; and the Lucky Box is not sold
 00000000000000000. Later on 2026-12-14 a punch is thrown no oftener than seven times a second however fast its button is pressed, and online every swing is told the server, which counts them and takes no blow that is not of one; Hajun's own taps, measured on his phone; and how a fight here stands beside Overwatch's
 0000000000000000. On 2026-12-14 a body keeps to the ground under the roof of a shop's stand: no jump begins there and a blow lifts nobody, so that nobody is left standing on a stand's counter with no way off
 000000000000000. On 2026-12-13 and 14 there is a Black Market, a third stand near the middle of both maps that sells for amethyst four of nine new things thrown for each game, which the computer's players buy and use too; the town's map is as Hajun changed it that night, and its buses stop for nobody
@@ -91,6 +92,246 @@ deployed with it, the binary before kept on the VM as
 was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
+
+- **On the evening of 2026-12-14 the computer's players go for amethyst
+  more and are about the middle of the town's map, spend what they hold,
+  buy at the Black Market and use each of its eight things as Hajun said,
+  keep their dynamite for someone on a long bridge, stand their sentries
+  by their anchor and lay their traps on the bridge in; and the Lucky Box
+  is not sold** (Hajun, that afternoon, having played the Black Market:
+  "1. remove lucky box item from black market - i think that doesnt add
+  much content. 2. update the bots in bridgewars so they kinda try to get
+  amethyst a bit more than now (especially in pvptownmap the bots are soo
+  rarely seen around the center - should be around center in the ring and
+  the middle island rather than on the street too, and even when they go
+  on raid they should like first head near the center then go to another
+  island rather than going by the edge. for pvptownmap2, it is ok, but
+  still should get more amethyst slightly more than now and use the
+  blackmarket shop and use their amethyst/sapphire a bit more), use the
+  sapphire/amethyst they get, even if its from a kill, (right now they
+  sometime dont even buy anything with the amethyst or sapphire they got,
+  and they could buy multiple if they have enough and its directly useful
+  to buy rather than saving up), and also make them buy black market items
+  (right now they rarely do), and use them creatively", with a way or
+  several to use each of the eight, the dynamite and the fireball; and
+  later, "for sentry, bots should gravitate toward putting them in their
+  own island like a bit near their anchor, and for trap bots should
+  gravitate toward placing the trap on the bridge that comes towards their
+  anchor, not directly in front of their anchor cuz enemy can break ur
+  anchor even while trapped ... so its like enemy can get trapped, and the
+  sentry and anchor laser can tick the enemy away while theyre trapped
+  too". His words whole are at the top of each part's file, below).
+  **All of it is the brain's**, `shared/src/bots/`, one for the server and
+  for offline: nothing of the rules but the stall's four, nothing sent
+  that was not sent before, protocol 37 still, so an app from before plays
+  on against the new players online. `versionCode` 94; the APK and the
+  deploy are in `docs/building.md` and `docs/online.md`. **Nobody has
+  played against them and none of it has been seen on a phone**: unit
+  tests, whole-flow tests in a real `Game`, hundreds of whole games of the
+  computer alone, and two hidden games of the desktop build looked at in
+  pictures.
+  **How it was made.** He asked for it built in parallel ("use parallel
+  workflow again with opus workers, this time it is ok to use more
+  computing resource at once cuz im not trying to sleep"): seven parts,
+  each in a worktree of its own by a builder and then gone over by a
+  checker that had not seen the builder's reasoning (fourteen workers,
+  about 4.2 million tokens between them; the run of six parts took 3 h
+  23 m, the seventh's 2 h 15 m), each part behind switches of its own and with a tally of its own in the
+  whole games; then put together, mended and balanced by the session that
+  set them going (the integrator, below). **A file to each part** in
+  `docs/black-market/`: what it does, its numbers before and after, its
+  switches, what its checker found, what is not met.
+  - **The Lucky Box is not sold** (`bridge_wars::black::LUCKY_SOLD`, off;
+    `black::sold`, `black::stock`): the stall's four are thrown out of the
+    other eight, every four as likely as any other. The box is kept behind
+    the switch, as everything he has had removed is: its button, its
+    words, what opens out of it, its tests, and `RT_ARENA_STOCK=...,lucky`
+    to try it with. He took its paragraph out of `bridgewarsgameevent.md`
+    himself.
+  - **Amethyst, and the middle of the map** (`bots/centre.rs`,
+    `1214-centre.md`): a pad of amethyst is worth more to them and from
+    further off, each bot as keen as it was thrown to be for the game;
+    another team's pad of the ring is fair from a time thrown for each bot;
+    the one that keeps the base goes out for its amethyst now and then,
+    never with a person for a teammate nor with anyone of another team
+    near its island; one that is out waits by a pad of the ring or the
+    island's for its next piece, and then by another rather than home over
+    the road; they look about from the ring and the island, never from
+    where a bus sweeps; three raids in four on the town's map go in to the
+    ring first and round to their victim's side, taking what lies there;
+    and a team bridges in to the island in the void sooner.
+  - **What they hold they spend** (`bots/purse.rs`, `bots/black/stall.rs`,
+    `1214-purse.md`): one holding the price of the next thing on its list
+    grows keener to go and buy it, however it came by the stones, from a
+    kill too; at a stand it buys what that stand sells first, one thing
+    after another; amethyst to spare goes on one more of what it carries
+    or leans to, and nothing is bought only to empty a purse; more lives
+    mean to buy at the black stall, less is kept back for the Aura Sword,
+    the stall's price is held from the red stand's things, and a button
+    is kept free for it.
+  - **Ground Slam, Sleep Dart, Giant Potion** (`bots/black/fight.rs`,
+    `1214-fight.md`): a slam to begin a fight, onto an island it raids, at
+    several fighting, and as a bait, getting away and turning on its
+    chaser; a dart at the defender of an anchor it raids, which it then
+    hits, at its chaser when it is hurt, and at one of two; the potion at
+    home against an invader, holding the middle, and before a raid from
+    far enough off to drink it.
+  - **RC Bomb** (`bots/black/car.rs`, `1214-car.md`): sent from home or
+    from behind a rock, driven to the middle and at whoever it sees, else
+    round and over a bridge onto someone's island, blown at an anchor with
+    its sentries or defenders, at defenders, and at someone on a bridge
+    before anyone.
+  - **EMP, Graveyard, Knight, Life Grip** (`bots/black/summons.rs`,
+    `1214-summons.md`): the ring pressed before a raid on a base with
+    something to switch off, or by many sentries it cannot get at; the
+    zombies raised at home against a raider, behind it when it is chased
+    and hurt, on an island it raids, and in a fight; the Knight called
+    going into a fight or on a raid or with a raider at home, never to go
+    and fetch, and its owner then stays in the fight unless badly hurt;
+    the teammate pulled to its fight, home to defend, onto a raid, and out
+    of a fall.
+  - **Dynamite and the fireball** (`bots/blasts.rs`, `1214-blasts.md`): a
+    stick only at a bridge of 22 to 38 m and more, thrown for each, with
+    someone of another team on it, the readier for a team's bridge to the
+    middle or to a smaller island (**never at a short one, never with
+    nobody on it**: his "dont"); a fireball as before to begin a fight,
+    and back at a chaser when hurt, over its shoulder at one chasing it
+    over a bridge, onto an island it raids, at an RC car and at a
+    Graveyard's zombies.
+  - **Sentries and traps** (`bots/wards.rs`, `1214-wards.md`): a sentry on
+    its own island 2 to 14 m from its anchor; a trap on the bridge that
+    comes in to it, where the sentry and the anchor's laser reach, and
+    **never where someone held could hit the anchor** (`wards::CLEAR`,
+    5.6 m).
+  **The integrator's own**, with the parts together:
+  - **Three mends of what was there before** (`bots/tests/mended.rs` has a
+    test of each; a switch each): a body walks over a crack in a deck
+    narrower than its feet (`Body::over_a_crack`, `CRACKS_CROSSED`: two
+    bridges laid end to end left one a few centimetres wide, at which a
+    bot, or an RC car the computer drives, stood for good; a person's body
+    always crossed it); a bot with less than half its health starts
+    nothing with whoever is out on a bridge more than 3 m off
+    (`HURT_LEAVES_BRIDGES`: it stepped out after them and back, over and
+    over, at the bridge's end, which with a trap lying on that bridge was
+    ten seconds of it); and one cut off from home with a bridge it is no
+    longer laying still in mind is stranded as any other
+    (`STALE_BRIDGES_STRAND`: one stood on another island for five minutes
+    of a game).
+  - **The balance.** Put together, the parts took half as much amethyst
+    again on the town's map and a third less sapphire (38.4 a game for
+    59.9), so their teams bought a third fewer upgrades, the anchor's
+    laser among them. By 100 games each of thirty-seven variants:
+    the town's amethyst is worth going 420 m for (`Tactics::amethyst_far`,
+    560 as its part left it; Mars's 420 as it was: at 540 a twentieth more
+    amethyst cost a tenth of the raids set off), a wait by a pad is 18 to
+    60 s (`centre::RING_WAIT`, 12 to 40), and sapphire lying on a pad is
+    worth going further for too (`centre::sapphire_score`,
+    `SAPPHIRE_KEEPS_UP`: 350 m on the town's map and 340 on Mars, 300
+    before).
+  - **Bars of tests changed**, each with its reason beside it: the hurt
+    bot's rule strict only under every mark a wait by a pad begins at (a
+    few of the boldest cross that bridge at two fifths of their health);
+    the bot beside a person has had a bridge to the middle at some time in
+    its seven minutes (a stick brings one down now) and is alive 150 s of
+    them; out looking about 0.8% of the time, not 2% (one out waits by a
+    pad now); an EMP by one sentry with nobody about pressed by three in
+    ten (19 of 40 do); a bait's slam beside its chaser one time in four at
+    the most (4 of 58); a defender's anchor hit while they sleep two times
+    in five of forty sleepers (73 of 132 on the town's map, 71 of 136 on
+    Mars). The parts' own changed bars are in their files.
+  **Measured**: 100 games of the computer alone a map, seeds 100 to 199,
+  before (`d05fc3d`, whose players are main's) and after (the commit this
+  is in):
+
+  | a game | town before | town after | Mars before | Mars after |
+  |---|---|---|---|---|
+  | over at | 743 s | 770 s | 811 s | 804 s |
+  | amethyst off the pads | 49.9 | 64.7 | 83.1 | 85.2 |
+  | sapphire off the pads | 59.9 | 56.7 | 96.4 | 93.0 |
+  | of the sapphire that came, spent | 65% | 73% | 45% | 54% |
+  | of the amethyst that came, spent | 46% | 52% | 33% | 40% |
+  | steps of team upgrades (the laser's) | 25.0 (1.72) | 24.5 (1.78) | 34.5 (2.47) | 35.2 (2.66) |
+  | things bought at the black stall, by how many of the eight | 3.0, 2.0 | 9.8, 4.3 | 5.9, 2.9 | 12.5, 4.8 |
+  | sticks of dynamite thrown | 1.34 | 0.18 | 2.65 | 0.24 |
+  | anchors broken by punches before ten minutes | 2.07 | 1.68 | 1.12 | 1.07 |
+  | killed before the anchors break | 25.8 | 28.8 | 34.4 | 37.1 |
+  | games over before 14:00, of the hundred | 52 | 41 | 28 | 23 |
+  | got nowhere, times | 0.02 | 0.00 | 0.02 | 0.04 |
+
+  None drawn, nobody held fast, on either map, before or after; a second
+  hundred of each after (seeds 200 to 299) agrees: the town's over at
+  799 s, 68.6 amethyst and 57.7 sapphire off the pads, 10.4 things at the
+  stall; Mars's 795 s, 84.8, 91.7 and 12.1.
+  **Where they are on the town's map**, the first ten minutes, all eight
+  (`server/src/arena/tests/lane_spots.rs` writes where everyone stands
+  each second, `RT_SPOTS_OUT`): inside the road, in the ring and on the
+  island in the void and its steps, 5.9% of their time before and 11.9%
+  after; on the road 18.0% and 17.3%; on their own islands 52.1% and
+  47.0%. Three raids in four come within 44 m of the middle before they
+  land (78%, 31% before). On Mars the middle has 11.1% of their time for
+  9.4%.
+  **By his cases**, in the hundred games of each map after (the town's,
+  Mars's): of the sticks thrown, none at a bridge under 22 m (1 and 102
+  before) and none with nobody of another team on it (78 and 89 before),
+  a third of them on the town's map and half on Mars bringing someone
+  down with the bridge (an eighth and a tenth before); sentries on their own island 2 to 14 m from the anchor 92% and
+  92% (60% and 62% before), none nearer than 2 m; traps 86% and 83% on the way in
+  of a team with a bridge (59%), none of 407 where one held could hit the
+  anchor, and half of those held shot by a sentry or a laser meanwhile
+  (50% and 54%; 18% and 25%); slams asked for to begin a fight 67%, on a
+  raid 21%, at several 9%, as a bait 2% of 82 (the town's); darts at a
+  defender 9%, at a chaser when hurt 26%, at one of two 6% of 117; giants
+  at home against an invader 5%, holding the middle 16%, before a raid
+  14% of 72; EMPs before a raid 78% of 36, 17% of them all for nothing;
+  Graveyards against a raid of their base 11%, chased and hurt 20%,
+  raiding 9%, in a fight 59% of 54, one of them landing no blow; Knights in
+  a fight 56%, on a raid 13%, at home with a raider 10% of 61; pulls to
+  its fight 68%, out of a fall 14%, home to defend 9% of 76; RC cars sent
+  from home or cover 75% on the town's map and 94% on Mars, three in four
+  and nine in ten reaching the middle or an island.
+  **Not met, and what he should know**:
+  - **They are on the street as much as before** (18.0% of their time and
+    17.3%). Most of it is going across and along it on the way somewhere,
+    and fighting there: a way round by the rim is longer and is the edge
+    he does not want them on, so the integrator left it. A bus runs one
+    over 3.75 times a game for 3.42.
+  - **Games are a little longer and fewer end before the anchors break**
+    (the town's 52 of a hundred before 14:00 and 41 after; Mars's 28 and
+    23): traps and sentries are better placed, a raid on the town's map
+    goes by the middle and meets people there, and they spend more of
+    their time after amethyst and at the stall. Raids land less often
+    (the town's 12.6 islands stepped onto a game before ten minutes for
+    16.9, Mars's 11.5 for 14.1; raids set off 30.9 for 32.9 and 31.2 for
+    34.8). His to say whether raids want quickening.
+  - **More than half the RC cars on the town's map catch nothing** (58%
+    of their blasts, of 55 cars in the hundred games; Mars 34%, of 83):
+    from a team's own island the car's twenty seconds are mostly spent
+    getting to the middle, and ten of the 55 were run over by a bus,
+    which the car's driving does not mind.
+  - **They still buy sticks of dynamite** (2.8 a game on the town's map
+    for 2.9 before, 3.8 on Mars for 5.9) and throw one in five games, so
+    most are died with.
+  - A slam lays a player flat 68% of the time on the town's map and 77%
+    on Mars (the part's bar was nine in ten); a giant in six on the
+    town's and one in five on Mars lands no blow; the island in the void
+    of the town's map has 1.0% of their time for 0.4%, the ring most of
+    the rest.
+  - The whole-game tests of the server play eight fixed games each, and
+    any change to the players moves their dice: the bars above were moved
+    by what many more games gave, and the next change will want the same
+    care.
+  **Mine** (the integrator's), he having said what they should do and not
+  how much: every number of the balance; the three mends; leaving the
+  street as it is; Mars's amethyst as its part left it, for his "slightly
+  more"; every changed bar. The parts' files say which calls were their
+  builders'.
+  **Checked**: `roundtown_net`'s 593 tests, the server's 333, the game's
+  808, all in the tree this is in; the iPhone's type-check; the whole
+  games above; and hidden, the desktop build with the scripted driver
+  (never committed), a game of the computer alone on each map looked on
+  at for ten minutes, every use of a thing pictured (`docs/building.md`
+  has what was seen). **Not checked**: a phone, people playing, a real
+  network, and how the players of each level differ in any of it.
 
 - **Later on 2026-12-14 a punch is thrown no oftener than seven times a
   second, however fast its button is pressed, and online every swing is
