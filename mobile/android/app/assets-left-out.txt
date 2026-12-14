@@ -111,3 +111,8 @@ italia.glb
 # copies, out of git too (.gitignore).
 trap_hold.original.*
 trap_active.original.*
+
+# Hajun's third map of Bridge Wars as he is making it (assets/, since
+# 2026-12-14, out of git): nothing loads it yet. Take this line out when
+# the game does (island::Venue), or the phone will not have the map.
+pvptownmap3.glb
