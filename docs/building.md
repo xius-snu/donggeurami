@@ -7,6 +7,62 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 95: Bridge Wars' third map, the volcano
+
+2026-12-15, 00:18 here (15:18 UTC on 2026-12-14). What is in it: the
+entry of the night of 2026-12-14 to 15 at the top of
+`docs/bridge-wars.md`, and the map's at the top of
+`docs/bridge-wars-map.md` (Hajun's ask of that evening: his third map,
+`pvptownmap3.glb`, among the maps a game of Bridge Wars is thrown on, a
+third of the games on each, and the computer's players playing it by
+leanings and jumps of its own). Protocol 38: an app from before does
+not know the map, so since the deploy of 15:26:34 UTC (`docs/online.md`)
+it is the only APK that plays online.
+
+- **One commit, `b26d2ff`**, on `67f4051`, pushed before the APK was
+  made (at 00:06 here).
+- **Built from a clean copy of `b26d2ff`**, written out through an
+  index of its own, its 911 files checked against the commit by hash;
+  and what of the tree's `assets/` git does not have copied in (177
+  files: the sounds, the cars, the `.blend1` and `.original` files, and
+  the `.blend` of a fourth map Hajun has begun, which nothing loads).
+  The tree has another session's Knock Off work of 2026-12-10, still not
+  committed: the copy's is the commit's.
+- **His third map is in it** as he exported it at 21:29:36 on
+  2026-12-14 (990,064 bytes, `6cc32aaa` by sha256: the same in the
+  commit, on the disk before Gradle and after, and in the APK), its name
+  taken out of `mobile/android/app/assets-left-out.txt`, which names his
+  fourth now, `pvptownmap4.glb` (a `.blend` alone so far; take the name
+  out when the game loads it: a test of `island`'s fails if a map the
+  game loads is named there).
+- **Tested in that copy**: the game's 809 unit tests pass in it, cargo
+  compiling both crates from the copy; `roundtown_net`'s 596 and the
+  server's 334 pass in the deploy's copy (`docs/online.md`); the
+  iPhone's type-check passed on the same code before it was landed, in
+  the worktree it was written in (nothing linked or run).
+- `versionCode` 95, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 5 m 18 s
+  (`release-android`), stripped from 212,338,544 bytes to 115,111,248
+  (58,912 more than APK 94's), `GameActivity_onCreate` in it and all
+  eleven `MainActivity` natives the Java declares; `arena.nav`,
+  `mars.nav` and `volcano.nav` in it (`RTNAV5`); none of the test
+  driver's strings.
+- Gradle 6 s. **146,494,626 bytes** (183,636 more than APK 94), 1,218
+  entries; the library equal to the stripped one; 326 of the game's
+  files under `assets/` (and Gradle's two `dexopt` profiles), each equal
+  byte for byte to the one on disk; new since APK 94
+  `assets/pvptownmap3.glb` alone, nothing changed or gone; no `.blend`;
+  `assets/`, 660 files, hashed the same before Gradle and after, and but
+  for the two `.blend` files of his fourth map the same as at APK 94.
+- **Not put on a phone**: Hajun's was unplugged, with APK 92 on it,
+  which has been told to update since the deploy of protocol 37.
+- **For whoever builds in the tree next**: as at APK 94, the copies'
+  builds (the Android library, the server's for the VM, the deploy
+  copy's tests) went into the repository's `target/` under the names the
+  tree's own have; `src/lib.rs`, `shared/src/lib.rs` and
+  `server/src/main.rs` were touched after them, so that cargo builds the
+  tree's own again.
+
 ## APK 94: the computer's players of Bridge Wars as Hajun asked, the Lucky Box not sold
 
 2026-12-14, 21:51 here (12:51 UTC). What is in it: the entry of the

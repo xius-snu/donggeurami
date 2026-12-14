@@ -7,6 +7,79 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 38 deployed (15:26:34 UTC on 2026-12-14, 00:26 on 2026-12-15 here)
+
+Hajun's ask of the evening of 2026-12-14: his third map of Bridge Wars,
+the volcano, among the maps a game is thrown on, a third of the games on
+each (the entry of that night at the top of `docs/bridge-wars.md`), in
+APK 95 (`docs/building.md`). Online the map is the server's throw and
+the computer's players are the server's, so there is no volcano in a
+game online until it is deployed. He had said "then build apk and push
+to git once u done with that", and of a deploy nothing: the rule here is
+a deploy with every change to `shared/`, and without one APK 95, which
+is protocol 38, would be told to update by the server of 37 and play
+nothing online. Going ahead was mine.
+
+- **Protocol 38**: `ArenaMap` has a third map, said in `Tell::Seated`
+  and `Tell::Back`, and an app from before could not read it. **APK 94
+  and older are told to update and stay offline** until APK 95 is on
+  the phone.
+- **Built from a copy** of `b26d2ff` (pushed first, at 00:06 here),
+  written out through an index of its own, its 911 files checked
+  against the commit by hash, and laid over it the six files of another
+  session's Knock Off work of 2026-12-10, deployed since then and still
+  not committed (each the same, by sha256, as at the three deploys
+  before). In that copy `roundtown_net`'s 596 pass and the server's 334,
+  cargo compiling both crates from that copy for the tests and for the
+  VM; in release `70f02e64` by sha256 (14,941,416 bytes), the same on
+  the VM.
+- **Before**: one account in and out of Knock Off's tables until
+  15:08:50 UTC and nobody connected from then (no `stats:` line after
+  15:08:27; a look at 15:08, the build still running, had found that
+  account there, and the restart waited). Season 3 had closed at
+  15:00:00 UTC, by the server before ("season 3 closed, 5 titles given,
+  season 4 begins"). The binary before (`659651bb`) kept as
+  `roundtown-server.prev-2026-12-15-37`; the database dumped to
+  `/var/backups/roundtown/before-38-2026-12-15.dump` (76,677 bytes,
+  twelve tables with data); none of the knobs only tests may use in the
+  env (its names read, no value of it).
+- **After**: the usual start-up lines alone ("the tables are in season
+  4, the clock in season 4"); this PC's own account online from the
+  desktop build of the commit, hidden, 19 s after the restart (15:26:53
+  UTC), the town's clock the server's to within 15 ms.
+- **A game played on it**, from this PC, hidden, its own account, the
+  desktop build with the scripted driver in it (never committed):
+  Bridge Wars, **on Mars as it was thrown** (found at 15:28:23 UTC; the
+  knob that says which map is a test's, and never on the VM); the
+  stall's four as the server said them the Sleep Dart, the Knight, the
+  Giant Potion and the Life Grip; three minutes stood at home while the
+  computer's seven played, two of them pulling their teammates across
+  the map with a Life Grip (73.1 and 69.4 m, the ribbons drawn on this
+  device); then the device left (15:31:32) and the server gave the game
+  up a minute after ("the teams came [0, 0, 3, 0]", "swings told: seat
+  2 0 (0 over seven a second, 0 blows of no swing)"), rating it as any
+  is (this PC's account, 613 to 575 in Bridge Wars). No warning, no
+  error and no panic in the journal from the restart on.
+- **The volcano online, on this PC** (the VM's game being on Mars): a
+  server built from the commit, with `RT_ARENA_MAP=volcano` in its own
+  env, and one hidden copy of the desktop build against it, a made-up
+  account: "Bridge Wars game 0 opened on Volcano" and, on the device,
+  "into the waiting room, in seat 1, on Volcano (online)"; on its
+  team's island as the server has it, the stall's four the RC Bomb, the
+  Graveyard, the Giant Potion and the Life Grip; walked off the edge,
+  "fell into the void" on the device and "seat 1 fell" on the server 9
+  ms after, standing again 4 s later, the fall in the chat; its pad's
+  silver and gold picked up; the computer's seven falling and standing
+  again in the server's log meanwhile. No warning but the two a server
+  with no database gives; nothing panicked.
+- **Not done**: a game on the volcano on the VM itself; a person in the
+  lava online (it is asked as a fall is, `Ask::Respawn`, the device
+  alone judging the depth, and the server takes it as it takes a
+  fall's; what was run online was a fall); a game with two people in
+  it; a phone; an iPhone.
+- **To go back**: `roundtown-server.prev-2026-12-15-37` is protocol 37,
+  two maps: APK 93 and 94 play on it, and APK 95 is told to update.
+
 ## The server deployed again at protocol 37 (12:28:27 UTC on 2026-12-14, 21:28 here)
 
 Hajun's asks of that afternoon, of the computer's players of Bridge
