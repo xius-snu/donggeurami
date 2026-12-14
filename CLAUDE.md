@@ -21,9 +21,10 @@ picture's three cards, Blend In's off too.
 
 As of 2026-12-14: `PROTOCOL_VERSION` 36 (since the morning of
 2026-12-14: Bridge Wars' Black Market and the town's map of that night,
-below; so **APK 90 and older are told to update**), **APK 91**
-(`versionCode`, built 09:37 on 2026-12-14 here, not put on a phone from
-here, `docs/building.md`), and the server deployed at 00:43:46 UTC on
+below; so **APK 90 and older are told to update**), **APK 92**
+(`versionCode`, built 11:02 on 2026-12-14 here, not put on a phone from
+here, `docs/building.md`; 91 was that morning's, of 09:37, with the
+bug it mends), and the server deployed at 00:43:46 UTC on
 2026-12-14 (09:43 here, nobody connected) with everything in `server/`
 and `shared/`, another session's uncommitted Knock Off work of
 2026-12-10 among it (`docs/online.md`; the
@@ -39,12 +40,16 @@ on 2026-12-08
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-08-30` and the database dumped before it
 (`/var/backups/roundtown/before-31-2026-12-08.dump`). **All of it
-committed and pushed, up to APK 91**, but
+committed and pushed, up to APK 92**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's ask of the night of 2026-12-13** (protocol 36, APK 91,
-deployed; **not seen on a phone, and nobody has played it**): Bridge Wars' Black Market,
+**Hajun's bug of the morning of 2026-12-14**, found playing the Black
+Market (APK 92, no deploy; **not seen on a phone**): a jump or a blow
+under a shop's stand left you on its counter with no way off, and under
+a stand's roof a body keeps to the ground now (`docs/bridge-wars.md`).
+Before it, **Hajun's ask of the night of 2026-12-13** (protocol 36, APK 91,
+deployed; **not seen on a phone from here**): Bridge Wars' Black Market,
 a black stall near the middle of both maps selling four of nine new
 things for amethyst, thrown for each game (Ground Slam, RC Bomb, Sleep
 Dart, EMP, Graveyard, Knight, Giant Potion, Lucky Box, Life Grip), which

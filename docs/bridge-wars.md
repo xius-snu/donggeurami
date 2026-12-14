@@ -147,20 +147,23 @@ holds for the arena now.
   of a post still a step to stand on. **Checked**: unit tests
   (`market::tests`) on both maps, all eighteen stands: each has its
   roof, 2.89 by 1.29 m on the islands' top, and each shop's outline is
-  under one; more than 150 scenes a stand (from six places on its open
-  front, as stood and pressed into the counter: a jump on the spot, a
-  jump with the stick held each of four ways, a blow from each of four
-  ways standing and walking into the counter; and a run at the stand
-  from fifteen places in front with the jump at five moments on the
-  way in), nobody stood 0.3 m or more over the stand's ground under
-  its roof and everyone walked out by its front; a body put on every
-  counter, shelf and rail, as a Ground Slam's leap or a Life Grip's
-  pull may leave one, and dropped from half a metre over, is on the
-  ground and away each time; and with the roofs not told to the
-  ground, as in APK 91, the same scenes at the black stand leave
-  bodies on its counter with no way off (the test that the others test
-  anything). The game's 808 unit tests pass with these four, in a
-  worktree with the three files; the iPhone's type-check passes there.
+  under one; some 260 scenes a stand (from seven places on its open
+  front a walk into the counter, and, as stood and pressed into the
+  counter, a jump on the spot, a jump with the stick held each of four
+  ways, a blow from each of four ways standing and walking into the
+  counter; and a run at the stand from fifteen places in front with
+  the jump at five moments on the way in), nobody stood 0.3 m or more
+  over the stand's ground under its roof and everyone walked out by
+  its front; a body put on every counter, shelf and rail, as a Ground
+  Slam's leap or a Life Grip's pull may leave one, and dropped from
+  half a metre over, is on the ground and away each time; and with the
+  roofs not told to the ground, as in APK 91, the same scenes at the
+  black stand end with the body on its counter, 0.65 m up, and no way
+  off in 121 of 264 on the town's map and 66 of 264 on Mars, where he
+  was playing and where a walk into the counter from the right place
+  was enough (the test that the others test anything). The game's 808
+  unit tests pass with these four, in a worktree with the three files;
+  the iPhone's type-check passes there.
   The desktop build, hidden, offline, in a worktree with the scripted
   driver: at the black stand on the town's map and on Mars, and at
   red's own on the town's, a jump at the counter with no stick and

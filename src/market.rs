@@ -1813,10 +1813,10 @@ mod tests {
     }
 
     /// Every scene tried at one stand: from several places under its roof,
-    /// and from each of those walked into the counter first, a jump on the
-    /// spot, a jump with the stick held each way, and a blow from each
-    /// way; and a run at the stand from in front of it with a jump on the
-    /// way in. The highest anyone ended a frame standing under the roof,
+    /// a walk into the counter, and from each of those and from as far in
+    /// as the counter lets a body, a jump on the spot, a jump with the
+    /// stick held each way, and a blow from each way; and a run at the
+    /// stand from in front of it with a jump on the way in. The highest anyone ended a frame standing under the roof,
     /// over the stand's ground, and how many of the scenes ended with the
     /// body unable to walk out the front.
     fn tried_at(map: &island::Island, roofs: &[Roof], roof: &Roof) -> (f32, usize, usize) {
@@ -1831,10 +1831,12 @@ mod tests {
         };
         // Six of them, spread over the open front.
         for spot in spots.iter().step_by((spots.len() / 6).max(1)).copied() {
+            // Walked into the counter, with no jump and no blow: which
+            // alone climbed it from some places, by the foot of a post and
+            // the rail over it.
+            tally(at_a_stand(map, roofs, roof, spot, -out, 0.5, None, None, out));
             // As it stands there, and as far in as the counter lets it.
             let mut pressed = Transform::from_translation(spot);
-            let quiet = at_a_stand(map, roofs, roof, spot, -out, 0.5, None, None, Vec2::ZERO);
-            assert!(quiet.highest < ON_A_FOOT, "walking into the counter climbs it: {}", quiet.highest);
             {
                 let motion = crate::Motion {
                     ground: crate::Ground {
@@ -1950,24 +1952,28 @@ mod tests {
     /// black marketstall or getting hit, it make u stuck there"): with no
     /// roofs told to the ground, as APK 91 had it, the same scenes at the
     /// Black Market's stand leave bodies standing on its counter with no
-    /// way off.
+    /// way off, on the town's map and on Mars, where he was (and where a
+    /// walk into the counter from the right place was enough).
     #[test]
     fn without_the_roofs_a_jump_at_the_black_market_leaves_a_body_on_its_counter() {
-        let parts = island::glb::read_venue(Venue::Arena(ArenaMap::Town));
-        let (map, roofs) = (land_of(&parts), roofs_on(&parts));
-        let black = corners_of(&parts, BLACK_ROOF_MATERIALS[0]);
-        let (low, high) = boxes(&black)[0];
-        let roof = roofs
-            .iter()
-            .find(|roof| {
-                let middle = (roof.low + roof.high) * 0.5;
-                let middle = roof.turn * middle.x + roof.turn.perp() * middle.y;
-                middle.cmpge(low).all() && middle.cmple(high).all()
-            })
-            .expect("the black stand's roof");
-        let (highest, stuck, scenes) = tried_at(&map, &[], roof);
-        assert!(highest > 0.5, "nobody was left on the counter: {highest}");
-        assert!(stuck > 0, "everyone walked out: {stuck} of {scenes}");
+        for arena in ArenaMap::ALL {
+            let parts = island::glb::read_venue(Venue::Arena(arena));
+            let (map, roofs) = (land_of(&parts), roofs_on(&parts));
+            let black: Vec<Vec2> = BLACK_ROOF_MATERIALS.iter().flat_map(|roof| corners_of(&parts, roof)).collect();
+            let (low, high) = boxes(&black)[0];
+            let roof = roofs
+                .iter()
+                .find(|roof| {
+                    let middle = (roof.low + roof.high) * 0.5;
+                    let middle = roof.turn * middle.x + roof.turn.perp() * middle.y;
+                    middle.cmpge(low).all() && middle.cmple(high).all()
+                })
+                .expect("the black stand's roof");
+            let (highest, stuck, scenes) = tried_at(&map, &[], roof);
+            assert!(highest > 0.5, "{arena:?}: nobody was left on the counter: {highest}");
+            assert!(stuck > 0, "{arena:?}: everyone walked out: {stuck} of {scenes}");
+            println!("{arena:?}: without the roofs {stuck} of {scenes} scenes end on the black stand, {highest:.2} m up");
+        }
     }
 
     #[test]

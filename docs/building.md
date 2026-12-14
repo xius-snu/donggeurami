@@ -7,6 +7,65 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 92: nobody left on a stand's counter; built from a clean copy of the commit
+
+2026-12-14, 11:02 here (02:02 UTC), an hour and a half after APK 91:
+Hajun played the Black Market on the server as soon as it was deployed
+and wrote "one quick problem. jumping while inside the black marketstall
+or getting hit, it make u stuck there". What is in it: the entry of
+2026-12-14 at the top of `docs/bridge-wars.md` (under the roof of a
+shop's stand a body keeps to the ground). The game alone is changed:
+protocol 36 still, **no deploy**, and APK 91 plays on with the bug.
+
+- **One commit, `f853a84`**, pushed before the APK was made (at 10:57
+  here).
+- **Built from a clean copy of `f853a84`**, written out through an index
+  of its own, its 875 files checked against the commit by hash; and,
+  Gradle packing the tree's `assets/`, what of it git does not have
+  copied in (174 files, as APK 91's). The tree has another session's
+  Knock Off work of 2026-12-10, still not committed: the copy's is the
+  commit's.
+- **Tested, but not in that copy**: the game's 808 unit tests pass on
+  the same three files over the landing's tree in a worktree beside the
+  checkout, four of them new, which play the scenes at every stand of
+  both maps; the iPhone's type-check passes there (1 m 45 s; nothing
+  linked or run). `roundtown_net`'s and the server's tests were not run,
+  nothing of theirs having changed. The commit after `f853a84`, with
+  this entry, changes the tests of `market` alone (the plain walk into
+  a counter counted as a scene, and the test of what APK 91 did run on
+  Mars too) and the docs: nothing the APK is built of.
+- **Run on the desktop**, hidden, offline, a build of that tree with the
+  scripted driver in it: the bug seen in the build of APK 91's tree, and
+  gone with the three files, at the black stand on both maps and at a
+  team's own (the entry has what was tried). The build with no driver in
+  it was not run this time.
+- `versionCode` 92, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 3 m 08 s
+  (`release-android`, on every core), stripped from 212,478,824 bytes to
+  114,858,864 (54,336 more than APK 91's), `GameActivity_onCreate` in it and
+  all eleven `MainActivity` natives the Java declares; `mars.nav` and
+  `arena.nav` in it; none of the test driver's strings.
+- Gradle 5 s. **146,117,518 bytes**, 1,217 entries; the library
+  equal to the stripped one; 325 of the game's files under
+  `assets/` (and Gradle's two `dexopt` profiles), each equal byte for
+  byte to the one on disk; nothing new, changed or gone among them
+  since APK 91; no `.blend`; `assets/`, 655 files, hashed the same
+  before Gradle and after.
+- **The server since its deploy** (the VM's journal, read at 01:59
+  UTC): up since 00:43:46 UTC, never restarted, no panic and no error.
+  Two games of Bridge Wars have been played on it, both thrown onto
+  Mars: one from this PC, hidden, with its own account, for the look
+  after the deploy (00:47:51 to 00:51:56 UTC: found, counted down,
+  fought, the computer's seven named, kills, falls, a trap walked into;
+  left after three minutes and placed as it stood, +30 SR to that
+  account and nothing paid; four pictures, two looked at), and Hajun's
+  own (00:48:46 to 00:51:18 UTC), which he dropped out of and which
+  cost his account 25 SR: his to say whether it is put back.
+- **For whoever builds in the tree next**: as APK 91's, the copy's
+  build went into the repository's `target/`; `src/lib.rs` and
+  `shared/src/lib.rs` were touched after.
+- **Not installed on a phone from here**: none was attached.
+
 ## APK 91: Bridge Wars' Black Market, and the town's map as Hajun changed it; built from a clean copy of the commit
 
 2026-12-14, 09:37 here (00:37 UTC), at Hajun's "then build apk and push
