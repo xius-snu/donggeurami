@@ -7,6 +7,25 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Under the roof of a shop's stand a body keeps to the ground (2026-12-14)
+
+Hajun: "one quick problem. jumping while inside the black marketstall or
+getting hit, it make u stuck there". A map's shape is every triangle of
+it, and a stand is a roof over a counter with a strip of open ground in
+front, where its shop's outline is: lifted there, a body was pushed over
+the counter by the roof's low front and came down standing on it, walled
+in. Since then the ground a body is moved over knows the roofs of the
+island's stands (`Ground::roofs`, `market::Roof`, read off the map as the
+shops are: the parts in a roof's material say which objects are stands),
+and under one no jump begins, a blow lifts nobody, nothing of the stand
+higher than a step holds a body up, and its legs are stopped by the
+counter however high its feet are. The whole account, what was checked
+and the calls that were mine: the entry of 2026-12-14 at the top of
+`docs/bridge-wars.md`. **A new stand in a map, or anything a body can get
+under and be lifted in, is worth the same look**: the tests of
+`market::tests` play the scenes at every stand of both of Bridge Wars'
+maps, and fail for a stand that leaves anyone on it.
+
 ## The town's map has Hajun's plot planes (the evening of 2026-11-18)
 
 Hajun: "also for the map in the main lobby map, use the updated

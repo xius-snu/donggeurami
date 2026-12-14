@@ -1209,7 +1209,12 @@ and the game is as that file has it. The rules both sides play by are
   since 2026-12-11, Hajun's, `bridge_wars::FORTIFY_SOLD`, off). What
   everyone has is `Outfits` (`Kit`, `Upgrades`). A fireball (50 silver
   since 2026-12-12) hurts within 4 m of its burst and takes the planks
-  within 5 m, no more.
+  within 5 m, no more. **Under a stand's roof a body keeps to the
+  ground** (since 2026-12-14, Hajun's bug: a jump or a blow at a counter
+  left you standing on it with no way off; `market::Roof`,
+  `Ground::roofs`, every stand of every map): no jump begins there, a
+  blow lifts nobody, and nothing of the stand higher than a step holds a
+  body up.
 - **The trap** (since 2026-12-06, Hajun's, "kind of like overwatch junkrat
   trap", his models; `Utility::Snare`, `src/snare.rs`,
   `docs/bridge-wars.md`; not seen on a phone): 1 amethyst (since that

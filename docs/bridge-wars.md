@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+0000000000000000. On 2026-12-14 a body keeps to the ground under the roof of a shop's stand: no jump begins there and a blow lifts nobody, so that nobody is left standing on a stand's counter with no way off
 000000000000000. On 2026-12-13 and 14 there is a Black Market, a third stand near the middle of both maps that sells for amethyst four of nine new things thrown for each game, which the computer's players buy and use too; the town's map is as Hajun changed it that night, and its buses stop for nobody
 00000000000000. On 2026-12-13 the button of anything held and dragged to aim has four short marks on its rim, and a potion's button none
 0000000000000. On the evening of 2026-12-12 there is a sentry to throw, which stands where it lands and shoots whoever of another team comes near until it is broken, and the computer's players use it; and ten of one person's traps lie at once
@@ -89,6 +90,91 @@ deployed with it, the binary before kept on the VM as
 was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
+
+- **On 2026-12-14 a body keeps to the ground under the roof of a shop's
+  stand: no jump begins there, a blow lifts nobody, and nothing of the
+  stand holds a body up, so that nobody is left standing on a counter
+  with no way off** (Hajun, having played the Black Market that morning:
+  "one quick problem. jumping while inside the black marketstall or
+  getting hit, it make u stuck there"). **What was wrong.** Every shop's
+  outline lies under the front of its stand's roof (`market`'s zones
+  say so), so whoever shops stands under the roof: half a metre of open
+  ground with the eave 2.1 m over it, then the counter, a board 0.63 m
+  up, then the shelves. A body's legs are stopped by whatever is higher
+  than a step over its feet and lower than its hips
+  (`resolve_player_solids`), so a jump there, or the lift of a blow,
+  took its legs over the counter; the roof's low front, at the height
+  of its head by then, pushed it back over the board; the board was
+  then within a step under its feet, so it came down standing on the
+  counter, where the roof in front and the shelves behind wall a body
+  in: walking moved it a hand's breadth and back, and a jump met the
+  roof. The red, the blue and the black stand are one model: it could
+  happen at any of them, and happened at the black one because that is
+  where everyone went. And with no jump at all: the foot of a post is a
+  step up (0.12 m), and the top of the rail at the stand's end another
+  from there (0.48), level with the counter. **Seen first**: the
+  desktop build of APK 91's tree, hidden, offline, on the town's map,
+  walked in to the black stand's counter and jumped with no stick: at
+  (4.0, 0.9, 3.0), on the counter, 1.2 m along it, and there still
+  after the stick each way and another jump. **The rule**
+  (`market::Roof`, read off each map as its shops are, the box round
+  the whole stand turned as it is, `Shops::roofs`; told to the ground a
+  body is moved over, `Ground::roofs`, `Ground::sheltered`): while the
+  middle of a body is under a stand's roof, from a step under the
+  stand's ground to a body's height over it, (1) no jump begins and
+  what a blow would lift it by is taken away, the knock along the
+  ground as it was (`Motion::step`); (2) nothing higher than a step
+  over the stand's ground holds it up, not the counter, a shelf or a
+  rail, whether its middle is under the roof or only the leg it would
+  stand on (`support`); (3) its legs are stopped by whatever is higher
+  than a step over the stand's ground, however high its feet are, so
+  that one come in through the air, by a jump begun outside or a
+  knock, or stood on the foot of a post, is stopped at the counter and
+  the rails as one walking in is. A body on the ground there is moved
+  exactly as before. The RC Bomb's car too, which is moved as a body
+  is and jumps (`rc::drive::steer`). Offline the computer's players'
+  bodies are moved by the same code; online they are the server's,
+  which walks them over the baked map, with no counter in it:
+  **nothing of `shared/` or `server/` is changed, no deploy, protocol
+  36 still**. **What a player finds**: at any shop the jump button does
+  nothing while they stand under the stand's roof, and half a metre
+  out from under it jumps as ever; hit there, they slide back along
+  the ground and do not leave it. **Mine, he having said only what
+  went wrong**: no jump at all under a roof, rather than a low one; a
+  blow's lift gone there (so a Ground Slam cannot be jumped over from
+  under a roof, nor a Leap Potion's jump begun); every stand, not the
+  black one alone, and so Bridge Race's and Last Stand's too; the foot
+  of a post still a step to stand on. **Checked**: unit tests
+  (`market::tests`) on both maps, all eighteen stands: each has its
+  roof, 2.89 by 1.29 m on the islands' top, and each shop's outline is
+  under one; more than 150 scenes a stand (from six places on its open
+  front, as stood and pressed into the counter: a jump on the spot, a
+  jump with the stick held each of four ways, a blow from each of four
+  ways standing and walking into the counter; and a run at the stand
+  from fifteen places in front with the jump at five moments on the
+  way in), nobody stood 0.3 m or more over the stand's ground under
+  its roof and everyone walked out by its front; a body put on every
+  counter, shelf and rail, as a Ground Slam's leap or a Life Grip's
+  pull may leave one, and dropped from half a metre over, is on the
+  ground and away each time; and with the roofs not told to the
+  ground, as in APK 91, the same scenes at the black stand leave
+  bodies on its counter with no way off (the test that the others test
+  anything). The game's 808 unit tests pass with these four, in a
+  worktree with the three files; the iPhone's type-check passes there.
+  The desktop build, hidden, offline, in a worktree with the scripted
+  driver: at the black stand on the town's map and on Mars, and at
+  red's own on the town's, a jump at the counter with no stick and
+  with it held into the counter, a blow from each of four or five
+  ways, a jump begun outside and carried in, then the stick out: on
+  the ground every time and out by the front; a Giant Potion drunk
+  and a Knight called from under the roof, and an RC Bomb started
+  there (its car comes out 1.5 m ahead as before, behind the stand,
+  and drives off, the same as in the build before). Where everyone was
+  is from the log; two pictures were looked at. **Not checked**: on a
+  phone; against a server (the rule is the device's own, of the code
+  that moves your body online too); `roundtown_net`'s and the
+  server's tests, nothing of theirs having changed; and nobody has
+  played with it. APK 92 (`docs/building.md`).
 
 - **On 2026-12-13 and 14 there is a Black Market, a third stand near the
   middle of both maps that sells for amethyst four of nine new things

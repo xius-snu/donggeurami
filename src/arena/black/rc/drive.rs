@@ -198,6 +198,7 @@ fn steer(
     keyboard: Res<ButtonInput<KeyCode>>,
     controls: Res<TouchControls>,
     islands: Res<Islands>,
+    shops: Option<Res<crate::market::Shops>>,
     game: Option<ResMut<Game>>,
     mut pressed: MessageReader<PunchPressed>,
     me: Query<(Entity, &Venue, Has<Squashed>), With<Player>>,
@@ -315,6 +316,9 @@ fn steer(
                 island,
                 decks: &[],
                 bottomless: island::bottomless(wheel.venue),
+                // The car keeps to the ground under a stand's roof as a
+                // body does (`market::Roof`): it jumps as one.
+                roofs: shops.as_deref().map_or(&[], |shops| shops.roofs(wheel.venue)),
             },
             solids: &solids,
             stays_ashore: false,

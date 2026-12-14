@@ -250,14 +250,90 @@ fn margin(venue: Venue) -> f32 {
     if venue == Venue::LastStand { 0.5 } else { 0.0 }
 }
 
+/// The roof of one stand, as a body under it meets it (since 2026-12-14):
+/// the box round the whole stand across the ground, turned as the stand
+/// is ([`tightest`]), which its roof covers from post to post, and the
+/// ground the stand is on, the lowest of its corners, its posts' feet.
+///
+/// **Under a stand's roof a body keeps to the ground** (`crate::Motion`,
+/// `crate::support`, `crate::resolve_player_solids`; Hajun, of the Black
+/// Market's on the morning it came out: "jumping while inside the black
+/// marketstall or getting hit, it make u stuck there"). An outline lies
+/// under the front of its stand's roof, so whoever shops stands under the
+/// roof, at the counter. The counter's top is 0.63 m over the ground and
+/// the roof slopes down to 2.13 m at the front: a jump there, or a blow's
+/// lift, took the legs higher than the counter, the roof's low front then
+/// shoved the body back over it, and it came down standing on the
+/// counter, between the roof's slope before it and the shelves behind,
+/// with no way off. (And without a jump: the foot of a post at either end
+/// of a stand is a step, 0.12 m, and the rail behind it another, 0.48 m
+/// on, level with the counter.) So under a roof nothing lifts a body,
+/// nothing higher than a step over the stand's ground holds it up, and
+/// its legs meet the counter and the rails from a step over that ground
+/// whatever height its feet are at, so that one coming in through the
+/// air, or stood on a post's foot, is stopped at them as a walker is.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Roof {
+    low: Vec2,
+    high: Vec2,
+    turn: Vec2,
+    /// The ground its stand is on.
+    pub(crate) foot: f32,
+}
+
+impl Roof {
+    /// Whether the middle of a body whose feet are at `at` is under it:
+    /// within its box across the ground, its feet within a step under the
+    /// stand's ground and lower over it than a body is tall. (Whoever
+    /// stands on the roof is over it: the lowest of it is higher than
+    /// that, or nobody would walk in under it.)
+    pub(crate) fn over(&self, at: Vec3) -> bool {
+        let across = own(self.turn, at.xz());
+        at.y > self.foot - crate::LAND_STEP_UP
+            && at.y < self.foot + crate::PLAYER_HEIGHT
+            && across.cmpge(self.low).all()
+            && across.cmple(self.high).all()
+    }
+}
+
+/// How far past the corners of a stand's roof, square to the world, any
+/// of the stand itself may reach, in metres: its posts stand 8 cm past
+/// each end of the roof's tiles, and the next stand is metres off.
+const ROUND_A_ROOF: f32 = 0.5;
+
+/// The roofs of the stands roofed in one material, given every corner of
+/// every part in it across the ground, `roofs`, and every corner of every
+/// object that has such a part, `stood`: one to each lot of the roofs'
+/// corners ([`boxes`]), the box round every corner of the stand under it
+/// and the lowest of them.
+pub(crate) fn roofs_of(roofs: &[Vec2], stood: &[Vec3]) -> Vec<Roof> {
+    boxes(roofs)
+        .into_iter()
+        .filter_map(|(low, high)| {
+            let (low, high) = (low - ROUND_A_ROOF, high + ROUND_A_ROOF);
+            let own: Vec<Vec3> = stood
+                .iter()
+                .copied()
+                .filter(|corner| corner.xz().cmpge(low).all() && corner.xz().cmple(high).all())
+                .collect();
+            let foot = own.iter().map(|corner| corner.y).fold(f32::INFINITY, f32::min);
+            let across: Vec<Vec2> = own.iter().map(|corner| corner.xz()).collect();
+            let (turn, low, high) = tightest(&across);
+            foot.is_finite().then_some(Roof { low, high, turn, foot })
+        })
+        .collect()
+}
+
 /// One map's shops: the outlines at its red stands, item shops, at its
 /// blue ones, upgrade shops, and at its black one, the Black Market (since
-/// 2026-12-13; none on a map without one).
+/// 2026-12-13; none on a map without one); and the roof of every one of
+/// those stands ([`Roof`], since 2026-12-14).
 #[derive(Clone, Default, Debug)]
 pub(crate) struct Stands {
     pub(crate) items: Vec<Zone>,
     pub(crate) upgrades: Vec<Zone>,
     pub(crate) black: Vec<Zone>,
+    pub(crate) roofs: Vec<Roof>,
 }
 
 impl Stands {
@@ -295,6 +371,12 @@ impl Shops {
     /// in, if any ([`margin`] round each outline there).
     pub(crate) fn at(&self, venue: Venue, at: Vec3) -> Option<Shop> {
         self.on(venue)?.at(at, margin(venue))
+    }
+
+    /// The roofs of `venue`'s stands, which a body under one keeps to the
+    /// ground under ([`Roof`]); none on a map without shops.
+    pub(crate) fn roofs(&self, venue: Venue) -> &[Roof] {
+        self.on(venue).map_or(&[], |stands| stands.roofs.as_slice())
     }
 
     /// `venue`'s shops are `stands`, as its map has been read.
@@ -395,12 +477,17 @@ pub(crate) fn plugin(app: &mut App) {
 
 /// Reads the shops off a map once it has spawned, any map's: every corner
 /// of every outline and of every red and every blue roof, where the map
-/// puts them, kept by its venue if there are any ([`Shops`]).
+/// puts them, kept by its venue if there are any ([`Shops`]); and, for the
+/// ground each roofed stand is on ([`Roof`]), every corner of every object
+/// with a roof among its parts.
+#[allow(clippy::too_many_arguments)]
 fn read_map(
     ready: On<WorldInstanceReady>,
     lands: Query<&Venue, With<Land>>,
     children: Query<&Children>,
+    parents: Query<&ChildOf>,
     parts: Query<(&Mesh3d, &GltfMaterialName)>,
+    every: Query<&Mesh3d>,
     placement: TransformHelper,
     meshes: Res<Assets<Mesh>>,
     mut shops: ResMut<Shops>,
@@ -410,6 +497,8 @@ fn read_map(
         return;
     };
     let (mut outlines, mut red, mut blue, mut black) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    // The objects in Blender with a roof among their parts: the stands.
+    let mut roofed: Vec<Entity> = Vec::new();
     for part in children.iter_descendants(ready.entity) {
         let Ok((mesh, material)) = parts.get(part) else {
             continue;
@@ -427,6 +516,13 @@ fn read_map(
         if !outline && roof.is_none() {
             continue;
         }
+        // A mesh of one material is a child of its object.
+        if roof.is_some() {
+            let object = parents.get(part).map_or(part, ChildOf::parent);
+            if !roofed.contains(&object) {
+                roofed.push(object);
+            }
+        }
         let (Some(mesh), Ok(place)) = (meshes.get(&mesh.0), placement.compute_global_transform(part)) else {
             continue;
         };
@@ -439,10 +535,26 @@ fn read_map(
             None => outlines.extend(placed),
         }
     }
+    let mut stood: Vec<Vec3> = Vec::new();
+    for object in roofed {
+        for part in std::iter::once(object).chain(children.iter_descendants(object)) {
+            let Ok(mesh) = every.get(part) else {
+                continue;
+            };
+            let (Some(mesh), Ok(place)) = (meshes.get(&mesh.0), placement.compute_global_transform(part)) else {
+                continue;
+            };
+            let Some(VertexAttributeValues::Float32x3(points)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
+                continue;
+            };
+            stood.extend(points.iter().map(|&point| place.transform_point(Vec3::from(point))));
+        }
+    }
     let stands = Stands {
         items: shop_zones(&outlines, &red),
         upgrades: shop_zones(&outlines, &blue),
         black: shop_zones(&outlines, &black),
+        roofs: [&red, &blue, &black].into_iter().flat_map(|roofs| roofs_of(roofs, &stood)).collect(),
     };
     if stands.items.is_empty() && stands.upgrades.is_empty() {
         // Bridge Wars' map has to have them; any other may not.
@@ -463,11 +575,19 @@ fn read_map(
     if venue.is_arena() && stands.black.len() != 1 {
         warn!("Bridge Wars' map has {} outlines at a stand roofed in {BLACK_ROOF_MATERIALS:?}, not one", stands.black.len());
     }
+    let stood_under = [&red, &blue, &black].into_iter().map(|roofs| boxes(roofs).len()).sum::<usize>();
+    if stands.roofs.len() != stood_under {
+        warn!(
+            "{venue:?}: {stood_under} roofed stands and the ground under {} of them: under the others a jump may leave a body on the counter",
+            stands.roofs.len()
+        );
+    }
     info!(
-        "{venue:?}'s shops: {} item shops, {} upgrade shops and {} black market",
+        "{venue:?}'s shops: {} item shops, {} upgrade shops and {} black market, under {} roofs",
         stands.items.len(),
         stands.upgrades.len(),
-        stands.black.len()
+        stands.black.len(),
+        stands.roofs.len()
     );
     shops.set(venue, stands);
 }
@@ -1449,6 +1569,7 @@ mod tests {
             items: zones.clone(),
             upgrades: upgrades.clone(),
             black: Vec::new(),
+            roofs: Vec::new(),
         };
         let land: Vec<[Vec3; 3]> = parts
             .iter()
@@ -1503,6 +1624,352 @@ mod tests {
         }
     }
 
+    /// The roof of every stand of a map, as [`read_map`] gathers them: an
+    /// object in Blender is a node of the model, and the stands are the
+    /// nodes with a part in one of the roofs' materials.
+    fn roofs_on(parts: &[island::glb::Part]) -> Vec<Roof> {
+        let colours: [&[&str]; 3] = [&[RED_ROOF_MATERIAL], &[BLUE_ROOF_MATERIAL], &BLACK_ROOF_MATERIALS];
+        let roof = |part: &island::glb::Part| {
+            colours
+                .iter()
+                .flat_map(|materials| materials.iter())
+                .any(|material| part.material.as_deref().is_some_and(|name| is_material(name, material)))
+        };
+        let roofed: Vec<&str> = parts.iter().filter(|part| roof(part)).map(|part| part.node.as_str()).collect();
+        let stood: Vec<Vec3> = parts
+            .iter()
+            .filter(|part| roofed.contains(&part.node.as_str()))
+            .flat_map(|part| part.triangles.iter().flatten().copied())
+            .collect();
+        colours
+            .iter()
+            .flat_map(|materials| {
+                let corners: Vec<Vec2> = materials.iter().flat_map(|material| corners_of(parts, material)).collect();
+                roofs_of(&corners, &stood)
+            })
+            .collect()
+    }
+
+    /// A map's land as a body meets it, every part but a skinned one.
+    fn land_of(parts: &[island::glb::Part]) -> island::Island {
+        let land: Vec<[Vec3; 3]> = parts
+            .iter()
+            .filter(|part| !part.skinned)
+            .flat_map(|part| part.triangles.iter().copied())
+            .collect();
+        island::Island::new(&land)
+    }
+
+    #[test]
+    fn every_stand_has_a_roof_over_the_ground_it_stands_on_and_its_outline_lies_under_it() {
+        for arena in ArenaMap::ALL {
+            let parts = island::glb::read_venue(Venue::Arena(arena));
+            let roofs = roofs_on(&parts);
+            // A red and a blue stand to an island, and the black one.
+            assert_eq!(roofs.len(), 2 * ARENA_TEAMS + 1, "{arena:?}: {roofs:?}");
+            let outlines = corners_up(&parts, ACTIVATION_MATERIAL);
+            let mut zones = shop_zones(&outlines, &corners_of(&parts, RED_ROOF_MATERIAL));
+            zones.extend(shop_zones(&outlines, &corners_of(&parts, BLUE_ROOF_MATERIAL)));
+            let black: Vec<Vec2> = BLACK_ROOF_MATERIALS.iter().flat_map(|roof| corners_of(&parts, roof)).collect();
+            zones.extend(shop_zones(&outlines, &black));
+            assert_eq!(zones.len(), roofs.len(), "{arena:?}");
+            for roof in &roofs {
+                // As long and as deep as Hajun's stand, 2.89 m by 1.29,
+                // however it is turned, on the islands' top.
+                let size = roof.high - roof.low;
+                assert!((size.max_element() - 2.89).abs() < 0.05 && (size.min_element() - 1.29).abs() < 0.05, "{arena:?}: {size}");
+                assert!((roof.foot - island::LAND_TOP_OF_THE_ISLANDS).abs() < 0.05, "{arena:?}: its foot at {}", roof.foot);
+            }
+            // Whoever stands in the middle of a shop's outline stands
+            // under its stand's roof: which is why a body has to keep to
+            // the ground there. On the roof, or jumping over it, not.
+            for zone in &zones {
+                let middle = zone.middle();
+                let feet = Vec3::new(middle.x, zone.floor, middle.y);
+                let over: Vec<&Roof> = roofs.iter().filter(|roof| roof.over(feet)).collect();
+                assert_eq!(over.len(), 1, "{arena:?}: the outline at {middle} under {over:?}");
+                assert!(!over[0].over(feet + Vec3::Y * 2.2), "{arena:?}: standing on the roof is not under it");
+                assert!(!over[0].over(feet - Vec3::Y * 3.0), "{arena:?}: nor falling under the island");
+            }
+        }
+        // Last Stand's two are roofed too.
+        let parts = island::glb::read_venue(Venue::LastStand);
+        let roofs = roofs_on(&parts);
+        assert_eq!(roofs.len(), 2, "{roofs:?}");
+    }
+
+    /// How high over a stand's ground a body under its roof may be stood
+    /// and be on nothing but the ground or the foot of one of its posts,
+    /// 0.12 m up, or its lowest shelf, 0.2: its counter is 0.63 m up.
+    const ON_A_FOOT: f32 = 0.3;
+
+    /// What a body went through under a stand's roof, over a scene of
+    /// [`at_a_stand`]: the highest its feet ended a frame standing on
+    /// anything while it was within the roof's box, over the stand's
+    /// ground; and whether, walked out the stand's front afterwards, it
+    /// came out from under the roof.
+    struct Stood {
+        highest: f32,
+        out: bool,
+    }
+
+    /// Plays one scene at a stand: a body put at `from`, on the ground,
+    /// which walks `walk` for the first `held` seconds, jumps at `jumps`
+    /// seconds if that is given, and is knocked from `blow` if that is, in
+    /// the first frame; a second and a half of it, and then a second and
+    /// a half walking `out`.
+    #[allow(clippy::too_many_arguments)]
+    fn at_a_stand(
+        map: &island::Island,
+        roofs: &[Roof],
+        roof: &Roof,
+        from: Vec3,
+        walk: Vec2,
+        held: f32,
+        jumps: Option<f32>,
+        blow: Option<Vec2>,
+        out: Vec2,
+    ) -> Stood {
+        const DT: f32 = 1.0 / 120.0;
+        let motion = crate::Motion {
+            ground: crate::Ground {
+                island: map,
+                decks: &[],
+                bottomless: true,
+                roofs,
+            },
+            solids: &[],
+            stays_ashore: false,
+            dt: DT,
+            elapsed: 0.0,
+            melee: ui().melee,
+        };
+        let mut transform = Transform::from_translation(from);
+        let mut jump = crate::PlayerJump::default();
+        let mut shove = crate::Shove::default();
+        if let Some(from) = blow {
+            assert!(shove.knock(&mut jump, from, transform.translation.xz(), true));
+        }
+        let within = |at: Vec3| {
+            let across = own(roof.turn, at.xz());
+            across.cmpge(roof.low).all() && across.cmple(roof.high).all() && at.y < roof.foot + crate::PLAYER_HEIGHT
+        };
+        let mut highest = f32::NEG_INFINITY;
+        let frames = (1.5 / DT) as usize;
+        for frame in 0..2 * frames {
+            let time = frame as f32 * DT;
+            let way = if frame >= frames {
+                out
+            } else if time < held {
+                walk
+            } else {
+                Vec2::ZERO
+            };
+            let intent = crate::Intent {
+                walk: Vec3::new(way.x, 0.0, way.y),
+                jump: frame < frames && jumps.is_some_and(|at| (time - at).abs() < DT * 0.5),
+                // As fast as Bridge Wars' run.
+                sprint: 10.0 / 7.0,
+                ..Default::default()
+            };
+            let footing = motion.step(&mut transform, &mut jump, &mut shove, &intent);
+            if footing.is_some() && within(transform.translation) {
+                highest = highest.max(transform.translation.y - roof.foot);
+            }
+        }
+        Stood {
+            highest,
+            out: !within(transform.translation),
+        }
+    }
+
+    /// Where a body can stand on the ground under `roof`, and the way out
+    /// from under it there: the open front of the stand, before its
+    /// counter.
+    fn under_the_roof(map: &island::Island, roof: &Roof) -> (Vec<Vec3>, Vec2) {
+        let mut spots = Vec::new();
+        let size = roof.high - roof.low;
+        let (across, along) = ((size.x / 0.15) as usize, (size.y / 0.15) as usize);
+        for i in 0..=across {
+            for j in 0..=along {
+                let own = roof.low + Vec2::new(i as f32 * size.x / across as f32, j as f32 * size.y / along as f32);
+                let spot = roof.turn * own.x + roof.turn.perp() * own.y;
+                let Some(ground) = map.floor(spot, roof.foot + crate::LAND_STEP_UP) else {
+                    continue;
+                };
+                let body = [
+                    (crate::LEG_RADIUS, ground + crate::LAND_STEP_UP, ground + crate::HIP_HEIGHT),
+                    (crate::PLAYER_RADIUS, ground + crate::WAIST_HEIGHT, ground + crate::PLAYER_HEIGHT),
+                ];
+                if (ground - roof.foot).abs() < 0.05 && map.walls_round(spot, &body).is_empty() {
+                    spots.push(Vec3::new(spot.x, ground, spot.y));
+                }
+            }
+        }
+        let middle = (roof.low + roof.high) * 0.5;
+        let middle = roof.turn * middle.x + roof.turn.perp() * middle.y;
+        let mean = spots.iter().map(|spot| spot.xz()).sum::<Vec2>() / spots.len().max(1) as f32;
+        (spots, (mean - middle).normalize_or_zero())
+    }
+
+    /// Every scene tried at one stand: from several places under its roof,
+    /// and from each of those walked into the counter first, a jump on the
+    /// spot, a jump with the stick held each way, and a blow from each
+    /// way; and a run at the stand from in front of it with a jump on the
+    /// way in. The highest anyone ended a frame standing under the roof,
+    /// over the stand's ground, and how many of the scenes ended with the
+    /// body unable to walk out the front.
+    fn tried_at(map: &island::Island, roofs: &[Roof], roof: &Roof) -> (f32, usize, usize) {
+        let (spots, out) = under_the_roof(map, roof);
+        assert!(spots.len() >= 6, "nowhere to stand under the roof {roof:?}: {spots:?}");
+        let ways = [out, -out, out.perp(), -out.perp()];
+        let (mut highest, mut stuck, mut scenes) = (f32::NEG_INFINITY, 0, 0);
+        let mut tally = |stood: Stood| {
+            highest = highest.max(stood.highest);
+            stuck += usize::from(!stood.out);
+            scenes += 1;
+        };
+        // Six of them, spread over the open front.
+        for spot in spots.iter().step_by((spots.len() / 6).max(1)).copied() {
+            // As it stands there, and as far in as the counter lets it.
+            let mut pressed = Transform::from_translation(spot);
+            let quiet = at_a_stand(map, roofs, roof, spot, -out, 0.5, None, None, Vec2::ZERO);
+            assert!(quiet.highest < ON_A_FOOT, "walking into the counter climbs it: {}", quiet.highest);
+            {
+                let motion = crate::Motion {
+                    ground: crate::Ground {
+                        island: map,
+                        decks: &[],
+                        bottomless: true,
+                        roofs,
+                    },
+                    solids: &[],
+                    stays_ashore: false,
+                    dt: 1.0 / 120.0,
+                    elapsed: 0.0,
+                    melee: ui().melee,
+                };
+                let (mut jump, mut shove) = (crate::PlayerJump::default(), crate::Shove::default());
+                let intent = crate::Intent {
+                    walk: Vec3::new(-out.x, 0.0, -out.y),
+                    ..Default::default()
+                };
+                for _ in 0..60 {
+                    motion.step(&mut pressed, &mut jump, &mut shove, &intent);
+                }
+            }
+            for from in [spot, pressed.translation] {
+                tally(at_a_stand(map, roofs, roof, from, Vec2::ZERO, 0.0, Some(0.0), None, out));
+                for way in ways {
+                    tally(at_a_stand(map, roofs, roof, from, way, 0.6, Some(0.0), None, out));
+                    tally(at_a_stand(map, roofs, roof, from, Vec2::ZERO, 0.0, None, Some(from.xz() + way), out));
+                    tally(at_a_stand(map, roofs, roof, from, -out, 0.6, None, Some(from.xz() + way), out));
+                }
+            }
+        }
+        // Run at it from in front, jumping on the way in.
+        let middle = (roof.low + roof.high) * 0.5;
+        let middle = roof.turn * middle.x + roof.turn.perp() * middle.y;
+        for side in [-0.8, 0.0, 0.8] {
+            for back in [1.2, 1.6, 2.0, 2.4, 2.8] {
+                let from = middle + out * back + out.perp() * side;
+                let Some(ground) = map.floor(from, roof.foot + crate::LAND_STEP_UP) else {
+                    continue;
+                };
+                for jumps in [0.0, 0.05, 0.1, 0.15, 0.2] {
+                    tally(at_a_stand(map, roofs, roof, Vec3::new(from.x, ground, from.y), -out, 1.0, Some(jumps), None, out));
+                }
+            }
+        }
+        (highest, stuck, scenes)
+    }
+
+    #[test]
+    fn under_a_stand_s_roof_a_jump_or_a_blow_leaves_a_body_on_the_ground_and_free_to_walk_out() {
+        for arena in ArenaMap::ALL {
+            let parts = island::glb::read_venue(Venue::Arena(arena));
+            let (map, roofs) = (land_of(&parts), roofs_on(&parts));
+            for roof in &roofs {
+                let (highest, stuck, scenes) = tried_at(&map, &roofs, roof);
+                assert!(scenes > 150, "{arena:?}: {scenes} scenes");
+                // Never stood on the counter, 0.63 m up, nor on anything
+                // of the stand but the feet of its posts; and out by its
+                // front every time.
+                assert!(highest < ON_A_FOOT, "{arena:?}: stood {highest} m over the ground under {roof:?}");
+                assert_eq!(stuck, 0, "{arena:?}: {stuck} of {scenes} scenes ended under {roof:?} with no way out");
+            }
+        }
+    }
+
+    /// However a body comes to be on a stand, it does not stay there: put
+    /// on the counter, a shelf or a rail of every stand, as a leap or a
+    /// pull through the air might leave it (a Ground Slam's, a Life
+    /// Grip's), or dropped in from half a metre over one, it is on the
+    /// ground a moment later and walks away.
+    #[test]
+    fn a_body_put_on_a_stand_s_counter_comes_down_to_the_ground_and_walks_away() {
+        for arena in ArenaMap::ALL {
+            let parts = island::glb::read_venue(Venue::Arena(arena));
+            let (map, roofs) = (land_of(&parts), roofs_on(&parts));
+            for roof in &roofs {
+                let (_, out) = under_the_roof(&map, roof);
+                let size = roof.high - roof.low;
+                let (across, along) = ((size.x / 0.2) as usize, (size.y / 0.2) as usize);
+                let (mut scenes, mut on_it) = (0, 0);
+                for i in 0..=across {
+                    for j in 0..=along {
+                        let own = roof.low + Vec2::new(i as f32 * size.x / across as f32, j as f32 * size.y / along as f32);
+                        let spot = roof.turn * own.x + roof.turn.perp() * own.y;
+                        // The highest thing of the stand there that a body
+                        // under its roof could be on: its counter, 0.63 m
+                        // up, a shelf, a rail, the foot of a post.
+                        let Some(top) = map.floor(spot, roof.foot + 1.2) else {
+                            continue;
+                        };
+                        on_it += usize::from(top > roof.foot + 0.5);
+                        for drop in [0.0, 0.5] {
+                            let from = Vec3::new(spot.x, top + drop, spot.y);
+                            let stood = at_a_stand(&map, &roofs, roof, from, Vec2::ZERO, 0.0, None, None, out);
+                            assert!(
+                                stood.highest < ON_A_FOOT,
+                                "{arena:?}: put at {from}, stood {} m over the ground under {roof:?}",
+                                stood.highest
+                            );
+                            assert!(stood.out, "{arena:?}: put at {from}, never out from under {roof:?}");
+                            scenes += 1;
+                        }
+                    }
+                }
+                // The scenes were on the counter, not round it.
+                assert!(scenes > 150 && on_it > 20, "{arena:?}: {scenes} scenes, {on_it} on the counter");
+            }
+        }
+    }
+
+    /// What the rule is for (Hajun, 2026-12-14: "jumping while inside the
+    /// black marketstall or getting hit, it make u stuck there"): with no
+    /// roofs told to the ground, as APK 91 had it, the same scenes at the
+    /// Black Market's stand leave bodies standing on its counter with no
+    /// way off.
+    #[test]
+    fn without_the_roofs_a_jump_at_the_black_market_leaves_a_body_on_its_counter() {
+        let parts = island::glb::read_venue(Venue::Arena(ArenaMap::Town));
+        let (map, roofs) = (land_of(&parts), roofs_on(&parts));
+        let black = corners_of(&parts, BLACK_ROOF_MATERIALS[0]);
+        let (low, high) = boxes(&black)[0];
+        let roof = roofs
+            .iter()
+            .find(|roof| {
+                let middle = (roof.low + roof.high) * 0.5;
+                let middle = roof.turn * middle.x + roof.turn.perp() * middle.y;
+                middle.cmpge(low).all() && middle.cmple(high).all()
+            })
+            .expect("the black stand's roof");
+        let (highest, stuck, scenes) = tried_at(&map, &[], roof);
+        assert!(highest > 0.5, "nobody was left on the counter: {highest}");
+        assert!(stuck > 0, "everyone walked out: {stuck} of {scenes}");
+    }
+
     #[test]
     fn the_black_market_is_the_outline_at_the_black_stand_where_the_server_has_it() {
         ArenaMap::ALL.into_iter().for_each(the_black_market_is_the_outline_at_the_black_stand_where_the_server_has_it_on);
@@ -1541,6 +2008,7 @@ mod tests {
             items: shop_zones(&outlines, &corners_of(&parts, RED_ROOF_MATERIAL)),
             upgrades: shop_zones(&outlines, &corners_of(&parts, BLUE_ROOF_MATERIAL)),
             black: black.clone(),
+            roofs: Vec::new(),
         };
         // Someone can stand in it: somewhere in it there is ground a body
         // fits on, and standing there is standing at the Black Market,
@@ -1927,6 +2395,7 @@ mod tests {
                 items: items.clone(),
                 upgrades: upgrades.clone(),
                 black: Vec::new(),
+                roofs: Vec::new(),
             },
         );
         for (zone, shop) in [(items[0], Shop::Items), (upgrades[0], Shop::Upgrades)] {
@@ -1973,6 +2442,7 @@ mod tests {
                     items: vec![zone(5.0)],
                     upgrades: vec![zone(-5.0)],
                     black: Vec::new(),
+                    roofs: Vec::new(),
                 },
             );
         }

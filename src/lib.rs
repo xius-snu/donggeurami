@@ -2809,9 +2809,21 @@ fn support(ground: &Ground, pos: Vec3, elapsed: f32) -> (f32, Underfoot) {
         water_rest_y(elapsed)
     };
     let reach = pos.y + LAND_STEP_UP;
-    let under = |at: Vec2| match ground.floor(at, reach) {
-        Some((height, on)) if height > sea => (height, on),
-        _ => (sea, Underfoot::Island),
+    // Under the roof of a shop's stand, nothing higher than a step over
+    // the stand's own ground: not its counter, which a body lifted to
+    // within a step of was stood on, with no way off (`market::Roof`).
+    // Whether the middle of the body is under the roof or only the leg
+    // that would be stood on.
+    let sheltered = ground.sheltered(pos);
+    let under = |at: Vec2| {
+        let reach = match sheltered.or_else(|| ground.sheltered(Vec3::new(at.x, pos.y, at.y))) {
+            Some(foot) => reach.min(foot + LAND_STEP_UP),
+            None => reach,
+        };
+        match ground.floor(at, reach) {
+            Some((height, on)) if height > sea => (height, on),
+            _ => (sea, Underfoot::Island),
+        }
     };
     let middle = under(pos.xz());
     // Standing on it, as nearly everyone nearly always is, that is all there
@@ -2889,6 +2901,10 @@ pub(crate) struct Ground<'a> {
     /// Nothing under the island but the void (`island::bottomless`): off
     /// it a body falls, rather than coming down in the sea.
     bottomless: bool,
+    /// The roofs of the island's shops' stands, under which a body keeps
+    /// to the ground (`market::Roof`, since 2026-12-14): none where a
+    /// body only looks about, as the camera does.
+    roofs: &'a [market::Roof],
 }
 
 /// What a body stands on: its island, or one of the decks on it, by where it
@@ -2907,7 +2923,14 @@ impl<'a> Ground<'a> {
             island,
             decks: &[],
             bottomless: false,
+            roofs: &[],
         }
+    }
+
+    /// The ground of the stand whose roof the middle of a body with its
+    /// feet at `at` is under, if it is under one (`market::Roof::over`).
+    fn sheltered(&self, at: Vec3) -> Option<f32> {
+        self.roofs.iter().find(|roof| roof.over(at)).map(|roof| roof.foot)
     }
 
     /// The highest ground at `at` no higher than `reach`, and what it is.
@@ -3064,6 +3087,12 @@ fn resolve_cylinders(pos: &mut Vec3, radius: f32, height: f32, other: Vec3, othe
     pos.z += dz * scale;
 }
 
+/// How far over the lowest corner of a shop's stand, its posts' feet, the
+/// ground it stands on may be, in metres: the posts go a centimetre into
+/// the islands' top, and the lowest thing of a stand to step on is 0.12 m
+/// up.
+const UNDER_A_STAND: f32 = 0.05;
+
 fn resolve_player_solids(pos: &mut Vec3, solids: &[(Vec3, Collider)], ground: &Ground) {
     for &(center, collider) in solids {
         match collider.shape {
@@ -3090,14 +3119,25 @@ fn resolve_player_solids(pos: &mut Vec3, solids: &[(Vec3, Collider)], ground: &G
     // been shoved off it. The hips are rounded off, half way between the two,
     // so that a body coming down just past an edge is eased off it rather
     // than shoved all at once as the edge reaches its waist.
-    let shape = |feet: f32| {
+    //
+    // The legs from a step over `low`, which is the feet: but under the roof
+    // of a shop's stand the ground there, however high the feet are over it,
+    // so that a body come in through the air, knocked in or at the end of a
+    // jump, or stood on the foot of one of the stand's posts, is stopped at
+    // the counter and the rails as one walking in is, and not carried over
+    // them with its legs higher than their tops (`market::Roof`).
+    let shape = |feet: f32, low: f32| {
         [
-            (LEG_RADIUS, feet + LAND_STEP_UP, feet + HIP_HEIGHT),
+            (LEG_RADIUS, low + LAND_STEP_UP, feet + HIP_HEIGHT),
             ((LEG_RADIUS + PLAYER_RADIUS) * 0.5, feet + HIP_HEIGHT, feet + WAIST_HEIGHT),
             (PLAYER_RADIUS, feet + WAIST_HEIGHT, feet + PLAYER_HEIGHT),
         ]
     };
-    let body = shape(pos.y);
+    let low = match ground.sheltered(*pos) {
+        Some(foot) => ground.island.floor(pos.xz(), foot + UNDER_A_STAND).unwrap_or(foot).min(pos.y),
+        None => pos.y,
+    };
+    let body = shape(pos.y, low);
     resolve_walls(pos, ground.island, &body);
     // And the car, the same, in its own space, where its sides are square to
     // the lattice they are tested on. Moving into a body, it shoves the body
@@ -3108,7 +3148,7 @@ fn resolve_player_solids(pos: &mut Vec3, solids: &[(Vec3, Collider)], ground: &G
         }
         let mut local = deck.now.inward(*pos);
         let was = local;
-        let body = shape(local.y);
+        let body = shape(local.y, local.y);
         resolve_walls(&mut local, deck.shape, &body);
         if local != was {
             *pos = deck.now.outward(local);
@@ -3724,6 +3764,7 @@ type Bodies<'w, 's> = Query<
 pub(crate) fn move_bodies(
     time: Res<Time>,
     islands: Res<Islands>,
+    shops: Option<Res<market::Shops>>,
     fixed: Query<(&Transform, &Collider, &Venue), Without<Intent>>,
     cars: Decks,
     mut bodies: Bodies,
@@ -3790,6 +3831,7 @@ pub(crate) fn move_bodies(
                 island,
                 decks: &decks,
                 bottomless: island::bottomless(venue),
+                roofs: shops.as_deref().map_or(&[], |shops| shops.roofs(venue)),
             },
             solids: &solids,
             stays_ashore,
@@ -3902,7 +3944,15 @@ impl Motion<'_> {
             jump.coyote = (jump.coyote - dt).max(0.0);
         }
         jump.buffer = (jump.buffer - dt).max(0.0);
-        if jump.buffer > 0.0 && jump.coyote > 0.0 {
+        // Under the roof of a shop's stand a body keeps to the ground
+        // (`market::Roof`; Hajun, 2026-12-14: "jumping while inside the
+        // black marketstall or getting hit, it make u stuck there"): no
+        // jump begins there, and what a blow would lift it by is gone.
+        let sheltered = ground.sheltered(transform.translation).is_some();
+        if sheltered {
+            jump.velocity_y = jump.velocity_y.min(0.0);
+        }
+        if jump.buffer > 0.0 && jump.coyote > 0.0 && !sheltered {
             // Off again from within a hair of the ground, before the feet
             // have settled on it (a jump pressed on the way down, which is
             // every jump of someone hopping along): down all the same, and
@@ -4262,6 +4312,7 @@ pub(crate) fn follow_camera(
         island,
         decks: &decks,
         bottomless: island::bottomless(venue),
+        roofs: &[],
     });
     // In a house in the town, kept in it with you (`indoors`).
     let mut view = camera_view_kept(&orbit, player, ground, indoors.keep());
@@ -5445,6 +5496,7 @@ mod ground_tests {
                     island: &nothing,
                     decks: &[],
                     bottomless,
+                    roofs: &[],
                 },
                 solids: &[],
                 stays_ashore: false,
@@ -6076,6 +6128,7 @@ mod body_tests {
                         island: ground,
                         decks: &decks,
                         bottomless: false,
+                        roofs: &[],
                     },
                     solids: &[],
                     stays_ashore: false,
