@@ -42,7 +42,7 @@ to say.
 | Knight | `Knight` | 3 | 1 | pressed |
 | Giant Potion | `Giant` | 2 | 1 | drunk |
 | Lucky Box (not sold since 2026-12-14, `black::LUCKY_SOLD`) | `LuckyBox` | 2 | one to a button, any number | pressed |
-| Life Grip | `Grip` | 1 | 2 | pressed |
+| Lifeline (the Life Grip until 2026-12-15) | `Grip` | 1 | 2 | waited for, as a potion is drunk (pressed, while it was the Life Grip) |
 
 - Sold only at the black stall, for amethyst, and only the four thrown for that game: the
   same four for everyone, thrown by the server as it makes the game (offline: the device),
@@ -173,6 +173,10 @@ to say.
   then). "You got Giant Potion x1 from the Lucky Box!" in small white words top middle.
 
 ## Life Grip
+
+**Since 2026-12-15 it is the Lifeline, and whoever uses it is the one carried**, to their
+teammate, after a potion's wait (Hajun's; `grip.md`, at its top). What follows is the Life
+Grip as it was given to its builders, and as it is with `grip::LIFELINE` off.
 
 - Pressed. Your teammate, wherever they are, falling too, comes through the air and
   through everything to 1.5 m in front of you if that is ground or a bridge, else to the

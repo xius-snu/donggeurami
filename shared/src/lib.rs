@@ -407,7 +407,16 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// may be thrown onto ([`ArenaMap::Volcano`]), which an app from before
 /// has no word for, nor the model of: told that a game is on it, it could
 /// not read what it was told.
-pub const PROTOCOL_VERSION: u32 = 38;
+///
+/// 39 since 2026-12-15 (Hajun: "i kinda wanna change life grip so that
+/// instead of making ur teammate teleport to you, you teleport to your
+/// teammate, after a shrinking timer effect like the potion effect"): the
+/// Lifeline. Nothing is sent that was not, but what is asked means
+/// something new: `Use::Grip` carries whoever asked to their teammate, and
+/// is asked when the potion's wait has run out. An app from before would
+/// ask it at the press, with no wait, under the old name and the old
+/// words, and go where its card says its teammate comes.
+pub const PROTOCOL_VERSION: u32 = 39;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -1873,8 +1882,10 @@ pub enum Utility {
     /// own (Hajun: "each fills up 1 inventory slot rather than stacking";
     /// [`bridge_wars::black::lucky`]).
     LuckyBox,
-    /// Pressed: your teammate pulled to you through the air (Overwatch's
-    /// Lifeweaver; [`bridge_wars::black::grip`]).
+    /// The Lifeline (since 2026-12-15, Hajun's): pressed and waited for as
+    /// a potion is drunk, and then you are carried to your teammate
+    /// through the air. Until then the Life Grip, pressed: your teammate
+    /// pulled to you (Overwatch's Lifeweaver). [`bridge_wars::black::grip`].
     Grip,
 }
 
@@ -1882,12 +1893,19 @@ pub enum Utility {
 /// dragged to aim, and let go; pressed, and drunk over
 /// [`bridge_wars::DRINK_SECS`]; or pressed, and used at the press (since
 /// 2026-12-13, the Black Market's EMP, Knight and the rest: aimed or
-/// drunk was all there was until then).
+/// drunk was all there was until then); or pressed, waited for as long as
+/// a potion is drunk and as a potion is, and used then (since 2026-12-15,
+/// the Lifeline alone; Hajun: "after a shrinking timer effect like the
+/// potion effect"): no potion, and nothing the rules of drinking know of
+/// ([`Utility::drunk`]), but on a device the same wait, at half the pace,
+/// with the time in front of you and the ring, stopped by a hit or a
+/// press elsewhere with nothing spent.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Handling {
     Aimed,
     Drunk,
     Pressed,
+    Waited,
 }
 
 impl Utility {
@@ -1950,7 +1968,7 @@ impl Utility {
         )
     }
 
-    /// How it is used: aimed, drunk, or pressed. Each kind on a line of its
+    /// How it is used: aimed, drunk, pressed, or waited for. Each kind on a line of its
     /// own (the integrator's, 2026-12-13, `specs/1213/ITEMS.md`'s table, for
     /// the Black Market's nine).
     pub const fn handling(self) -> Handling {
@@ -1981,8 +1999,16 @@ impl Utility {
             Utility::Giant => Handling::Drunk,
             // Lucky Box: "on tap".
             Utility::LuckyBox => Handling::Pressed,
-            // Life Grip: pressed (the integrator's).
-            Utility::Grip => Handling::Pressed,
+            // The Lifeline: "after a shrinking timer effect like the potion
+            // effect" (Hajun, 2026-12-14). As the Life Grip it was pressed
+            // (the integrator's).
+            Utility::Grip => {
+                if bridge_wars::black::grip::LIFELINE {
+                    Handling::Waited
+                } else {
+                    Handling::Pressed
+                }
+            }
         }
     }
 
@@ -2004,6 +2030,13 @@ impl Utility {
     /// 2026-12-13).
     pub const fn pressed(self) -> bool {
         matches!(self.handling(), Handling::Pressed)
+    }
+
+    /// Whether it is pressed and then waited for as a potion is drunk,
+    /// [`bridge_wars::DRINK_SECS`], before it is used (since 2026-12-15:
+    /// the Lifeline).
+    pub const fn waited(self) -> bool {
+        matches!(self.handling(), Handling::Waited)
     }
 
     /// Whether what it does lasts a while once it is used, with the time
@@ -3639,7 +3672,7 @@ pub mod bridge_wars {
             Utility::Giant => 1,
             // Lucky Box: one to a button.
             Utility::LuckyBox => 1,
-            // Life Grip: "max stack 2".
+            // Lifeline (the Life Grip until 2026-12-15): "max stack 2".
             Utility::Grip => 2,
             _ => 9,
         }
@@ -3768,7 +3801,8 @@ pub mod bridge_wars {
                     Utility::Giant => (Item::Amethyst, 2),
                     // Lucky Box: "cost: 2 amethyst".
                     Utility::LuckyBox => (Item::Amethyst, 2),
-                    // Life Grip: "cost: 1 amethyst".
+                    // Lifeline (the Life Grip until 2026-12-15): "cost: 1
+                    // amethyst".
                     Utility::Grip => (Item::Amethyst, 1),
                 })
             }
@@ -7013,7 +7047,9 @@ pub enum Use {
     /// there, the first I have): which button, so that what comes out of
     /// it may go onto that one ([`bridge_wars::Outfits::open_lucky_box`]).
     LuckyBox { slot: u8 },
-    /// Life Grip: my teammate is pulled to me.
+    /// Lifeline (since 2026-12-15): I am carried to my teammate, asked as
+    /// my wait for it runs out. Until then the Life Grip: my teammate is
+    /// pulled to me ([`bridge_wars::black::grip::LIFELINE`]).
     Grip,
 }
 
@@ -10844,8 +10880,10 @@ pub enum Tell {
     /// their team's colour. Who it laid down comes as `Flattened` does,
     /// and what it took as their health does.
     Slammed { seat: u8, at: [f32; 3] },
-    /// In a game of Bridge Wars, whoever is in the pull's `by` has pulled
-    /// their teammate in its `seat` with a Life Grip (since 2026-12-13,
+    /// In a game of Bridge Wars, whoever is in the pull's `seat` is carried
+    /// to their teammate in its `by` by their own Lifeline (since
+    /// 2026-12-15; until then whoever was in `by` pulled their teammate in
+    /// `seat` with a Life Grip, since 2026-12-13,
     /// [`bridge_wars::black::grip::Pull`]): told to everyone in the game as
     /// it begins, for the ribbon from one to the other and the bubble round
     /// the one pulled to be drawn until they land; and to the one pulled,
@@ -12027,11 +12065,12 @@ mod tests {
         assert!(price(Ware::Utility(Utility::Sentry), &sentries, &none).is_some());
         assert_eq!(price(Ware::Utility(Utility::Sentry), &sentries.holding(Utility::Sentry, 3), &none), None);
         assert_eq!((bridge_wars::most_held(Utility::Sentry), bridge_wars::SENTRIES_EACH), (3, 10));
-        // What is aimed, what is drunk and what is used at a press, each
-        // one of the three; and of what is drunk, what lasts, and the
-        // Knight, which lasts while it lives (since 2026-12-13).
+        // What is aimed, what is drunk, what is used at a press and what
+        // is waited for (since 2026-12-15), each one of the four; and of
+        // what is drunk, what lasts, and the Knight, which lasts while it
+        // lives (since 2026-12-13).
         for utility in Utility::ALL {
-            let ways = [utility.aimed(), utility.drunk(), utility.pressed()];
+            let ways = [utility.aimed(), utility.drunk(), utility.pressed(), utility.waited()];
             assert_eq!(ways.iter().filter(|way| **way).count(), 1, "{utility:?}");
             assert!(!utility.lasts() || utility.drunk() || utility == Utility::Knight);
         }
@@ -12118,12 +12157,14 @@ mod tests {
         }
         assert_eq!(Utility::ALL.iter().filter(|utility| utility.black()).count(), 9);
         assert!(Utility::ALL.iter().filter(|utility| !utility.black()).all(|utility| sold_at(Ware::Utility(*utility)) == Shop::Items));
-        // The three ways: aimed as dynamite or a fireball is, drunk, or at a
-        // press.
+        // The four ways: aimed as dynamite or a fireball is, drunk, at a
+        // press, or waited for as a drink is (the Lifeline, since
+        // 2026-12-15).
         let ways = |handling| Utility::BLACK.into_iter().filter(|utility| utility.handling() == handling).collect::<Vec<_>>();
         assert_eq!(ways(Handling::Aimed), [Utility::Slam, Utility::Dart, Utility::Graveyard]);
         assert_eq!(ways(Handling::Drunk), [Utility::Giant]);
-        assert_eq!(ways(Handling::Pressed), [Utility::RcBomb, Utility::Emp, Utility::Knight, Utility::LuckyBox, Utility::Grip]);
+        assert_eq!(ways(Handling::Pressed), [Utility::RcBomb, Utility::Emp, Utility::Knight, Utility::LuckyBox]);
+        assert_eq!(ways(Handling::Waited), [Utility::Grip]);
         // Lucky Boxes, each on a button of its own, as many as there are
         // buttons free.
         let (mut purse, mut kit, mut team): (Purse, Kit, Upgrades) = ([0, 0, 0, 30], bare.holding(Utility::Fireball, 1), none);

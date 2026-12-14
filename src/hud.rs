@@ -2858,7 +2858,8 @@ pub(crate) enum Picture {
     Giant,
     /// Lucky Box: a box with a question mark.
     LuckyBox,
-    /// Life Grip: a hand reaching out of a spiral.
+    /// Lifeline (the Life Grip until 2026-12-15): a hand reaching out of
+    /// a spiral.
     Grip,
 }
 

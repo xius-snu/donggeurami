@@ -1,5 +1,8 @@
 //! The tests of `summons` (Hajun's asks of 2026-12-14 about the computer's
 //! players: the EMP, the Graveyard, the Knight and the Life Grip: when one of the computer's players uses each).
+//! Since 2026-12-15 the Life Grip is the Lifeline, which carries whoever
+//! uses it to their teammate: its tests are at the end, and the Life
+//! Grip's are kept, of the mechanism kept behind `grip::LIFELINE`.
 //!
 //! Each of his cases is a moment set up for one bot, played on a frame at
 //! a time over many seeds: it is taken in most of them, each in its own
@@ -278,6 +281,8 @@ fn a_bot_with_its_knight_out_goes_after_whoever_it_sees() {
 }
 
 // ------------------------------------------------------------- Life Grip
+// (Not played since 2026-12-15, `grip::LIFELINE`: what it did is kept, and
+// so are its tests.)
 
 /// The bot in a fight, its teammate whole and some way off in no fight of
 /// their own: pulled to it, by most and each in its own time. Never a
@@ -370,4 +375,276 @@ fn a_grip_brings_a_teammate_to_a_raid_as_it_comes_ashore() {
     assert!(spread(&pulled.iter().map(|(when, _)| *when).collect::<Vec<_>>(), 1.0));
     assert!(times(40, |seed| grips(seed, true, 0.4).map(|(when, _)| when)).is_empty(), "a hurt teammate to a raid");
     assert!(times(40, |seed| grips(seed, false, 1.0).map(|(when, _)| when)).is_empty(), "before coming ashore");
+}
+
+// -------------------------------------------------------------- Lifeline
+
+use crate::bots::black::summons::{A_SLIP, AWAY_HURT, HOME_TO_DEFEND, NO_WAY_HOME, OUT_OF_A_TRAP, TO_THEIR_FIGHT, TO_THEIR_RAID};
+
+/// Two round lands 8 m across from their middles, `west`'s at the origin
+/// and `east`'s `apart` to its east, with nothing between them.
+fn lands_of(west: Region, east: Region, apart: f32) -> Nav {
+    let mut grid = Grid::blank(220, 80, Vec2::new(-15.0, -20.0));
+    for row in 0..80 {
+        for column in 0..220 {
+            let at = grid.centre_of(column, row);
+            let (near, far) = (at.length(), at.distance(Vec2::new(apart, 0.0)));
+            if near <= 8.0 {
+                grid.set(column, row, Some(0.25), near <= 7.5, Some(west));
+            } else if far <= 8.0 {
+                grid.set(column, row, Some(0.25), far <= 7.5, Some(east));
+            }
+        }
+    }
+    grid.place_land(west, Vec2::ZERO);
+    grid.place_land(east, Vec2::new(apart, 0.0));
+    Nav::new(Arc::new(grid))
+}
+
+/// When the bot begins its Lifeline's wait within `secs`, and what for.
+fn waits(scene: &mut Scene, squad: &mut Squad, bot: &mut Bot, secs: f32) -> Option<(f32, usize)> {
+    let nerves = squad.nerves(bot);
+    within(scene, secs, |scene| {
+        let facts = Facts::of(bot, &scene.view());
+        squad.lifeline(bot, &scene.view(), &facts, &nerves, FRAME).map(|(case, _)| case)
+    })
+}
+
+/// Those of `went` that went for `case`, and that they were all of them.
+fn all_for(went: &[(f32, usize)], case: usize) -> Vec<f32> {
+    assert!(went.iter().all(|(_, why)| *why == case), "{went:?}");
+    went.iter().map(|(when, _)| *when).collect()
+}
+
+/// Its teammate some way off with someone of another team's on them, and
+/// the bot whole and in no fight of its own: it has its Lifeline carry it
+/// to them, most of them and each in its own time, the sooner with its
+/// teammate in trouble there (Hajun, of the Life Grip, from the other of
+/// the two: "use it when ur in a fight and u want teammate support to
+/// fight the battle"). Never out of a fight of its own, nor hurt into
+/// theirs, nor to a teammate near enough to walk to, nor to one with
+/// nothing under them.
+#[test]
+fn a_lifeline_takes_a_whole_bot_to_its_teammate_s_fight_and_none_out_of_a_fight_of_its_own() {
+    let goes = |seed: u64, fix: &dyn Fn(&mut Scene)| -> Option<(f32, usize)> {
+        let (mut scene, mut squad, mut bot) = set(land(34.0, Region::Middle), seed, "ENFJ", Vec2::new(4.0, 0.0), 0.6);
+        scene.stand(MATE, Vec2::new(-27.0, 0.0));
+        scene.stand(0, Vec2::new(-24.0, 2.0));
+        fix(&mut scene);
+        waits(&mut scene, &mut squad, &mut bot, 8.0)
+    };
+    let went: Vec<(f32, usize)> = (0..40).filter_map(|seed| goes(seed, &|_| {})).collect();
+    assert!(went.len() >= 28, "to its teammate's fight in {} of 40", went.len());
+    let plain = all_for(&went, TO_THEIR_FIGHT);
+    assert!(spread(&plain, 1.0), "each in its own time: {plain:?}");
+    // Its teammate lying flat with them there: sooner.
+    let flat = |scene: &mut Scene| scene.seen[MATE].flat = true;
+    let troubled: Vec<(f32, usize)> = (0..40).filter_map(|seed| goes(seed, &flat)).collect();
+    let troubled = all_for(&troubled, TO_THEIR_FIGHT);
+    assert!(troubled.len() >= plain.len() && mean(&troubled) < mean(&plain), "in trouble {} s, not {} s", mean(&troubled), mean(&plain));
+    // In a fight of its own: never.
+    let busy = |scene: &mut Scene| {
+        scene.stand(2, Vec2::new(10.5, 2.0));
+    };
+    assert!((0..40).all(|seed| goes(seed, &busy).is_none()), "out of a fight of its own");
+    // Someone on it: the wait would be spilt, never.
+    let pressed = |scene: &mut Scene| {
+        scene.stand(2, Vec2::new(6.5, 1.0));
+    };
+    assert!((0..40).all(|seed| goes(seed, &pressed).is_none()), "with someone on it");
+    // Hurt, into a fight: never.
+    let hurt = |scene: &mut Scene| scene.seen[SEAT].health = 0.25;
+    assert!((0..40).all(|seed| goes(seed, &hurt).is_none()), "hurt, into a fight");
+    // Near enough to walk over: not.
+    let near = |scene: &mut Scene| {
+        scene.stand(MATE, Vec2::new(-4.0, 0.0));
+        scene.stand(0, Vec2::new(-5.5, 3.0));
+    };
+    assert!((0..40).all(|seed| goes(seed, &near).is_none()), "to a teammate 8 m off");
+    // Its teammate knocked off the land, in the air over nothing: never.
+    let falling = |scene: &mut Scene| {
+        scene.stand(MATE, Vec2::new(-36.5, 0.0)).at.y = -2.0;
+        scene.stand(0, Vec2::new(-31.0, 2.0));
+    };
+    assert!((0..40).all(|seed| goes(seed, &falling).is_none()), "to a teammate with nothing under them");
+}
+
+/// Its teammate at home with an invader on their island and the bot out on
+/// the map: home to them, soon (Hajun, of the Life Grip: "use it when u
+/// are the only defender in ur base and there is an invader and u need
+/// help to neutralize the enemy raider and ur in ur base"). Not one that
+/// is home already, in a fight of its own, or at another team's anchor.
+#[test]
+fn a_lifeline_takes_a_bot_home_to_its_teammate_who_defends() {
+    let goes = |seed: u64, me: Vec2, fix: &dyn Fn(&mut Scene)| -> Option<(f32, usize)> {
+        let (mut scene, mut squad, mut bot) = set(lands_of(Region::Team(1), Region::Middle, 60.0), seed, "ISFJ", me, 0.5);
+        scene.stand(MATE, Vec2::new(-3.0, 0.0));
+        scene.stand(0, Vec2::new(3.0, 3.0));
+        fix(&mut scene);
+        waits(&mut scene, &mut squad, &mut bot, 6.0)
+    };
+    let out = Vec2::new(60.0, 0.0);
+    let went: Vec<(f32, usize)> = (0..40).filter_map(|seed| goes(seed, out, &|_| {})).collect();
+    assert!(went.len() >= 34, "home in {} of 40", went.len());
+    let times = all_for(&went, HOME_TO_DEFEND);
+    assert!(spread(&times, 0.5), "each in its own time: {times:?}");
+    // With nobody on their island: not home to defend (a slip, hardly
+    // ever).
+    let quiet = |scene: &mut Scene| scene.seen[0] = Seen::default();
+    let none: Vec<(f32, usize)> = (0..40).filter_map(|seed| goes(seed, out, &quiet)).collect();
+    assert!(none.iter().all(|(_, why)| *why == A_SLIP) && none.len() <= 3, "home to nobody: {none:?}");
+    // Home already, across the island from them: not.
+    assert!((0..40).all(|seed| goes(seed, Vec2::new(5.0, -4.0), &|_| {}).is_none()), "home already");
+    // In a fight of its own out there: not.
+    let busy = |scene: &mut Scene| {
+        scene.stand(2, Vec2::new(66.0, 4.0));
+    };
+    assert!((0..40).all(|seed| goes(seed, out, &busy).is_none()), "out of a fight of its own");
+    // At another team's standing anchor, hitting it: it stays at that.
+    let theirs = Nav::arena(ArenaMap::Town).layout().anchors[2];
+    assert!((0..40).all(|seed| goes(seed, theirs + Vec2::new(2.0, 1.0), &|_| {}).is_none()), "away from an anchor it is at");
+}
+
+/// Its teammate ashore on another team's island and the bot whole, armed
+/// and elsewhere: onto the raid with them (Hajun, of the Life Grip: "use
+/// it offensively too to bring ur teammate to go on the raid with u").
+/// Not one with no sword, nor hurt, nor onto the island of a team that is
+/// out of the game, nor one that is on that island already.
+#[test]
+fn a_lifeline_takes_a_whole_bot_onto_its_teammate_s_raid() {
+    let goes = |seed: u64, me: Vec2, fix: &dyn Fn(&mut Scene)| -> Option<(f32, usize, Option<u8>)> {
+        let (mut scene, mut squad, mut bot) = set(lands_of(Region::Team(1), Region::Team(2), 60.0), seed, "ENTP", me, 0.5);
+        scene.stand(MATE, Vec2::new(58.0, 0.0));
+        scene.outfits.kits[SEAT].sword = 1;
+        fix(&mut scene);
+        let nerves = squad.nerves(&mut bot);
+        within(&mut scene, 10.0, |scene| {
+            let facts = Facts::of(&bot, &scene.view());
+            squad.lifeline(&mut bot, &scene.view(), &facts, &nerves, FRAME)
+        })
+        .map(|(when, (case, victim))| (when, case, victim))
+    };
+    let home = Vec2::new(-2.0, 1.0);
+    let went: Vec<(f32, usize, Option<u8>)> = (0..40).filter_map(|seed| goes(seed, home, &|_| {})).collect();
+    assert!(went.len() >= 34, "onto the raid in {} of 40", went.len());
+    assert!(went.iter().all(|(_, case, victim)| *case == TO_THEIR_RAID && *victim == Some(2)), "{went:?}");
+    assert!(spread(&went.iter().map(|(when, ..)| *when).collect::<Vec<_>>(), 1.0));
+    let as_a_raid = |fix: &dyn Fn(&mut Scene), me: Vec2| (0..40).filter_map(|seed| goes(seed, me, fix)).filter(|(_, case, _)| *case == TO_THEIR_RAID).count();
+    assert_eq!(as_a_raid(&|scene| scene.outfits.kits[SEAT].sword = 0, home), 0, "onto a raid with its fists");
+    assert_eq!(as_a_raid(&|scene| scene.seen[SEAT].health = 0.4, home), 0, "hurt, onto a raid");
+    assert_eq!(as_a_raid(&|scene| scene.anchors[2] = 0.0, home), 0, "onto the island of a team that is out");
+    assert_eq!(as_a_raid(&|_| {}, Vec2::new(64.0, -5.0)), 0, "on that island already");
+}
+
+/// Held by a trap with its teammate some way off: out of it to them, soon,
+/// by most. Never with someone of another team's in reach of it, who
+/// would spill the wait, nor within a moment of a blow; nor, hurt, to a
+/// teammate with one of them on them; nor from its own island with an
+/// invader on it while its anchor stands and its teammate is away.
+#[test]
+fn a_lifeline_takes_a_bot_out_of_a_trap_to_its_teammate() {
+    let goes = |seed: u64, fix: &dyn Fn(&mut Scene, &mut Bot)| -> Option<(f32, usize)> {
+        let (mut scene, mut squad, mut bot) = set(land(30.0, Region::Middle), seed, "INTJ", Vec2::new(8.0, 0.0), 0.6);
+        scene.seen[SEAT].held = Some(bot.body.at);
+        scene.stand(MATE, Vec2::new(-14.0, 3.0));
+        fix(&mut scene, &mut bot);
+        waits(&mut scene, &mut squad, &mut bot, 5.0)
+    };
+    let went: Vec<(f32, usize)> = (0..40).filter_map(|seed| goes(seed, &|_, _| {})).collect();
+    assert!(went.len() >= 34, "out of the trap in {} of 40", went.len());
+    let times = all_for(&went, OUT_OF_A_TRAP);
+    assert!(spread(&times, 0.5), "each in its own time: {times:?}");
+    // Whoever laid it standing over it: never.
+    let watched = |scene: &mut Scene, _: &mut Bot| {
+        scene.stand(0, Vec2::new(11.5, 1.0));
+    };
+    assert!((0..40).all(|seed| goes(seed, &watched).is_none()), "with someone in reach of it");
+    // Hit this moment (a sentry's shot, a laser's): not in the same breath.
+    let shot = |scene: &mut Scene, bot: &mut Bot| bot.hurt_at = scene.now + 4.8;
+    assert!((0..40).all(|seed| goes(seed, &shot).is_none()), "within a moment of a blow");
+    // Hurt, to a teammate with one of them on them: never.
+    let worse = |scene: &mut Scene, _: &mut Bot| {
+        scene.seen[SEAT].health = 0.2;
+        scene.stand(0, Vec2::new(-16.0, 6.0));
+    };
+    assert!((0..40).all(|seed| goes(seed, &worse).is_none()), "hurt, to a teammate in a fight");
+    // On its own island with an invader, its anchor standing, its
+    // teammate away: it stays, held or not.
+    let keeps = |seed: u64| {
+        let (mut scene, mut squad, mut bot) = set(lands_of(Region::Team(1), Region::Middle, 60.0), seed, "INTJ", Vec2::new(-2.0, 0.0), 0.6);
+        scene.seen[SEAT].held = Some(bot.body.at);
+        scene.stand(MATE, Vec2::new(60.0, 0.0));
+        scene.stand(0, Vec2::new(5.0, 3.5));
+        waits(&mut scene, &mut squad, &mut bot, 5.0)
+    };
+    assert!((0..40).all(|seed| keeps(seed).is_none()), "away from its own island with an invader on it");
+}
+
+/// Hurt, with someone of another team's about and its teammate a way off
+/// with nobody by them: away to them, by most, each in its own time.
+/// Never with whoever it is near enough to spill the wait; and not with
+/// nobody about, nor to a teammate who has someone on them.
+#[test]
+fn a_lifeline_takes_a_hurt_bot_away_to_a_teammate_with_nobody_by_them() {
+    let goes = |seed: u64, foe: Option<Vec2>, fix: &dyn Fn(&mut Scene)| -> Option<(f32, usize)> {
+        let (mut scene, mut squad, mut bot) = set(land(34.0, Region::Middle), seed, "ISFP", Vec2::new(10.0, 0.0), 0.6);
+        scene.seen[SEAT].health = 0.15;
+        scene.stand(MATE, Vec2::new(-24.0, 0.0));
+        if let Some(foe) = foe {
+            scene.stand(0, foe);
+        }
+        fix(&mut scene);
+        waits(&mut scene, &mut squad, &mut bot, 6.0)
+    };
+    let went: Vec<(f32, usize)> = (0..40).filter_map(|seed| goes(seed, Some(Vec2::new(24.0, 4.0)), &|_| {})).collect();
+    assert!(went.len() >= 32, "away in {} of 40", went.len());
+    let times = all_for(&went, AWAY_HURT);
+    assert!(spread(&times, 0.6), "each in its own time: {times:?}");
+    assert!((0..40).all(|seed| goes(seed, Some(Vec2::new(13.0, 1.0)), &|_| {}).is_none()), "with someone on it");
+    assert!((0..40).all(|seed| goes(seed, None, &|_| {}).is_none()), "with nobody about");
+    let met = |scene: &mut Scene| {
+        scene.stand(2, Vec2::new(-27.0, 3.0));
+    };
+    assert!((0..40).all(|seed| goes(seed, Some(Vec2::new(24.0, 4.0)), &met).is_none()), "to a teammate with someone on them");
+}
+
+/// Left where it has no way home ([`Bot::marooned`]) with its teammate at
+/// home: to them, before it would step off the edge. Not with a jump home
+/// of its own from where it stands, nor to a teammate as cut off as it
+/// is.
+#[test]
+fn a_lifeline_takes_a_bot_with_no_way_home_to_its_teammate() {
+    let goes = |seed: u64, apart: f32, mate: Vec2| -> Option<(f32, usize)> {
+        let (mut scene, mut squad, mut bot) = set(lands_of(Region::Team(1), Region::Middle, apart), seed, "ISTJ", Vec2::new(apart - 3.0, 0.0), 0.6);
+        scene.stand(MATE, mate);
+        bot.marooned = Some(scene.now + 12.0);
+        waits(&mut scene, &mut squad, &mut bot, 8.0)
+    };
+    let went: Vec<(f32, usize)> = (0..40).filter_map(|seed| goes(seed, 60.0, Vec2::new(-2.0, 2.0))).collect();
+    assert!(went.len() >= 34, "to its teammate in {} of 40", went.len());
+    let times = all_for(&went, NO_WAY_HOME);
+    assert!(spread(&times, 0.8), "each in its own time: {times:?}");
+    // The two lands a jump apart (3 m of nothing between them): it has a
+    // jump home, and keeps its Lifeline.
+    let jumps: Vec<(f32, usize)> = (0..40).filter_map(|seed| goes(seed, 19.0, Vec2::new(-2.0, 2.0))).collect();
+    assert!(jumps.iter().all(|(_, why)| *why != NO_WAY_HOME), "with a jump home of its own: {jumps:?}");
+    // Its teammate on the same land, cut off as it is: nowhere to go.
+    let both: Vec<(f32, usize)> = (0..40).filter_map(|seed| goes(seed, 60.0, Vec2::new(65.0, 2.0))).collect();
+    assert!(both.iter().all(|(_, why)| *why != NO_WAY_HOME), "to a teammate with no way home either: {both:?}");
+}
+
+/// With nothing going on by either of them, a Lifeline is kept: by a good
+/// player all but always, and by a poor one mostly, over half a minute.
+#[test]
+fn a_lifeline_is_kept_with_nothing_going_on() {
+    let goes = |seed: u64, competence: f32| -> Option<(f32, usize)> {
+        let (mut scene, mut squad, mut bot) = set(lands_of(Region::Team(1), Region::Middle, 60.0), seed, "ESFP", Vec2::new(1.0, 0.0), competence);
+        scene.stand(MATE, Vec2::new(60.0, 0.0));
+        waits(&mut scene, &mut squad, &mut bot, 30.0)
+    };
+    let good: Vec<(f32, usize)> = (0..40).filter_map(|seed| goes(seed, 1.0)).collect();
+    let poor: Vec<(f32, usize)> = (0..40).filter_map(|seed| goes(seed, 0.0)).collect();
+    assert!(good.len() <= 2, "a good player's, for nothing: {good:?}");
+    assert!(poor.len() <= 14, "even a poor one mostly keeps it: {}", poor.len());
+    assert!(good.iter().chain(&poor).all(|(_, why)| *why == A_SLIP));
 }

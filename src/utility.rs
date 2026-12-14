@@ -63,8 +63,21 @@
 //! All of it is this device's own: nobody else sees the band, the count
 //! in front of you, or your hand at your mouth.
 //!
+//! **What is waited for** (since 2026-12-15, the Black Market's Lifeline,
+//! the Life Grip until then and pressed; Hajun: "you teleport to your
+//! teammate, after a shrinking timer effect like the potion effect";
+//! `Handling::Waited`): a press, or its key, begins the potion's own wait,
+//! all of it as a drink is (the same `crate::Drinking`: the 1.6 s counted
+//! in front of you, the ring shrinking to your feet, half your pace, no
+//! punch, the hand up, which is mine), stopped as a drink is with nothing
+//! spent; left to run out, it is used (`arena::Used::Black`), and the game
+//! carries you to your teammate. Not begun while there is nobody to be
+//! carried to, your teammate dead or out, and put down if they go
+//! meanwhile (`black::grip::Reach`; mine).
+//!
 //! **What is pressed** (since 2026-12-13, the Black Market's RC Bomb, EMP,
-//! Knight, Lucky Box and Life Grip; `Utility::handling`): a press, or its
+//! Knight and Lucky Box, and until 2026-12-15 the Life Grip;
+//! `Utility::handling`): a press, or its
 //! key, uses it at once (`arena::Used::Black`), putting down a potion at
 //! your mouth as something aimed does. The Knight's button, while its
 //! Knight lives, shows the seconds it has left, faint (Hajun's sheet:
@@ -113,6 +126,7 @@ use roundtown_net::bridge_wars::{
 use roundtown_net::{Handling, Stack, UTILITY_SLOTS, Use, Utility};
 
 use crate::arena::{ArenaSystems, FightTime, Fighting, Health, InArena, Outfit, Used};
+use crate::black::grip::Reach;
 use crate::bridge;
 use crate::hud::{self, DialogUp, MoreButton, Pictures, UtilityCount, UtilityPicture, UtilitySlot, UtilityTick, UtilityTimer};
 use crate::island::{Islands, Venue};
@@ -407,8 +421,10 @@ fn black_aim(utility: Utility) -> Option<(Color, Color)> {
 
 /// What a press on a button with `utility` on it, the button numbered
 /// `slot`, asks, for what is pressed (since 2026-12-13): the RC Bomb, the
-/// EMP, the Knight, a Lucky Box (which button, each box being on one of
-/// its own) and the Life Grip; nothing for anything else.
+/// EMP, the Knight and a Lucky Box (which button, each box being on one of
+/// its own); and for the Lifeline, which is waited for first (since
+/// 2026-12-15, [`drink`]; the Life Grip until then, pressed); nothing for
+/// anything else.
 fn pressed_use(utility: Utility, slot: usize) -> Option<Use> {
     Some(match utility {
         Utility::RcBomb => Use::Rc,
@@ -570,7 +586,7 @@ fn buttons(
     mut pressed: MessageReader<SlotPressed>,
     keyboard: Res<ButtonInput<KeyCode>>,
     dialog: Res<DialogUp>,
-    (fighting, clock): (Res<Fighting>, Res<FightTime>),
+    (fighting, clock, reach): (Res<Fighting>, Res<FightTime>, Res<Reach>),
     outfit: Res<Outfit>,
     islands: Res<Islands>,
     mut me: Query<
@@ -609,7 +625,13 @@ fn buttons(
     if utility == Utility::Knight && outfit.kit.knighted(clock.0) {
         return;
     }
-    if utility.drunk() {
+    // What is waited for (the Lifeline, since 2026-12-15) is begun as a
+    // drink is, and not at all with nobody to be carried to: its button
+    // does nothing then, as the Life Grip's did.
+    if utility.waited() && !reach.0 {
+        return;
+    }
+    if utility.drunk() || utility.waited() {
         // The button of the potion at your mouth, pressed again, does
         // nothing: it is drunk on. Another potion's puts that one down
         // and takes this one up, from the start.
@@ -852,7 +874,10 @@ fn pressed_elsewhere(fingers: &[u64], mouse: bool, on_buttons: &[(usize, Pointer
 /// potion is no longer on the button, or a finger is put down anywhere on
 /// the screen but on that potion's own button ([`pressed_elsewhere`]; on
 /// desktop the mouse, and the keys that jump and punch); run out, the
-/// potion is drunk.
+/// potion is drunk. **The Lifeline's wait is this too** (since
+/// 2026-12-15, `Handling::Waited`): stopped by the same and by there
+/// being nobody to be carried to any more ([`Reach`]), and run out, it is
+/// used (`Used::Black`), not drunk.
 #[allow(clippy::too_many_arguments)]
 fn drink(
     time: Res<Time>,
@@ -860,19 +885,24 @@ fn drink(
     fighting: Res<Fighting>,
     outfit: Res<Outfit>,
     (touches, mouse, keyboard): (Res<Touches>, Res<ButtonInput<MouseButton>>, Res<ButtonInput<KeyCode>>),
-    mut me: Query<(Entity, &Venue, Has<Dead>, &mut Drinking, Option<&Health>, Has<crate::Squashed>), With<Player>>,
+    reach: Res<Reach>,
+    mut me: Query<(Entity, &Venue, Has<Dead>, &mut Drinking, Option<&Health>, Has<crate::Squashed>, Has<crate::Frozen>), With<Player>>,
     mut hand: ResMut<Hand>,
     mut used: MessageWriter<Used>,
     mut commands: Commands,
 ) {
-    let Ok((you, &venue, dead, mut drinking, health, squashed)) = me.single_mut() else {
+    let Ok((you, &venue, dead, mut drinking, health, squashed, held)) = me.single_mut() else {
         return;
     };
     // (Run over by a bus, the potion is out of your hand.)
     let dead = dead || squashed;
     let share = health.map_or(1.0, Health::share);
     let hit = share < hand.health - 1e-4;
-    let still_held = hand.potion.is_some_and(|potion| outfit.kit.held(potion) > 0);
+    // What is waited for is not held on to once there is nobody to be
+    // carried to, nor while a game holds you where you stand (carried
+    // already by your other one).
+    let waited = hand.potion.is_some_and(Utility::waited);
+    let still_held = hand.potion.is_some_and(|potion| outfit.kit.held(potion) > 0) && !(waited && (!reach.0 || held));
     // A finger put down anywhere but on this potion's own button.
     let fingers: Vec<u64> = touches.iter_just_pressed().map(|touch| touch.id()).collect();
     let own = hand.potion.and_then(|potion| outfit.kit.slot_of(potion));
@@ -898,7 +928,16 @@ fn drink(
     if drinking.left <= 0.0 {
         commands.entity(you).remove::<Drinking>();
         if let Some(potion) = hand.potion.take() {
-            used.write(Used::Potion(potion));
+            match pressed_use(potion, own.unwrap_or(0)).filter(|_| potion.waited()) {
+                // Waited for, it is used now: the game's to carry out.
+                Some(asked) => {
+                    used.write(Used::Black(asked));
+                    info!("waited for {potion:?}: used");
+                }
+                None => {
+                    used.write(Used::Potion(potion));
+                }
+            }
         }
     }
 }
@@ -1644,10 +1683,12 @@ mod tests {
             ]
         );
         // What is pressed asks at the press, a Lucky Box by its own
-        // button; nothing else asks so.
+        // button, and what is waited for as its wait runs out; nothing
+        // else asks so.
         for utility in Utility::ALL {
-            assert_eq!(pressed_use(utility, 3).is_some(), utility.pressed(), "{utility:?}");
+            assert_eq!(pressed_use(utility, 3).is_some(), utility.pressed() || utility.waited(), "{utility:?}");
         }
+        assert_eq!(pressed_use(Utility::Grip, 3), Some(roundtown_net::Use::Grip));
         assert_eq!(pressed_use(Utility::LuckyBox, 3), Some(roundtown_net::Use::LuckyBox { slot: 3 }));
         // The two thrown to come down somewhere are aimed along the arch,
         // in colours of their own, and so is the dart along its band.

@@ -1,3 +1,25 @@
+//! **The Lifeline** (since 2026-12-15; the Life Grip until then, below).
+//! Hajun, on the night of 2026-12-14: "i kinda wanna change life grip so
+//! that instead of making ur teammate teleport to you, you teleport to
+//! your teammate, after a shrinking timer effect like the potion effect.
+//! i guess then i would need to change the item name a bit too so it
+//! makes more sense." So ([`LIFELINE`]): pressed, it is waited for as a
+//! potion is drunk ([`crate::Handling::Waited`]: the potion's 1.6 s at
+//! half your pace, its time written in front of you and its ring
+//! shrinking to your feet, stopped by a hit or a press anywhere else
+//! with nothing spent), and then **you are carried to your teammate** as
+//! your teammate was to you: through the air and everything in the way,
+//! to in front of them or beside them, on ground or a bridge
+//! ([`landing`], by where they stand as you leave); refused, nothing
+//! spent, while they are dead or out or have no ground by them.
+//! Everything else of it is as it was with the two of you the other way
+//! round ([`carried`]): the time and the arc, nothing touching whoever
+//! flies, the ribbon and the bubble. Its name on the screen is the
+//! file's (`black.grip.name`: "Lifeline", mine until he names it); in
+//! the code it is the grip still.
+//!
+//! As it was until then, and is with [`LIFELINE`] off:
+//!
 //! Life Grip (since 2026-12-13; Hajun's sheet: "Life Grip: (cost: 1
 //! amethyst, max stack 2) similar to overwatch lifeweaver's life grip
 //! ability, it pulls your teammate through the air wherever they are to in
@@ -35,8 +57,24 @@ use serde::{Deserialize, Serialize};
 use crate::nav::Nav;
 use crate::{ARENA_SEATS, ARENA_TEAMS};
 
-/// Where your teammate comes to, in metres: so far in front of you, or
-/// else the nearest ground within so far of you (the integrator's).
+/// **You go to your teammate** (since 2026-12-15, Hajun's: the top of
+/// this file): on, whoever uses it is the one carried, to their teammate,
+/// after the potion's wait ([`crate::Handling::Waited`]); off, it is the
+/// Life Grip as it was, the teammate carried to whoever pressed it, at
+/// the press. The hosts' tests and the computer's players' are written
+/// for it on.
+pub const LIFELINE: bool = true;
+
+/// Who is carried and to whom, `seat` having used it and `mate` being
+/// their teammate: you to them ([`LIFELINE`]), or, as the Life Grip had
+/// it, them to you. The first is [`Pull::seat`], the second [`Pull::by`].
+pub fn carried(seat: usize, mate: usize) -> (usize, usize) {
+    if LIFELINE { (seat, mate) } else { (mate, seat) }
+}
+
+/// Where whoever is carried comes to, in metres: so far in front of the
+/// one they come to, or else the nearest ground within so far of them
+/// (the integrator's).
 pub const GRIP_AHEAD: f32 = 1.5;
 pub const GRIP_NEAR: f32 = 3.0;
 /// How long the pull takes, in seconds: so long, and a second for every
@@ -102,8 +140,9 @@ pub fn standing_on(nav: &Nav, at: Vec2) -> Option<f32> {
     if nav.on_plank(at) || nav.walkable_at(at) { nav.ground(at) } else { None }
 }
 
-/// Where the teammate of whoever stands with their feet at `at`, facing
-/// `yaw`, comes down, `stands` saying how high the floor is where a body
+/// Where whoever is carried to someone standing with their feet at `at`,
+/// facing `yaw`, comes down (you to your teammate, [`LIFELINE`]; as the
+/// Life Grip, they to you), `stands` saying how high the floor is where a body
 /// can stand ([`standing_on`]): [`GRIP_AHEAD`] in front of them if a body
 /// can stand there; else the nearest ground beside them, between
 /// [`GRIP_BESIDE`] and [`GRIP_NEAR`] out, the nearer the front the sooner
@@ -141,10 +180,12 @@ pub fn landing(at: Vec3, yaw: f32, stands: &dyn Fn(Vec2) -> Option<f32>) -> Opti
     fits(at.xz())
 }
 
-/// A pull under way: whoever is in `by` has gripped their teammate in
-/// `seat`, who comes from `from` to `to` in `secs`, and is `age` seconds
-/// along. What both hosts step, and what everyone in the game is told
-/// (`Tell::Grip`), as it begins.
+/// A pull under way: whoever is in `seat` is carried to their teammate in
+/// `by`, from `from` to `to` in `secs`, and is `age` seconds along. Since
+/// 2026-12-15 it is `seat` who used it ([`LIFELINE`], [`carried`]); as the
+/// Life Grip, `by` did. What both hosts step, and what everyone in the
+/// game is told (`Tell::Grip`), as it begins: a device flies `seat` and
+/// draws the ribbon from `by` to them, whichever of them asked.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 pub struct Pull {
     pub by: u8,
@@ -156,7 +197,7 @@ pub struct Pull {
 }
 
 impl Pull {
-    /// A pull of whoever is in `seat` by whoever is in `by`, from `from` to
+    /// A pull of whoever is in `seat` to whoever is in `by`, from `from` to
     /// `to`, just begun: as long as its way is far ([`grip_secs`]).
     pub fn new(by: usize, seat: usize, from: Vec3, to: Vec3) -> Self {
         Self {
@@ -233,6 +274,21 @@ mod tests {
         assert!((grip_secs(0.0) - 0.6).abs() < 1e-5);
         assert!((grip_secs(60.0) - 1.6).abs() < 1e-5);
         assert!((grip_secs(500.0) - GRIP_MOST).abs() < 1e-5);
+    }
+
+    #[test]
+    fn it_is_you_who_are_carried_to_your_teammate() {
+        // Hajun's, 2026-12-15: "instead of making ur teammate teleport to
+        // you, you teleport to your teammate".
+        assert!(LIFELINE);
+        for seat in 0..ARENA_SEATS {
+            let mate = teammate(seat).expect("a player's");
+            assert_eq!(carried(seat, mate), (seat, mate));
+            let pull = Pull::new(carried(seat, mate).1, carried(seat, mate).0, Vec3::ZERO, Vec3::X);
+            assert_eq!((usize::from(pull.seat), usize::from(pull.by)), (seat, mate), "the one who used it flies, to their teammate");
+        }
+        // And it is waited for as a potion is drunk, not used at the press.
+        assert!(crate::Utility::Grip.waited() && !crate::Utility::Grip.pressed() && !crate::Utility::Grip.drunk());
     }
 
     #[test]
@@ -334,7 +390,7 @@ mod tests {
 
     #[test]
     fn on_both_maps_a_teammate_never_comes_down_over_the_void_where_there_is_ground_by_you() {
-        for map in [ArenaMap::Town, ArenaMap::Mars] {
+        for map in [ArenaMap::Town, ArenaMap::Mars, ArenaMap::Volcano] {
             let nav = Nav::arena(map);
             let layout = map.layout();
             let stands = |at: Vec2| standing_on(&nav, at);

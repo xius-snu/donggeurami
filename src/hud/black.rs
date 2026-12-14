@@ -207,8 +207,8 @@ pub(super) fn lucky() -> Image {
     })
 }
 
-/// Life Grip: a hand reaching up and out of a spiral, open, its fingers
-/// spread, on its arm.
+/// Lifeline (the Life Grip until 2026-12-15): a hand reaching up and out
+/// of a spiral, open, its fingers spread, on its arm.
 pub(super) fn grip() -> Image {
     drawn(|at| {
         // The spiral, two turns out from its middle, down on the left.

@@ -28,7 +28,7 @@ pub(crate) mod knight;
 pub(crate) mod giant;
 // Lucky Box.
 pub(crate) mod lucky;
-// Life Grip.
+// Lifeline (the Life Grip until 2026-12-15).
 pub(crate) mod grip;
 
 pub(crate) fn plugin(app: &mut App) {

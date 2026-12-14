@@ -4,6 +4,12 @@
 //! `many_games_of_bots`), and its own whole-flow tests, a computer's seat
 //! in a real [`Game`].
 //!
+//! Since 2026-12-15 the Life Grip is the Lifeline (Hajun: "instead of
+//! making ur teammate teleport to you, you teleport to your teammate,
+//! after a shrinking timer effect like the potion effect";
+//! `grip::LIFELINE`): whoever uses it is the one carried, and a pull is
+//! put down to them.
+//!
 //! What came of it is watched from outside, frame by frame, off what the
 //! game itself keeps (who holds what, the rings, the units, who is being
 //! pulled, who was hit with what), and each use is put down to why its bot
@@ -13,6 +19,7 @@ use std::collections::HashMap;
 
 use roundtown_net::bots::Squad;
 use roundtown_net::bridge_wars::black::emp::EMP_RADIUS;
+use roundtown_net::bridge_wars::black::grip::LIFELINE;
 use roundtown_net::bridge_wars::units::UnitKind;
 use roundtown_net::nav::Region;
 
@@ -20,7 +27,7 @@ use super::*;
 
 /// The four, in the order of everything here.
 const KINDS: [Utility; 4] = [Utility::Emp, Utility::Graveyard, Utility::Knight, Utility::Grip];
-const NAMES: [&str; 4] = ["EMP", "Graveyard", "Knight", "Life Grip"];
+const NAMES: [&str; 4] = ["EMP", "Graveyard", "Knight", if LIFELINE { "Lifeline" } else { "Life Grip" }];
 
 /// One EMP's ring, from its press to the end of what it switched off.
 #[derive(Clone, Debug, Default)]
@@ -68,7 +75,10 @@ pub(super) struct Knight {
     owner_died: bool,
 }
 
-/// One pull of a Life Grip, from its start to 5 s after it came down.
+/// One pull of a Lifeline (a Life Grip until 2026-12-15), from its start
+/// to 5 s after it came down: of whoever is carried, the one who used it
+/// since then, to their teammate ("the puller" here still, the one the
+/// ribbon is drawn from).
 #[derive(Clone, Debug, Default)]
 pub(super) struct Pull {
     case: u8,
@@ -83,6 +93,10 @@ pub(super) struct Pull {
     puller_died: bool,
     /// How far they were pulled.
     far: f32,
+    /// Whether the one pulled landed a blow on anyone, or was hit, within
+    /// 5 s of coming down (since 2026-12-15: what a Lifeline to a fight or
+    /// a raid is for).
+    fought: bool,
 }
 
 /// What came of it in one game.
@@ -108,6 +122,11 @@ pub(super) struct Told {
     /// The brain's own counts of why, as the game ended: the EMP's, the
     /// Graveyard's, the Knight's and the Life Grip's, each by its cases.
     counts: [Vec<u32>; 4],
+    /// The Lifeline's waits begun, and those of them a blow spilt or that
+    /// were put down before they ran out.
+    waits: (u32, u32),
+    /// Its waits let go of as they ran out, by why (`Counts::let_go`).
+    let_go: [u32; 4],
 }
 
 /// What is kept from frame to frame of one game to tell it.
@@ -417,8 +436,11 @@ impl Watch {
             match (self.pulled[seat], gripped) {
                 (None, true) => {
                     let from = self.at_was[seat];
+                    // (Whose doing it is: their own since 2026-12-15, their
+                    // teammate's before.)
+                    let by = if LIFELINE { seat } else { mate };
                     told.pulls.push(Pull {
-                        case: case(mate, Utility::Grip),
+                        case: case(by, Utility::Grip),
                         before: about(game, arena_team(seat), seat, from, 10.0),
                         ..Default::default()
                     });
@@ -441,6 +463,8 @@ impl Watch {
             if !game.alive(mate) {
                 told.pulls[pull].puller_died = true;
             }
+            let hit = |a: usize, b: usize| game.last_hit.get(a).copied().flatten().is_some_and(|(by, when, _)| by == b && when >= since);
+            told.pulls[pull].fought |= (0..ARENA_SEATS).filter(|&other| arena_team(other) != arena_team(seat)).any(|other| hit(other, seat) || hit(seat, other));
             now - since < 5.0
         });
         for seat in 0..ARENA_SEATS {
@@ -459,6 +483,8 @@ impl Watch {
         }
         let counts = game.squad.summons_tally();
         told.counts = [counts.emp.to_vec(), counts.graveyard.to_vec(), counts.knight.to_vec(), counts.grip.to_vec()];
+        told.waits = (counts.waits, counts.spilt);
+        told.let_go = counts.let_go;
     }
 }
 
@@ -606,7 +632,7 @@ pub(super) fn tell(games: &[&Told]) {
         let mean = |pick: &dyn Fn(&Pull) -> f32| these.iter().map(|pull| pick(pull)).sum::<f32>() / many;
         let died = these.iter().filter(|pull| pull.pulled_died || pull.puller_died).count();
         println!(
-            "summons: pulls, {}: {}, {:.0} m at the mean; within 10 m before, theirs {:.2} and others {:.2}; after, {:.2} and {:.2}; pulled dead within 5 s {}, puller {}, either {} ({:.0}%)",
+            "summons: pulls, {}: {}, {:.0} m at the mean; within 10 m before, theirs {:.2} and others {:.2}; after, {:.2} and {:.2}; pulled dead within 5 s {}, puller {}, either {} ({:.0}%); in a blow within 5 s {} ({:.0}%)",
             if all { "all" } else { case_name(Squad::summons_cases(Utility::Grip), case) },
             these.len(),
             mean(&|pull| pull.far),
@@ -618,6 +644,23 @@ pub(super) fn tell(games: &[&Told]) {
             these.iter().filter(|pull| pull.puller_died).count(),
             died,
             100.0 * died as f32 / many,
+            these.iter().filter(|pull| pull.fought).count(),
+            100.0 * these.iter().filter(|pull| pull.fought).count() as f32 / many,
+        );
+    }
+    if LIFELINE {
+        let (waits, spilt) = games.iter().fold((0, 0), |sum, game| (sum.0 + game.waits.0, sum.1 + game.waits.1));
+        let let_go = games.iter().fold([0u32; 4], |sum, game| std::array::from_fn(|why| sum[why] + game.let_go[why]));
+        println!(
+            "summons: the Lifeline's waits begun {waits}, spilt or put down {spilt} ({:.0}%), carried {}; let go of as they ran out {} ({:.0}%): its teammate dead or out {}, nowhere by them to come down {}, beside it by now {}, none held or another thing asked {}",
+            100.0 * spilt as f32 / waits.max(1) as f32,
+            pulls.len(),
+            let_go.iter().sum::<u32>(),
+            100.0 * let_go.iter().sum::<u32>() as f32 / waits.max(1) as f32,
+            let_go[0],
+            let_go[1],
+            let_go[2],
+            let_go[3],
         );
     }
 }
@@ -826,60 +869,68 @@ fn a_bot_calls_its_knight_at_a_raider_and_goes_at_them_with_it() {
     }
 }
 
-/// The only one at home, someone of another team's on its island and its
-/// teammate away out on the map: a bot pulls its teammate home with its
-/// Life Grip, to in front of it (Hajun: "use it when u are the only
-/// defender in ur base and there is an invader and u need help to
-/// neutralize the enemy raider and ur in ur base").
+/// Out on the map with its teammate at home and someone of another team's
+/// on their island: a bot has its Lifeline carry it home to them, to in
+/// front of them (since 2026-12-15; Hajun, of the Life Grip it was, from
+/// the other of the two: "use it when u are the only defender in ur base
+/// and there is an invader and u need help to neutralize the enemy raider
+/// and ur in ur base").
 #[test]
-fn a_bot_alone_at_home_with_a_raider_pulls_its_teammate_home() {
-    for map in [ArenaMap::Town, ArenaMap::Mars] {
-        let mut pulled = Vec::new();
+fn a_bot_out_on_the_map_is_carried_home_to_its_teammate_who_has_a_raider_there() {
+    for map in [ArenaMap::Town, ArenaMap::Mars, ArenaMap::Volcano] {
+        let mut carried = Vec::new();
         for seed in SEEDS {
             let (mut game, mut stands) = alone(seed, map);
-            let bot = on_island(&game, BOT % ARENA_TEAMS, 3.0, 4.0);
-            game.at[BOT] = bot;
-            game.squad.stand(BOT, bot, 0.0, game.elapsed);
+            // (Its teammate by their anchor and a raider across the island
+            // from them, 10 m off: no blow yet.)
+            let mate = on_island(&game, BOT % ARENA_TEAMS, 3.0, 4.0);
+            game.at[MATE] = mate;
+            stands[MATE] = mate;
             let foe = on_island(&game, BOT % ARENA_TEAMS, 12.0, -4.0);
             game.at[FOE] = foe;
             stands[FOE] = foe;
-            // (Its teammate out on the middle's land, nobody by.)
+            // (The bot out on the map, on land a third of the way in, or
+            // a quarter where that is lava, nobody by.)
             let layout = game.layout();
-            let out = layout.islands[BOT % ARENA_TEAMS] * 0.35;
-            let away = game.nav.nearest_walkable(out).expect("land out on the map");
+            let home = layout.islands[BOT % ARENA_TEAMS];
+            let away = [0.35, 0.3, 0.25, 0.2].into_iter().find_map(|share| game.nav.nearest_walkable(home * share)).expect("land out on the map");
             let away = Vec3::new(away.x, game.nav.ground(away).expect("ground"), away.y);
-            game.at[MATE] = away;
-            stands[MATE] = away;
+            game.at[BOT] = away;
+            game.squad.stand(BOT, away, 0.0, game.elapsed);
             game.outfits.kits[BOT] = game.outfits.kits[BOT].clone().holding(Utility::Grip, 1);
-            let Some(took) = run(&mut game, &stands, 10.0, |game| game.gripped(MATE)) else {
+            let Some(took) = run(&mut game, &stands, 12.0, |game| game.gripped(BOT)) else {
                 continue;
             };
             assert_eq!(game.squad.summons_case(BOT, Utility::Grip).map(|(case, _)| case), Some(4), "{map:?} seed {seed}: as home to defend");
-            let by = game.at[BOT];
-            run(&mut game, &stands, 3.0, |game| !game.gripped(MATE));
-            let down = game.at[MATE];
-            assert!(down.xz().distance(by.xz()) < 3.6, "{map:?} seed {seed}: put down at {down}, the bot at {by}");
+            assert_eq!(game.outfits.kit(BOT).held(Utility::Grip), 0, "{map:?} seed {seed}: carried and none spent");
+            assert!(!game.gripped(MATE), "{map:?} seed {seed}: its teammate carried");
+            run(&mut game, &stands, 3.0, |game| !game.gripped(BOT));
+            let down = game.at[BOT];
+            assert!(down.xz().distance(mate.xz()) < 3.6, "{map:?} seed {seed}: put down at {down}, its teammate at {mate}");
             assert_eq!(game.nav.grid().region(down.xz()), Some(roundtown_net::nav::Region::Team((BOT % ARENA_TEAMS) as u8)), "{map:?} seed {seed}: home");
-            pulled.push(took);
+            assert!(game.alive(BOT), "{map:?} seed {seed}");
+            carried.push(took);
         }
-        println!("{map:?}: its teammate pulled home in {} of 10, after {pulled:.1?} s", pulled.len());
-        assert!(pulled.len() >= 7, "{map:?}: {pulled:?}");
-        assert!(spread(&pulled, 0.5), "{map:?}: all alike, {pulled:?}");
+        println!("{map:?}: carried home to its teammate in {} of 10, after {carried:.1?} s", carried.len());
+        assert!(carried.len() >= 7, "{map:?}: {carried:?}");
+        // (Each wait is the potion's 1.6 s: none sooner than that.)
+        assert!(carried.iter().all(|took| *took >= 1.6), "{map:?}: carried before its wait ran out: {carried:?}");
+        assert!(spread(&carried, 0.5), "{map:?}: all alike, {carried:?}");
     }
 }
 
-/// On a raid, come ashore on the island it raids: a bot pulls its teammate,
-/// whole and away, to raid with it, onto that island (Hajun: "use it
-/// offensively too to bring ur teammate to go on the raid with u"), on
-/// both maps, in games of the computer's alone each given a Life Grip.
+/// Its teammate ashore on the island they raid: a bot, whole, armed and
+/// elsewhere, has its Lifeline carry it onto that island with them (since
+/// 2026-12-15; Hajun, of the Life Grip: "use it offensively too to bring
+/// ur teammate to go on the raid with u"), on every map, in games of the
+/// computer's alone each given a Lifeline; and stays for the raid.
 #[test]
-fn a_bot_come_ashore_on_a_raid_pulls_its_teammate_onto_the_island_with_it() {
-    use roundtown_net::bots::Goal;
+fn a_bot_is_carried_onto_the_island_its_teammate_raids() {
     use roundtown_net::nav::Region;
-    for map in [ArenaMap::Town, ArenaMap::Mars] {
+    for map in [ArenaMap::Town, ArenaMap::Mars, ArenaMap::Volcano] {
         let mut pulls = Vec::new();
         for seed in 1..=12u64 {
-            let mut pulling: Option<(usize, usize, u8, f32, Vec3)> = None;
+            let mut pulling: Option<(usize, usize, f32, Vec3, Option<Vec3>)> = None;
             computer_game(
                 seed,
                 map,
@@ -887,24 +938,34 @@ fn a_bot_come_ashore_on_a_raid_pulls_its_teammate_onto_the_island_with_it() {
                 |_| {},
                 |game| {
                     let now = game.elapsed;
-                    if let Some((seat, mate, victim, when, from)) = pulling {
-                        if !game.gripped(mate) {
-                            let down = game.at[mate];
-                            pulls.push((seed, seat, from.xz().distance(down.xz()), game.nav.grid().region(down.xz()) == Some(Region::Team(victim)), game.alive(mate)));
+                    if let Some((seat, mate, when, to, down)) = &mut pulling {
+                        if down.is_none() && !game.gripped(*seat) {
+                            *down = Some(game.at[*seat]);
+                        }
+                        if let Some(down) = *down
+                            && now - *when > 6.0
+                        {
+                            let victim = game.nav.grid().region(to.xz());
+                            let on = game.nav.grid().region(down.xz()) == victim && matches!(victim, Some(Region::Team(_)));
+                            let stayed = !game.alive(*seat) || game.nav.grid().region(game.at[*seat].xz()) == victim;
+                            pulls.push((seed, *seat, to.xz().distance(down.xz()), on, stayed));
+                            let _ = mate;
                             return true;
                         }
-                        return now - when > 6.0;
+                        return now - *when > 12.0;
                     }
                     for seat in 0..ARENA_SEATS {
                         let mate = (seat + ARENA_TEAMS) % ARENA_SEATS;
                         let fresh = game.squad.summons_case(seat, Utility::Grip).is_some_and(|(case, when)| case == 5 && now - when < 0.1);
-                        if fresh && game.gripped(mate) {
-                            let Some(Goal::Raid(victim)) = game.squad.bot(seat).map(|bot| bot.goal()) else {
-                                panic!("{map:?} seed {seed}: a pull to a raid off one");
+                        if fresh && game.gripped(seat) {
+                            let to = game.at[mate];
+                            let Some(Region::Team(victim)) = game.nav.grid().region(to.xz()) else {
+                                panic!("{map:?} seed {seed}: carried to a raid, its teammate on no island");
                             };
-                            assert_eq!(game.nav.grid().region(game.at[seat].xz()), Some(Region::Team(victim)), "{map:?} seed {seed}: ashore");
-                            assert!(game.health[mate] >= 0.5 * HEALTH, "{map:?} seed {seed}: a hurt teammate pulled to a raid");
-                            pulling = Some((seat, mate, victim, now, game.at[seat]));
+                            assert_ne!(usize::from(victim), seat % ARENA_TEAMS, "{map:?} seed {seed}: a raid on its own island");
+                            assert!(game.health[seat] >= 0.5 * HEALTH, "{map:?} seed {seed}: hurt, onto a raid");
+                            assert!(game.outfits.kit(seat).sword > 0, "{map:?} seed {seed}: onto a raid with its fists");
+                            pulling = Some((seat, mate, now, to, None));
                         }
                     }
                     false
@@ -914,12 +975,14 @@ fn a_bot_come_ashore_on_a_raid_pulls_its_teammate_onto_the_island_with_it() {
                 break;
             }
         }
-        println!("{map:?}: teammates pulled to a raid (seed, seat, metres from where it pulled, on that island, alive): {pulls:?}");
+        println!("{map:?}: carried to its teammate's raid (seed, seat, metres from its teammate as it came down, on that island, there or dead 6 s on): {pulls:?}");
         assert!(pulls.len() >= 3, "{map:?}: {pulls:?}");
         for pull in &pulls {
-            // (In front of where it stood as it pulled, 1.5 m, or beside it.)
-            assert!(pull.2 < 3.6, "{map:?}: put down {} m from where the puller stood", pull.2);
+            // (In front of where its teammate stood as it was carried, 1.5
+            // m, or beside them.)
+            assert!(pull.2 < 3.6, "{map:?}: put down {} m from where its teammate stood", pull.2);
         }
         assert!(pulls.iter().filter(|pull| pull.3).count() * 4 >= pulls.len() * 3, "{map:?}: onto the island raided: {pulls:?}");
+        assert!(pulls.iter().filter(|pull| pull.4).count() * 3 >= pulls.len() * 2, "{map:?}: stayed for the raid: {pulls:?}");
     }
 }

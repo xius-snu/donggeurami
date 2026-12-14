@@ -17,9 +17,11 @@
 //!   later, or not at all, by another;
 //! * or a never, the few things no bot does with one of these at any
 //!   level: a Ground Slam onto no ground or onto planks that are coming
-//!   down, a Life Grip that pulls its teammate to where there is nothing
-//!   to stand on or among more of the other teams than they were, an RC
-//!   car blown up under its own team.
+//!   down, a Lifeline to a teammate with nothing that stays to come down
+//!   on by them or, hurt, in among another team (as the Life Grip it was
+//!   until 2026-12-15 never pulled its teammate to where there was
+//!   nothing to stand on or among more of the other teams than they
+//!   were), an RC car blown up under its own team.
 //!
 //! What a good player would not do but a poor one might (an EMP with
 //! nothing in its ring, a dart at someone a blow from dead, a Graveyard
@@ -33,7 +35,10 @@
 //!
 //! **What uses a thing is the thing's own rule**
 //! (`bridge_wars::black::<thing>`), which a bot asks for as a person does:
-//! by [`Order::black`], or, the Giant Potion, by drinking it. A use that
+//! by [`Order::black`], or, the Giant Potion, by drinking it; and the
+//! Lifeline (since 2026-12-15) by waiting for it as a potion is drunk,
+//! at half its pace with a blow to spill it, and asking as the wait runs
+//! out ([`Squad::lifeline`], [`Squad::lifeline_due`]). A use that
 //! is refused is found out by the thing still being on its button a frame
 //! later, and not asked again for a few seconds ([`REFUSED`]).
 
@@ -46,7 +51,7 @@ use crate::bridge_wars::black::dart::{DART_BAND, DART_HEIGHT, DART_OVER, DART_RA
 use crate::bridge_wars::black::emp::EMP_RADIUS;
 use crate::bridge_wars::black::giant::GIANT_SECS;
 use crate::bridge_wars::black::graveyard::{GHOUL_SIGHT, has_ground, ring_at};
-use crate::bridge_wars::black::grip::{GRIP_AHEAD, GRIP_NEAR};
+use crate::bridge_wars::black::grip::{GRIP_AHEAD, GRIP_NEAR, LIFELINE};
 use crate::bridge_wars::black::rc::{Drive, RC_AHEAD, RC_RADIUS, RC_SECS, RC_SPEED, reaches_anchor};
 use crate::bridge_wars::black::slam::{SLAM_FURTHEST, SLAM_HIGH, SLAM_NEAREST, SLAM_RADIUS, slam_secs};
 use crate::bridge_wars::units::{UNIT_HIGH, UNIT_RADIUS, Unit, UnitKind};
@@ -650,6 +655,12 @@ impl Squad {
         if let Some(walk) = self.drive(bot, view, dt, order) {
             return Some(walk);
         }
+        // A wait of its Lifeline no longer under way that was not asked at
+        // its end ([`Squad::lifeline_due`]): spilt by a blow, or by
+        // whatever else puts a drink down.
+        if bot.drinking.is_none() && bot.black.summons.waits.take().is_some() {
+            self.black_tally.summons.spilt += 1;
+        }
         let kit = view.outfits.kit(seat);
         if !Utility::BLACK.iter().any(|kind| kit.held(*kind) > 0) {
             bot.black.asked = None;
@@ -709,6 +720,20 @@ impl Squad {
             Utility::RcBomb,
         ] {
             if !ready(bot, kind) {
+                continue;
+            }
+            // The Lifeline (since 2026-12-15) is waited for first, as a
+            // potion is drunk, and asked as that runs out
+            // (`Squad::lifeline_due`, from where a drink ends): not again
+            // for the wait and a moment, as the Giant Potion is not.
+            if kind == Utility::Grip && LIFELINE {
+                if let Some((case, victim)) = self.lifeline(bot, view, &facts, &nerves, dt) {
+                    bot.drinking = Some((now + DRINK_SECS, Utility::Grip));
+                    bot.black.summons.waits = Some((case as u8, victim));
+                    self.black_tally.summons.waits += 1;
+                    bot.black.again[place(kind)] = now + DRINK_SECS + self.black_dice.around(AGAIN.0, AGAIN.1);
+                    break;
+                }
                 continue;
             }
             let used = match kind {
@@ -873,6 +898,203 @@ impl Squad {
         }
         self.noted(bot, summons::GRIP, case, view.elapsed);
         Some(Use::Grip)
+    }
+
+    /// Whether the bot begins the wait of its Lifeline now, to be carried
+    /// to its teammate (since 2026-12-15; Hajun: "instead of making ur
+    /// teammate teleport to you, you teleport to your teammate, after a
+    /// shrinking timer effect like the potion effect"), and what for
+    /// (`summons::LIFELINE_CASES`; with it, whose island its teammate
+    /// raids). His three cases for the Life Grip, from the other of the
+    /// two (`black/summons.rs` has his words and the numbers):
+    ///
+    /// * **home to defend**: its teammate on their island's land with an
+    ///   invader on it or at its anchor, and it away from the island;
+    /// * **to their raid**: its teammate ashore on another team's island,
+    ///   it whole and armed, off that island;
+    /// * **to their fight**: its teammate with someone of another team's
+    ///   by them anywhere else, it whole and in no fight of its own, some
+    ///   way off; the readier with them lying flat, held or hurt.
+    ///
+    /// And three of mine, for the one who is carried is now itself: **out
+    /// of a trap** that holds it; **away, hurt**, with someone about and
+    /// nobody by its teammate; and **from where it has no way home**
+    /// ([`super::Bot::marooned`]), before it would step off the edge. Now
+    /// and then, a poor player's, to a teammate with nothing going on.
+    ///
+    /// **Never** to a teammate with nothing that stays to come down on by
+    /// them (`summons::lands_by`: in the air over nothing, falling, on
+    /// planks that are coming down), nor one beside it already; never
+    /// with someone of another team's near enough to spill the wait (how
+    /// near thrown a life, as for a drink: [`Nerves::sip`]; held by a
+    /// trap, a blow's reach and a step), nor within a moment of a blow
+    /// (how long thrown a life); never out of a fight of its own, away
+    /// from an anchor it is at, or, while its own anchor stands, off its
+    /// own island with an invader on it, but to a teammate who is on it
+    /// too; never, hurt, in among another team; and never from where it
+    /// can jump home itself. Where it would come down among another team
+    /// is the less ready the more of them wait there, a wit the less
+    /// again.
+    fn lifeline(&mut self, bot: &mut Bot, view: &View, facts: &Facts, nerves: &Nerves, dt: f32) -> Option<(usize, Option<u8>)> {
+        let nav = view.nav;
+        let (mate, at) = facts.mate?;
+        let seen = view.seats[mate];
+        let me = view.seats[bot.seat];
+        let (here, there) = (bot.body.at.xz(), at.xz());
+        let away = there.distance(here);
+        if away < GRIP_NEAR || !summons::lands_by(nav, at) || bot.steps_off.is_some() || bot.leaping.is_some() {
+            return None;
+        }
+        let held = me.held.is_some();
+        if facts.nearest < if held { summons::LIFELINE_HELD_CALM } else { nerves.sip } {
+            return None;
+        }
+        let numbers = self.summons_numbers(bot);
+        // (A blow a moment ago: another is coming, and would spill it.)
+        if view.elapsed - bot.hurt_at < numbers.grip_after {
+            return None;
+        }
+        let join = summons::Join::of(bot, view, at);
+        let wits = bot.temper.wits;
+        let kit = view.outfits.kit(bot.seat);
+        let team = usize::from(arena_team(bot.seat)) % ARENA_TEAMS;
+        let hurt = me.health < nerves.shy + 0.15;
+        let whole = me.health >= numbers.grip_hale;
+        // (Its own island's to keep: on it with an invader while its anchor
+        // stands, it goes nowhere but to a teammate who is on it too.)
+        let keeps = join.home && join.raided && view.anchors[team] > 0.0 && !join.mate_home;
+        // (Its own to leave: in no fight, at no anchor of another team's,
+        // and not the one at home with an invader.)
+        let free = join.mine == 0 && !join.at_an_anchor && !(join.home && join.raided);
+        let crowd = 1.0 / (1.0 + (0.4 + 0.6 * wits) * join.theirs.saturating_sub(1) as f32);
+        // (A teammate of the computer's that is getting away is on no
+        // raid, whatever island they are still on.)
+        let mate_leaves = self.bots.get(mate).and_then(Option::as_ref).is_some_and(|mate| matches!(mate.goal, Goal::Retreat));
+        // Out of a trap: to a teammate with nobody by them, or, whole, with
+        // one.
+        let trapped = summons::LIFELINE_OUT_OF_A_TRAP && held && !keeps && join.theirs <= usize::from(whole);
+        // Hurt, with someone about: away to a teammate with nobody by them.
+        let flees = summons::LIFELINE_AWAY_HURT && hurt && !held && !keeps && facts.nearest < summons::LIFELINE_CHASED && join.theirs == 0 && away >= numbers.grip_far;
+        // (His three.)
+        let home = summons::LIFELINE_HOME
+            && join.mate_home
+            && join.raided
+            && !join.home
+            && !join.at_an_anchor
+            && join.mine == 0
+            && away >= numbers.grip_far
+            && me.health >= numbers.grip_hale - 0.15;
+        let raid = join.mate_raids.filter(|&victim| {
+            summons::LIFELINE_TO_THEIR_RAID
+                && free
+                && !mate_leaves
+                && kit.sword > 0
+                && me.health >= (numbers.grip_hale + 0.1).clamp(0.7, 0.9)
+                && away >= 0.6 * numbers.grip_far
+                && nav.grid().region(here) != Some(Region::Team(victim))
+        });
+        let support = summons::LIFELINE_TO_THEIR_FIGHT && free && whole && join.theirs > 0 && !join.mate_home && join.mate_raids.is_none() && away >= numbers.grip_far;
+        let trouble = if seen.flat || seen.held.is_some() || seen.health < nerves.shy + 0.2 { summons::LIFELINE_TROUBLE } else { 1.0 };
+        // With no way home and no jump of its own to one, to a teammate
+        // who has one, or is home (a search, looked into only where none
+        // of those above is why).
+        let stranded = summons::LIFELINE_NO_WAY_HOME
+            && !(trapped || home || raid.is_some() || support)
+            && bot.marooned.is_some()
+            && !held
+            && join.theirs <= usize::from(whole)
+            && self.lifeline_home(bot, view, there, join.mate_home);
+        // (Out of a trap before anything; then his three, each the more
+        // telling reason where it is also one of mine: one cut off out on
+        // the map whose teammate has an invader at home goes home to
+        // defend.)
+        let (case, keen) = if trapped {
+            (summons::OUT_OF_A_TRAP, summons::LIFELINE_KEEN[0] * (0.4 + 0.6 * wits))
+        } else if home {
+            (summons::HOME_TO_DEFEND, summons::GRIP_KEEN[1] * (0.6 + 0.4 * wits) * crowd)
+        } else if raid.is_some() {
+            (summons::TO_THEIR_RAID, summons::GRIP_KEEN[2] * (0.5 + 0.5 * wits) * crowd)
+        } else if support {
+            (summons::TO_THEIR_FIGHT, summons::GRIP_KEEN[0] * (0.5 + 0.5 * wits) * crowd * trouble)
+        } else if stranded {
+            (summons::NO_WAY_HOME, summons::LIFELINE_KEEN[2] * (0.4 + 0.6 * bot.competence))
+        } else if flees {
+            (summons::AWAY_HURT, summons::LIFELINE_KEEN[1] * (0.5 + 0.5 * wits))
+        } else if !hurt && !held && free && join.theirs == 0 && away >= 2.0 * numbers.grip_far {
+            (summons::A_SLIP, summons::LIFELINE_SLIP * slip(bot.competence))
+        } else {
+            (summons::A_SLIP, 0.0)
+        };
+        if self.black_dice.roll() >= dt * keen {
+            return None;
+        }
+        Some((case, raid.filter(|_| case == summons::TO_THEIR_RAID)))
+    }
+
+    /// Whether a bot left with no way home has its Lifeline for one: no
+    /// jump home of its own, from where it stands or from somewhere it
+    /// can walk to (it takes that, [`super::Squad::jump_home`],
+    /// `launch_home`), and a teammate, `there`, who is home or has a way
+    /// there (one as cut off as it is, is nowhere to go). A search each,
+    /// so looked into once a second while it is left so, and kept
+    /// between.
+    fn lifeline_home(&mut self, bot: &mut Bot, view: &View, there: Vec2, mate_home: bool) -> bool {
+        let now = view.elapsed;
+        if let Some((is, until)) = bot.black.summons.cut_off
+            && now < until
+        {
+            return is;
+        }
+        let nav = view.nav;
+        let here = bot.body.at.xz();
+        let heart = self.spots(nav)[usize::from(arena_team(bot.seat)) % ARENA_TEAMS].heart;
+        let high = bot.body.high;
+        let jumps = !bot.leapt_back && (Self::jump_home(nav, here, heart, high).is_some() || Self::launch_home(nav, here, heart, high).is_some());
+        let is = !jumps && (mate_home || Self::way_home(nav, there, heart, false));
+        bot.black.summons.cut_off = Some((is, now + 1.0));
+        is
+    }
+
+    /// The wait of the bot's Lifeline has run out ([`Squad::lifeline`]
+    /// began it; called from where a drink ends, `Squad::intend`): it asks
+    /// to be carried to its teammate, into `order`, as a person's device
+    /// asks at the end of theirs; and means, set down, to stay for what it
+    /// came for. Let go of with nothing asked, as a person puts it down by
+    /// a press elsewhere, where its teammate is no longer there to come
+    /// to, or has nothing that stays by them to come down on, or is beside
+    /// it by now.
+    pub(super) fn lifeline_due(&mut self, bot: &mut Bot, view: &View, order: &mut Order) {
+        let Some((case, victim)) = bot.black.summons.waits.take() else {
+            return;
+        };
+        let (now, seat) = (view.elapsed, bot.seat);
+        let kit = view.outfits.kit(seat);
+        let mate = mate_of(seat);
+        let there = view.seats.get(mate).filter(|seen| seen.alive && seen.in_play).map(|seen| seen.at);
+        // Why it is let go of, if it is: counted, for the whole games.
+        let let_go = match there {
+            None => Some(0),
+            Some(at) if !summons::lands_by(view.nav, at) => Some(1),
+            Some(at) if at.xz().distance(bot.body.at.xz()) < GRIP_NEAR => Some(2),
+            Some(_) if kit.held(Utility::Grip) == 0 || order.black.is_some() => Some(3),
+            Some(_) => None,
+        };
+        if let Some(why) = let_go {
+            self.black_tally.summons.let_go[why] += 1;
+            return;
+        }
+        order.black = Some(Use::Grip);
+        bot.black.asked = Some((Utility::Grip, kit.held(Utility::Grip), now));
+        self.black_tally.asked[place(Utility::Grip)] += 1;
+        self.noted(bot, summons::GRIP, usize::from(case), now);
+        if summons::LIFELINE_STAYS {
+            let until = now + self.black_dice.around(summons::LIFELINE_STAYS_FOR.0, summons::LIFELINE_STAYS_FOR.1);
+            bot.black.summons.joined = match usize::from(case) {
+                summons::TO_THEIR_FIGHT => Some((Goal::Hunt, until)),
+                summons::TO_THEIR_RAID => victim.map(|victim| (Goal::Raid(victim), until)),
+                _ => None,
+            };
+        }
     }
 
     /// Whether the bot slams now, and where (Hajun: "ur player character

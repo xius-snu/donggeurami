@@ -45,7 +45,7 @@ mod knight;
 mod giant;
 // Lucky Box.
 mod lucky;
-// Life Grip.
+// Lifeline (the Life Grip until 2026-12-15).
 mod grip;
 // The Knight's and the Graveyard's zombies, offline (the `minions` lane's).
 mod walkers;

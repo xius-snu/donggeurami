@@ -631,13 +631,56 @@ fn a_bot_laid_flat_by_a_slam_lies_there_and_is_up_and_about_again_after() {
     }
 }
 
+/// Held by a trap with nobody of another team's about, a bot has its
+/// Lifeline carry it out of it to its teammate (since 2026-12-15, Hajun:
+/// "instead of making ur teammate teleport to you, you teleport to your
+/// teammate, after a shrinking timer effect like the potion effect"), no
+/// sooner than the potion's wait, and comes down by them with the trap
+/// let go of; with its teammate fine and nothing on, it keeps it; and to
+/// a teammate in the air past the island's end, with nothing by them to
+/// come down on, it never goes (the Life Grip it was pulled them back
+/// from there: the Lifeline saves nobody from a fall but whoever uses it).
 #[test]
-fn a_bot_grips_its_teammate_back_from_the_void_and_leaves_one_who_is_fine() {
+fn a_bot_s_lifeline_carries_it_out_of_a_trap_to_its_teammate_and_is_kept_with_nothing_on() {
     for map in [ArenaMap::Town, ArenaMap::Mars] {
-        let mut saved = Vec::new();
+        let mut out = Vec::new();
         for seed in SEEDS {
-            // Its teammate past the island's end, six metres down and
-            // nothing under them.
+            let (mut game, mut stands) = alone(seed, map);
+            let mate = by_anchor(&game, 1.0, -3.0);
+            put(&mut game, &mut stands, BOT + 4, mate);
+            // A trap of team 0's on the bot's island, 12 m past its anchor,
+            // thrown from 4 m short of there by someone who goes home
+            // again; armed a moment later.
+            let (from, there) = (by_anchor(&game, 8.0, 2.0), by_anchor(&game, 12.0, 2.0));
+            game.outfits.kits[FOE] = Kit::default().holding(Utility::Snare, 1);
+            assert!(game.lay(FOE, from, toward(from, there), 4.0), "{map:?} seed {seed}: thrown");
+            let aside = by_anchor(&game, 3.0, 5.0);
+            put_bot(&mut game, aside);
+            run(&mut game, &stands, 1.5, |_| false);
+            let trap = game.snares.laid().first().expect("lying").at();
+            put_bot(&mut game, trap);
+            game.outfits.kits[BOT] = Kit::default().holding(Utility::Grip, 1);
+            assert!(run(&mut game, &stands, 0.5, |game| game.snares.hold(BOT).is_some()).is_some(), "{map:?} seed {seed}: not held");
+            if let Some(took) = run(&mut game, &stands, 8.0, |game| game.gripped(BOT)) {
+                assert_eq!(game.outfits.kit(BOT).held(Utility::Grip), 0, "{map:?} seed {seed}: carried and none spent");
+                assert!(game.snares.hold(BOT).is_none(), "{map:?} seed {seed}: held still");
+                assert!(!game.gripped(BOT + 4), "{map:?} seed {seed}: its teammate carried");
+                run(&mut game, &stands, 2.0, |game| !game.gripped(BOT));
+                let down = game.at[BOT];
+                assert!(game.nav.ground(down.xz()).is_some_and(|ground| (ground - down.y).abs() < 0.1), "{map:?} seed {seed}: put down at {down}, on nothing");
+                assert!(down.xz().distance(mate.xz()) < 3.6, "{map:?} seed {seed}: put down {down}, its teammate at {mate}");
+                out.push(took);
+            }
+            // The same with no trap, its teammate in no trouble 11 m off:
+            // never.
+            let (mut game, mut stands) = alone(seed, map);
+            put(&mut game, &mut stands, BOT + 4, mate);
+            put_bot(&mut game, there);
+            game.outfits.kits[BOT] = Kit::default().holding(Utility::Grip, 1);
+            run(&mut game, &stands, 10.0, |_| false);
+            assert_eq!(game.outfits.kit(BOT).held(Utility::Grip), 1, "{map:?} seed {seed}: a Lifeline for nothing");
+            // And with its teammate past the island's end, six metres down
+            // and nothing under them: nowhere to come down, never.
             let (mut game, mut stands) = alone(seed, map);
             let end = edge(&game);
             let bot = by_anchor(&game, end - 6.0, 0.0);
@@ -645,31 +688,21 @@ fn a_bot_grips_its_teammate_back_from_the_void_and_leaves_one_who_is_fine() {
             let fallen = off_anchor(&game, end + 4.0, 0.0, bot.y - 6.0);
             put(&mut game, &mut stands, BOT + 4, fallen);
             game.outfits.kits[BOT] = Kit::default().holding(Utility::Grip, 1);
-            let took = run(&mut game, &stands, 8.0, |game| game.gripped(BOT + 4));
-            if let Some(took) = took {
-                assert_eq!(game.outfits.kit(BOT).held(Utility::Grip), 0, "{map:?} seed {seed}: a pull and none spent");
-                let by = game.at[BOT];
-                run(&mut game, &stands, 2.0, |game| !game.gripped(BOT + 4));
-                let down = game.at[BOT + 4];
-                assert!(game.nav.ground(down.xz()).is_some_and(|ground| (ground - down.y).abs() < 0.1), "{map:?} seed {seed}: put down at {down}, on nothing");
-                assert!(down.xz().distance(by.xz()) < 3.6, "{map:?} seed {seed}: put down {down}, the bot at {by}");
-                saved.push(took);
-            }
-            // The same with its teammate standing where they arrived, in
-            // no trouble: never.
-            let (mut game, stands) = alone(seed, map);
-            put_bot(&mut game, bot);
-            game.outfits.kits[BOT] = Kit::default().holding(Utility::Grip, 1);
-            run(&mut game, &stands, 10.0, |_| false);
-            assert_eq!(game.outfits.kit(BOT).held(Utility::Grip), 1, "{map:?} seed {seed}: a grip for nothing");
+            assert!(run(&mut game, &stands, 8.0, |game| game.gripped(BOT)).is_none(), "{map:?} seed {seed}: carried to a teammate over the void");
+            assert_eq!(game.outfits.kit(BOT).held(Utility::Grip), 1, "{map:?} seed {seed}: spent on a teammate over the void");
         }
-        println!("{map:?}: its teammate pulled back in {} games of {}, after {saved:.1?} s", saved.len(), SEEDS.count());
-        assert!(saved.len() >= 7, "{map:?}: {saved:?}");
+        println!("{map:?}: out of the trap to its teammate in {} games of {}, after {out:.1?} s", out.len(), SEEDS.count());
+        assert!(out.len() >= 7, "{map:?}: {out:?}");
+        // (The wait is the potion's: nobody is carried sooner.)
+        assert!(out.iter().all(|took| *took >= 1.6), "{map:?}: {out:?}");
+        assert!(spread(&out, SEEDS.count(), 0.5), "{map:?}: all alike, {out:?}");
     }
 }
 
+/// A bot carried by its Lifeline comes down by its teammate, its brain's
+/// body with it, and goes on with its game from there.
 #[test]
-fn a_bot_that_is_gripped_comes_down_by_its_teammate_and_finds_its_way_again() {
+fn a_bot_carried_by_its_lifeline_comes_down_by_its_teammate_and_finds_its_way_again() {
     for seed in 1..=6 {
         let (mut game, mut stands) = alone(seed, ArenaMap::Town);
         let far = by_anchor(&game, 12.0, 2.0);
@@ -677,11 +710,12 @@ fn a_bot_that_is_gripped_comes_down_by_its_teammate_and_finds_its_way_again() {
         let mate = by_anchor(&game, 1.0, -3.0);
         put(&mut game, &mut stands, BOT + 4, mate);
         game.yaw[BOT + 4] = toward(mate, by_anchor(&game, 3.0, -3.0));
-        game.outfits.kits[BOT + 4] = Kit::default().holding(Utility::Grip, 1);
         // A moment of its own first, so that it is about something.
         run(&mut game, &stands, 1.0, |_| false);
-        assert!(game.use_black(BOT + 4, mate, Use::Grip), "seed {seed}");
-        assert!(game.gripped(BOT));
+        game.outfits.kits[BOT] = Kit::default().holding(Utility::Grip, 1);
+        let from = game.at[BOT];
+        assert!(game.use_black(BOT, from, Use::Grip), "seed {seed}");
+        assert!(game.gripped(BOT) && !game.gripped(BOT + 4));
         run(&mut game, &stands, 2.5, |game| !game.gripped(BOT));
         let down = game.at[BOT];
         assert!(down.xz().distance(mate.xz()) < 3.6, "seed {seed}: put down at {down}");

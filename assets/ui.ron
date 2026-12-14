@@ -2388,8 +2388,8 @@
             picture: "#ffd76a",
         ),
         grip: (
-            name: "Life Grip",
-            card: "Pull teammate",
+            name: "Lifeline",
+            card: "Join teammate",
             picture: "#ff9fd2",
             core: "#ffffff",
         ),

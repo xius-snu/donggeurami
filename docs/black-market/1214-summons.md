@@ -1,5 +1,12 @@
 # The computer's players: the EMP, the Graveyard, the Knight and the Life Grip used as Hajun says (lane `summons`, 2026-12-14)
 
+> **Since 2026-12-15 the Life Grip is the Lifeline**, which carries whoever uses it to their
+> teammate after a potion's wait (Hajun's; `grip.md`, at its top). The computer's players'
+> three cases for it below are played the other way round since then, the bot the one that
+> goes, with four more beside them (`Squad::lifeline`, `summons::LIFELINE_*`); what this file
+> says of `Squad::grip`, its switches and its numbers is as it was until then, kept for
+> `grip::LIFELINE` off, and its measurements are the Life Grip's.
+
 Hajun, 2026-12-14, of when the computer's players use four of the Black Market's things:
 
 > - for emp: use it before raiding someones base to disable their sentries/anchor lasers, or

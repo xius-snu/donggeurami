@@ -19,7 +19,11 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-15: `PROTOCOL_VERSION` 38 (since the night of
+As of 2026-12-15: **in the tree `PROTOCOL_VERSION` 39 and
+`versionCode` 97** (the Lifeline, below), **neither in an APK nor on the
+VM until the entries of APK 97 and of its deploy say so**
+(`docs/building.md`, `docs/online.md`); live until then are
+`PROTOCOL_VERSION` 38 (since the night of
 2026-12-14 to 15: Bridge Wars' third map, below; so **APK 94 and older
 are told to update**), **APK 96** (`versionCode`, built 03:24 on
 2026-12-15 here, not put on a phone from here, `docs/building.md`), and
@@ -51,7 +55,13 @@ committed and pushed, up to APK 96**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's asks of the small hours of 2026-12-15** (APK 96, deployed,
+**Hajun's ask of the night of 2026-12-14** (done on 2026-12-15;
+protocol 39, APK 97; **not seen on a phone, nobody has played with
+it**): the Black Market's Life Grip turned round and called the
+Lifeline: pressed, it is waited for as a potion is drunk, and then you
+are carried to your teammate, where it pulled your teammate to you; the
+computer's players use it so too (`docs/black-market/grip.md`). Before
+it, **Hajun's asks of the small hours of 2026-12-15** (APK 96, deployed,
 protocol 38 still; **not seen on a phone**): the volcano's lava drawn as
 lava, a dark crust in plates with glowing cracks that shift slowly, its
 glow on the rock by it and lights over it by night
@@ -1465,11 +1475,16 @@ and the game is as that file has it. The rules both sides play by are
   its button, sharing your potions), **Giant Potion** (2, one; 10 s twice the
   size, knocking twice as far and knocked half as far, 50 more health,
   0.8 of the pace), **Lucky Box** (not sold since 2026-12-14; 2, one to a
-  button; opens into one of the other eight), **Life Grip** (1, two; your
-  teammate pulled through
-  the air and everything in the way to in front of you, out of a fall
-  too, nothing touching them meanwhile; refused, nothing spent, where
-  there is no ground by you).
+  button; opens into one of the other eight), **Lifeline** (the Life
+  Grip until 2026-12-15, when Hajun had it turned round: "you teleport
+  to your teammate, after a shrinking timer effect like the potion
+  effect"; 1, two; pressed, it is waited for as a potion is drunk,
+  1.6 s at half pace, put down with nothing spent by a hit or a press
+  elsewhere; then you are carried through the air and everything in
+  the way to in front of your teammate, nothing touching you
+  meanwhile; refused, nothing spent, with your teammate dead or out or
+  no ground by them; in the code the grip still,
+  `black::grip::LIFELINE`).
   What they share (`docs/black-market/bmhooks.md`): a body that is
   nobody's seat and has health is a **unit** (`bridge_wars::Units`: a
   Knight, a Graveyard's zombie, in code a ghoul, an RC car), hit,

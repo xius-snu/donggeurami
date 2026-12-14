@@ -875,7 +875,8 @@ fn hear(
             | Tell::Snapped { .. }
             // A sentry has shot someone (`arena::laser`).
             | Tell::Sentried { .. }
-            // A Life Grip has pulled someone (`black::grip`).
+            // A Lifeline is carrying someone to their teammate
+            // (`black::grip`; a Life Grip's pull until 2026-12-15).
             | Tell::Grip(_)
             // A laser or a sentry has shot a unit (`arena::units`).
             | Tell::UnitShot { .. }

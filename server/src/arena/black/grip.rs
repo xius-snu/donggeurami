@@ -1,3 +1,15 @@
+//! **The Lifeline on the server** (since 2026-12-15; Hajun: "instead of
+//! making ur teammate teleport to you, you teleport to your teammate,
+//! after a shrinking timer effect like the potion effect"): all of what is
+//! below, with the two of them the other way round ([`rules::carried`],
+//! [`rules::LIFELINE`]). Whoever asks it is the one carried, to where
+//! [`rules::landing`] has someone come down by their teammate, as the
+//! teammate stands when it is asked; it is asked when the wait has run
+//! out, which is the device's own, as a potion's is, and a computer's
+//! player's its brain's; refused, nothing spent, with no ground by the
+//! teammate. Where the account below says "the one pulled", that is
+//! whoever is carried: since then, whoever used it.
+//!
 //! Life Grip on the server (since 2026-12-13; Hajun's sheet: "it pulls
 //! your teammate through the air wherever they are to in front of you, on
 //! solid land or bridge: not void, no collision ... pull shouldnt be
@@ -60,10 +72,12 @@ impl Game {
         self.black.grip.pulls.iter().any(|pull| usize::from(pull.seat) == seat)
     }
 
-    /// The one in `seat`, standing at `at`, has pressed their Life Grip:
-    /// their teammate ([`rules::teammate`]), wherever they are, falling
-    /// too, is pulled to [`rules::landing`]'s place in front of them or
-    /// beside them, facing as they face ([`Game::yaw`]), on the map's
+    /// The one in `seat`, standing at `at`, uses their Lifeline (since
+    /// 2026-12-15, [`rules::LIFELINE`]; their Life Grip until then, the
+    /// two of them the other way round, [`rules::carried`]): they are
+    /// carried to their teammate ([`rules::teammate`]), wherever the
+    /// teammate is, to [`rules::landing`]'s place in front of the teammate
+    /// or beside them as the teammate faces ([`Game::yaw`]), on the map's
     /// ground or a plank of any bridge ([`rules::standing_on`]), over
     /// [`rules::grip_secs`]; and it is spent. Whether it was used.
     /// Refused, and nothing spent, while the teammate is dead or out (Hajun:
@@ -79,41 +93,47 @@ impl Game {
             return false;
         };
         if self.vacant[mate] || !self.alive(mate) || !self.present[mate] || self.gripped(seat) || self.gripped(mate) {
-            debug!("Bridge Wars game {}: seat {seat}'s Life Grip refused: seat {mate} not to be pulled", self.id);
+            debug!("Bridge Wars game {}: seat {seat}'s Lifeline refused: seat {mate} not there to be come to, or one of them carried already", self.id);
             return false;
         }
-        // Nowhere by them to put anyone down, in the air or falling with
-        // no ground near: refused, nothing spent, nobody pulled into the
-        // void (Hajun: "on solid land or bridge: not void"; the grip's
-        // checker's finding 5, the integrator's at the merge).
+        // Who is carried, and to whom: whoever used it to their teammate
+        // (since 2026-12-15), each from and by where the game has them
+        // stand, the one who used it at `at`.
+        let (flier, host) = rules::carried(seat, mate);
+        let stood = |who: usize| if who == seat { at } else { self.at[who] };
+        // Nowhere by the one they come to to put anyone down, that one in
+        // the air or falling with no ground near: refused, nothing spent,
+        // nobody carried into the void (Hajun: "on solid land or bridge:
+        // not void"; the grip's checker's finding 5, the integrator's at
+        // the merge).
         let nav = &self.nav;
-        let Some(to) = rules::landing(at, self.yaw[seat], &|spot| rules::standing_on(nav, spot)) else {
-            debug!("Bridge Wars game {}: seat {seat}'s Life Grip refused: no ground by them for seat {mate}", self.id);
+        let Some(to) = rules::landing(stood(host), self.yaw[host], &|spot| rules::standing_on(nav, spot)) else {
+            debug!("Bridge Wars game {}: seat {seat}'s Lifeline refused: no ground by seat {host} for seat {flier}", self.id);
             return false;
         };
-        let pull = Pull::new(seat, mate, self.at[mate], to);
+        let pull = Pull::new(host, flier, stood(flier), to);
         if !self.outfits.spend(seat, Utility::Grip) {
             return false;
         }
         // A trap lets go of them (the integrator's: "a trap lets go of
         // them"), and they walked over nothing on the way.
-        if self.snares.release(mate) {
-            debug!("Bridge Wars game {}: seat {mate} is out of the trap, pulled", self.id);
+        if self.snares.release(flier) {
+            debug!("Bridge Wars game {}: seat {flier} is out of the trap, carried", self.id);
         }
-        self.snares.moved(mate);
+        self.snares.moved(flier);
         // A Ground Slam they were in the air on is over, and comes down
         // on nobody: the pull has them now (the integrator's, at the merge
         // of the two; `Game::slam_cut`).
-        self.slam_cut(mate);
+        self.slam_cut(flier);
         // Whatever was carrying one of the computer's on is over: it is
         // the pull's now.
-        if self.bot[mate] {
-            let mind = &mut self.minds[mate];
+        if self.bot[flier] {
+            let mind = &mut self.minds[flier];
             mind.shove = Vec2::ZERO;
             mind.lift = 0.0;
         }
         info!(
-            "Bridge Wars game {}: seat {seat} gripped seat {mate}, {:.1} m to {:.1} in {:.2} s",
+            "Bridge Wars game {}: seat {seat} used the Lifeline: seat {flier} carried to seat {host}, {:.1} m to {:.1} in {:.2} s",
             self.id,
             pull.from().distance(to),
             to,
@@ -280,9 +300,11 @@ mod tests {
     }
 
     /// A game under way: everyone stood on their island, seat 0 in the
-    /// middle of team 0's facing the map's middle with `grips` Life Grips
-    /// in hand; and seat 4, their teammate, the computer's unless
-    /// `person`, out at `mate`.
+    /// middle of team 0's facing the map's middle; and seat 4, their
+    /// teammate, the computer's unless `person`, out at `mate` with
+    /// `grips` Lifelines in hand (since 2026-12-15 it is whoever uses it
+    /// that is carried: seat 4 to seat 0, as these tests had seat 0 pull
+    /// seat 4 while it was the Life Grip).
     fn ready(grips: u8, person: bool, mate: Vec3) -> Game {
         let mut game = full_game();
         if person {
@@ -301,9 +323,16 @@ mod tests {
         if game.brained(4) {
             game.squad.stand(4, mate, 0.0, game.elapsed);
         }
-        game.outfits.kits[0] = Kit::default().holding(Utility::Grip, grips);
+        game.outfits.kits[4] = Kit::default().holding(Utility::Grip, grips);
         game.events.clear();
         game
+    }
+
+    /// Seat 4 uses their Lifeline from where they stand: whether it was
+    /// taken.
+    fn used(game: &mut Game) -> bool {
+        let at = game.at[4];
+        game.use_black(4, at, Use::Grip)
     }
 
     /// Somewhere on the middle of the map, by the black stall: far from
@@ -329,19 +358,21 @@ mod tests {
     }
 
     #[test]
-    fn a_person_s_life_grip_pulls_their_teammate_of_the_computer_through_everything_to_in_front_of_them_and_is_spent_once() {
+    fn the_lifeline_carries_whoever_uses_it_through_everything_to_in_front_of_their_teammate_and_is_spent_once() {
         let mut game = full_game();
         let far = middle(&game);
         game = ready(2, false, far);
         let (at, yaw) = (game.at[0], game.yaw[0]);
-        assert!(game.use_black(0, at, Use::Grip));
-        assert_eq!(game.outfits.kit(0).held(Utility::Grip), 1, "one spent");
+        assert!(rules::LIFELINE);
+        assert!(used(&mut game));
+        assert_eq!(game.outfits.kit(4).held(Utility::Grip), 1, "one spent");
+        assert_eq!(game.outfits.kit(0).held(Utility::Grip), 0, "theirs, not their teammate's");
         let [pull] = began(&game)[..] else {
             panic!("{:?}", game.events);
         };
-        assert_eq!((pull.by, pull.seat), (0, 4));
+        assert_eq!((pull.by, pull.seat), (0, 4), "the one who used it flies, to their teammate");
         assert!(pull.from().distance(far) < 1e-4);
-        // In front of them, on their island's ground.
+        // In front of their teammate, on the teammate's island's ground.
         let front = at.xz() + ahead(yaw) * GRIP_AHEAD;
         assert!(pull.to().xz().distance(front) < 1e-3, "{} not {front}", pull.to());
         assert!((pull.to().y - game.nav.ground(front).expect("ground")).abs() < 1e-3);
@@ -371,8 +402,12 @@ mod tests {
                 assert_eq!(game.flat[4], 0.0);
                 assert!(!game.standing().iter().any(|(seat, _)| *seat == 4), "nothing goes for them");
                 // Nor do they use anything meanwhile (a person's device's ask
-                // is refused as they are, `Ask::Use`).
-                game.outfits.kits[4] = Kit::default().holding(Utility::Grip, 1);
+                // is refused as they are, `Ask::Use`): not their other one.
+                let held = game.outfits.kit(4).held(Utility::Grip);
+                assert!(!used(&mut game), "carried, they use nothing");
+                assert_eq!(game.outfits.kit(4).held(Utility::Grip), held);
+                // And their teammate, where they stood, is not moved.
+                assert!(game.at[0].distance(at) < 1e-4 && !game.gripped(0));
             }
         }
         assert!((frames as f32 * DT - pull.secs).abs() < DT * 1.5, "{frames} frames for {} s", pull.secs);
@@ -388,16 +423,15 @@ mod tests {
         assert!(game.alive(4) && game.at[4].distance(pull.to()) < 12.0, "{}", game.at[4]);
     }
 
-    /// The whole checker's (2026-12-14): a computer's seat pulled walks on
+    /// The whole checker's (2026-12-14): a computer's seat carried walks on
     /// from where it is set down (`Squad::carried`), and is not left
     /// standing there.
     #[test]
-    fn a_computer_s_seat_pulled_walks_on_from_where_it_is_set_down() {
+    fn a_computer_s_seat_carried_walks_on_from_where_it_is_set_down() {
         let mut game = full_game();
         let far = middle(&game);
         game = ready(2, false, far);
-        let at = game.at[0];
-        assert!(game.use_black(0, at, Use::Grip));
+        assert!(used(&mut game));
         while game.gripped(4) {
             game.step(DT);
         }
@@ -417,14 +451,15 @@ mod tests {
     /// (2026-12-14): until then both flew the one body, and the slam came
     /// down where its slammer no longer was.
     #[test]
-    fn a_pull_ends_the_ground_slam_of_whoever_is_pulled_and_it_comes_down_on_nobody() {
+    fn a_pull_ends_the_ground_slam_of_whoever_is_carried_and_it_comes_down_on_nobody() {
         use crate::arena::black::slam;
         let mut game = full_game();
         let far = middle(&game);
         game = ready(1, false, far);
-        // Their teammate, the computer's, leaps on a Ground Slam out by the
-        // black stall.
-        game.outfits.kits[4] = Kit::default().holding(Utility::Slam, 1);
+        // Seat 4, the computer's, leaps on a Ground Slam out by the black
+        // stall, a Lifeline in hand too. (No device asks for one from the
+        // air of a slam, nor a brain: the server takes it all the same.)
+        game.outfits.kits[4] = Kit::default().holding(Utility::Slam, 1).holding(Utility::Grip, 1);
         assert!(game.use_black(4, far, Use::Slam { heading: 0.0, far: 5.0 }), "the leap");
         let (to, secs) = game
             .events
@@ -437,9 +472,9 @@ mod tests {
         assert!(game.slamming(4));
         game.step(DT);
         assert!(game.slamming(4), "in the air still");
-        // Pulled out of the air: the pull has them, and the slam is over.
-        let at = game.at[0];
-        assert!(game.use_black(0, at, Use::Grip), "the pull");
+        // Carried off out of the air: the pull has them, and the slam is
+        // over.
+        assert!(used(&mut game), "the pull");
         assert!(game.gripped(4) && !game.slamming(4));
         let [pull] = began(&game)[..] else {
             panic!("{:?}", game.events);
@@ -476,12 +511,13 @@ mod tests {
     /// finding 5, who saw a falling computer's player pull its teammate
     /// down after it): Hajun's "on solid land or bridge: not void".
     #[test]
-    fn a_grip_pressed_with_no_ground_by_whoever_presses_it_is_refused_nothing_spent_and_nobody_is_pulled_into_the_void() {
+    fn a_lifeline_with_no_ground_by_the_teammate_is_refused_nothing_spent_and_nobody_is_carried_into_the_void() {
         let mut game = full_game();
         let far = middle(&game);
         game = ready(1, false, far);
-        // Knocked off their island and falling, ten metres out past its
-        // rim and four under its top: nothing to stand on by them.
+        // Their teammate knocked off their island and falling, ten metres
+        // out past its rim and four under its top: nothing to stand on by
+        // them.
         let layout = game.layout();
         let island = layout.islands[0];
         let over = island + island.normalize() * (layout.island_radius + 10.0);
@@ -489,29 +525,32 @@ mod tests {
         let nav = &game.nav;
         assert_eq!(rules::landing(at, game.yaw[0], &|spot| rules::standing_on(nav, spot)), None, "void all round");
         game.at[0] = at;
-        assert!(!game.use_black(0, at, Use::Grip), "refused");
-        assert_eq!(game.outfits.kit(0).held(Utility::Grip), 1, "nothing spent");
-        assert!(!game.gripped(4) && began(&game).is_empty(), "nobody pulled");
-        assert!(game.at[4].distance(far) < 1e-4, "their teammate is where they were");
-        // Back on their island's edge, facing the void: beside them, on it.
+        assert!(!used(&mut game), "refused");
+        assert_eq!(game.outfits.kit(4).held(Utility::Grip), 1, "nothing spent");
+        assert!(!game.gripped(4) && !game.gripped(0) && began(&game).is_empty(), "nobody carried");
+        assert!(game.at[4].distance(far) < 1e-4, "they are where they were");
+        // The teammate back on their island's edge, facing the void:
+        // beside them, on it.
         let rim = island + island.normalize() * (layout.island_radius - 1.0);
         let floor = game.nav.ground(rim).expect("the island's rim");
         let at = Vec3::new(rim.x, floor, rim.y);
         game.at[0] = at;
         let out = island.normalize();
         game.yaw[0] = (-out.x).atan2(-out.y);
-        assert!(game.use_black(0, at, Use::Grip), "taken on ground");
+        assert!(used(&mut game), "taken, their teammate on ground");
         let [pull] = began(&game)[..] else {
             panic!("{:?}", game.events);
         };
         assert!(rules::standing_on(&game.nav, pull.to().xz()).is_some(), "onto ground: {}", pull.to());
+        assert!(pull.to().xz().distance(at.xz()) <= GRIP_NEAR + 1e-3, "by their teammate: {} by {at}", pull.to());
     }
 
     #[test]
-    fn the_computer_s_life_grip_pulls_its_teammate_a_person_out_of_their_fall_into_the_void_and_beside_it_where_there_is_nothing_in_front() {
+    fn a_person_whose_lifeline_s_wait_runs_out_as_they_fall_is_carried_out_of_the_void_to_beside_their_teammate_where_there_is_nothing_in_front() {
         let mut game = full_game();
         // Seat 0 the computer's, seat 4 a person, falling past the edge of
-        // their island 12 m down.
+        // their island 12 m down, whose device asks for their Lifeline
+        // there (its wait run out on the way down).
         game.put(0, Entity::from_bits(1), member(0, true), true);
         let island = game.layout().islands[0];
         let edge = island + island.normalize() * (game.layout().island_radius + 8.0);
@@ -521,7 +560,6 @@ mod tests {
             let mut ready = ready(1, true, falling);
             ready.put(0, Entity::from_bits(1), member(0, true), true);
             ready.stand(0);
-            ready.outfits.kits[0] = Kit::default().holding(Utility::Grip, 1);
             ready
         };
         assert!(game.brained(0) && !game.bot[4]);
@@ -537,16 +575,17 @@ mod tests {
         game.yaw[0] = (-out.x).atan2(-out.y);
         game.squad.stand(0, at, game.yaw[0], game.elapsed);
         game.events.clear();
-        // As `play_bot` hands on what a computer's brain orders.
-        assert!(game.use_black(0, at, Use::Grip));
+        // As a person's device's ask is handed on (`hear`).
+        assert!(game.use_black(4, falling, Use::Grip));
         let [pull] = began(&game)[..] else {
             panic!("{:?}", game.events);
         };
         let to = pull.to();
         assert!(rules::standing_on(&game.nav, to.xz()).is_some(), "on ground: {to}");
-        assert!(to.xz().distance(at.xz()) <= GRIP_NEAR + 1e-3 && to.xz().distance(at.xz()) > 0.5, "beside them: {to} by {at}");
+        assert!(to.xz().distance(at.xz()) <= GRIP_NEAR + 1e-3 && to.xz().distance(at.xz()) > 0.5, "beside their teammate: {to} by {at}");
+        assert_eq!((pull.by, pull.seat), (0, 4));
         // A person's device would say they hit the bottom: it is no death
-        // (`Ask::Respawn` is not heard while they are pulled).
+        // (`Ask::Respawn` is not heard while they are carried).
         assert!(game.gripped(4));
         let mut flown = 0;
         while game.gripped(4) {
@@ -561,7 +600,7 @@ mod tests {
             assert!(flown < 100);
         }
         assert!(game.alive(4) && game.at[4].distance(to) < 1e-4);
-        assert_eq!(game.outfits.kit(0).held(Utility::Grip), 0);
+        assert_eq!(game.outfits.kit(4).held(Utility::Grip), 0);
         // Down, they are hurt as anyone again.
         let health = game.health[4];
         game.hurt_by(4, 1, 10.0, Weapon::Fists);
@@ -569,54 +608,51 @@ mod tests {
     }
 
     #[test]
-    fn a_grip_is_refused_and_nothing_spent_while_the_teammate_is_dead_out_gone_or_being_pulled_or_the_one_who_presses_it_is() {
+    fn a_lifeline_is_refused_and_nothing_spent_while_the_teammate_is_dead_out_gone_or_being_carried_or_the_one_who_uses_it_is() {
         let mut game = full_game();
         let far = middle(&game);
         let refused = |game: &mut Game, why: &str| {
-            let at = game.at[0];
             game.events.clear();
-            assert!(!game.use_black(0, at, Use::Grip), "{why}");
-            assert_eq!(game.outfits.kit(0).held(Utility::Grip), 2, "{why}: nothing spent");
+            assert!(!used(game), "{why}");
+            assert_eq!(game.outfits.kit(4).held(Utility::Grip), 2, "{why}: nothing spent");
             assert!(began(game).is_empty(), "{why}");
         };
-        // Dead (coming back).
+        // Their teammate dead (coming back).
         game = ready(2, false, far);
-        game.die(4);
+        game.die(0);
         refused(&mut game, "dead");
         // Out, their anchor broken.
         game = ready(2, false, far);
-        game.out[4] = true;
+        game.out[0] = true;
         refused(&mut game, "out");
         // Gone from the game, and a seat nobody is in.
         game = ready(2, false, far);
-        game.gone[4] = true;
+        game.gone[0] = true;
         refused(&mut game, "gone");
         game = ready(2, false, far);
-        game.vacant[4] = true;
+        game.vacant[0] = true;
         refused(&mut game, "vacant");
-        // Being pulled already: by their teammate's other grip, and the one
-        // who would press it being pulled by theirs.
+        // Being carried already, by their other one; and their teammate's
+        // refused while they are on their way to that teammate.
         game = ready(2, false, far);
-        let at = game.at[0];
-        assert!(game.use_black(0, at, Use::Grip));
-        game.outfits.kits[0] = Kit::default().holding(Utility::Grip, 2);
-        refused(&mut game, "being pulled already");
-        game.outfits.kits[4] = Kit::default().holding(Utility::Grip, 1);
-        let mate = game.at[4];
+        assert!(used(&mut game));
+        game.outfits.kits[4] = Kit::default().holding(Utility::Grip, 2);
+        refused(&mut game, "being carried already");
+        game.outfits.kits[0] = Kit::default().holding(Utility::Grip, 1);
+        let mate = game.at[0];
         game.events.clear();
-        assert!(!game.use_black(4, mate, Use::Grip), "being pulled, they pull nobody");
-        assert_eq!(game.outfits.kit(4).held(Utility::Grip), 1);
+        assert!(!game.use_black(0, mate, Use::Grip), "their teammate on the way to them, they go nowhere");
+        assert_eq!(game.outfits.kit(0).held(Utility::Grip), 1);
         // Lying flat, or with none, the frame's refusals (`use_black`).
         game = ready(2, false, far);
-        game.flat[0] = 1.0;
+        game.flat[4] = 1.0;
         refused(&mut game, "flat");
         game = ready(0, false, far);
-        let at = game.at[0];
-        assert!(!game.use_black(0, at, Use::Grip), "none held");
+        assert!(!used(&mut game), "none held");
     }
 
     #[test]
-    fn a_trap_lets_go_of_whoever_is_pulled_and_none_takes_them_on_the_way_and_lying_goes_on_where_they_land() {
+    fn a_trap_lets_go_of_whoever_is_carried_and_none_takes_them_on_the_way() {
         let mut game = full_game();
         let far = middle(&game);
         game = ready(1, false, far);
@@ -633,21 +669,20 @@ mod tests {
             game.snare(DT);
         }
         assert!(game.snares.hold(4).is_some(), "held");
-        // Asleep too.
+        // Held, they use what they hold (the Lifeline is a way out of a
+        // trap for whoever is left alone for its wait: mine). Asleep or
+        // flat they use nothing, the frame's.
         assert!(game.lay_down(4, Down::Asleep, 3.0));
-        let at = game.at[0];
-        assert!(game.use_black(0, at, Use::Grip));
+        assert!(!used(&mut game), "asleep, nothing is used");
+        game.flat[4] = 0.0;
+        assert!(game.down(4).is_none() && game.snares.hold(4).is_some(), "awake, and held still");
+        assert!(used(&mut game));
         assert!(game.snares.hold(4).is_none(), "let go of as the pull began");
         let to = began(&game)[0].to();
-        let flat = game.flat[4];
-        let mut frames = 0;
         while game.gripped(4) {
             game.step(DT);
             assert!(game.snares.hold(4).is_none(), "no trap takes them on the way");
-            frames += 1;
         }
-        assert_eq!(game.down(4), Some(Down::Asleep), "asleep where they land");
-        assert!((game.flat[4] - (flat - frames as f32 * DT)).abs() < 0.05, "its time running: {} of {flat}", game.flat[4]);
         assert!(game.at[4].distance(to) < 0.5, "{} by {to}", game.at[4]);
     }
 
@@ -656,8 +691,7 @@ mod tests {
         let mut game = full_game();
         let far = middle(&game);
         game = ready(2, true, far);
-        let at = game.at[0];
-        assert!(game.use_black(0, at, Use::Grip));
+        assert!(used(&mut game));
         for _ in 0..5 {
             game.step(DT);
         }
@@ -668,17 +702,16 @@ mod tests {
         assert!(game.at[4].distance(there) < 1e-4);
         // A pull over leaves nothing behind: the next one begins afresh.
         game.present[4] = true;
-        let at = game.at[0];
-        assert!(game.use_black(0, at, Use::Grip));
+        assert!(used(&mut game));
         while game.gripped(4) {
             game.step(DT);
         }
         assert!(game.black.grip.pulls.is_empty());
-        // The one who pulled dying meanwhile stops nothing (mine).
-        game.outfits.kits[0] = Kit::default().holding(Utility::Grip, 1);
+        // The teammate they are on their way to dying meanwhile stops
+        // nothing (mine): they come down where the teammate stood.
+        game.outfits.kits[4] = Kit::default().holding(Utility::Grip, 1);
         game.at[4] = far;
-        let at = game.at[0];
-        assert!(game.use_black(0, at, Use::Grip));
+        assert!(used(&mut game));
         game.die(0);
         while game.gripped(4) {
             game.step(DT);
@@ -694,8 +727,7 @@ mod tests {
         for person in [true, false] {
             let far = middle(&full_game());
             let mut game = ready(1, person, far);
-            let at = game.at[0];
-            assert!(game.use_black(0, at, Use::Grip));
+            assert!(used(&mut game));
             let to = began(&game)[0].to();
             for _ in 0..5 {
                 game.step(DT);
@@ -715,13 +747,14 @@ mod tests {
         }
     }
 
-    /// Online, whole: seat 0's device asks it (`Ask::Use`); seat 4's, their
-    /// teammate's, is put back where the server has them and told the
-    /// pull, and so is everyone else's in the game; the server moves their
-    /// body for the room meanwhile, and a fall their device says they took
-    /// is heard as none; down, their body stands still where it was to.
+    /// Online, whole: seat 4's device asks it (`Ask::Use`, its wait run
+    /// out); it is put back where the server has them and told the pull,
+    /// and so is everyone else's in the game, their teammate's too; the
+    /// server moves their body for the room meanwhile, and a fall their
+    /// device says they took is heard as none; down, their body stands
+    /// still where it was to, in front of their teammate.
     #[test]
-    fn online_the_room_is_told_the_pull_and_the_one_pulled_is_put_back_and_moved_by_the_server_until_down() {
+    fn online_the_room_is_told_the_pull_and_the_one_carried_is_put_back_and_moved_by_the_server_until_down() {
         let mut world = World::new();
         world.insert_resource(Time::<()>::default());
         world.init_resource::<ServerTick>();
@@ -808,7 +841,7 @@ mod tests {
         frame(&mut world);
         told(&mut world);
         let arrival = world.get::<Body>(bodies[4]).expect("their body").arrival;
-        ask(&mut world, 0, Ask::Use(Use::Grip));
+        ask(&mut world, 4, Ask::Use(Use::Grip));
         frame(&mut world);
         let said = told(&mut world);
         let pull = said
@@ -818,8 +851,9 @@ mod tests {
                 _ => None,
             })
             .expect("told");
-        assert_eq!((pull.by, pull.seat), (0, 4));
+        assert_eq!((pull.by, pull.seat), (0, 4), "whoever asked is carried, to their teammate");
         assert!(pull.from().distance(far) < 0.02, "{} from {far}", pull.from());
+        assert!(pull.to().xz().distance(world.resource::<Arenas>().games[&5].at[0].xz()) < GRIP_NEAR + 1e-3, "by their teammate: {}", pull.to());
         for seat in people {
             assert!(said.iter().any(|(device, tell)| *device == devices[&seat] && matches!(tell, Tell::Grip(told) if *told == pull)), "seat {seat}'s device: {said:?}");
         }

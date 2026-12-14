@@ -3775,7 +3775,8 @@ impl Squad {
 
     /// The bot in `seat` has been carried to `at` by something that is not
     /// its own legs, its brain not stepped meanwhile (since 2026-12-13: its
-    /// teammate's Life Grip, `bridge_wars::black::grip`, and its own Ground
+    /// teammate's Life Grip, `bridge_wars::black::grip`, since 2026-12-15
+    /// its own Lifeline, which carries it to its teammate, and its own Ground
     /// Slam, `bridge_wars::black::slam::Leap`, whose host puts it there
     /// each frame it is in the air and once more where it comes down): it
     /// stands there, facing `yaw`, nothing carrying it on, a jump or a
@@ -6789,6 +6790,10 @@ impl Squad {
                 self.dice.around(40.0, 90.0)
             };
             bot.marooned = Some(now + patience);
+        } else if bot.drinking.is_some_and(|(_, potion)| potion.waited()) {
+            // (Waiting to be carried off to its teammate by its Lifeline,
+            // since 2026-12-15: neither a jump nor a step off the edge
+            // meanwhile.)
         } else if bot.marooned.is_some_and(|until| now >= until)
             && bot.steps_off.is_none()
             && bot.leaping.is_none()
@@ -7652,7 +7657,13 @@ impl Squad {
         // drunk.
         let mut pace = RUN_SPEED;
         if let Some((until, potion)) = bot.drinking {
-            if now >= until {
+            if now >= until && potion.waited() {
+                // What is waited for as a drink is (the Lifeline, since
+                // 2026-12-15) is asked for as its wait runs out
+                // (`black::lifeline_due`), not drunk.
+                bot.drinking = None;
+                self.lifeline_due(bot, view, order);
+            } else if now >= until {
                 bot.drinking = None;
                 bot.drank_at = now;
                 // The one it put to its mouth, of however many kinds it
@@ -7680,7 +7691,9 @@ impl Squad {
         // Not in the frame one has just been drunk: it is on its button
         // still, as this frame sees its kit, and for want of this a bot
         // put the same potion to its mouth a second time, for nothing.
-        if bot.drinking.is_none() && order.drink.is_none() && bot.body.free(nav) {
+        // (Nor in the frame it asks to be carried off by its Lifeline,
+        // since 2026-12-15: it would be drunk in the air.)
+        if bot.drinking.is_none() && order.drink.is_none() && order.black.is_none() && bot.body.free(nav) {
             let nearest = view
                 .seats
                 .iter()

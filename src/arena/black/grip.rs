@@ -1,3 +1,11 @@
+//! **The Lifeline** in a game this device runs, offline (since 2026-12-15;
+//! Hajun: "instead of making ur teammate teleport to you, you teleport to
+//! your teammate"): all of what is below with the two of them the other
+//! way round (`rules::carried`, `rules::LIFELINE`), whoever uses it the
+//! one flown, to by where their teammate stands, and refused with no
+//! ground by the teammate. It comes here when its wait has run out
+//! (yours `utility::drink`'s, a computer's player's its brain's).
+//!
 //! A Life Grip in a game this device runs, offline (since 2026-12-13;
 //! the frame `bmcore`'s), as the server does it online
 //! (`server/src/arena/black/grip.rs`): its rules are
@@ -35,9 +43,10 @@ pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, (used, landed));
 }
 
-/// Each Life Grip used, by whoever is in `seat` with their feet at `at`, in
-/// this device's own game: their teammate pulled to in front of them, or
-/// beside them, and it spent; or, refused, nothing.
+/// Each Lifeline used, by whoever is in `seat` with their feet at `at`, in
+/// this device's own game: they carried to in front of their teammate, or
+/// beside them, and it spent (as the Life Grip, until 2026-12-15, the
+/// teammate to them: `rules::carried`); or, refused, nothing.
 #[allow(clippy::type_complexity)]
 fn used(
     mut used: MessageReader<BlackUsed>,
@@ -74,31 +83,41 @@ fn used(
             continue;
         };
         if by_dead || by_flat || by_flying || dead || flying || game.out[mate] {
-            debug!("seat {seat}'s Life Grip refused: seat {mate} is not to be pulled");
+            debug!("seat {seat}'s Lifeline refused: seat {mate} is not to be come to");
             continue;
         }
         let Some(brains) = game.brains.as_deref() else {
             continue;
         };
-        // Nowhere by them to put anyone down: refused, nothing spent, as
-        // the server refuses it (`rules::landing`).
+        // Who is carried, and to whom: whoever used it to their teammate
+        // (since 2026-12-15), each where their body stands, facing as it
+        // faces.
+        let (flier, host) = rules::carried(seat, mate);
+        let stood = |who: usize| if who == seat { (at, yaw_of(by.rotation)) } else { (them.translation, yaw_of(them.rotation)) };
+        // Nowhere by the one they come to to put anyone down: refused,
+        // nothing spent, as the server refuses it (`rules::landing`).
         let nav = &brains.nav;
-        let Some(to) = rules::landing(at, yaw_of(by.rotation), &|spot| rules::standing_on(nav, spot)) else {
-            debug!("seat {seat}'s Life Grip refused: no ground by them for seat {mate}");
+        let (host_at, host_yaw) = stood(host);
+        let Some(to) = rules::landing(host_at, host_yaw, &|spot| rules::standing_on(nav, spot)) else {
+            debug!("seat {seat}'s Lifeline refused: no ground by seat {host} for seat {flier}");
             continue;
         };
-        let pull = Pull::new(seat, mate, them.translation, to);
+        let pull = Pull::new(host, flier, stood(flier).0, to);
         if !game.outfits.spend(seat, Utility::Grip) {
             continue;
         }
-        if game.snares.release(mate) {
-            debug!("seat {mate} is out of the trap, pulled");
+        if game.snares.release(flier) {
+            debug!("seat {flier} is out of the trap, carried");
         }
-        game.snares.moved(mate);
-        if let Some((.., Some(mut health))) = bodies.iter_mut().find(|(_, venue, at, ..)| venue.is_arena() && at.0 == mate) {
+        game.snares.moved(flier);
+        if let Some((.., Some(mut health))) = bodies.iter_mut().find(|(_, venue, at, ..)| venue.is_arena() && at.0 == flier) {
             health.spare(true);
         }
-        info!("seat {seat} gripped seat {mate}, {:.1} m to {to:.1} in {:.2} s", pull.from().distance(to), pull.secs);
+        info!(
+            "seat {seat} used the Lifeline: seat {flier} carried to seat {host}, {:.1} m to {to:.1} in {:.2} s",
+            pull.from().distance(to),
+            pull.secs
+        );
         seen.write(Seen(pull));
     }
 }

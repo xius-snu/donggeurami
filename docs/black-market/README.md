@@ -26,6 +26,15 @@ Knight, a Graveyard's zombies and an RC car do not cross lava, the computer's pl
 take no notice of a walker across it, and on every map one that has run from a parked RC
 car waits it out.
 
+**Since 2026-12-15 the Life Grip is the Lifeline, and it is you who go** (Hajun: "instead
+of making ur teammate teleport to you, you teleport to your teammate, after a shrinking
+timer effect like the potion effect"; protocol 39, APK 97): pressed, it is waited for as a
+potion is drunk, 1.6 s at half pace, put down by a hit or a press elsewhere with nothing
+spent, and then you are carried to in front of your teammate as your teammate was to you;
+the computer's players use it the other way round too. `grip.md`, at its top, has all of
+it. Wherever this file and the ones beside it say the Life Grip pulls your teammate to
+you, that is how it was until then, and how it is with `grip::LIFELINE` off.
+
 This file is the account of the whole of it. Each part has its own file here, written by
 whoever built it and added to by whoever checked it:
 
@@ -106,7 +115,7 @@ on the five buttons; what is aimed has the four ticks on its button's rim.
 | Knight | 3 | 1 | a copy of you, "{name}'s Knight", 80 health and a Silver Sword, for 60 s |
 | Giant Potion | 2 | 1 | 10 s twice the size: knocks twice as far, knocked half as far, 50 more health, 0.8 of the pace |
 | Lucky Box (not sold since 2026-12-14) | 2 | one to a button | opens into one of the other eight, sold that game or not |
-| Life Grip | 1 | 2 | pulls your teammate through the air to in front of you |
+| Lifeline (the Life Grip until 2026-12-15) | 1 | 2 | waited for as a potion is drunk, then carries you through the air to in front of your teammate (until then: pressed, it pulled your teammate to in front of you) |
 
 **What they share** (`bmhooks.md`): a body that is nobody's seat and has health is a
 *unit* (a Knight, a Graveyard's zombie, in code a ghoul, an RC car), kept by

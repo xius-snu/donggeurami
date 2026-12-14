@@ -183,7 +183,7 @@ pub(crate) struct Black {
     pub giant: BlackGiant,
     // Lucky Box.
     pub lucky: BlackLucky,
-    // Life Grip.
+    // Lifeline (the Life Grip until 2026-12-15).
     pub grip: BlackGrip,
 }
 
@@ -368,7 +368,8 @@ pub(crate) struct BlackLucky {
     pub picture: Color,
 }
 
-/// The Life Grip's: its name, its card's line, and its picture's colour.
+/// The Lifeline's (the Life Grip's until 2026-12-15): its name, its card's
+/// line, and its picture's colour.
 /// The `grip` lane's to add to.
 #[derive(Deserialize, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]

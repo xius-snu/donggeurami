@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+000000000000000000000. Later on 2026-12-15 the Black Market's Life Grip is the Lifeline: pressed, it is waited for as a potion is drunk, and then carries you to your teammate, where it pulled your teammate to you; the computer's players use it so too
 00000000000000000000. On 2026-12-15 the computer's players, hurt, get away over the jumps on their way home, and with no way home fight whoever is on them rather than stand still, which on the volcano they did for ten seconds and more
 0000000000000000000. In the night of 2026-12-14 to 15 every game is on one of three maps, Hajun's third among them, a volcano, and the computer's players play it by leanings and jumps of its own; its lava kills as the void does; and on every map one that has run from a parked RC car waits it out
 000000000000000000. On the evening of 2026-12-14 the computer's players go for amethyst more and are about the middle of the town's map, spend what they hold, buy at the Black Market and use each of its eight things as Hajun said, keep their dynamite for someone on a long bridge, stand their sentries by their anchor and lay their traps on the bridge in; and the Lucky Box is not sold
@@ -95,6 +96,48 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **Later on 2026-12-15 the Black Market's Life Grip is the Lifeline:
+  pressed, it is waited for as a potion is drunk, and then carries you
+  to your teammate, where it pulled your teammate to you; the computer's
+  players use it so too** (Hajun, on the night of 2026-12-14: "also i
+  kinda wanna change life grip so that instead of making ur teammate
+  teleport to you, you teleport to your teammate, after a shrinking timer
+  effect like the potion effect. i guess then i would need to change the
+  item name a bit too so it makes more sense."). Protocol 39 (what is
+  sent is as it was and means the other body, so an app from before is
+  told to update), `versionCode` 97. **The whole account is at the top of
+  `docs/black-market/grip.md`**; in short: a press begins the potion's
+  own wait, 1.6 s counted in front of you with the ring shrinking to
+  your feet, at half pace, put down with nothing spent by a hit, a press
+  anywhere else, or your teammate dying; left to run out, you are
+  carried through the air and everything in the way to 1.5 m in front
+  of your teammate, or beside them, on ground or a bridge, as your
+  teammate was carried to you, with the same ribbon and bubble; refused,
+  nothing spent, with your teammate dead or out or nothing to stand on
+  by them. The name and the card's line ("Lifeline", "Join teammate",
+  in `assets/ui.ron`) are mine and his to change; behind one switch,
+  `bridge_wars::black::grip::LIFELINE`, off the Life Grip as it was. The
+  computer's players wait as people do, a blow spilling it, and go to
+  their teammate's fight, home to one who defends, or onto the island
+  one raids (his three cases for the Life Grip, from the other of the
+  two), and of mine out of a trap, away when hurt, from where they have
+  no way home, and now and then a poor player's for nothing; each
+  behind a switch (`bots/black/summons.rs`, `LIFELINE_*`). By whole
+  games of the computer alone, a hundred a map: over at 778 s on the
+  town's, 804 on Mars and 816 on the volcano, as before, none drawn,
+  nobody getting nowhere; it was used in 36, 28 and 32 of the 42, 41 and
+  42 games in which one of them came by it, two times in three to a
+  teammate's fight. Checked: roundtown_net's 602 tests, the server's 336
+  with each map's eight fixed games and no bar moved, the game's 814,
+  the iPhone's type-check, and hidden, the desktop build with the
+  scripted driver (never committed): offline the wait, the flight near
+  and across the map, every way it is put down; and two copies against
+  a server on this PC, one carried 124 m to the other. Not checked: a
+  phone, anyone playing with it, a finger put down elsewhere on a touch
+  screen. It gets you out of a fall only if its wait runs out before
+  you are dead: 1.65 s from an island's top, some 2 s after a blow that
+  lifts you; he has not said whether it should. The server does not ask
+  whether the wait was waited, as it does not of a potion.
 - **On 2026-12-15 the computer's players, hurt, get away over the jumps
   on their way home, and with no way home fight whoever is on them
   rather than stand still, which on the volcano they did for ten seconds

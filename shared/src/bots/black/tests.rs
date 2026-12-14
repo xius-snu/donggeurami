@@ -873,7 +873,10 @@ fn a_giant_potion_is_drunk_going_in_and_not_alone() {
 /// A Life Grip is for a teammate falling, as fast as the bot is; for one
 /// lying flat with another team on them; never with no ground in front of
 /// the bot to put them on, and never to where more of the other teams
-/// stand than where they are.
+/// stand than where they are. (Not played since 2026-12-15, when it
+/// became the Lifeline, `grip::LIFELINE`: what it did is kept behind that,
+/// and this with it; the Lifeline's own are below and in
+/// `tests/summons.rs`.)
 #[test]
 fn a_grip_saves_a_teammate_and_never_pulls_them_into_worse() {
     let grips = |seed: u64, competence: f32, yaw: f32, fix: &dyn Fn(&mut Scene), secs: f32| -> Option<f32> {
@@ -917,6 +920,78 @@ fn a_grip_saves_a_teammate_and_never_pulls_them_into_worse() {
         scene.stand(MATE, Vec2::new(-6.0, 0.0));
     };
     assert!(times(40, |seed| grips(seed, 0.0, inland, &fine, 10.0)).is_empty(), "a grip for nothing");
+}
+
+/// A whole game's frames for a bot with a Lifeline on its button, its
+/// teammate 40 m off with someone of another team's on them: when its
+/// wait began, when it asked to be carried, and whether it was at its
+/// mouth, at half its pace, every frame between; with a blow `hit`
+/// seconds into the wait, if any.
+fn lifeline_played(seed: u64, hit: Option<f32>) -> (Option<f32>, Option<f32>, bool, Squad) {
+    let mut squad = Squad::new(seed, Skill::MODERATE, ArenaMap::Town);
+    squad.seat(SEAT, Vec3::new(22.0, 0.25, 0.0), 0.0);
+    let mut scene = Scene::new(land(34.0, Region::Middle));
+    scene.stand(MATE, Vec2::new(-22.0, 0.0));
+    scene.stand(0, Vec2::new(-19.0, 2.0));
+    scene.give(SEAT, Utility::Grip, 1);
+    scene.outfits.stock = Some([Utility::Grip, Utility::Dart, Utility::Emp, Utility::Knight]);
+    let (mut began, mut asked, mut waited) = (None, None, true);
+    let mut health = 1.0;
+    within(&mut scene, 14.0, |scene| -> Option<()> {
+        let body = squad.bot(SEAT).expect("seated").body;
+        if let (Some(began), Some(hit)) = (began, hit)
+            && scene.now >= began + hit
+        {
+            health = 0.8;
+        }
+        scene.seen[SEAT] = Seen { at: body.at, alive: true, in_play: true, health, ..Seen::default() };
+        let order = squad.step(SEAT, &scene.view(), FRAME);
+        let waiting = squad.bot(SEAT).expect("seated").drinking.is_some_and(|(_, potion)| potion == Utility::Grip);
+        if waiting && began.is_none() {
+            began = Some(scene.now);
+        }
+        // (From the frame after the one it began in: it is put to its
+        // mouth after that frame's pace was settled, as a potion is.)
+        if began.is_some_and(|began| scene.now > began + 0.5 * FRAME) && asked.is_none() && waiting {
+            waited &= order.drinking && order.drink.is_none();
+        }
+        if order.black == Some(Use::Grip) && asked.is_none() {
+            asked = Some(scene.now);
+        }
+        // (Carried off, as the game would have it: nothing more to see.)
+        asked.map(|_| ())
+    });
+    (began, asked, waited, squad)
+}
+
+/// The Lifeline is waited for as a potion is drunk (since 2026-12-15,
+/// Hajun: "after a shrinking timer effect like the potion effect"): a
+/// bot that means to be carried to its teammate has it at its mouth for
+/// the potion's 1.6 s, at half its pace, and asks as that runs out, not a
+/// frame before; and a blow meanwhile spills it, nothing asked and the
+/// thing still its own.
+#[test]
+fn a_lifeline_is_waited_for_as_a_potion_is_drunk_and_a_blow_spills_it() {
+    let mut waits = Vec::new();
+    for seed in 0..24 {
+        let (began, asked, waited, squad) = lifeline_played(seed, None);
+        let Some(began) = began else {
+            continue;
+        };
+        let asked = asked.unwrap_or_else(|| panic!("seed {seed}: a wait begun at {began} and never asked for"));
+        assert!((asked - began - DRINK_SECS).abs() < 2.5 * FRAME, "seed {seed}: asked {} s after its wait began", asked - began);
+        assert!(waited, "seed {seed}: not at its mouth the whole of the wait");
+        assert_eq!(squad.black_tally().asked[place(Utility::Grip)], 1, "seed {seed}");
+        assert_eq!((squad.summons_tally().waits, squad.summons_tally().spilt), (1, 0), "seed {seed}");
+        waits.push(began - 100.0);
+        // The same game with a blow half a second into the wait.
+        let (again, asked, _, squad) = lifeline_played(seed, Some(0.5));
+        assert_eq!(again, Some(began), "seed {seed}: the same game");
+        assert!(asked.is_none_or(|asked| asked > began + DRINK_SECS + 1.0), "seed {seed}: asked for at {asked:?}, its wait spilt at {}", began + 0.5);
+        assert!(squad.summons_tally().spilt >= 1, "seed {seed}: a blow and nothing spilt");
+    }
+    assert!(waits.len() >= 16, "a wait begun in {} of 24", waits.len());
+    assert!(spread(&waits, 1.0), "each in its own time: {waits:?}");
 }
 
 /// An RC car is sent off from where nobody is near at people a way off,

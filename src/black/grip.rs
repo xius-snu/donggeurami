@@ -1,3 +1,13 @@
+//! **The Lifeline** as this device flies and draws it (since 2026-12-15;
+//! Hajun: "instead of making ur teammate teleport to you, you teleport to
+//! your teammate, after a shrinking timer effect like the potion effect").
+//! All of what is below holds with the two of them the other way round:
+//! a pull's `seat` is whoever is carried, since then whoever used it, and
+//! its `by` the teammate they come to, so the body flown is the one that
+//! asked, the bubble is round them and the ribbon runs from their teammate
+//! to them. What is new here is [`Reach`]: whether there is anyone for
+//! yours to carry you to, which its button's wait asks (`utility`).
+//!
 //! A Life Grip as this device flies and draws it (since 2026-12-13; Hajun's
 //! sheet: "it pulls your teammate through the air wherever they are to in
 //! front of you ... no collision ... pull shouldnt be instant, but like
@@ -28,7 +38,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy_replicon::prelude::Remote;
-use roundtown_net::bridge_wars::black::grip::Pull;
+use roundtown_net::bridge_wars::black::grip::{Pull, teammate};
 use roundtown_net::{Member, Tell, Venue, arena_team};
 
 use crate::arena::{Fighting, InArena, Resources};
@@ -139,6 +149,15 @@ struct Shapes {
     rim: Handle<Mesh>,
 }
 
+/// Whether there is anyone for your Lifeline to carry you to, as this
+/// device sees it ([`reach`]): your teammate's body in the fight, not dead
+/// (out for good is dead here too). Its button's wait is not begun
+/// without, and is put down as they go (`utility::buttons`, `drink`):
+/// the host would refuse it at the wait's end all the same, nothing
+/// spent. Mine.
+#[derive(Resource, Default, PartialEq, Eq, Clone, Copy, Debug)]
+pub(crate) struct Reach(pub(crate) bool);
+
 /// The metres of bridge you had while you were last alive: online, a fall
 /// counted dead here an instant before the server's word that you were
 /// pulled out of it ([`start`]) gives them back.
@@ -149,7 +168,9 @@ pub(crate) fn plugin(app: &mut App) {
     app.add_message::<Seen>()
         .add_message::<CameDown>()
         .init_resource::<Kept>()
+        .init_resource::<Reach>()
         .add_systems(Startup, make)
+        .add_systems(Update, reach.before(crate::arena::ArenaSystems))
         .add_systems(
             Update,
             (keep, hear, start, fly, draw_ribbons, draw_bubbles)
@@ -215,6 +236,27 @@ fn body_of(
         .map(|(body, ..)| body)
 }
 
+/// Says whether your Lifeline has anyone to carry you to ([`Reach`]),
+/// while a fight of Bridge Wars is on that is yours to play: written only
+/// as it changes.
+#[allow(clippy::type_complexity)]
+fn reach(
+    fighting: Res<Fighting>,
+    bodies: Query<(Entity, &Transform, &Venue, Option<&Seat>, Option<&Member>, Has<Player>, Has<Remote>, &InheritedVisibility), With<WalkCycle>>,
+    dead: Query<(), With<Dead>>,
+    mut reach: ResMut<Reach>,
+) {
+    let open = fighting.playing
+        && !fighting.watched
+        && fighting.venue.is_some_and(|venue| venue.is_arena())
+        && fighting
+            .seat
+            .and_then(|seat| teammate(usize::from(seat)))
+            .and_then(|mate| body_of(mate, &fighting, &bodies))
+            .is_some_and(|body| !dead.contains(body));
+    reach.set_if_neq(Reach(open));
+}
+
 /// Each pull seen: its ribbon and bubble drawn on every device, and the
 /// one pulled flown here if this device moves their body: yours online,
 /// put back on its feet if a fall had counted you dead here an instant
@@ -241,7 +283,7 @@ fn start(
     };
     for &Seen(pull) in seen.read() {
         let seat = usize::from(pull.seat);
-        info!("seat {} pulls seat {seat} with a Life Grip, {:.1} s", pull.by, pull.secs);
+        info!("seat {seat} is carried to seat {}, {:.1} s", pull.by, pull.secs);
         if let Some(shapes) = shapes.as_deref() {
             draw(&mut commands, shapes, &mut meshes, &mut materials, pull, venue);
         }

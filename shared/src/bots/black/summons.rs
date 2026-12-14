@@ -31,6 +31,17 @@
 //! by who the bot is and how well it plays, thrown against each frame, as
 //! everything of the Black Market's is (`black.rs`'s head): the same moment
 //! taken sooner by one, later by another, now and then not at all.
+//!
+//! **Since 2026-12-15 the Life Grip is the Lifeline** (Hajun: "instead of
+//! making ur teammate teleport to you, you teleport to your teammate, after
+//! a shrinking timer effect like the potion effect";
+//! `bridge_wars::black::grip::LIFELINE`), and his three cases for it are
+//! the same three seen from the other of the two: it goes **to its
+//! teammate's fight**, **home to its teammate who defends there**, and
+//! **onto the raid its teammate is on** ([`Squad::lifeline`]), each after
+//! the potion's wait, which a blow spills; and, mine, out of a trap, away
+//! hurt, and off somewhere with no way home ([`LIFELINE_CASES`]). The
+//! Life Grip's own cases stay behind that switch.
 
 #[allow(unused_imports)]
 use super::super::*;
@@ -71,6 +82,22 @@ pub const KNIGHT_CASES: [&str; 6] = ["on a raid", "in a fight", "at home with a 
 /// an invader; to a raid it is going in on; and a slip, a teammate in no
 /// trouble and nothing for them to do.
 pub const GRIP_CASES: [&str; 7] = ["falling", "in trouble", "on the road", "to its fight", "home to defend", "to a raid", "a slip"];
+/// Why a bot had its Lifeline carry it to its teammate (since 2026-12-15,
+/// [`Counts::grip`] with `grip::LIFELINE` on, as many as the Life Grip's
+/// and three of them his three for that, turned round): held by a trap,
+/// out of it; hurt with someone about and nobody by its teammate, away;
+/// with no way home from where it is; to its teammate's fight; home, its
+/// teammate there with an invader; onto the raid its teammate is on; and
+/// a slip, a teammate with nothing going on by them.
+pub const LIFELINE_CASES: [&str; 7] = ["out of a trap", "away, hurt", "no way home", "to their fight", "home to defend", "to their raid", "a slip"];
+/// Which of [`LIFELINE_CASES`] each is.
+pub(super) const OUT_OF_A_TRAP: usize = 0;
+pub(super) const AWAY_HURT: usize = 1;
+pub(super) const NO_WAY_HOME: usize = 2;
+pub(super) const TO_THEIR_FIGHT: usize = 3;
+pub(super) const HOME_TO_DEFEND: usize = 4;
+pub(super) const TO_THEIR_RAID: usize = 5;
+pub(super) const A_SLIP: usize = 6;
 
 /// Whether each of his cases of 2026-12-14 is on (each one's own switch;
 /// off, that case is as it was before that day, or not there):
@@ -107,6 +134,20 @@ pub(super) const KNIGHT_NOT_WASTED: bool = true;
 pub(super) const GRIP_TO_ITS_FIGHT: bool = true;
 pub(super) const GRIP_HOME: bool = true;
 pub(super) const GRIP_TO_A_RAID: bool = true;
+/// * and the Lifeline (since 2026-12-15), each of its cases behind a
+///   switch of its own: his three turned round (to its teammate's fight,
+///   home to its teammate who defends, onto its teammate's raid), and
+///   mine: out of a trap that holds it, away hurt to a teammate with
+///   nobody by them, and to its teammate from somewhere with no way home;
+///   and whether, set down by one for a fight or a raid, it stays for that
+///   a while ([`Squad::summons_offers`]).
+pub(super) const LIFELINE_TO_THEIR_FIGHT: bool = true;
+pub(super) const LIFELINE_HOME: bool = true;
+pub(super) const LIFELINE_TO_THEIR_RAID: bool = true;
+pub(super) const LIFELINE_OUT_OF_A_TRAP: bool = true;
+pub(super) const LIFELINE_AWAY_HURT: bool = true;
+pub(super) const LIFELINE_NO_WAY_HOME: bool = true;
+pub(super) const LIFELINE_STAYS: bool = true;
 
 /// How much further than its ring the nearest of their sentries and
 /// their anchor's laser may be, in metres, for a bot coming up to an
@@ -188,6 +229,37 @@ pub(super) const GRIP_KEEN: [f32; 3] = [0.8, 2.0, 1.6];
 /// For how long after it pulls them to a raid is the time, in seconds,
 /// past the moment thrown ([`GRIP_RAID_AFTER`]). Mine.
 pub(super) const GRIP_RAID_FOR: f32 = 12.0;
+/// How readily, so often a second at the most, a bot begins its
+/// Lifeline's wait held by a trap, hurt with someone about, and with no
+/// way home ([`Squad::lifeline`]'s three of mine), before how well it
+/// reads a game leans each; his three go by the Life Grip's
+/// ([`GRIP_KEEN`]), and so do how far off its teammate must be and how
+/// whole it must be itself ([`Numbers::grip_far`], `grip_hale`: thrown a
+/// life). Mine.
+pub(super) const LIFELINE_KEEN: [f32; 3] = [1.5, 1.2, 1.2];
+/// How much the readier it goes to its teammate's fight when they are in
+/// trouble in it: lying flat, held by a trap, or hurt. Mine.
+pub(super) const LIFELINE_TROUBLE: f32 = 1.6;
+/// How readily, a second, the poorest player has its Lifeline carry it to
+/// a teammate a long way off with nothing going on by them, before how
+/// well it plays takes most of that away (`black::slip`). Mine: 0.02 at
+/// first, at which 138 of 895 in 24 games of the computer's alone on the
+/// town's map, each handed one every 20 s, were slips, 15%.
+pub(super) const LIFELINE_SLIP: f32 = 0.008;
+/// How far from its teammate someone of another team's is "by them", in
+/// metres: in their fight, or waiting where it would come down. Mine.
+pub(super) const LIFELINE_BY_THEM: f32 = 10.0;
+/// How far off someone of another team's must be for one that is hurt to
+/// think of getting away by it, in metres (further, it walks). Mine.
+pub(super) const LIFELINE_CHASED: f32 = 24.0;
+/// How near someone of another team's may be for one held by a trap
+/// still to begin the wait, in metres: out of a blow's reach, and a step
+/// (anyone else's is how near it would still drink, `Nerves::sip`). Mine.
+pub(super) const LIFELINE_HELD_CALM: f32 = 4.5;
+/// For how long one set down by its Lifeline for a fight or a raid stays
+/// for it, whatever else it was about, in seconds: thrown between these
+/// each time. Mine.
+pub(super) const LIFELINE_STAYS_FOR: (f32, f32) = (8.0, 18.0);
 
 /// A bot's own numbers for this part, thrown once a life the first time
 /// any is wanted ([`Squad::summons_numbers`]): one bot's "a lot of
@@ -214,6 +286,92 @@ pub(super) struct State {
     pub(super) last: [Option<(u8, f32)>; 4],
     /// Its numbers for this part, once thrown.
     numbers: Option<Numbers>,
+    /// What the wait of its Lifeline that is under way is for (an index of
+    /// [`LIFELINE_CASES`]), and whose island its teammate raids, for that
+    /// case: none with no wait under way ([`Squad::lifeline_due`]).
+    pub(super) waits: Option<(u8, Option<u8>)>,
+    /// What it was last set down by its Lifeline for, a fight
+    /// ([`Goal::Hunt`]) or a raid, and until when it stays for that
+    /// ([`Squad::summons_offers`]).
+    pub(super) joined: Option<(Goal, f32)>,
+    /// Whether, left with no way home, its Lifeline is one, as it last
+    /// looked into that, and until when it goes by it
+    /// (`Squad::lifeline_home`).
+    pub(super) cut_off: Option<(bool, f32)>,
+}
+
+/// Whether a body carried to someone whose feet are `at` has anything
+/// that is staying to come down on: they are over ground or a plank no
+/// blast has doomed, not far over it or under it (in the air over
+/// nothing, falling), and the thing itself has a place by them to put
+/// someone down, in front of them or beside them or at their feet
+/// (`bridge_wars::black::grip::landing`, whichever way they face: a bot
+/// does not see that), on nothing that is coming down. Where they stand
+/// need not be where a body's middle may be walked to, close by a wall, a
+/// stall or an island's rim (`Nav::stays_at` would ask that too). In 24
+/// games on Mars with one given to every bot, one wait in ten was let go
+/// of as it ran out because the teammate was in the air just then (132
+/// of 1,325: over nothing 60, more than 2.2 m over the ground 46, under
+/// it 26), a fight there being mostly knocks; a person's device asks all
+/// the same, and the thing takes it or refuses.
+pub(super) fn lands_by(nav: &Nav, at: Vec3) -> bool {
+    use crate::bridge_wars::black::grip::{landing, standing_on};
+    let there = at.xz();
+    let crumbling = nav.crumbling();
+    let staying = |spot: Vec2| !crumbling || nav.falls_in(spot).is_none();
+    staying(there)
+        && nav.ground(there).is_some_and(|ground| at.y > ground - 0.6 && at.y < ground + 2.2)
+        && [0.0, 0.13].iter().any(|&yaw| landing(at, yaw, &|spot| standing_on(nav, spot).filter(|_| staying(spot))).is_some())
+}
+
+/// How things stand by a bot's teammate, for its Lifeline to carry it
+/// there ([`Squad::lifeline`]): how many of the other teams are by them
+/// and by the bot itself (everyone it can see, however far, as it sees
+/// who is home on an island it would raid); whether there is an invader
+/// on their own island's land or at its standing anchor, and whether the
+/// teammate is on that land, and the bot; whose island the teammate is
+/// ashore on, if another team's that is still in the game; and whether
+/// the bot is at another team's standing anchor itself.
+pub(super) struct Join {
+    pub(super) theirs: usize,
+    pub(super) mine: usize,
+    pub(super) raided: bool,
+    pub(super) mate_home: bool,
+    pub(super) home: bool,
+    pub(super) mate_raids: Option<u8>,
+    pub(super) at_an_anchor: bool,
+}
+
+impl Join {
+    pub(super) fn of(bot: &Bot, view: &View, mate: Vec3) -> Self {
+        let nav = view.nav;
+        let layout = nav.layout();
+        let team = arena_team(bot.seat);
+        let mine = usize::from(team) % ARENA_TEAMS;
+        let (here, there) = (bot.body.at.xz(), mate.xz());
+        let home = Region::Team(team);
+        let on_land = |at: Vec2, region: Region| nav.grid().region(at) == Some(region) && !nav.on_plank(at);
+        let foes = || {
+            view.seats
+                .iter()
+                .enumerate()
+                .filter(move |&(other, seen)| other < ARENA_SEATS && seen.alive && seen.in_play && !seen.unseen && arena_team(other) != team)
+                .map(|(_, seen)| seen.at)
+        };
+        let ashore = (0..ARENA_TEAMS).find(|&other| other != mine && on_land(there, Region::Team(other as u8)));
+        let in_play = |other: usize| {
+            view.anchors[other] > 0.0 || (0..ARENA_SEATS).any(|seat| usize::from(arena_team(seat)) == other && view.seats.get(seat).is_some_and(|seen| seen.in_play))
+        };
+        Self {
+            theirs: foes().filter(|at| at.xz().distance(there) < LIFELINE_BY_THEM).count(),
+            mine: foes().filter(|at| at.xz().distance(here) < 8.0).count(),
+            raided: foes().any(|at| (on_land(at.xz(), home) && at.y > -1.0) || (view.anchors[mine] > 0.0 && at.xz().distance(layout.anchors[mine]) < 12.0)),
+            mate_home: on_land(there, home),
+            home: on_land(here, home),
+            mate_raids: ashore.filter(|&other| in_play(other)).map(|other| other as u8),
+            at_an_anchor: (0..ARENA_TEAMS).any(|other| other != mine && view.anchors[other] > 0.0 && layout.anchors[other].distance(here) < 4.5),
+        }
+    }
 }
 
 /// How a pull of a bot's teammate to where it stands looks to it this
@@ -278,6 +436,17 @@ pub struct Counts {
     pub graveyard: [u32; 5],
     pub knight: [u32; 6],
     pub grip: [u32; 7],
+    /// How many waits of a Lifeline one began (since 2026-12-15), and how
+    /// many of them were spilt by a blow or put down before they ran out:
+    /// the rest were asked for, or let go of at their end.
+    pub waits: u32,
+    pub spilt: u32,
+    /// The waits let go of as they ran out with nothing asked, by why: its
+    /// teammate dead or out by then; nothing that stays by them to come
+    /// down on (in the air off an edge, or on a bridge that is coming
+    /// down); its teammate beside it by now; or none held any more, or
+    /// another of its things asked that frame.
+    pub let_go: [u32; 4],
 }
 
 impl Squad {
@@ -294,6 +463,7 @@ impl Squad {
             Utility::Emp => &EMP_CASES,
             Utility::Graveyard => &GRAVEYARD_CASES,
             Utility::Knight => &KNIGHT_CASES,
+            Utility::Grip if crate::bridge_wars::black::grip::LIFELINE => &LIFELINE_CASES,
             Utility::Grip => &GRIP_CASES,
             _ => &[],
         }
@@ -366,11 +536,47 @@ impl Squad {
     /// more of its Knight's minute is left. On a raid already it is at a
     /// fight, and is offered nothing. Hurt (under the share of its health
     /// it counts so, `Nerves::shy`, and a little), it may still get away.
+    ///
+    /// **Set down by its Lifeline, it stays for what it came for** (since
+    /// 2026-12-15, mine; [`LIFELINE_STAYS`]): for a while thrown each time
+    /// ([`LIFELINE_STAYS_FOR`]) one that went to its teammate's fight goes
+    /// after whoever of another team is by where it came down
+    /// ([`Goal::Hunt`]), and one that went onto its teammate's raid raids
+    /// that island with them, over what it was about before, under seeing
+    /// someone off its own island and getting away hurt. (Home to defend,
+    /// it finds the invader there as it would have walking in.)
     pub(in crate::bots) fn summons_offers(&mut self, bot: &mut Bot, view: &View, offers: &mut Vec<(f32, Goal)>) {
+        let now = view.elapsed;
+        if let Some((goal, until)) = bot.black.summons.joined {
+            let shy = bot.black.nerves.map_or(0.35, |nerves| nerves.shy);
+            let me = view.seats[bot.seat];
+            if !LIFELINE_STAYS || now >= until || me.health < shy + 0.1 {
+                bot.black.summons.joined = None;
+            } else {
+                let team = arena_team(bot.seat);
+                let here = bot.body.at.xz();
+                let about = view
+                    .seats
+                    .iter()
+                    .enumerate()
+                    .any(|(other, seen)| other < ARENA_SEATS && seen.alive && seen.in_play && !seen.unseen && arena_team(other) != team && seen.at.xz().distance(here) < 2.0 * LIFELINE_BY_THEM);
+                match goal {
+                    // (A hunt before the anchors are gone is called off
+                    // after a while: not this one before its own time.)
+                    Goal::Hunt if about => {
+                        bot.hunt_until = bot.hunt_until.max(until);
+                        offers.push((0.8 + 0.05 * bot.temper.pvp, Goal::Hunt));
+                    }
+                    Goal::Raid(victim) if view.nav.grid().region(here) == Some(Region::Team(victim)) => {
+                        offers.push((0.8 + 0.05 * bot.temper.pvp, goal));
+                    }
+                    _ => {}
+                }
+            }
+        }
         if !KNIGHT_NOT_WASTED || matches!(bot.goal, Goal::Raid(_) | Goal::Retreat) {
             return;
         }
-        let now = view.elapsed;
         let kit = view.outfits.kit(bot.seat);
         if !kit.knighted(now) {
             return;

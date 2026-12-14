@@ -199,7 +199,7 @@ Giant Potion: (cost: 2 amethyst, max stack 1), similar tap/drink ui as potion, w
 
 
 
-Life Grip: (cost: 1 amethyst, max stack 2) similar to overwatch lifeweaver's life grip ability, it pulls your teammate through the air wherever they are to in front of you, on solid land or bridge: not void, no collision, so even if ur teammate is next to a collision between them and you, it should still pull them through that thing until they reach where u are so that its glitchless. pull shouldnt be instant, but like transition time similar to the time it takes for lifeweaver to pull you, similar visual effects and mechanism. if in front of you is void, then put ur teammate on nearest ground beside you instead.
+Lifeline (the Life Grip until 2026-12-15): (cost: 1 amethyst, max stack 2) you teleport to your teammate, after a shrinking timer like the potion's: tap it and for 1.6s the number counts down in front of you and the ring shrinks to your feet, you move at half speed, and getting hit or pressing anywhere else cancels it with nothing spent. when the timer is up you are pulled through the air wherever you are to in front of your teammate, on solid land or bridge: not void, no collision, so you go through whatever is between you and them, with the same transition time and the same ribbon and bubble as the Life Grip's pull had, and nothing touches you on the way (a trap that held you lets go). if in front of your teammate is void, you land on the nearest ground beside them instead; with no ground by them at all it is refused and nothing is spent. its button does nothing while your teammate is dead or out. (before 2026-12-15 it was the other way round: it pulled your teammate to in front of you, at a tap.)
 
 
 
