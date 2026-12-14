@@ -7,6 +7,57 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server deployed again at protocol 37 (12:28:27 UTC on 2026-12-14, 21:28 here)
+
+Hajun's asks of that afternoon, of the computer's players of Bridge
+Wars and of the Lucky Box (the entry of the evening of 2026-12-14 at
+the top of `docs/bridge-wars.md`): online the computer's players are
+the server's, and which four things the black stall sells is the
+server's throw, so they are in no game until it is deployed. He said to
+("after ur done building apk and pushing to git and deploying server").
+
+- **Protocol 37 still**: nothing is sent that was not sent before, the
+  stall's four said as ever (`Tell::Seated`, `Tell::Back`), so APK 93
+  plays on, and APK 94 beside it; neither is offered a Lucky Box.
+- **Built from a copy** of `ef7b035` (pushed first, at 21:19 here),
+  written out through an index of its own, its files checked against
+  the commit by hash, and laid over it the six files of another
+  session's Knock Off work of 2026-12-10, deployed since then and still
+  not committed (each the same, by sha256, as at the deploys of
+  protocols 36 and 37). In that copy `roundtown_net`'s 596 pass and the
+  server's 333, cargo compiling both crates from that copy for the
+  tests and for the VM; in release `659651bb` by sha256 (14,859,688
+  bytes), the same on the VM.
+- **Before**: nobody connected since 09:43:21 UTC, when the game this
+  PC's account played after the deploy before was closed (the journal's
+  only lines from then to this deploy two of packets it could not
+  read, from no connection); the binary before (`cb41f02d`) kept as
+  `roundtown-server.prev-2026-12-14-37`; the database dumped to
+  `/var/backups/roundtown/before-bots-2026-12-14.dump` (76,468 bytes,
+  twelve tables with data); none of the knobs only tests may use in
+  the env.
+- **After**: the usual start-up lines alone, season 3 with 9,093 s to
+  go; this PC's own account online from the desktop build of the
+  commit, hidden, 9 s after the restart (12:28:36 UTC), the town's
+  clock the server's to within 15 ms.
+- **A game played on it**, from this PC, hidden, its own account, the
+  desktop build with the scripted driver in it (never committed):
+  Bridge Wars, on Mars as it was thrown, found at 12:29:48 UTC; the
+  stall's four as the server said them the RC Bomb, the Sleep Dart, the
+  Graveyard and the Knight; four minutes stood at home while the
+  computer's seven played, with kills near the middle of the map in
+  the journal; then the device left (12:33:58) and the server gave the
+  game up a minute after ("the teams came [3, 0, 0, 0]", "swings told:
+  seat 0 0 (0 over seven a second, 0 blows of no swing)"), rating it as
+  any is (this PC's account, 660 to 620 in Bridge Wars). No warning, no
+  error and no panic in the journal from the restart on.
+- **Not done**: a game with two people in it; a phone; an iPhone.
+  Nobody has played against these players but in that game, where this
+  PC's seat stood still.
+- **To go back**: `roundtown-server.prev-2026-12-14-37` is protocol 37
+  too, the players and the Lucky Box as they were: APK 93 and 94 both
+  play on it.
+
 ## The server of protocol 37 deployed (09:41:01 UTC on 2026-12-14, 18:41 here)
 
 Hajun's ask of that afternoon: a punch thrown no oftener than seven

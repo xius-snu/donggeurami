@@ -21,13 +21,15 @@ picture's three cards, Blend In's off too.
 
 As of 2026-12-14: `PROTOCOL_VERSION` 37 (since the evening of
 2026-12-14: the punch's pace, below; so **APK 92 and older are told to
-update**), **APK 93** (`versionCode`, built 18:40 on 2026-12-14 here,
+update**), **APK 94** (`versionCode`, built 21:51 on 2026-12-14 here,
 not put on a phone from here, `docs/building.md`), and the server
-deployed at 09:41:01 UTC on 2026-12-14 (18:41 here, nobody connected) with
+deployed at 12:28:27 UTC on 2026-12-14 (21:28 here, nobody connected) with
 everything in `server/` and `shared/`, another session's uncommitted
 Knock Off work of 2026-12-10 among it (`docs/online.md`; the binary
-before kept as `.prev-2026-12-14-36`, the database dumped to
-`before-37-2026-12-14.dump`); before it at 00:43:46 UTC on 2026-12-14
+before kept as `.prev-2026-12-14-37`, the database dumped to
+`before-bots-2026-12-14.dump`); before it at 09:41:01 UTC on 2026-12-14
+(18:41 here; `.prev-2026-12-14-36`, `before-37-2026-12-14.dump`), at
+00:43:46 UTC on 2026-12-14
 (09:43 here; `.prev-2026-12-14-35`, `before-36-2026-12-14.dump`), at
 10:45:39 UTC on 2026-12-12
 (19:45 here; `.prev-2026-12-12-33`, `before-35-2026-12-12.dump`), at 17:28:43 UTC on 2026-12-11
@@ -40,10 +42,17 @@ on 2026-12-08
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-08-30` and the database dumped before it
 (`/var/backups/roundtown/before-31-2026-12-08.dump`). **All of it
-committed and pushed, up to APK 93**, but
+committed and pushed, up to APK 94**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
+**Hajun's asks of later that afternoon** (APK 94, deployed, protocol 37
+still; **not seen on a phone, nobody has played against them**): the
+Lucky Box out of the Black Market, and the computer's players of Bridge
+Wars after amethyst more, about the middle of the town's map, spending
+what they hold, buying at the black stall and using each of its things,
+their dynamite, sentries and traps as he said for each
+(`docs/bridge-wars.md`). Before them,
 **Hajun's ask of the afternoon of 2026-12-14** (protocol 37, APK 93,
 deployed; **the cap itself not seen on a phone**): a punch thrown no
 oftener than seven times a second however fast its button is pressed,

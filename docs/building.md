@@ -7,6 +7,60 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 94: the computer's players of Bridge Wars as Hajun asked, the Lucky Box not sold
+
+2026-12-14, 21:51 here (12:51 UTC). What is in it: the entry of the
+evening of 2026-12-14 at the top of `docs/bridge-wars.md` (Hajun's asks
+of that afternoon: the Lucky Box out of the Black Market, and the
+computer's players going for amethyst more, being about the middle of
+the town's map, spending what they hold, buying at the black stall and
+using each of its eight things, their dynamite, their sentries and
+their traps as he said for each). Protocol 37 still: it plays online
+beside APK 93, and what it changes is the game played offline, online
+the players being the server's (deployed at 12:28:27 UTC,
+`docs/online.md`).
+
+- **Two commits**, `eebae54` and `ef7b035`, on `913ed96`, pushed before
+  the APK was made (at 21:19 here).
+- **Built from a clean copy of `ef7b035`**, written out through an
+  index of its own, its 908 files checked against the commit by hash;
+  and what of the tree's `assets/` git does not have copied in (177
+  files: the sounds, the cars, the `.blend1` and `.original` files and
+  Hajun's third map as he is making it, `pvptownmap3.glb` and its
+  `.blend`). The tree has another session's Knock Off work of
+  2026-12-10, still not committed: the copy's is the commit's.
+- **Hajun's third map is not in it**: he was exporting
+  `assets/pvptownmap3.glb` that evening, nothing loads it yet, and
+  Gradle packs the tree's `assets/` as they lie, so its name went into
+  `mobile/android/app/assets-left-out.txt` first (`ef7b035`, with a note
+  to take it out when the game loads it: a test of `island`'s fails if a
+  map the game loads is named there). Mine.
+- **Tested in that copy**: the game's 808 unit tests pass in it, cargo
+  compiling both crates from the copy; `roundtown_net`'s 596 and the
+  server's 333 pass in the deploy's copy (`docs/online.md`); the
+  iPhone's type-check passed on the same code, but for a comment,
+  before it was landed, in the worktree it was put together in (nothing
+  linked or run).
+- `versionCode` 94, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 5 m 10 s
+  (`release-android`), stripped from 212,421,464 bytes to 115,052,336
+  (109,152 more than APK 93's), `GameActivity_onCreate` in it and all
+  eleven `MainActivity` natives the Java declares; `mars.nav` and
+  `arena.nav` in it (`RTNAV4`); none of the test driver's strings.
+- Gradle 21 s. **146,310,990 bytes** (109,156 more than APK 93), 1,217
+  entries; the library equal to the stripped one; 325 of the game's
+  files under `assets/` (and Gradle's two `dexopt` profiles), each equal
+  byte for byte to the one on disk; nothing new, changed or gone since
+  APK 93; no `.blend`; `assets/`, 660 files, hashed the same before
+  Gradle and after.
+- **Not put on a phone**: Hajun's was unplugged, with APK 92 on it,
+  which is told to update since the deploy of protocol 37.
+- **For whoever builds in the tree next**: as at APK 93, the copies'
+  builds (the Android library, the server's for the VM, the tests')
+  went into the repository's `target/` under the names the tree's own
+  have; `src/lib.rs`, `shared/src/lib.rs` and `server/src/main.rs` were
+  touched after them, so that cargo builds the tree's own again.
+
 ## APK 93: a punch no oftener than seven a second; built from a clean copy of the commit
 
 2026-12-14, 18:40 here (09:40 UTC). What is in it: the entry of later on
