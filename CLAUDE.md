@@ -21,14 +21,16 @@ picture's three cards, Blend In's off too.
 
 As of 2026-12-15: `PROTOCOL_VERSION` 38 (since the night of
 2026-12-14 to 15: Bridge Wars' third map, below; so **APK 94 and older
-are told to update**), **APK 95** (`versionCode`, built 00:18 on
+are told to update**), **APK 96** (`versionCode`, built 03:24 on
 2026-12-15 here, not put on a phone from here, `docs/building.md`), and
-the server deployed at 15:26:34 UTC on 2026-12-14 (00:26 on 2026-12-15
+the server deployed at 18:32:24 UTC on 2026-12-14 (03:32 on 2026-12-15
 here, nobody connected) with
 everything in `server/` and `shared/`, another session's uncommitted
 Knock Off work of 2026-12-10 among it (`docs/online.md`; the binary
-before kept as `.prev-2026-12-15-37`, the database dumped to
-`before-38-2026-12-15.dump`); before it at 12:28:27 UTC on 2026-12-14
+before kept as `.prev-2026-12-15-38`, the database dumped to
+`before-way-home-2026-12-15.dump`); before it at 15:26:34 UTC on
+2026-12-14 (00:26 on 2026-12-15 here; `.prev-2026-12-15-37`,
+`before-38-2026-12-15.dump`), at 12:28:27 UTC on 2026-12-14
 (21:28 here; `.prev-2026-12-14-37`, `before-bots-2026-12-14.dump`), at
 09:41:01 UTC on 2026-12-14
 (18:41 here; `.prev-2026-12-14-36`, `before-37-2026-12-14.dump`), at
@@ -45,11 +47,11 @@ on 2026-12-08
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-08-30` and the database dumped before it
 (`/var/backups/roundtown/before-31-2026-12-08.dump`). **All of it
-committed and pushed, up to APK 95**, but
+committed and pushed, up to APK 96**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's asks of the small hours of 2026-12-15** (`versionCode` 96,
+**Hajun's asks of the small hours of 2026-12-15** (APK 96, deployed,
 protocol 38 still; **not seen on a phone**): the volcano's lava drawn as
 lava, a dark crust in plates with glowing cracks that shift slowly, its
 glow on the rock by it and lights over it by night

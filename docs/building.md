@@ -7,6 +7,60 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 96: the volcano's lava drawn as lava, and the computer's players' way home
+
+2026-12-15, 03:24 here (18:24 UTC on 2026-12-14). What is in it: the
+entry of 2026-12-15 at the top of `docs/rendering-and-frame-rate.md`
+(Hajun's ask of the small hours: the volcano's lava "looks like a solid
+rock that just happens to be reddish", to be drawn as lava with a little
+movement and a glow that makes its place bright) and the one at the top
+of `docs/bridge-wars.md` (his other of that hour: the computer's players
+standing still on the volcano with someone by them). Protocol 38 still:
+APK 95 plays on online, with the changed players too since the deploy of
+18:32:24 UTC (`docs/online.md`), and without the lava's look.
+
+- **One commit, `0e0a19a`**, on `d227f09`, pushed before the APK was
+  made (at 03:11 here).
+- **Built from a clean copy of `0e0a19a`**, written out through an
+  index of its own, its 914 files checked against the commit by hash;
+  and what of the tree's `assets/` git does not have copied in (177
+  files: the sounds, the cars, the `.blend1` and `.original` files, and
+  the `.blend` of a fourth map Hajun has begun, which nothing loads).
+  The tree has another session's Knock Off work of 2026-12-10, still not
+  committed: the copy's is the commit's.
+- **Tested in that copy**: the game's 814 unit tests pass in it, cargo
+  compiling both crates from the copy; `roundtown_net`'s 596 and the
+  server's 336 pass in the deploy's copy (`docs/online.md`); the
+  iPhone's type-check passed on the same code before it was landed, in
+  the worktree it was written in (nothing linked or run).
+- `versionCode` 96, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 5 m 56 s
+  (`release-android`), stripped from 212,860,736 bytes to 115,335,984
+  (224,736 more than APK 95's), `GameActivity_onCreate` in it and all
+  eleven `MainActivity` natives the Java declares; `arena.nav`,
+  `mars.nav` and `volcano.nav` in it (`RTNAV5`); the lava's shader in it
+  as it was last written, its hour taken whole; none of the test
+  driver's strings.
+- Gradle 21 s. **146,719,362 bytes** (224,736 more than APK 95, the
+  library's own growth), 1,218 entries; the library equal to the
+  stripped one; 326 of the game's files under `assets/` (and Gradle's
+  two `dexopt` profiles), each equal byte for byte to the one on disk;
+  nothing new, changed or gone since APK 95 (the lava is code: no file
+  of it under `assets/`); no `.blend`; `assets/`, 660 files, hashed the
+  same before Gradle and after. His third map as he exported it at
+  21:29:36 on 2026-12-14 (`6cc32aaa` by sha256), on the disk and in the
+  APK.
+- **Not put on a phone**: none was attached. **The lava's look and its
+  cost on a phone are not known**; `RENDERING.md` has what to look for
+  there ("Lava: a shader, a sheet of glow and night lights") and the
+  three switches to turn off one at a time if a phone draws it wrong or
+  slowly (`lava::MOLTEN`, `SPILL`, `LIGHTS`).
+- **For whoever builds in the tree next**: as at APK 95, the copies'
+  builds (the Android library, the server's for the VM) went into the
+  repository's `target/` under the names the tree's own have;
+  `src/lib.rs`, `shared/src/lib.rs` and `server/src/main.rs` were
+  touched after them, so that cargo builds the tree's own again.
+
 ## APK 95: Bridge Wars' third map, the volcano
 
 2026-12-15, 00:18 here (15:18 UTC on 2026-12-14). What is in it: the

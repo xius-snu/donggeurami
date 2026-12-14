@@ -7,6 +7,64 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server deployed again at protocol 38 (18:32:24 UTC on 2026-12-14, 03:32 on 2026-12-15 here)
+
+Hajun's ask of the small hours of 2026-12-15, having been on the
+volcano: the computer's players "tend to stand still a lot during
+faceoff or pvp in a weird way" (the entry of that day at the top of
+`docs/bridge-wars.md`: hurt, one went home only where it could walk the
+whole way, and otherwise stood by whoever was on it; now it goes over
+the jumps on its way, and with no way home fights on). The players are
+the server's online, so the change is nothing there until it is
+deployed; he had been told it would be, with the lava. The lava's look,
+of the same commit, is the game's alone and not the server's.
+
+- **Protocol 38 still**: nothing sent that was not sent before. **APK
+  95 plays on**, against the changed players from now; APK 96 has the
+  same players offline.
+- **Built from a copy** of `0e0a19a` (pushed first, at 03:11 here),
+  written out through an index of its own, its 914 files checked
+  against the commit by hash, and laid over it the six files of another
+  session's Knock Off work of 2026-12-10, deployed since then and still
+  not committed (each the same, by sha256, as at the four deploys
+  before). In that copy `roundtown_net`'s 596 pass and the server's 336,
+  cargo compiling both crates from that copy for the tests and for the
+  VM; in release `9c2ae2db` by sha256 (14,941,736 bytes), the same on
+  the VM.
+- **Before**: nobody connected since 15:42:07 UTC (no `stats:` line
+  after 15:41:34; looked at 18:24 and again at 18:32). One account had
+  played on the server of 15:26 meanwhile: games of Bridge Wars found
+  and left before the fight, and one played from 15:36 to 15:41 UTC and
+  rated. The binary before (`70f02e64`) kept as
+  `roundtown-server.prev-2026-12-15-38`; the database dumped to
+  `/var/backups/roundtown/before-way-home-2026-12-15.dump` (76,668
+  bytes, twelve tables with data); none of the knobs only tests may use
+  in the env (its names read, no value of it). The server before had
+  logged three packets it could not read (`renetcode`, 17:33, 17:37 and
+  18:08 UTC), with nobody connected: a stranger's at the port, none of
+  ours.
+- **After**: the usual start-up lines alone ("the tables are in season
+  4, the clock in season 4"); this PC's own account online from the
+  desktop build of the commit, hidden, 11 s after the restart (18:32:35
+  UTC), the town's clock the server's to within 11 ms.
+- **A game played on it**, from this PC, hidden, its own account, the
+  desktop build with the scripted driver in it (never committed):
+  Bridge Wars, **on Mars as it was thrown** (in the waiting room at
+  18:33:54 UTC); the stall's four as the server said them the Ground
+  Slam, the RC Bomb, the Knight and the Giant Potion; three minutes
+  stood at home while the computer's seven played (kills, things
+  dropped on land, a trap stepped on, amethyst's Tier II 240 s in);
+  then the device left (18:37:03) and the server gave the game up a
+  minute after ("the teams came [0, 3, 0, 0]", "swings told: seat 1 0
+  (0 over seven a second, 0 blows of no swing)"), rating it as any is.
+  No warning, no error and no panic in the journal from the restart on.
+- **Not done**: a game on the volcano on the VM itself (the throw was
+  Mars again, and the knob that says which map is a test's); the
+  changed players watched in a game online by anyone; a game with two
+  people in it; a phone; an iPhone.
+- **To go back**: `roundtown-server.prev-2026-12-15-38` is protocol 38
+  with the players as they were: every app of 38 plays on it.
+
 ## The server of protocol 38 deployed (15:26:34 UTC on 2026-12-14, 00:26 on 2026-12-15 here)
 
 Hajun's ask of the evening of 2026-12-14: his third map of Bridge Wars,
