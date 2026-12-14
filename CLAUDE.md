@@ -19,16 +19,17 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-12: `PROTOCOL_VERSION` 35 (since the evening of
-2026-12-12: Mars as Hajun changed it, the Sentry and Knock Off's ice,
-below; so **APK 89 and older are told to update**), **APK 90**
-(`versionCode`, built 19:34 on 2026-12-12 here, not put on a phone from
-here, `docs/building.md`), and the server deployed at 10:45:39 UTC on
-2026-12-12 (19:45 here, nobody connected) with everything in `server/`
+As of 2026-12-14: `PROTOCOL_VERSION` 36 (since the morning of
+2026-12-14: Bridge Wars' Black Market and the town's map of that night,
+below; so **APK 90 and older are told to update**), **APK 91**
+(`versionCode`, built 09:37 on 2026-12-14 here, not put on a phone from
+here, `docs/building.md`), and the server deployed at 00:43:46 UTC on
+2026-12-14 (09:43 here, nobody connected) with everything in `server/`
 and `shared/`, another session's uncommitted Knock Off work of
-2026-12-10 among it with that evening's fix (`docs/online.md`; the
-binary before kept as `.prev-2026-12-12-33`, the database dumped to
-`before-35-2026-12-12.dump`); before it at 17:28:43 UTC on 2026-12-11
+2026-12-10 among it (`docs/online.md`; the
+binary before kept as `.prev-2026-12-14-35`, the database dumped to
+`before-36-2026-12-14.dump`); before it at 10:45:39 UTC on 2026-12-12
+(19:45 here; `.prev-2026-12-12-33`, `before-35-2026-12-12.dump`), at 17:28:43 UTC on 2026-12-11
 (02:28 on 2026-12-12 here; `.prev-2026-12-12-32`,
 `before-33-2026-12-12.dump`), at 12:56:00
 UTC on 2026-12-11 (21:56 here, before season 2 closed at 15:00 UTC;
@@ -38,12 +39,12 @@ on 2026-12-08
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-08-30` and the database dumped before it
 (`/var/backups/roundtown/before-31-2026-12-08.dump`). **All of it
-committed and pushed, up to APK 90**, but
+committed and pushed, up to APK 91**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's ask of the night of 2026-12-13** (protocol 36, APK 91; **not
-seen on a phone, and nobody has played it**): Bridge Wars' Black Market,
+**Hajun's ask of the night of 2026-12-13** (protocol 36, APK 91,
+deployed; **not seen on a phone, and nobody has played it**): Bridge Wars' Black Market,
 a black stall near the middle of both maps selling four of nine new
 things for amethyst, thrown for each game (Ground Slam, RC Bomb, Sleep
 Dart, EMP, Graveyard, Knight, Giant Potion, Lucky Box, Life Grip), which

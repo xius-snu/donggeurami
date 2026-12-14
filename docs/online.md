@@ -7,6 +7,56 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 36 deployed (00:43:46 UTC on 2026-12-14, 09:43 here)
+
+Hajun's ask of the night of 2026-12-13: Bridge Wars' Black Market, the
+town's map as he changed it that night and its buses stopping for
+nobody, amethyst's and dynamite's numbers of his sheet (the entry of
+2026-12-13 at the top of `docs/bridge-wars.md`, `docs/black-market/`),
+all of it in APK 91 (`docs/building.md`); his "then build apk and push to
+git and deploy server when you are done".
+
+- **Protocol 36**: APK 90 and older are told to update and stay offline
+  until APK 91 is on the phone. `Use`, `Utility`, `Tell` and `Ask` have
+  new variants and a game's room new replicated things (the stall's
+  four, the units, who lies how, what is switched off).
+- **Built from a copy** of `6be6d50`, written out through an index of
+  its own, its 875 files checked against the commit by hash, and laid
+  over it the six files of another session's Knock Off work of
+  2026-12-10, deployed since then and still not committed (each the
+  same, by sha256, as that session listed them on 2026-12-12): so online
+  Knock Off's computer players are those of 2026-12-10, offline (APK 91)
+  the committed ones. In that copy `roundtown_net`'s 524 pass (the
+  commit's 521 and the 2026-12-10 work's three) and the server's 315.
+  Cargo compiled both crates from the copy, for the tests and for the VM
+  (its logs say so: the trap of the deploy of protocol 35, below). In
+  release for the VM, `45cd8f0b` by sha256. Built and put there by
+  `server/deploy.sh`'s own commands run one by one, the binary named by
+  its whole path (the script looks under the folder it is run from, and
+  the copy's build is in the repository's `target/`).
+- **Before**: one account had been in and out of the town since 00:17 UTC and
+  left at 00:40:41, and nobody was connected from then (no `stats:` line
+  for 150 s, read at 00:43:34 and at 00:43:40); the binary running (`6e5d5b57` by sha256, protocol 35's of 2026-12-12)
+  kept as `roundtown-server.prev-2026-12-14-35`; the database dumped to
+  `/var/backups/roundtown/before-36-2026-12-14.dump` (76,197 bytes);
+  `/etc/roundtown/env` read for the names of the knobs only tests may
+  use (`RT_ARENA_STOCK`, which a release server reads too, `RT_STALL`,
+  `RT_ARENA_MAP`, `RT_SEASON_SECS`): none.
+- **Deployed** at 00:43:46 UTC: "8 accounts", "5 bags kept", "5 of 5 accounts
+  with a bag have something standing on their land", "5 ratings and 9
+  season titles kept, the last season closed Some(2)", "the tables are in
+  season 3, the clock in season 3 (which ends in 51374 s)", at 15:00 UTC
+  that day; nothing else in its
+  log but its usual lines, no warning and no error.
+- **After**: the binary on the VM the one built (`45cd8f0b`); this PC's own
+  account online from the desktop build of the landing tree (protocol
+  36, its Knock Off files the commit's, as APK 91's are), hidden, on the
+  Intel card: "online as 똥", the town's clock the server's to within 15
+  ms, and on the VM "똥#3690 joined, in Town(0)" 17 s after the restart;
+  and gone again.
+- **Not done**: no game played on the VM: no Black Market bought from
+  there, neither map of Bridge Wars with it; nothing on a phone.
+
 ## The server of protocol 35 deployed (10:45:39 UTC on 2026-12-12, 19:45 here)
 
 Hajun's asks of 2026-12-12: Mars as he changed it (the entries of that

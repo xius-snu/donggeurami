@@ -7,6 +7,65 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 91: Bridge Wars' Black Market, and the town's map as Hajun changed it; built from a clean copy of the commit
+
+2026-12-14, 09:37 here (00:37 UTC), at Hajun's "then build apk and push
+to git and deploy server when you are done", wanted "done before 11am
+today". What is in it: the entry of 2026-12-13 at the top of
+`docs/bridge-wars.md` (the Black Market's nine things, which the
+computer's players use too; the town's map of that night, its buses
+stopping for nobody; amethyst's and dynamite's numbers of his sheet; the
+ticks on a button that is aimed), `docs/bridge-wars-map.md`'s, and
+`docs/black-market/`, the whole account; protocol 36.
+
+- **One commit, `6be6d50`**, the work of a night's lanes squashed onto
+  `5af8ac8`, pushed before the APK was made (at 09:30 here).
+- **Built from a clean copy of `6be6d50`**, written out through an index
+  of its own, its 875 files checked against the commit by hash; and,
+  Gradle packing the tree's `assets/`, what of it git does not have
+  copied in (174 files: the sounds, the cars, and the `.blend1` and
+  `.original` files the APK leaves out). The tree has another session's
+  Knock Off work of 2026-12-10, still not committed: the copy's is the
+  commit's, so offline the computer's players of Knock Off are the
+  committed ones, online the server's of 2026-12-10 (`docs/online.md`).
+- **Tested, but not in that copy** (APK 90's were): the game's 804 unit
+  tests, `roundtown_net`'s 521 and the server's 315 pass on the same
+  tree in a worktree beside the checkout, the Knock Off files there the
+  commit's own, and the iPhone's type-check passes there (49 s; nothing
+  linked or run); `docs/black-market/README.md`, "Checked, and where",
+  has the rest. The time went to the deadline: the PC had restarted
+  itself at 05:23 (Windows, out of Modern Standby) and stood until 09:15.
+- **Run on the desktop**, hidden, the build of that tree with no test
+  driver in it: a game of the computer's alone, offline, on the town's
+  map for 170 s and on Mars for 150 s, the Ground Slam, the RC Bomb and
+  the Life Grip at the stall in both: no panic, no error and no warning
+  in either log. No pictures were taken: nothing of those two runs was
+  looked at (every part was, in the night, from builds with the driver).
+- `versionCode` 91, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 5 m 02 s
+  (`release-android`, on the ten efficient cores, Hajun asleep and the PC
+  wanted quiet), stripped from 212,466,408 bytes to 114,804,528
+  (1,430,528 more than APK 90's), `GameActivity_onCreate` in it and all
+  eleven `MainActivity` natives the Java declares; `mars.nav` and
+  `arena.nav` in it (`RTNAV4`); none of the test driver's strings.
+- Gradle 21 s. **146,063,182 bytes**, 1,217 entries; the library equal
+  to the stripped one; 325 of the game's files under `assets/` (and
+  Gradle's two `dexopt` profiles), each equal byte for byte to the one
+  on disk; new since APK 90, `assets/rcbombcar.glb` (Hajun's own, in git
+  with its `.blend` since this commit); changed, `pvptownmap.glb` (his
+  export of 00:19 on 2026-12-14) and `pvptownmap2.glb` (of 18:12 on the
+  13th); nothing gone; no `.blend`; `assets/`, 655 files, hashed
+  the same before Gradle and after.
+- **For whoever builds in the tree next**: the copies' builds (the
+  Android library, the server's for the VM) went into the repository's
+  `target/` under the names the tree's own have, and cargo takes one
+  copy's build for another's when the files it reads are older than
+  that build (`docs/online.md`, the deploy of protocol 35's trap):
+  `src/lib.rs`, `shared/src/lib.rs` and `server/src/main.rs` were
+  touched after.
+- **Not installed on a phone from here**: none was attached. Nobody has
+  played a game with any of it.
+
 ## APK 90: Mars as Hajun changed it, the Sentry, Knock Off's ice and shadows on; built from a clean copy of the commit
 
 2026-12-12, 19:34 here (10:34 UTC), at Hajun's "then build apk and push

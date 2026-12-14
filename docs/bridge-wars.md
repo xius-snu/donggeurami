@@ -170,18 +170,26 @@ holds for the arena now.
   on the town's map are baked again (`arena.nav`), and Mars' too
   (`mars.nav`). Protocol 36: `Use`, `Utility`, `Tell` and `Ask` have new
   variants and the game's room new replicated things, so an app from
-  before is told to update. Checked: the three suites on the landing commit (the game's 804,
-  `roundtown_net`'s 521, the server's 315); every part in hidden runs
-  of the desktop build by its builder and again by a checker, offline on
-  both maps by day and by night and against servers on this PC; all nine
-  together by a session that built none of them, 14 hidden runs; the
-  computer's players by whole games (the six first joined 100 a map with
-  the stall and with it shunned; the Ground Slam, the Life Grip and the
-  RC Bomb 100 on the town's map, and 100 on Mars); and the build that lands, the test driver out of it, run hidden as a game of the computer's alone, offline, on the Intel card: the town's map for 170 s with the Ground Slam, the RC Bomb, the Life Grip and the Lucky Box at the stall, and Mars for 150 s with the RC Bomb, the Ground Slam, the Life Grip and the EMP, neither log with a panic, an error or a warning in it (no pictures taken: nothing of those two runs was looked at). **Not seen on a phone, and nobody
+  before is told to update. Checked: the three suites on the landing commit
+  (the game's 804, `roundtown_net`'s 521, the server's 315); every part in
+  hidden runs of the desktop build by its builder and again by a checker,
+  offline on both maps by day and by night and against servers on this PC;
+  all nine together by a session that built none of them, 14 hidden runs;
+  the computer's players by whole games (the six first joined 100 a map with
+  the stall and with it shunned; the Ground Slam, the Life Grip and the RC
+  Bomb 100 on the town's map, and 100 on Mars); and the build that lands,
+  the test driver out of it, run hidden as a game of the computer's alone,
+  offline, on the Intel card: the town's map for 170 s with the Ground Slam,
+  the RC Bomb, the Life Grip and the Lucky Box at the stall, and Mars for
+  150 s with the RC Bomb, the Ground Slam, the Life Grip and the EMP,
+  neither log with a panic, an error or a warning in it (no pictures taken:
+  nothing of those two runs was looked at). **Not seen on a phone, and
+  nobody
   has played a game with any of it.** Mine, with the builders': every
   call in `docs/black-market/ITEMS.md` and each part's own file; the
   ones most worth his eye are in `README.md`, "Calls that were the
-  integrator's".
+  integrator's". Protocol 36, the server deployed at 00:43:46 UTC on
+  2026-12-14 (`docs/online.md`); APK 91 (`docs/building.md`).
 - **On 2026-12-13 the button of anything held and dragged to aim has four
   short marks on its rim, and a potion's button none** (Hajun: "right
   now, i think the drag button vs tap button are indistinguishable. i
