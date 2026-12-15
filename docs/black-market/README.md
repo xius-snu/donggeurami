@@ -101,6 +101,11 @@ has all of it; wherever this file and the ones beside it say the stall's things 
 amethyst, or what is kept of amethyst for the Aura Sword, that is how it was until then,
 and how it is with the switch off.
 
+**All of that of 2026-12-15 is shipped since its evening** (`1a66eee`, and `a9a050c`
+putting Bridge Wars' chat under the skull row; protocol 40, APK 99; the server deployed at
+13:14:43 UTC: `docs/online.md`, `docs/building.md`). Not seen on a phone; nobody has played
+it but the computer's players.
+
 This file is the account of the whole of it. Each part has its own file here, written by
 whoever built it and added to by whoever checked it:
 

@@ -7,6 +7,68 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 99 (and 98): the Black Market reworked, the bag's new prices, seasons of four weeks, the iPhone's scene
+
+2026-12-15, 22:54 here (13:54 UTC). What is in it: Hajun's asks of
+2026-12-15 (the Black Market reworked after his girlfriend never bought
+at it, `docs/black-market/README.md` and `skulls.md`; his new prices and
+rarities, everyone beginning with the Gen and 3,000 coins, the shop and
+the bag A to Z within a rarity, `docs/bag.md`; seasons of four weeks,
+`docs/ranks.md`), Bridge Wars' chat a row lower, under the skulls, and
+the iPhone's UIKit scene, nothing of which is in an Android build (the
+entry below). **Protocol 40**: since the deploy of 13:14:43 UTC
+(`docs/online.md`) APK 97 and older are told to update, and this is the
+one that plays online.
+
+- **APK 98, built at 22:07 here from `1a66eee`, is not this one**: in
+  the first game on the VM after the deploy, from the desktop build of
+  that commit, Bridge Wars' chat ran over the skull row top left
+  (`docs/black-market/skulls.md`, at its top). It was mended in
+  `a9a050c` and APK 99 built from that 48 minutes later; APK 98 was put
+  on no phone, and as every APK but the newest it is not kept. What is
+  said below of APK 98's build was so of both but where said.
+
+- **Three commits, `6d54979` (the iPhone's), `1a66eee` and `a9a050c`**,
+  on `b7b1d18`, each pushed before an APK was made of it (Hajun: "ok
+  when ur done, push and build apk, and include the other sesion iphone
+  17 fix").
+- **Built from a clean copy of `a9a050c`** (APK 98 of `1a66eee`),
+  written out through an index of its own, its 919 files checked
+  against the commit by hash; and what of the tree's `assets/` git does
+  not have copied in (178 files: those of APK 97 and the `.blend` of a
+  new town map Hajun has begun, which nothing loads). The tree has another session's Knock Off work of
+  2026-12-10, still not committed: the copy's is the commit's.
+- **Tested in that copy**: the game's 824 unit tests pass in it (and in
+  APK 98's), cargo compiling both crates from the copy; `roundtown_net`'s
+  634 and the server's 352 pass in the deploy's copy (`docs/online.md`);
+  the iPhone's type-check passes on the tree the commits were made from
+  (nothing linked or run).
+- `versionCode` 99, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 5 m 24 s
+  (`release-android`; APK 98's 4 m 42 s), stripped from 213,430,824
+  bytes to 115,478,640 (196,320 more than APK 97's, 32 more than APK
+  98's), `GameActivity_onCreate` in it and all
+  eleven `MainActivity` natives the Java declares; `arena.nav`,
+  `mars.nav` and `volcano.nav` in it (`RTNAV5`); "Knight spawned at your
+  anchor", "Guards anchor" and the skulls' red, `#e5484d`, in it (from
+  `assets/ui.ron`, compiled in); none of the test driver's strings.
+- Gradle 6 s. **146,862,018 bytes** (196,320 more than APK 97, the
+  library's own; APK 98 146,861,986), 1,218 entries; the library equal
+  to the stripped one; 326 of the game's files under `assets/` (and
+  Gradle's two `dexopt` profiles), each equal byte for byte to the one
+  on disk; nothing new, changed or gone since APK 97 (the skull is drawn
+  by the game, no picture of its own); no `.blend`; `assets/`, 661
+  files (his new `.blend` the one more), hashed the same before Gradle
+  and after.
+- **Not put on a phone**: none was attached. All of it has been seen
+  only in the desktop build, hidden (`docs/black-market/README.md`,
+  "Checked, and where", and the entries of each part).
+- **For whoever builds in the tree next**: as at APK 97, the copies'
+  builds (the Android library twice, the server's for the VM) went into the
+  repository's `target/` under the names the tree's own have;
+  `src/lib.rs`, `shared/src/lib.rs` and `server/src/main.rs` were
+  touched after them, so that cargo builds the tree's own again.
+
 ## The iPhone: build 100 crashed as it opened on iOS 27, most likely
 
 2026-12-15. TestFlight's build 100 crashed as it opened on a friend's

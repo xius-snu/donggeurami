@@ -7,6 +7,77 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 40 deployed (13:14:43 UTC on 2026-12-15, 22:14 here)
+
+Hajun's asks of 2026-12-15: the Black Market reworked after his
+girlfriend never bought at it (all eight sold every game, paid in
+skulls, the Knight guarding your anchor, a Graveyard's zombies gone
+after a minute, taps landing on ground; `docs/black-market/README.md`,
+`skulls.md`), his new prices and rarities, everyone beginning with the
+Gen and 3,000 coins (`docs/bag.md`), and seasons of four weeks
+(`docs/ranks.md`). He asked for the push and the APK ("ok when ur done,
+push and build apk, and include the other sesion iphone 17 fix"); the
+deploy is by the rule here, one with every change to `shared/`, which he
+was told of before.
+
+- **Protocol 40**: what a game's stall sells is told (`Tell::Seated`,
+  `Back`), a purse is five long, and two fields are new
+  (`UnitSeen::ends`, `Kit::graveyard_until`). **APK 97 and older are
+  told to update from now**; APK 99 is the one that plays online (APK
+  98, built an hour before from the same commit, had Bridge Wars' chat
+  over the skulls: `docs/building.md`).
+- **Built from a copy** of `1a66eee` (pushed first, with the iPhone's
+  `6d54979` under it), written out through an index of its own, its 919
+  files checked against the commit by hash, and laid over it the six
+  files of another session's Knock Off work of 2026-12-10, deployed
+  since then and still not committed (each the same, by sha256, as at
+  the six deploys before). In that copy `roundtown_net`'s 634 pass and
+  the server's 352, cargo compiling both crates from that copy for the
+  tests and for the VM; in release `d68f1cd7` by sha256 (14,994,224
+  bytes), the same on the VM. (`a9a050c`, the chat moved, after it, is
+  the game's alone: nothing of it is the server's.)
+- **Before**: someone in and out of the town between 12:07 and 12:39
+  UTC, and a search for Bridge Wars given up; nobody connected from
+  12:39:11 (looked at some twenty minutes before the restart, and twice
+  in the minute before it).
+  The binary before (`a56e1a65`) kept as
+  `roundtown-server.prev-2026-12-15c-39`; the database dumped to
+  `/var/backups/roundtown/before-40-2026-12-15.dump` (77,266 bytes,
+  twelve tables with data); none of the knobs only tests may use in the
+  env (its names read, no value of it).
+- **After**: the usual start-up lines alone: eight accounts, five with
+  a bag kept (the other three are read as an account made before
+  2026-12-15 began, with the red sports car: `docs/bag.md`), and "the
+  tables are in season 4, the clock in season 4 (which ends in 2339117
+  s)", 2027-01-11 15:00 UTC, as seasons of four weeks have it. This PC's
+  own account online from the desktop build of `1a66eee`, hidden, five
+  minutes after the restart, the town's clock the server's to within 7
+  ms.
+- **A game played on it**, from this PC, hidden, its own account, the
+  same build with the scripted driver in it (never committed): Bridge
+  Wars, **on the volcano as it was thrown** (in the waiting room at
+  13:26:13 UTC, in seat 1); **the stall's eight as the server said
+  them**, Ground Slam, RC Bomb, Sleep Dart, EMP, Graveyard, Knight, Giant
+  Potion and Lifeline, and season 4 ending at 1,799,679,600 as the
+  server has it; three minutes stood at home while the computer's seven
+  played (kills, falls, what was taken off whoever fell, two walking
+  into a trap); the device left at 13:29:21, and the server gave the
+  game up a minute later, rating it as any is ("swings told: seat 1 0
+  (0 over seven a second, 0 blows of no swing)"). No one bought at the
+  stall in those four minutes (in whole games of the computer alone a
+  first whole skull comes at 213 to 245 s as the middle game has it).
+  Its pictures showed the chat over the skull row: mended in the game
+  (`a9a050c`, APK 99; `docs/black-market/skulls.md`). No warning, no
+  error and no panic in the journal from the restart on.
+- **Not done**: a person buying with skulls on the VM; a new account
+  made there (the bag written as it is made is the server's alone:
+  `login::account_of`); a game with two people in it; a phone; an
+  iPhone.
+- **To go back**: `roundtown-server.prev-2026-12-15c-39` is protocol
+  39, the Black Market as it was: APK 97 plays on it, and APK 98 and 99
+  are told to update by it. Seasons there are three days again, so
+  season 4 would close at 00:00 on 2026-12-18 in Korea.
+
 ## The server of protocol 39 deployed (21:26:11 UTC on 2026-12-14, 06:26 on 2026-12-15 here)
 
 Hajun's ask of the night of 2026-12-14: the Black Market's Life Grip
