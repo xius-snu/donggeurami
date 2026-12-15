@@ -289,12 +289,18 @@ signs and cars, the town's slower buses, the bag (`docs/bag.md`) with its
 window, its button and how it is scrolled and its 118 things, small
 things on tops, the 23 cars (`docs/vehicles.md`), edit mode on your plot
 and paint, sitting and lying down, the plots' residents and the things
-that work (`docs/town.md`). The iPhone's last tag,
-`ios-1.0.2-18`, pushed in the first hour of 2026-11-16 (whether Codemagic
-built it is not known here), is protocol 18: its build is told to update
-and stays offline until `ios-1.0.2-19` is built, whose tag is Hajun's to
-ask for. Apple warns that from April 2027 an upload needs Xcode 27
-(`docs/building.md`, APK 42).
+that work (`docs/town.md`). **The iPhone is built by Hajun on Codemagic's
+website, from what is pushed** (his word, 2026-12-15: a tag starts
+nothing, so none is pushed; the last was `ios-1.0.2-18`, 2026-11-16);
+TestFlight had build 100 by 2026-12-15, from a commit not known here. Apple warns that from April 2027 an upload needs Xcode 27
+(`docs/building.md`, APK 42). **TestFlight's build 100 crashed as it
+opened** on a friend's iPhone 17 Pro Max and opened on Hajun's
+girlfriend's 16 Pro Max (2026-12-15): most likely iOS 27 stopping an app
+built with Xcode 27, Codemagic's `latest` since 2026-11-29, that has no
+UIKit scene. **Mended and pushed on the evening of 2026-12-15, run
+nowhere** (`src/scene.rs`, `Info.plist`; `IOS.md`, "The scene"):
+Codemagic's simulator workflow, then a build for TestFlight, are his to
+start.
 **Pushes are set up since 2026-11-28** (`docs/house.md`, "Setting the
 pushes up"): the App ID has Push Notifications, so the next iPhone build
 signs with push; `mobile/android/app/google-services.json` is in place
@@ -561,12 +567,21 @@ to try again.
   number. What `mobile/android/app/assets-left-out.txt` names stays out of
   the APK; tests fail if that leaves out something the game loads. One APK
   is kept, the newest, `donggeurami_town-release.apk`: no `prev-` copies.
-- iOS cannot be built here: Codemagic builds it on a pushed tag
-  `ios-<version>`. It can be type-checked here, and is before every tag:
+- iOS cannot be built here: Codemagic builds it when Hajun starts a build
+  on its website, from what is pushed (his word, 2026-12-15: a pushed
+  `ios-*` tag starts nothing, so none is pushed; the last was
+  `ios-1.0.2-18`). It can be type-checked here, and is before every push
+  meant for the iPhone:
   `bash mobile/ios/check_on_windows.sh` (`IOS.md`; nothing is linked or
   run). Keep code behind `target_os = "ios"` to call sites all the same.
   An iPhone writes `log.txt` to its Documents (`src/log_file.rs`): ask
-  for it before guessing at a failure. **Its build has the sounds only
+  for it before guessing at a failure. **The game is shown in a UIKit
+  scene** (since 2026-12-15, `src/scene.rs`): iOS 27 stops an app built
+  with Xcode 27 that has none as it opens, so never take
+  `UIApplicationSceneManifest` out of `Info.plist`; winit makes its window
+  in no scene, the scene's delegate puts it there on a timer of its own,
+  and Bevy runs no frame on an iPhone until the window is drawn (`IOS.md`,
+  "The scene"). **Its build has the sounds only
   as they are locked in `mobile/ios/sounds/`: after putting in or
   changing anything under `assets/sounds/`, `bash
   mobile/ios/lock_sounds.sh` and commit that folder** (a test fails

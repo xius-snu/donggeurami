@@ -38,6 +38,35 @@
 	<key>UILaunchScreen</key>
 	<dict/>
 
+	<!-- The one scene the game is shown in (since 2026-12-15, src/scene.rs).
+	     An app built with Xcode 27 (the iOS 27 SDK: codemagic.yaml's
+	     `xcode: latest` is Xcode 27.2 since 2026-11-29) that has no scenes is stopped by iOS 27
+	     as it opens, and runs on iOS 26 (Apple's TN3187): the likeliest
+	     reason build 100 crashed as it opened on an iPhone 17 Pro Max and
+	     opened on an iPhone 16 Pro Max (2026-12-15). The delegate is a class of
+	     the game's own, made known to the runtime before UIKit starts, which
+	     puts winit's window into the scene; a test holds its name and this
+	     one together. No storyboard: winit makes the window. -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneClassName</key>
+					<string>UIWindowScene</string>
+					<key>UISceneDelegateClassName</key>
+					<string>RoundTownSceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>arm64</string>
@@ -62,8 +91,9 @@
 	     is refused with ITMS-90474, asking for all four orientations; that
 	     stopped the 1.0.1 upload (2026-10-08). Apple deprecated the key in
 	     iPadOS 26 (TN3192), and from the iOS 27 SDK on it no longer opts out:
-	     once codemagic.yaml's `xcode: latest` builds with that SDK, the iPad
-	     will have to take portrait and resized windows too. -->
+	     built with that SDK, as codemagic.yaml's `xcode: latest` has built
+	     since 2026-11-29 (Xcode 27.2), an iPad shows the game in a window
+	     of any size, portrait-shaped too, and the game has to stand that. -->
 	<key>UIRequiresFullScreen</key>
 	<true/>
 

@@ -90,8 +90,24 @@ bevy = { version = "0.19.1", features = ["system_clipboard"] }
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2 = "0.5.2"
 block2 = "0.5.1"
-objc2-foundation = { version = "0.2.2", features = ["NSData", "NSError", "NSString"] }
-objc2-ui-kit = { version = "0.2.2", features = ["UIApplication", "UIResponder"] }
+# The scene the game is shown in (`scene`, since 2026-12-15), which an app
+# built with Xcode 27 has to have to open on iOS 27: its delegate, and the
+# window winit makes put into it, found by winit's view in its raw handle;
+# and an exception nobody caught written into `log.txt` (`log_file`).
+objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSEnumerator", "NSError", "NSException", "NSGeometry", "NSObjCRuntime", "NSSet", "NSString"] }
+objc2-ui-kit = { version = "0.2.2", features = [
+    "UIApplication",
+    "UIResponder",
+    "UIScene",
+    "UISceneDefinitions",
+    "UISceneOptions",
+    "UISceneSession",
+    "UIView",
+    "UIViewController",
+    "UIWindow",
+    "UIWindowScene",
+] }
+raw-window-handle = "0.6"
 objc2-user-notifications = { version = "0.2.2", features = ["UNUserNotificationCenter", "block2"] }
 # What an iPhone is told of the game's sound (`sound::session`, since
 # 2026-12-02): its audio session, which nothing the sound goes out by names,

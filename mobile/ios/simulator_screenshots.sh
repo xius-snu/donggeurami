@@ -29,6 +29,8 @@ if [ -z "$APP" ]; then
 fi
 echo "app: $APP"
 mkdir -p "$OUT"
+# Crash reports written after this are the game's own.
+MARK="$(mktemp)"
 
 # Newest installed iOS runtime, whatever the image happens to ship.
 RUNTIME="$(xcrun simctl list runtimes --json | python3 -c '
@@ -68,11 +70,34 @@ shoot() {
     xcrun simctl bootstatus "$udid" -b
     xcrun simctl install "$udid" "$APP"
 
-    # --console attaches to the app's stdout/stderr, which is where Bevy's log
-    # and any Rust panic come out. It blocks, so it goes in the background.
+    # --console attaches to the app's stdout/stderr, which is where a Rust
+    # panic comes out (Bevy's log does not on iOS: below). It blocks, so it
+    # goes in the background.
     xcrun simctl launch --console "$udid" "$BUNDLE_ID" > "$OUT/$label.log" 2>&1 &
     pid=$!
     sleep "$DWELL"
+
+    # Whether it is still running: one that crashed as it opened (iOS 27's
+    # trap for an app built with Xcode 27 and no scenes, IOS.md "The
+    # scene") leaves no process and a short console log.
+    local running="NOT RUNNING: it crashed or quit"
+    if xcrun simctl spawn "$udid" launchctl list 2>/dev/null | grep -q "$BUNDLE_ID"; then
+        running="still running"
+    fi
+    # Bevy's log goes to the system's log on iOS, not the console, and to
+    # the game's own log.txt in Documents (src/log_file.rs): both kept, as
+    # .log for the artifacts. UIKit's trap is in the system's alone.
+    local data
+    data="$(xcrun simctl get_app_container "$udid" "$BUNDLE_ID" data 2>/dev/null || true)"
+    if [ -n "$data" ] && [ -f "$data/Documents/log.txt" ]; then
+        cp "$data/Documents/log.txt" "$OUT/$label-game.log"
+    fi
+    xcrun simctl spawn "$udid" log show --style compact --last 10m \
+        --predicate 'processImagePath CONTAINS "RoundTown.app"' \
+        > "$OUT/$label-system.log" 2>&1 || true
+    # A simulator's crash reports are the Mac's.
+    find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'RoundTown*' -newer "$MARK" 2>/dev/null |
+        while read -r report; do cp "$report" "$OUT/$label-crash-$(basename "$report" | tr ' ' '_').log"; done || true
 
     # simctl captures the framebuffer in the device's native portrait
     # orientation regardless of how the UI is rotated. The game is
@@ -84,8 +109,12 @@ shoot() {
 
     echo "--- $label ---"
     sips -g pixelWidth -g pixelHeight "$OUT/$label.png" | sed 's/^/    /'
+    echo "    $running after ${DWELL}s"
     echo "    log tail:"
     tail -n 15 "$OUT/$label.log" 2>/dev/null | sed 's/^/      /' || true
+    echo "    the game's scene and window, and UIKit's trap:"
+    grep -h -i -m 8 "the game's scene\|the game's window\|UIScene life cycle\|PANIC\|UNCAUGHT" \
+        "$OUT/$label-game.log" "$OUT/$label-system.log" 2>/dev/null | sed 's/^/      /' || true
 
     kill "$pid" 2>/dev/null || true
     xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true

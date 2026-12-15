@@ -7,6 +7,24 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The iPhone: build 100 crashed as it opened on iOS 27, most likely
+
+2026-12-15. TestFlight's build 100 crashed as it opened on a friend's
+iPhone 17 Pro Max and opened on Hajun's girlfriend's 16 Pro Max. It was
+most likely started by hand in Codemagic: its iPhone workflow runs on an
+`ios-*` tag or by hand, its numbers only go up, and no tag has been
+pushed since `ios-1.0.2-18` (2026-11-16), while Apple wrote of build 54
+by the evening of 2026-11-18 and a build was started by hand on
+2026-11-27 (`IOS.md`, the pushes). When, and from which commit, is not
+known here. **Codemagic's `xcode: latest` has been Xcode 27.2 since
+2026-11-29**, and iOS 27 stops an app built with Xcode 27 that has no
+UIKit scene as it opens (TN3187); the entry of APK 42 below, which has
+build 54 built with the iOS 26.5 SDK and pinning `xcode: 27.x` as the
+fix to come, is from before that. The scene is in the tree, uncommitted
+and run nowhere: `IOS.md`, "The scene", has all of it, what to ask for
+first, and the way back (pinning `xcode: 26.x`). No APK: nothing of
+Android's is changed.
+
 ## APK 97: the Lifeline
 
 2026-12-15, 06:11 here (21:11 UTC on 2026-12-14). What is in it: the

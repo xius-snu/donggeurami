@@ -82,6 +82,7 @@ mod rating;
 mod speech;
 mod roads;
 mod safe;
+mod scene;
 mod see_through;
 mod settings;
 mod sentry;
@@ -1694,6 +1695,10 @@ pub fn main() {
         .add_message::<Landed>()
         .add_message::<Swung>()
         .add_systems(Startup, (setup_world, cluster_lights_on_the_cpu));
+    // On an iPhone or an iPad, the scene UIKit shows the game in, which an
+    // app built with Xcode 27 has to have to open on iOS 27 at all, and the
+    // game's window put into it (since 2026-12-15).
+    scene::plugin(&mut app);
     drivers::plugin(&mut app);
     // The font everything is written in, Inter, in place of Bevy's own:
     // before anything that draws a word.

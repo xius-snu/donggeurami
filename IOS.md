@@ -437,6 +437,122 @@ and opened again if the device stops asking it for sound
 again, so the music may stay silent after a call until the app is opened
 afresh. Mending that means the music going out by the game's own output.
 
+## The scene (since 2026-12-15)
+
+Hajun, 2026-12-15: "my friend who uses iphone 17 pro max just downloaded
+build 100 for the first time from testflight, and when he tried to open
+it, it crashed and gave the notification like donggeurami town crashed
+would u like to share with the developer thing. meanwhile i think it works
+fine on my gf iphone 16 pro/max ... fix this crash bug. and make it
+crashless throughout mobile devices iphone/ipads"; and "my gf's phone is
+iphone 16 pro max".
+
+**The likeliest reason** (no crash report, no `log.txt` and neither
+phone's iOS version were seen here): **Codemagic's `xcode: latest` has
+been Xcode 27.2 since 2026-11-29** (Codemagic's "What's new"; build 54
+of 2026-11-18 was still built with the iOS 26.5 SDK, `docs/building.md`).
+An app built with the iOS 27 SDK that has not taken up UIKit's scenes
+is stopped by UIKit as it opens **on iOS 27** ("UIScene life cycle is
+required for apps built with this SDK", a trap in
+`_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`; Apple's
+TN3187); iOS 26 opens the same build. winit 0.30, which starts UIKit for
+Bevy, has no scenes, and `Info.plist` said nothing of them. So build 100,
+if it was built after 2026-11-29, is stopped on any iPhone or iPad on iOS
+27 and opens on any on iOS 26: the friend's on 27 and the girlfriend's on
+26 would be that. **Should the 16 Pro Max be on iOS 27 with build 100 on
+it, this is not the reason**: ask for `log.txt` off the 17 Pro Max (it is
+written up to the trap) and TestFlight's crash report.
+
+**What was done** (`src/scene.rs`, `mobile/ios/Info.plist`; type-checked
+here and **run nowhere**):
+
+- `Info.plist` has a `UIApplicationSceneManifest`: one scene of the app's
+  own kind (`UIApplicationSupportsMultipleScenes` false: an iPad opens no
+  second window of it), no storyboard, its delegate
+  `RoundTownSceneDelegate`, a class of the game's own that `scene::plugin`
+  makes known to the Objective-C runtime early in `main`, before
+  `App::run`, where winit starts UIKit, which makes the delegate by that
+  name. A test holds the name and the file together.
+- winit makes its window with `initWithFrame:`, in no scene, and a window
+  in no scene is never shown in an app of scenes. **The delegate puts it
+  into the scene** (`put`): as big as the scene, the key window, its view
+  to be drawn. It looks as the scene comes, comes to the front and becomes
+  active, and every 30 ms after (every half second after nine seconds)
+  until winit has made the window, which it does as the app becomes active
+  (`UIApplicationDidBecomeActiveNotification`, which UIKit posts in an app
+  of scenes too). It looks on a timer of its own
+  (`performSelector:withObject:afterDelay:`), and only from that timer:
+  winit takes what the window does as it is put (made the key window,
+  resized) as events, and panics at one that comes between two turns of
+  the run loop (`try_user_callback_transition`), which a timer never does.
+  **Nothing of Bevy's could do it**: on an iPhone Bevy runs a frame only
+  once the window has been drawn (`bevy_winit`'s
+  `ran_update_since_last_redraw`, cleared only by a `RedrawRequested`,
+  which winit sends on iOS only from its view's `drawRect:`), and a window
+  in no scene is never drawn: a system of the game's would have run once,
+  before the window was made, and the screen stayed black. The window is
+  found in `bevy_winit`'s map of winit's windows (`WINIT_WINDOWS`), frame
+  or no frame: the window the view in its raw handle is in, or, should
+  UIKit not have put the view in a window yet (it may do that only as the
+  window is shown), the window among the app's whose root view controller
+  is the handle's. Into the next scene should UIKit let the scene go and
+  give another, the app long in the background; and once a second while
+  frames run the game itself looks that the window is in its scene and as
+  big as it (`ios::show_the_window`).
+- Every call UIKit makes of the delegate runs under `catch_unwind`: a
+  panic out of a call from Objective-C ends the app.
+- **An Objective-C exception nobody caught is written into `log.txt`**
+  (`log_file::exceptions`, the same day): its name, its reason and where
+  it was thrown, and then it is handed on, the app ending as it would
+  have. UIKit's traps, iOS 27's among them, are no exceptions: only
+  TestFlight's crash reports have those.
+
+**What `log.txt` says of it**: "the game's scene: UIKit may make its
+delegate, RoundTownSceneDelegate" as the app opens; "the game's scene has
+come, 956 by 440 points"; "the game's window is in its scene, 956 by 440
+points". A black screen with the first line and not the second is a scene
+that never came or a delegate never made; with the second and "still
+looked for", a window winit never made, or one not found.
+
+**iPads**: from the iOS 27 SDK on `UIRequiresFullScreen` is ignored
+(TN3192): an iPad shows the game in a window of any size and shape,
+narrower than it is tall too, which UIKit sizes as the scene. Looked
+through for what would end the game in such a window: every `clamp`
+whose bounds come from the screen keeps its upper bound from going under
+its lower, every division by the window's size is guarded or in a test,
+and no texture is sized from the window (a zero or a huge one would have
+Bevy quit). How the town and the buttons look in a tall window was not
+looked at.
+
+**Checked**: the iPhone's type-check (`mobile/ios/check_on_windows.sh`)
+of the code as it stands, no warning from the new code; the test that
+holds `Info.plist` and the delegate's name together, passing on the
+desktop (`cargo test --lib scene::`); `Info.plist` read by Python's
+`plistlib`; the simulator's script read by `bash -n`; winit's,
+`bevy_winit`'s and the bindings' sources read for every call and every
+order of events above. **Not checked**: anything run, on a simulator, an
+iPhone or an iPad. **Codemagic's simulator workflow is the first place
+it can be seen** (`ios-simulator`, started by hand on a pushed commit:
+an iPhone 17 Pro Max and an iPad Pro 13-inch on the newest runtime, iOS
+27, which keeps the trap). Since that day its script
+(`simulator_screenshots.sh`) says whether the game still runs after its
+25 seconds and keeps, beside the pictures, the game's `log.txt`
+(`<device>-game.log`), what the system logged of it
+(`<device>-system.log`, where UIKit's trap says "UIScene life cycle is
+required"), and any crash report (`<device>-crash-*.log`): Bevy's log
+goes to the system's on iOS, not to the console the script kept alone
+until then. Its pictures should show the town, its `-game.log` the three
+lines. Then a TestFlight build on the friend's phone: `ios-1.0.2-19`, or
+one started by hand on the pushed commit, as build 100 most likely was;
+Hajun's to start either way.
+
+**My calls**: the delegate's own timer and its 30 ms; one scene; the
+size looked at once a second, not every frame; and not pinning
+`codemagic.yaml` to `xcode: 26.x` instead, which would have kept the
+trap away until April 2027, when an upload has to be built with Xcode 27
+(`docs/building.md`). Pinning it is the way back should the scene not
+work on a phone: a build by hand with Xcode 26 opens on iOS 27.
+
 ## When it breaks
 
 | Symptom | Cause |
@@ -451,6 +567,8 @@ afresh. Mending that means the music going out by the game's own output.
 | The build stops at **Open the game's sounds**: `locked to another key than the one this build has` | Codemagic's `CERTIFICATE_PRIVATE_KEY` is not the key whose public half is `mobile/ios/sounds/key.pub.pem` (the PC's `ios_distribution_private_key`). Give the build that key too: Codemagic, the app's Environment variables, a new one named `RT_SOUNDS_KEY` in the group `code-signing`, marked Secret, the whole of the PC's key file pasted in, BEGIN and END lines included. The script looks at it first. Nothing else changes; the app is still signed with the other. |
 | The build stops at **Open the game's sounds**: `did not come out as it went in`, or `is on the list and not in` | A sound was locked and not all of `mobile/ios/sounds/` committed. On the PC: `bash mobile/ios/lock_sounds.sh`, commit that folder whole, build again. |
 | The app is silent, or has no music, or no effects | Ask for `log.txt` before anything ("The sounds", above, has the three lines to look for). `Path not found` for a sound: built without it (was it a build of the workflow with the key, from a commit that has the step?). `the phone's volume at 0%`: the phone is turned down. No `the iPhone's sound` line at all: the app is older than 2026-12-02. |
+| Crashes the moment it opens ("Donggeurami Town crashed", TestFlight asking to share), on iOS 27 alone | Built with Xcode 27 (Codemagic's `latest` since 2026-11-29) with no `UIApplicationSceneManifest` in `Info.plist` (TN3187). "The scene", above: never take it out. |
+| Opens on a black screen, since 2026-12-15 | The window not put into its scene: `log.txt`'s three lines ("The scene", above). |
 | Build stuck in *Processing* | Normal. 5–30 minutes. |
 | Runs in the simulator, dies on the phone | The hard case, because reading device logs normally needs a Mac. Without one: App Store Connect -> TestFlight -> **Crashes**, and since 1.0.2 the game's own `log.txt`, below. |
 | Opens on a black screen and stays open | A panic on the render thread: Bevy asks to quit, iOS refuses, and the app stops with nothing drawn. A login with no join in the server's log is this. Open **Files -> On My iPhone -> Donggeurami Town -> `log.txt`** (on a Korean iPhone: **파일 -> 둘러보기 -> 나의 iPhone -> Donggeurami Town -> log**): the last launch's log, with any panic and the thread it was on. 1.0.1 to 1.0.3 did this on Hajun's iPhone (2026-10-08): "can only access UIView on the main thread", from the render world run on one thread (`one_thread_per_world`), which on Apple platforms it no longer is (`RENDERING.md`). The simulator workflow would have shown it too, as `target_os` is `ios` there as well: run it after any change to threads or executors. |
