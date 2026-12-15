@@ -616,6 +616,7 @@ mod tests {
             down: None,
             unseen: false,
             giant: false,
+            ends: None,
         };
         world.spawn((WalkCycle::default(), Team(0), Transform::default(), knight));
         world.spawn((WalkCycle::default(), Team(0), Transform::default(), Player));

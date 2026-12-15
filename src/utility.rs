@@ -31,6 +31,19 @@
 //! screen is north, the camera being fixed over you. Q, on desktop, uses
 //! it the way you face.
 //!
+//! **A tap of what is thrown to come down somewhere comes down on ground**
+//! (since 2026-12-15, Hajun: "tap on sentry should land the sentry at
+//! ground,never at void. but u can aim it and drag it then landing in void
+//! is ok. so the goal is easy first press, deeper second one so tap
+//! shouldnt punish by landing sentry in void, but drag should permit",
+//! "same for trap", "ye ground slam and dynamite too"; the Graveyard too,
+//! mine, being aimed as they are; [`grounded_tap`], [`TAPS_LAND_ON_GROUND`]):
+//! the sentry, the trap, the dynamite, the Ground Slam and the Graveyard,
+//! by a tap or by its key, go where a tap always threw them if there is
+//! land or a bridge there, and otherwise to the nearest spot within their
+//! reach that has, or not at all, with nothing spent. Dragged, each goes
+//! where it is aimed, into the void too.
+//!
 //! **What is drunk** ([`drink`]; "push it once and it shows 1.6s timer
 //! running to 0 in front of ur character while ur movement is slowed 50%
 //! while drinking ... if attacked or press the joystick/other part of the
@@ -123,13 +136,16 @@ use roundtown_net::bridge_wars::{
     DRINK_SECS, DYNAMITE_FURTHEST, DYNAMITE_HAND, DYNAMITE_NEAREST, DYNAMITE_RADIUS, DYNAMITE_TAP, FIREBALL_AHEAD, FIREBALL_REACH,
     FIREBALL_RANGE, Lob, SENTRY_RADIUS, SNARE_REACH, lob_track,
 };
-use roundtown_net::{Handling, Stack, UTILITY_SLOTS, Use, Utility};
+use roundtown_net::{Handling, Layout, Stack, UTILITY_SLOTS, Use, Utility};
 
 use crate::arena::{ArenaSystems, FightTime, Fighting, Health, InArena, Outfit, Used};
 use crate::black::grip::Reach;
 use crate::bridge;
-use crate::hud::{self, DialogUp, MoreButton, Pictures, UtilityCount, UtilityPicture, UtilitySlot, UtilityTick, UtilityTimer};
-use crate::island::{Islands, Venue};
+use crate::hud::{
+    self, DialogUp, MoreButton, Pictures, UtilityArrow, UtilityCount, UtilityPicture, UtilitySlot, UtilityTick, UtilityTimer,
+    UtilityTimerStand,
+};
+use crate::island::{Island, Islands, Venue};
 use crate::market;
 use crate::range;
 use crate::ui::{UiChanged, fill, ui};
@@ -296,6 +312,17 @@ impl Hold {
         self.aim.or((!self.out && self.age <= QUICK_TAP).then_some(facing))
     }
 
+    /// Where what is held goes as it is let go, by someone facing `facing`
+    /// whose feet are at `feet` on `island` (`None` while it is not there
+    /// to look at), on `venue`: the heading and how far, as it was aimed;
+    /// or, a quick tap that never dragged, the way you face, and on ground
+    /// if it is thrown to come down somewhere ([`landing`]); or nowhere,
+    /// cancelled, or a tap with no ground within reach.
+    fn thrown(&self, facing: f32, feet: Vec3, island: Option<&Island>, venue: Venue) -> Option<(f32, f32)> {
+        let heading = self.let_go(facing)?;
+        landing(self.utility, self.aim.is_none(), heading, self.far(), feet, island, venue)
+    }
+
     /// How far a stick of dynamite let go of now is thrown, in metres:
     /// aimed, from as near as one can be to as far, by how far the finger
     /// is dragged; a quick tap that never dragged, a few metres
@@ -443,6 +470,121 @@ fn lobbed(utility: Utility) -> bool {
     matches!(utility, Utility::Dynamite | Utility::Snare | Utility::Sentry | Utility::Slam | Utility::Graveyard)
 }
 
+/// Whether a quick tap on the button of something thrown to come down
+/// somewhere ([`lobbed`]), or its key, puts it down on ground, never in
+/// the void nor in lava ([`grounded_tap`]; since 2026-12-15, Hajun's, of
+/// the sentry, the trap, the Ground Slam and the dynamite, and the
+/// Graveyard, mine). Off, a tap throws it [`DYNAMITE_TAP`] the way you
+/// face wherever that comes down, as until then. A drag is as it was
+/// either way.
+const TAPS_LAND_ON_GROUND: bool = true;
+/// How far round where a tap brings something down there has to be ground
+/// too, each way, in metres ([`grounded_tap`]): more than a body's width
+/// either side of the middle of a Ground Slam's landing, and slack for
+/// where the server has you online, which is where you last said you
+/// were, up to a fifteenth of a second ago. Mine.
+const TAP_FOOTING: f32 = 0.5;
+/// How finely the ground is looked for ([`grounded_tap`]): in metres along
+/// a heading, and in turns round you, five degrees, which 10 m out is a
+/// little under a metre. Mine.
+const TAP_STEP: f32 = 0.25;
+const TAP_TURN: f32 = std::f32::consts::PI / 36.0;
+/// How far over the feet of whoever throws the ground it comes down on may
+/// be, in metres: as a stick of dynamite's ground is found
+/// (`dynamite::lobbed`), which leaves out the glass waiting room high over
+/// the map, and the roofs of the shops' stands.
+const TAP_ABOVE_FEET: f32 = 2.0;
+
+/// Where a quick tap on the button of something thrown to come down
+/// somewhere ([`lobbed`]) throws it, by someone whose feet are at `feet`,
+/// across the ground, facing `facing`, where `ground` says whether a spot
+/// has ground under it to come down on ([`firm_ground`]: land or a bridge,
+/// not the void nor lava): the heading and how far, as [`throw`] takes
+/// them. Where a tap has always thrown it, [`DYNAMITE_TAP`] the way you
+/// face, if that has ground; and if not, the nearest spot that has, as
+/// near and as far as one is thrown and no further ([`DYNAMITE_NEAREST`]
+/// to [`DYNAMITE_FURTHEST`]), looked for in this order (mine): along the
+/// way you face, back toward you first, from where it would have come
+/// down to as near as one goes, and on from there as far as one goes;
+/// then any other way round you, every five degrees, whatever spot is
+/// nearest to where it would have come down, the least turned from the
+/// way you face of two as near. Every spot is to have ground
+/// [`TAP_FOOTING`] each way round it as well. With none, nothing: it is
+/// not thrown, and none of it is spent.
+fn grounded_tap(feet: Vec2, facing: f32, ground: impl Fn(Vec2) -> bool) -> Option<(f32, f32)> {
+    let spot = |heading: f32, far: f32| feet + Vec2::new(-heading.sin(), -heading.cos()) * far;
+    let firm = |at: Vec2| ground(at) && [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y].iter().all(|&way| ground(at + way * TAP_FOOTING));
+    let missed = spot(facing, DYNAMITE_TAP);
+    if firm(missed) {
+        return Some((facing, DYNAMITE_TAP));
+    }
+    // From `from` to `to`, a step at a time, `from` itself left out.
+    let steps = |from: f32, to: f32| {
+        let count = ((to - from).abs() / TAP_STEP).round() as i32;
+        (1..=count).map(move |step| if step == count { to } else { from + (to - from).signum() * TAP_STEP * step as f32 })
+    };
+    let mut along = steps(DYNAMITE_TAP, DYNAMITE_NEAREST).chain(steps(DYNAMITE_TAP, DYNAMITE_FURTHEST));
+    if let Some(far) = along.find(|&far| firm(spot(facing, far))) {
+        return Some((facing, far));
+    }
+    // Any other way round: the turns either way, to half way round.
+    let half_round = (std::f32::consts::PI / TAP_TURN).round() as i32;
+    let distances: Vec<f32> = std::iter::once(DYNAMITE_NEAREST).chain(steps(DYNAMITE_NEAREST, DYNAMITE_FURTHEST)).collect();
+    let mut spots: Vec<(f32, i32, f32, f32)> = (1 - half_round..=half_round)
+        .filter(|&turn| turn != 0)
+        .flat_map(|turn| {
+            let heading = facing + turn as f32 * TAP_TURN;
+            distances.iter().map(move |&far| (heading, turn, far))
+        })
+        .map(|(heading, turn, far)| (spot(heading, far).distance_squared(missed), turn.abs(), heading, far))
+        .collect();
+    spots.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    spots.into_iter().find(|&(_, _, heading, far)| firm(spot(heading, far))).map(|(_, _, heading, far)| (heading, far))
+}
+
+/// Whether ground found at `at`, across the ground, `floor` high (or none,
+/// the void), is ground for a tap to put something down on
+/// ([`grounded_tap`]): any but the floor of the pool of lava of the map
+/// `layout` is, under its top (since 2026-12-14, the volcano's: whatever
+/// comes down there is gone, `rules::lava_under`).
+fn firm_ground(floor: Option<f32>, layout: Option<&Layout>, at: Vec2) -> bool {
+    let Some(floor) = floor else {
+        return false;
+    };
+    let molten = layout.and_then(|layout| layout.lava.as_ref().filter(|_| roundtown_net::bridge_wars::lava_under(layout, at).is_some()));
+    !molten.is_some_and(|lava| floor < lava.top)
+}
+
+/// The map of `venue`, if it is one of Bridge Wars': where its lava is.
+fn layout_of(venue: Venue) -> Option<&'static Layout> {
+    match venue {
+        Venue::Arena(map) => Some(map.layout()),
+        _ => None,
+    }
+}
+
+/// Where what is aimed goes as it is let go, a quick `tap` or a drag, by
+/// someone whose feet are at `feet` on `island` (`None` while it is not
+/// there to look at), on `venue`: what was aimed, `heading` and `far`; but
+/// a tap of what is thrown to come down somewhere comes down on ground
+/// ([`grounded_tap`]), or is not thrown at all, `None`.
+fn landing(utility: Utility, tap: bool, heading: f32, far: f32, feet: Vec3, island: Option<&Island>, venue: Venue) -> Option<(f32, f32)> {
+    let Some(island) = island.filter(|_| TAPS_LAND_ON_GROUND && tap && lobbed(utility)) else {
+        return Some((heading, far));
+    };
+    let layout = layout_of(venue);
+    let found = grounded_tap(feet.xz(), heading, |at| firm_ground(island.floor(at, feet.y + TAP_ABOVE_FEET), layout, at));
+    match found {
+        Some((to, by)) if (to, by) != (heading, far) => {
+            let turned = (to - heading + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+            info!("a tap puts {utility:?} down {by:.2} m off, {:.0} degrees from the way you face, on ground", turned.to_degrees());
+        }
+        Some(_) => {}
+        None => info!("a tap of {utility:?} finds no ground within reach: not thrown"),
+    }
+    found
+}
+
 /// The time left of your drink, written in front of you.
 #[derive(Component)]
 struct DrinkText;
@@ -523,31 +665,72 @@ fn on_slot(kit: &roundtown_net::Kit, slot: usize) -> Option<Stack> {
     kit.slots.get(slot).copied().flatten()
 }
 
-/// Whether the button numbered `slot` of `kit` has the marks on its rim
-/// (`hud::slot_tick`): while what is on it is aimed, held and dragged,
-/// and never while it is a potion, pressed, or nothing.
+/// Whether the button numbered `slot` of `kit` is marked as one held and
+/// dragged, by the triangles outside its rim (`hud::aim_arrow`, since
+/// 2026-12-15; the marks on its rim until then, `hud::slot_tick`): while
+/// what is on it is aimed, held and dragged, and never while it is a
+/// potion, pressed, or nothing; nor, since 2026-12-15, with none of it
+/// left, as a Graveyard's button stays while its zombies stand (mine: it
+/// is dragged nowhere then).
 fn ticked(kit: &roundtown_net::Kit, slot: usize) -> bool {
-    on_slot(kit, slot).is_some_and(|stack| stack.utility.aimed())
+    on_slot(kit, slot).is_some_and(|stack| stack.utility.aimed() && stack.count > 0)
 }
 
-/// Shows the marks on the rim of each button with something aimed on it,
-/// and puts them away from the rest (since 2026-12-13, Hajun: a drag
-/// button told from a tap button at a look; [`ticked`]); and gives them
-/// their colour again as the file changes on desktop. Only what has
-/// changed is written, and only as what is on the buttons changes.
+/// Whether the time over the button numbered `slot` of `kit` is lifted
+/// clear of the triangle on its top (`hud::timer_bottom`, since
+/// 2026-12-15): while what is on it is aimed, the triangles shown or, with
+/// none of it left, not, so that the time stays where it is as the last
+/// is thrown (mine).
+fn timer_lifted(kit: &roundtown_net::Kit, slot: usize) -> bool {
+    hud::AIM_ARROWS && on_slot(kit, slot).is_some_and(|stack| stack.utility.aimed())
+}
+
+/// Shows the triangles outside the rim of each button with something aimed
+/// on it (since 2026-12-15, `hud::AIM_ARROWS`), or the marks on its rim
+/// (from 2026-12-13, `hud::AIM_TICKS`, off since then), and puts them away
+/// from the rest (Hajun: a drag button told from a tap button at a look;
+/// [`ticked`]); and gives them their colour, and the triangles their
+/// picture, again as the file changes on desktop; and lifts the time over
+/// a button clear of the triangle on its top ([`timer_lifted`], since
+/// 2026-12-15). Only what has changed is written, and only as what is on
+/// the buttons changes.
+#[allow(clippy::type_complexity)]
 fn show_ticks(
     outfit: Res<Outfit>,
     changed: Res<UiChanged>,
-    added: Query<(), Added<UtilityTick>>,
+    added: Query<(), Or<(Added<UtilityTick>, Added<UtilityArrow>)>>,
     mut ticks: Query<(&UtilityTick, &mut Visibility, &mut BackgroundColor)>,
+    mut arrows: Query<(&UtilityArrow, &mut Visibility, &mut ImageNode), Without<UtilityTick>>,
+    mut stands: Query<(&UtilityTimerStand, &mut Node)>,
+    mut pictures: ResMut<Pictures>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     if !outfit.is_changed() && added.is_empty() && !(changed.is_changed() && !changed.is_added()) {
         return;
     }
-    let colour = BackgroundColor(ui().colours.arena.slot_tick);
+    let shown = |marks: bool, slot: usize| if marks && ticked(&outfit.kit, slot) { Visibility::Inherited } else { Visibility::Hidden };
+    let colours = ui().colours.arena;
+    let colour = BackgroundColor(colours.slot_tick);
     for (of, mut visibility, mut fill) in &mut ticks {
-        visibility.set_if_neq(if ticked(&outfit.kit, of.0) { Visibility::Inherited } else { Visibility::Hidden });
+        visibility.set_if_neq(shown(hud::AIM_TICKS, of.0));
         fill.set_if_neq(colour);
+    }
+    let mut aim = None;
+    for (of, mut visibility, mut arrow) in &mut arrows {
+        visibility.set_if_neq(shown(hud::AIM_ARROWS, of.0));
+        let picture: &Handle<Image> = aim.get_or_insert_with(|| pictures.of(&mut images, hud::Picture::Aim));
+        if arrow.image != *picture {
+            arrow.image = picture.clone();
+        }
+        if arrow.color != colours.slot_arrow {
+            arrow.color = colours.slot_arrow;
+        }
+    }
+    for (of, mut node) in &mut stands {
+        let bottom = hud::timer_bottom(timer_lifted(&outfit.kit, of.0));
+        if node.bottom != bottom {
+            node.bottom = bottom;
+        }
     }
 }
 
@@ -667,10 +850,13 @@ fn buttons(
     match by_finger {
         Some(pointer) => hand.hold = Some(Hold::new(pointer, utility)),
         None => {
-            // By its key, a stick of dynamite goes as far as a quick tap
-            // throws one.
+            // By its key, as by a quick tap: a stick of dynamite as far as
+            // a tap throws one, and what comes down somewhere on ground
+            // ([`landing`]).
             let heading = heading_of(body.rotation);
-            if throw(utility, heading, DYNAMITE_TAP, &mut body, venue, &islands, &mut used) {
+            if let Some((heading, far)) = landing(utility, true, heading, DYNAMITE_TAP, body.translation, islands.get(venue), venue)
+                && throw(utility, heading, far, &mut body, venue, &islands, &mut used)
+            {
                 hand.rest = AIM_REST;
             }
         }
@@ -791,11 +977,12 @@ fn aim(
         PointerId::Custom(_) => None,
     };
     let Some(at) = at else {
-        // Let go.
+        // Let go: what was aimed goes where it was aimed, and a quick tap
+        // of what comes down somewhere comes down on ground ([`landing`]).
         hand.hold = None;
         shown.set_if_neq(Visibility::Hidden);
-        if let Some(heading) = hold.let_go(heading_of(body.rotation))
-            && throw(utility, heading, hold.far(), &mut body, venue, &islands, &mut used)
+        if let Some((heading, far)) = hold.thrown(heading_of(body.rotation), body.translation, islands.get(venue), venue)
+            && throw(utility, heading, far, &mut body, venue, &islands, &mut used)
         {
             hand.rest = AIM_REST;
         }
@@ -1438,7 +1625,7 @@ fn recolour(
 
 #[cfg(test)]
 mod tests {
-    use std::f32::consts::{FRAC_PI_2, PI};
+    use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
     use super::*;
 
@@ -1701,6 +1888,22 @@ mod tests {
         let mut kit = Kit::default();
         kit.slots[0] = Some(Stack { utility: Utility::Speed, count: 0 });
         assert!(!ticked(&kit, 0));
+        // A Graveyard's button kept with none left while its zombies stand
+        // (since 2026-12-15): no triangles, dragged nowhere; but its time
+        // stands lifted over where the top one is, as with one left, so
+        // that it does not drop as the last is thrown; and a potion's time
+        // is where it was.
+        kit.slots[1] = Some(Stack { utility: Utility::Graveyard, count: 1 });
+        kit.slots[2] = Some(Stack { utility: Utility::Graveyard, count: 0 });
+        assert!(ticked(&kit, 1) && !ticked(&kit, 2));
+        assert_eq!([0, 1, 2, 3].map(|slot| timer_lifted(&kit, slot)), [false, hud::AIM_ARROWS, hud::AIM_ARROWS, false]);
+        assert_eq!(hud::timer_bottom(false), Val::Percent(104.0));
+        let Val::VMin(lifted) = hud::timer_bottom(true) else {
+            panic!("lifted in shares of the short side");
+        };
+        // Over the triangle's tip: the button (14), out of its rim and the
+        // gap (4 px of 1,080) and the triangle's height (10 px).
+        assert!((lifted - (hud::ACTION_BUTTON - 0.3 + 14.0 / 10.8)).abs() < 1e-3, "{lifted}");
     }
 
     #[test]
@@ -1734,5 +1937,154 @@ mod tests {
         assert_eq!(on_slot(&kit, 1), Some(Stack { utility: Utility::Speed, count: 0 }));
         assert_eq!((on_slot(&kit, 3), on_slot(&kit, UTILITY_SLOTS)), (None, None));
         assert_eq!([0, 1, 2, 3, 4].map(|slot| lasts_until(&kit, slot)), [0, 70, 55, 0, 0]);
+    }
+
+    /// Ground round `middle`, `radius` across the ground, and the void
+    /// everywhere else.
+    fn round(middle: Vec2, radius: f32) -> impl Fn(Vec2) -> bool {
+        move |at: Vec2| at.distance(middle) <= radius
+    }
+
+    /// Where something thrown from `feet`, along `heading` and `far` off,
+    /// comes down, across the ground.
+    fn down(feet: Vec2, (heading, far): (f32, f32)) -> Vec2 {
+        feet + way(heading).xz() * far
+    }
+
+    /// Whether there is ground at `at` and [`TAP_FOOTING`] each way round
+    /// it, by `ground`.
+    fn footed(ground: &impl Fn(Vec2) -> bool, at: Vec2) -> bool {
+        [Vec2::ZERO, Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y].iter().all(|&way| ground(at + way * TAP_FOOTING))
+    }
+
+    /// A round island of triangles, `radius` round `middle`, its top a
+    /// quarter of a metre up, as Bridge Wars' land is.
+    fn island_of(middle: Vec2, radius: f32) -> Island {
+        let at = |angle: f32| Vec3::new(middle.x + angle.cos() * radius, 0.25, middle.y + angle.sin() * radius);
+        let centre = Vec3::new(middle.x, 0.25, middle.y);
+        let tau = std::f32::consts::TAU;
+        let corners: Vec<[Vec3; 3]> =
+            (0..64).map(|k| [centre, at((k + 1) as f32 * tau / 64.0), at(k as f32 * tau / 64.0)]).collect();
+        Island::of_parts(&[corners.as_slice()])
+    }
+
+    #[test]
+    fn a_tap_at_the_rim_comes_down_on_ground_the_nearest_to_where_it_would_have() {
+        // An island 12 m round, its rim through the middle of the map, and
+        // north of that the void: you stand 0.3 m in from the rim, facing
+        // out over it, north.
+        let ground = round(Vec2::new(0.0, 12.0), 12.0);
+        let feet = Vec2::new(0.0, 0.3);
+        let missed = down(feet, (0.0, DYNAMITE_TAP));
+        assert!(!ground(missed), "a tap as it was would have come down in the void");
+        let (heading, far) = grounded_tap(feet, 0.0, &ground).expect("ground within reach");
+        let at = down(feet, (heading, far));
+        assert!((DYNAMITE_NEAREST..=DYNAMITE_FURTHEST).contains(&far), "{far}");
+        assert!(footed(&ground, at), "{at} has ground all round it");
+        // Nothing on the way you face, back toward you or on, has ground:
+        // so it is turned, as little as is nearest.
+        assert!(heading.abs() > 0.0);
+        // And no spot with ground all round it within reach is nearer to
+        // where it would have come down by more than the search's grain.
+        let nearest = (0..720)
+            .flat_map(|turn| (0..=150).map(move |step| (turn as f32 * TAU / 720.0, DYNAMITE_NEAREST + step as f32 * 0.05)))
+            .map(|throw| down(feet, throw))
+            .filter(|&spot| footed(&ground, spot))
+            .map(|spot| spot.distance(missed))
+            .fold(f32::INFINITY, f32::min);
+        assert!(at.distance(missed) <= nearest + 0.6, "{} against {nearest}", at.distance(missed));
+    }
+
+    #[test]
+    fn a_tap_on_ground_is_as_it_was_and_along_the_way_you_face_it_comes_back_toward_you_first() {
+        // Ground all round: where a tap has always thrown it.
+        assert_eq!(grounded_tap(Vec2::ZERO, 1.0, |_| true), Some((1.0, DYNAMITE_TAP)));
+        // Ground ahead of you, north, from 2.5 to 3.5 m and from 6 to 7 m,
+        // and the void between: back toward you comes first, as far out
+        // as there is ground half a metre either side.
+        let strips = |at: Vec2| at.x.abs() < 5.0 && ((-3.5..=-2.5).contains(&at.y) || (-7.0..=-6.0).contains(&at.y));
+        assert_eq!(grounded_tap(Vec2::ZERO, 0.0, strips), Some((0.0, 3.0)));
+        // With nothing nearer you than 6 m, on from there.
+        let far_strip = |at: Vec2| at.x.abs() < 5.0 && (-7.0..=-6.0).contains(&at.y);
+        assert_eq!(grounded_tap(Vec2::ZERO, 0.0, far_strip), Some((0.0, 6.5)));
+    }
+
+    #[test]
+    fn with_no_ground_within_reach_a_tap_throws_nothing_and_spends_nothing() {
+        assert_eq!(grounded_tap(Vec2::ZERO, 0.0, |_| false), None);
+        // Stood on a pillar 2.4 m across, with the void 10 m all round it.
+        assert_eq!(grounded_tap(Vec2::ZERO, 0.0, round(Vec2::ZERO, 1.2)), None);
+        // Ground just out of reach, 10.6 m off and more, is none.
+        assert_eq!(grounded_tap(Vec2::ZERO, 0.0, |at: Vec2| at.length() >= 10.6), None);
+        // And so a quick tap of any of the five on an island that is there
+        // to look at: not thrown, and so none of it is spent (`throw`,
+        // which spends it, is never asked).
+        let pillar = island_of(Vec2::ZERO, 1.2);
+        let venue = Venue::Arena(roundtown_net::ArenaMap::Town);
+        let feet = Vec3::new(0.0, 0.25, 0.0);
+        for utility in [Utility::Sentry, Utility::Snare, Utility::Dynamite, Utility::Slam, Utility::Graveyard] {
+            let mut hold = Hold::new(PointerId::Mouse, utility);
+            hold.drag(Vec2::new(500.0, 300.0), 1.0 / 60.0, 40.0, 220.0, Vec3::NEG_Z);
+            assert_eq!(hold.thrown(0.0, feet, Some(&pillar), venue), None, "{utility:?}");
+        }
+    }
+
+    #[test]
+    fn a_drag_goes_where_it_is_aimed_and_only_what_comes_down_somewhere_is_moved() {
+        // Stood at the rim of an island facing out over the void.
+        let island = island_of(Vec2::new(0.0, 12.0), 12.0);
+        let venue = Venue::Arena(roundtown_net::ArenaMap::Town);
+        let feet = Vec3::new(0.0, 0.25, 0.3);
+        let (dead, full, north, dt) = (40.0, 220.0, Vec3::NEG_Z, 1.0 / 60.0);
+        for utility in [Utility::Sentry, Utility::Snare, Utility::Dynamite, Utility::Slam, Utility::Graveyard] {
+            // Dragged up the screen, north, out over the void, 150 pixels
+            // of the 180 past the dead zone: it goes where it is aimed, into
+            // the void.
+            let mut hold = Hold::new(PointerId::Mouse, utility);
+            hold.drag(Vec2::new(500.0, 300.0), dt, dead, full, north);
+            hold.drag(Vec2::new(500.0, 150.0), dt, dead, full, north);
+            let (heading, far) = hold.thrown(0.0, feet, Some(&island), venue).expect("aimed");
+            let wanted = DYNAMITE_NEAREST + (DYNAMITE_FURTHEST - DYNAMITE_NEAREST) * (110.0 / 180.0);
+            assert!(way(heading).distance(Vec3::NEG_Z) < 1e-5 && (far - wanted).abs() < 1e-4, "{utility:?}: {heading} {far}");
+            assert!(island.floor(down(feet.xz(), (heading, far)), 2.0).is_none(), "{utility:?}");
+            // Tapped, on ground, wherever you face.
+            for facing in [0.0, 0.4, -1.0] {
+                let mut hold = Hold::new(PointerId::Mouse, utility);
+                hold.drag(Vec2::new(500.0, 300.0), dt, dead, full, north);
+                let (heading, far) = hold.thrown(facing, feet, Some(&island), venue).expect("ground");
+                let at = down(feet.xz(), (heading, far));
+                assert!(island.floor(at, 2.0).is_some(), "{utility:?} facing {facing} at {at}");
+            }
+            // By its key, as by a tap: on ground too (`buttons` asks
+            // `landing` with a tap's distance).
+            let (heading, far) = landing(utility, true, 0.0, DYNAMITE_TAP, feet, Some(&island), venue).expect("ground");
+            assert!(island.floor(down(feet.xz(), (heading, far)), 2.0).is_some(), "{utility:?}");
+        }
+        // What is not thrown to come down somewhere goes the way you face,
+        // tapped or not: a fireball, a builder, a dart.
+        for utility in [Utility::Fireball, Utility::Builder, Utility::Dart] {
+            assert_eq!(landing(utility, true, 0.0, DYNAMITE_TAP, feet, Some(&island), venue), Some((0.0, DYNAMITE_TAP)));
+        }
+        // And with no island to look at, a tap is as it was.
+        assert_eq!(landing(Utility::Sentry, true, 0.0, DYNAMITE_TAP, feet, None, venue), Some((0.0, DYNAMITE_TAP)));
+    }
+
+    #[test]
+    fn lava_is_no_ground_to_come_down_on_and_the_land_in_it_is() {
+        let volcano = roundtown_net::Layout::VOLCANO;
+        let lava = volcano.lava.expect("the volcano's lava");
+        let inside = Vec2::new(lava.radius * 0.5, 0.0);
+        // The floor of the pit under the lava, and the void: none.
+        assert!(!firm_ground(Some(lava.top - 5.5), Some(&volcano), inside));
+        assert!(!firm_ground(None, Some(&volcano), inside));
+        // The land standing up out of it, the ring, a pillar, the island
+        // in it: ground.
+        assert!(firm_ground(Some(0.25), Some(&volcano), inside));
+        // Out of its reach, or on a map with none, any floor is ground.
+        assert!(firm_ground(Some(lava.top - 5.5), Some(&volcano), Vec2::new(lava.radius + 1.0, 0.0)));
+        assert!(firm_ground(Some(-20.0), Some(&roundtown_net::Layout::TOWN), inside));
+        assert!(firm_ground(Some(-20.0), None, inside));
+        assert_eq!(layout_of(Venue::Arena(roundtown_net::ArenaMap::Volcano)).map(|layout| layout.map), Some(roundtown_net::ArenaMap::Volcano));
+        assert!(layout_of(Venue::BridgeRace).is_none());
     }
 }

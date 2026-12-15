@@ -73,6 +73,13 @@ pub(super) struct Knight {
     alone: bool,
     /// Its owner dead within 10 s of its coming.
     owner_died: bool,
+    /// (Since later on 2026-12-15, a Knight that guards:) the kills it
+    /// made, whether it was gone before the game was (killed, or fallen),
+    /// and for how much of its life it stood on its team's island's land
+    /// or within a metre of it.
+    kills: u32,
+    gone: bool,
+    home: f32,
 }
 
 /// One pull of a Lifeline (a Life Grip until 2026-12-15), from its start
@@ -126,7 +133,7 @@ pub(super) struct Told {
     /// were put down before they ran out.
     waits: (u32, u32),
     /// Its waits let go of as they ran out, by why (`Counts::let_go`).
-    let_go: [u32; 4],
+    let_go: [u32; 5],
 }
 
 /// What is kept from frame to frame of one game to tell it.
@@ -286,6 +293,11 @@ impl Watch {
                         told.yards[yard].kills += 1;
                     }
                 }
+                Weapon::Knight => {
+                    if let Some((_, knight, _)) = self.knights[by] {
+                        told.knights[knight].kills += 1;
+                    }
+                }
                 _ => {
                     if let Some(&(ring, since)) = self.rings.get(&(by as u8))
                         && now - since < 13.0
@@ -418,14 +430,22 @@ impl Watch {
                     self.knights[seat] = Some((id, told.knights.len() - 1, now));
                 }
                 (Some((id, knight, _)), Some(now_id)) if id == now_id => {
+                    let home = game
+                        .units
+                        .get(id)
+                        .is_some_and(|unit| game.nav.grid().off_region(unit.at().xz(), Region::Team(arena_team(seat)), 1.0).is_some());
                     let knight = &mut told.knights[knight];
+                    knight.home += if home { dt } else { 0.0 };
                     knight.life += dt;
                     knight.owner_died |= !game.alive(seat) && knight.life < 10.0;
                     if game.alive(seat) && about(game, arena_team(seat), seat, game.at[seat], 15.0).1 > 0 {
                         knight.near += dt;
                     }
                 }
-                (Some(_), _) => self.knights[seat] = None,
+                (Some((_, knight, _)), _) => {
+                    told.knights[knight].gone = true;
+                    self.knights[seat] = None;
+                }
                 _ => {}
             }
         }
@@ -616,6 +636,24 @@ pub(super) fn tell(games: &[&Told]) {
             100.0 * these.iter().map(|knight| knight.near).sum::<f32>() / life.max(1e-3),
             these.iter().filter(|knight| knight.alone).count(),
         );
+        // (A Knight that guards, since later on 2026-12-15: how long each
+        // lives, which of them were killed before the game was over, their
+        // kills, and how much of their lives they kept to their island.)
+        let gone: Vec<f32> = these.iter().filter(|knight| knight.gone).map(|knight| knight.life).collect();
+        let mut lives: Vec<f32> = these.iter().map(|knight| knight.life).collect();
+        lives.sort_by(f32::total_cmp);
+        println!(
+            "summons: knights, {}: lived {:.0} s at the mean and {:.0} at the middling, {} killed or fallen before the game was over ({:.0}%, after {:.0} s at the mean); {} kills, {:.2} a Knight; on or by their island {:.0}% of their lives",
+            if all { "all" } else { case_name(Squad::summons_cases(Utility::Knight), case) },
+            life / these.len() as f32,
+            lives[lives.len() / 2],
+            gone.len(),
+            100.0 * gone.len() as f32 / these.len() as f32,
+            gone.iter().sum::<f32>() / gone.len().max(1) as f32,
+            these.iter().map(|knight| knight.kills).sum::<u32>(),
+            these.iter().map(|knight| knight.kills).sum::<u32>() as f32 / these.len() as f32,
+            100.0 * these.iter().map(|knight| knight.home).sum::<f32>() / life.max(1e-3),
+        );
     }
     // The pulls.
     let pulls: Vec<&Pull> = games.iter().flat_map(|game| &game.pulls).collect();
@@ -650,9 +688,9 @@ pub(super) fn tell(games: &[&Told]) {
     }
     if LIFELINE {
         let (waits, spilt) = games.iter().fold((0, 0), |sum, game| (sum.0 + game.waits.0, sum.1 + game.waits.1));
-        let let_go = games.iter().fold([0u32; 4], |sum, game| std::array::from_fn(|why| sum[why] + game.let_go[why]));
+        let let_go = games.iter().fold([0u32; 5], |sum, game| std::array::from_fn(|why| sum[why] + game.let_go[why]));
         println!(
-            "summons: the Lifeline's waits begun {waits}, spilt or put down {spilt} ({:.0}%), carried {}; let go of as they ran out {} ({:.0}%): its teammate dead or out {}, nowhere by them to come down {}, beside it by now {}, none held or another thing asked {}",
+            "summons: the Lifeline's waits begun {waits}, spilt or put down {spilt} ({:.0}%), carried {}; let go of as they ran out {} ({:.0}%): its teammate dead or out {}, nowhere by them to come down {}, beside it by now {}, none held or another thing asked {}, off the island raided by then {}",
             100.0 * spilt as f32 / waits.max(1) as f32,
             pulls.len(),
             let_go.iter().sum::<u32>(),
@@ -661,6 +699,7 @@ pub(super) fn tell(games: &[&Told]) {
             let_go[1],
             let_go[2],
             let_go[3],
+            let_go[4],
         );
     }
 }
@@ -853,7 +892,10 @@ fn a_bot_calls_its_knight_at_a_raider_and_goes_at_them_with_it() {
                 continue;
             }
             called += 1;
-            assert_eq!(game.squad.summons_case(BOT, Utility::Knight).map(|(case, _)| case), Some(2), "{map:?} seed {seed}: as at home with a raider");
+            // (Its island raided, a Knight that guards, since later on
+            // 2026-12-15: `summons::GUARD_CASES`.)
+            let case = if roundtown_net::bridge_wars::black::knight::GUARDS { 0 } else { 2 };
+            assert_eq!(game.squad.summons_case(BOT, Utility::Knight).map(|(case, _)| case), Some(case), "{map:?} seed {seed}: as at home with a raider");
             let mut knight_hit = false;
             let at = run(&mut game, &stands, 10.0, |game| {
                 knight_hit |= matches!(game.last_hit[FOE], Some((BOT, _, Weapon::Knight)));

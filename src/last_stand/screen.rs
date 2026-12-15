@@ -1125,7 +1125,7 @@ mod tests {
 
     #[test]
     fn every_card_asks_for_what_it_shows_and_is_priced_as_the_rules_have_it() {
-        let purse: Purse = [30, 10, 6, 1];
+        let purse: Purse = [30, 10, 6, 1, 0];
         let kit = Kit::default();
         let team = StandUpgrades::default();
         let shown = stalls(&purse, &kit, &team);
@@ -1180,7 +1180,7 @@ mod tests {
     }
 
     fn stalls_for(kit: &Kit) -> Stalls {
-        stalls(&[99; 4], kit, &StandUpgrades::default())
+        stalls(&[99; 5], kit, &StandUpgrades::default())
     }
 
     /// The anchor's line across the screen stands until the game is over,

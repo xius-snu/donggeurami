@@ -1218,6 +1218,14 @@ fn spawn_arena_bar(commands: &mut Commands, assets: &AssetServer, images: &mut A
                 for item in Item::ALL {
                     left.spawn(resource_row(item, images.add(item_picture(item)), colours.arena.item(item)));
                 }
+                // And under them your skulls, what the Black Market is
+                // paid in (since 2026-12-15, Hajun's: "show it as a fifth
+                // row under amethyst"), with a "+1" as more come in
+                // (`black::skulls`).
+                if roundtown_net::bridge_wars::black::skulls::SKULLS {
+                    left.spawn(resource_row(Item::Skull, images.add(item_picture(Item::Skull)), colours.arena.item(Item::Skull)))
+                        .insert(crate::black::skulls::SkullRow);
+                }
             });
             bar.spawn((
                 MinimapNode,
@@ -1475,7 +1483,9 @@ fn show_resources(
 /// buttons' disc with a faint rim, and on it the picture of what was
 /// bought for it at the item shop, how many of it in its corner, and
 /// over it, while a potion lasts, how long it still does; and, while what
-/// is on it is aimed, four short marks on its rim ([`slot_tick`]).
+/// is on it is aimed, four small triangles outside its rim ([`aim_arrow`];
+/// four short marks on it from 2026-12-13, [`slot_tick`], off since
+/// 2026-12-15, [`AIM_TICKS`]).
 /// `utility` fills it in, shows it and takes its presses: a press for a
 /// potion, a hold and a drag for what is aimed.
 pub(crate) fn utility_slot(slot: usize, place: Node) -> impl Bundle {
@@ -1495,7 +1505,7 @@ pub(crate) fn utility_slot(slot: usize, place: Node) -> impl Bundle {
             height: Val::VMin(ACTION_BUTTON),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            border: UiRect::all(Val::VMin(0.3)),
+            border: UiRect::all(Val::VMin(SLOT_RIM)),
             border_radius: BorderRadius::all(Val::Percent(50.0)),
             ..place
         },
@@ -1507,6 +1517,11 @@ pub(crate) fn utility_slot(slot: usize, place: Node) -> impl Bundle {
             slot_tick(slot, Rim::Bottom),
             slot_tick(slot, Rim::Left),
             slot_tick(slot, Rim::Right),
+            // Outside the rim, clear of everything on the button.
+            aim_arrow(slot, Rim::Top),
+            aim_arrow(slot, Rim::Right),
+            aim_arrow(slot, Rim::Bottom),
+            aim_arrow(slot, Rim::Left),
             (
                 UtilityPicture(slot),
                 ImageNode::default(),
@@ -1529,11 +1544,12 @@ pub(crate) fn utility_slot(slot: usize, place: Node) -> impl Bundle {
                 children![(UtilityCount(slot), words("", UTILITY_COUNT_TEXT, colours.text))],
             ),
             (
+                UtilityTimerStand(slot),
                 Node {
                     position_type: PositionType::Absolute,
                     left: Val::Percent(-50.0 + lean),
                     right: Val::Percent(-50.0 - lean),
-                    bottom: Val::Percent(104.0),
+                    bottom: timer_bottom(false),
                     justify_content: JustifyContent::Center,
                     ..default()
                 },
@@ -1544,7 +1560,8 @@ pub(crate) fn utility_slot(slot: usize, place: Node) -> impl Bundle {
     )
 }
 
-/// Which side of a button's rim a mark is on ([`slot_tick`]).
+/// Which side of a button's rim a mark is on ([`slot_tick`]), or a
+/// triangle outside it ([`aim_arrow`]).
 #[derive(Clone, Copy)]
 enum Rim {
     Top,
@@ -1561,6 +1578,8 @@ enum Rim {
 /// while what is on the button is aimed, held and dragged, and not while
 /// it is a potion, pressed (`utility::show_ticks`). Each goes in from the
 /// inside of the rim, across its middle, in `colours.arena.slot_tick`.
+/// Never shown since 2026-12-15, when the triangles outside the rim took
+/// their place ([`AIM_TICKS`], [`aim_arrow`]).
 fn slot_tick(slot: usize, rim: Rim) -> impl Bundle {
     let across = matches!(rim, Rim::Left | Rim::Right);
     let (width, height) = if across { (SLOT_TICK_LONG, SLOT_TICK_WIDE) } else { (SLOT_TICK_WIDE, SLOT_TICK_LONG) };
@@ -1596,20 +1615,105 @@ fn slot_tick(slot: usize, rim: Rim) -> impl Bundle {
     )
 }
 
+/// One of the four small triangles outside the rim of a button for things
+/// to use, top, right, bottom and left, each pointing away from it (since
+/// 2026-12-15, Hajun, of the marks on its rim, [`slot_tick`]: "i think its
+/// a bit too messy, so im considering it replacing with small white filled
+/// wide isocelees triangles (triangle arrows) on the outside of the button
+/// North east south west instead", and of the pictures of them, "instead
+/// of white i think it should be same color as the outline of the button.
+/// also maybe small but 20x10px, and 4px out?"): shown as the marks were,
+/// while what is on the button is aimed, held and dragged
+/// (`utility::show_ticks`), in `colours.arena.slot_arrow`, which is the
+/// rim's colour until it is changed. Each is a square as wide as its
+/// triangle, the triangle in the half of it away from the button
+/// ([`Picture::Aim`], drawn pointing up and turned to point its way), its
+/// edge nearest the button [`AIM_ARROW_GAP`] out from the rim's outer
+/// edge. An absolute child is placed from inside its parent's border:
+/// [`SLOT_RIM`] is counted back out.
+fn aim_arrow(slot: usize, rim: Rim) -> impl Bundle {
+    let (half_way, back) = (Val::Percent(50.0), Val::VMin(-AIM_ARROW_WIDE * 0.5));
+    let out = Val::VMin(-(SLOT_RIM + AIM_ARROW_GAP + AIM_ARROW_WIDE));
+    let mut node = Node {
+        position_type: PositionType::Absolute,
+        width: Val::VMin(AIM_ARROW_WIDE),
+        height: Val::VMin(AIM_ARROW_WIDE),
+        ..default()
+    };
+    match rim {
+        Rim::Top | Rim::Bottom => {
+            node.left = half_way;
+            node.margin = UiRect::left(back);
+        }
+        Rim::Left | Rim::Right => {
+            node.top = half_way;
+            node.margin = UiRect::top(back);
+        }
+    }
+    // Turned clockwise on the screen from pointing up.
+    let turn = match rim {
+        Rim::Top => {
+            node.top = out;
+            0.0
+        }
+        Rim::Right => {
+            node.right = out;
+            90.0
+        }
+        Rim::Bottom => {
+            node.bottom = out;
+            180.0
+        }
+        Rim::Left => {
+            node.left = out;
+            270.0
+        }
+    };
+    (
+        UtilityArrow(slot),
+        node,
+        ImageNode { color: ui().colours.arena.slot_arrow, ..default() },
+        UiTransform::from_rotation(Rot2::degrees(turn)),
+        Visibility::Hidden,
+        Pickable::IGNORE,
+    )
+}
+
 /// One of Bridge Wars' buttons for things to use ([`utility_slot`]), its
-/// picture, the count in its corner, the time over it and the marks on
-/// its rim, each by which button it is, from 0, the second button
-/// (`Kit::slots`).
+/// picture, the count in its corner, the time over it, the marks on its
+/// rim and the triangles outside it, each by which button it is, from 0,
+/// the second button (`Kit::slots`).
 #[derive(Component)]
 pub(crate) struct UtilitySlot(pub(crate) usize);
 #[derive(Component)]
 pub(crate) struct UtilityTick(pub(crate) usize);
+#[derive(Component)]
+pub(crate) struct UtilityArrow(pub(crate) usize);
 #[derive(Component)]
 pub(crate) struct UtilityPicture(pub(crate) usize);
 #[derive(Component)]
 pub(crate) struct UtilityCount(pub(crate) usize);
 #[derive(Component)]
 pub(crate) struct UtilityTimer(pub(crate) usize);
+/// What the time over a button stands in ([`utility_slot`]): lifted over
+/// the triangle on its top while what is on it is aimed ([`timer_bottom`],
+/// since 2026-12-15).
+#[derive(Component)]
+pub(crate) struct UtilityTimerStand(pub(crate) usize);
+
+/// How far up from the inside of a button's bottom the time over it
+/// stands: just over the button; or, `lifted`, clear over the tip of the
+/// triangle on top of it ([`aim_arrow`], [`AIM_ARROWS`]), since 2026-12-15,
+/// when a Graveyard's button came to count its zombies' seconds while it
+/// can still be thrown, and the time stood on the triangle. Its words have
+/// room under their digits: the tip's own height is clear enough.
+pub(crate) fn timer_bottom(lifted: bool) -> Val {
+    if lifted {
+        Val::VMin(ACTION_BUTTON - SLOT_RIM + AIM_ARROW_GAP + AIM_ARROW_WIDE * 0.5 + TIMER_OVER_ARROW)
+    } else {
+        Val::Percent(104.0)
+    }
+}
 
 /// The three dots over Bridge Wars' buttons, which show the four more
 /// buttons for things to use, empty as they may be, and put the empty ones
@@ -1630,6 +1734,27 @@ const UTILITY_TIMER_LEAN: f32 = 25.0;
 /// (mine: a sixth of the way to its middle, about as wide as its rim).
 const SLOT_TICK_LONG: f32 = 2.4;
 const SLOT_TICK_WIDE: f32 = 0.5;
+/// How wide the rim of a button for things to use is, in shares of the
+/// short side ([`utility_slot`]).
+const SLOT_RIM: f32 = 0.3;
+/// The triangles outside the rim of a button with something aimed on it
+/// ([`aim_arrow`]), Hajun's in pixels on a screen 1,080 high: 20 wide (and
+/// half that tall, [`Picture::Aim`]), and 4 out from the rim's outer edge;
+/// here in shares of the short side, so as to be as big on every screen.
+const AIM_ARROW_WIDE: f32 = 20.0 / 10.8;
+const AIM_ARROW_GAP: f32 = 4.0 / 10.8;
+/// How far over the tip of the triangle on top of a button the time over
+/// it stands when lifted ([`timer_bottom`]), in shares of the short side
+/// (mine).
+const TIMER_OVER_ARROW: f32 = 0.0;
+/// Whether a button with something aimed on it has the four short marks
+/// on its rim ([`slot_tick`], Hajun's of 2026-12-13): not since
+/// 2026-12-15, when he had them as "a bit too messy" and chose triangles
+/// outside it ([`AIM_ARROWS`]).
+pub(crate) const AIM_TICKS: bool = false;
+/// Whether it has the four triangles outside its rim ([`aim_arrow`],
+/// Hajun's, since 2026-12-15).
+pub(crate) const AIM_ARROWS: bool = true;
 
 /// The town's buttons, as Hajun sketched them (`assets/UIbuttonlayout.jpg`,
 /// 2026-10-31): the bar across the top, and the box round the jump button.
@@ -2861,11 +2986,17 @@ pub(crate) enum Picture {
     /// Lifeline (the Life Grip until 2026-12-15): a hand reaching out of
     /// a spiral.
     Grip,
+    /// A wide triangle pointing up, as wide as the picture and half as
+    /// tall, its base along the picture's foot and its point at the
+    /// middle: one of the four outside the rim of a button with something
+    /// aimed on it, each turned to point its way (`aim_arrow`, since
+    /// 2026-12-15). Drawn 32 pixels across, being shown about 15 to 25.
+    Aim,
 }
 
 impl Picture {
     #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) const ALL: [Picture; 29] = [
+    pub(crate) const ALL: [Picture; 30] = [
         Picture::Plank,
         Picture::Sword,
         Picture::Shield,
@@ -2895,6 +3026,7 @@ impl Picture {
         Picture::Giant,
         Picture::LuckyBox,
         Picture::Grip,
+        Picture::Aim,
     ];
 
     /// Whether it is drawn in colours of its own out of the file
@@ -2917,6 +3049,7 @@ impl Picture {
             Picture::Giant => black::giant(),
             Picture::LuckyBox => black::lucky(),
             Picture::Grip => black::grip(),
+            Picture::Aim => drawn_at(32, |at| triangle_distance(at, Vec2::new(-1.0, -1.0), Vec2::new(1.0, -1.0), Vec2::ZERO)),
             Picture::Plank => plank(),
             Picture::Sword => sword(),
             Picture::Shield => drawn(shield_distance),
@@ -3167,6 +3300,10 @@ pub(crate) fn bag() -> Image {
 pub(crate) fn item_picture(item: Item) -> Image {
     /// Half the width of the line cut round the table.
     const LINE: f32 = 0.045;
+    // A skull is no stone (since 2026-12-15, [`black::skull`]).
+    if item == Item::Skull {
+        return black::skull();
+    }
     let (girdle, table) = item_outline(item);
     drawn(move |at| {
         let stone = polygon_distance(at, &girdle);
@@ -3205,6 +3342,9 @@ fn item_outline(item: Item) -> (Vec<Vec2>, Vec<Vec2>) {
         Item::Gold => (4, FRAC_PI_4, 12.0, 0.77, Vec2::ZERO, 1.08),
         Item::Sapphire => (5, FRAC_PI_2, 13.0, 0.775, Vec2::new(0.0, -0.05), 0.95),
         Item::Amethyst => (6, 0.0, 13.0, 0.77, Vec2::ZERO, 0.92),
+        // (A skull is no stone, and is drawn as one nowhere: a picture of
+        // its own, [`black::skull`]. An octagon, for the match's sake.)
+        Item::Skull => (8, 0.0, 0.0, 0.77, Vec2::ZERO, 0.92),
     };
     let corner = move |angle: f32, out: f32| middle + Vec2::new(angle.cos(), angle.sin()) * out;
     let step = std::f32::consts::TAU / sides as f32;
@@ -4035,6 +4175,37 @@ mod tests {
         assert_eq!(alpha(0.0, 0.95), 0);
         assert_eq!(alpha(0.75, -0.75), 0);
         assert_eq!(alpha(0.95, 0.95), 0);
+        assert!(data.chunks(4).all(|pixel| pixel[..3] == [255, 255, 255]));
+    }
+
+    #[test]
+    fn the_aim_triangle_is_twice_as_wide_as_it_is_tall_in_the_half_of_its_picture_toward_its_base() {
+        let image = Picture::Aim.image();
+        let size = image.width() as usize;
+        assert_eq!((size, image.height() as usize), (32, 32));
+        let data = image.data.as_ref().unwrap();
+        let alpha = |column: usize, row: usize| data[(row * size + column) * 4 + 3];
+        // A quarter of the picture: half its width times half its height.
+        let covered: f32 = data.chunks(4).map(|pixel| f32::from(pixel[3]) / 255.0).sum();
+        let share = covered / (size * size) as f32;
+        assert!((share - 0.25).abs() < 0.01, "covers {share}");
+        // Nothing in the top half, the half away from the button; solid
+        // along the foot, which is nearest it, to the corners' edging.
+        for row in 0..size / 2 {
+            assert!((0..size).all(|column| alpha(column, row) == 0), "row {row}");
+        }
+        assert!((1..size - 1).all(|column| alpha(column, size - 1) == 255));
+        // Its point in the middle of the picture, and the same either side
+        // (to a step of rounding, where an edge runs through a pixel's
+        // middle).
+        assert!(alpha(size / 2, size / 2) > 0 && alpha(size / 2 - 1, size / 2) > 0);
+        for row in 0..size {
+            for column in 0..size / 2 {
+                let (left, right) = (alpha(column, row), alpha(size - 1 - column, row));
+                assert!(left.abs_diff(right) <= 1, "at {column}, {row}: {left} and {right}");
+            }
+        }
+        // White, for the button's triangles to tint in the rim's colour.
         assert!(data.chunks(4).all(|pixel| pixel[..3] == [255, 255, 255]));
     }
 

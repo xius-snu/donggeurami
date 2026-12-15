@@ -1,23 +1,23 @@
-Transcendent 9E0915 $100,000 or 5000 gem
-Mythic FF4500 $15,000 or 750 gem
-Legendary FFA500 $2,500 or 125 gem
-Epic 800080 $1,000 or 50 gem
-Rare 4169E1 $400 or 20 gem
-Uncommon 32CD32 $150 or 8 gem
-Common D3D3D3 $50 or 3 gem
+Transcendent 9E0915 $100,000
+Mythic FF4500 $50,000
+Legendary FFA500 $15,000
+Epic 800080 $5000
+Rare 4169E1 $3000
+Uncommon 32CD32 $1000
+Common D3D3D3 $400
 
 Buildings:
-Street Lamp - Legendary
+Street Lamp - Epic
 Single Bed - Uncommon
 Double Bed - Rare
-Cafe Chair - Common
-Circle Table - Common
+Cafe Chair - Uncommon
+Circle Table - Uncommon
 Cafe Desk Edge - Common
 Cafe Desk Corner - Common
 Soft Couch - Rare
-End Table - Common
+End Table - Uncommon
 Cabinet - Uncommon
-Bathtub - Rare
+Bathtub - Epic
 Bench - Rare
 Planter - Rare
 Classic Door - Common
@@ -29,12 +29,12 @@ Square Window - Common
 Wide Window - Common
 
 Alarm Clock - Common
-Chair - Common
+Chair - Uncommon
 Closed Umbrella - Common
 Computer Mouse - Common
 Cup Of Tea - Common
 Dumbbell - Common
-Empty Box - Common
+Empty Box - Uncommon
 Frying Pan - Common
 Hair Dryer - Common
 Hamburger - Common
@@ -42,94 +42,73 @@ Hand Rake - Common
 Mug With Office Tool - Common
 Screwdriver - Common
 Stapler - Common
-Stool - Common
-Table - Common
+Stool - Uncommon
+Table - Uncommon
 Tissue Box - Common
-Trash Bin - Common
+Trash Bin - Uncommon
 Watering Can - Common
 Wine Glass - Common
-Armchair - Uncommon
-Bathroom Sink - Uncommon
+Armchair - Rare
+Bathroom Sink - Rare
 Coat Rack - Uncommon
 Desk - Uncommon
-Desk Fan - Uncommon
-Doll - Uncommon
+Desk Fan - Common
+Doll - Common
 Dresser - Uncommon
-Flowers - Uncommon
-Fruit Bowl - Uncommon
-Globe - Uncommon
-Headphones - Uncommon
+Flowers - Common
+Fruit Bowl - Common
+Globe - Common
+Headphones - Common
 Lamp With Shade - Uncommon
 Mailbox - Uncommon
 Monitor - Uncommon
-Painting - Uncommon
+Painting - Common
 Piggy Bank - Uncommon
 Potted Plant - Uncommon
-Present - Uncommon
+Present - Common
 Printer - Uncommon
 Propane Tank - Uncommon
-Rubber Duck - Uncommon
+Rubber Duck - Common
 Table Large Circular - Uncommon
-Toilet - Uncommon
-Barbecue - Rare
-Bed - Rare
-Ceiling Fan - Rare
-Computer - Rare
-Couch - Rare
-Refrigirator - Rare
-Rocking Chair - Rare
-Stove - Rare
-Treadmill - Rare
-Grandfathers Clock - Epic
-Safe - Epic
+Toilet - Rare
+Barbecue - Uncommon
+Bed - Uncommon
+Ceiling Fan - Uncommon
+Computer - Uncommon
+Couch - Uncommon
+Refrigirator - Uncommon
+Rocking Chair - Uncommon
+Stove - Uncommon
+Treadmill - Epic
+Grandfathers Clock - Rare
+Safe - Rare
 Telescope - Epic
-Chandelier - Legendary
-
-Square House - Common
-Flat House - Common
-Wide Roof House - Common
-Square House Two Floor - Uncommon
-Square House Three Floor - Rare
-Square House Four Floor - Epic
-Square House Five Floor - Epic (gem)
-Square House Six Floor - Legendary
-Square House Seven Floor - Legendary (gem)
-Square House Eight Floor - Mythic
-Square House Nine Floor - Mythic (gem)
-Square House Ten Floor - Transcendent
-
-Roof Terrace House Two Floor - Uncommon
-Roof Terrace House Three Floor - Rare
-Roof Terrace House Four Floor - Epic
-Roof Terrace House Five Floor - Epic (gem)
-Roof Terrace House Six Floor - Legendary
-Roof Terrace House Seven Floor - Legendary (gem)
-Roof Terrace House Eight Floor - Mythic
-Roof Terrace House Nine Floor - Mythic (gem)
-Roof Terrace House Ten Floor - Transcendent
+Chandelier - Epic
 
 Vehicles:
 
-Red sports car - Mythic
-Gen - Rare
-Sedan - Rare
-Van - Rare
-Coupe - Rare
-Suv - Rare
-Jeep - Epic
-Mobil - Epic
-Police - Epic
-Rally - Epic
-Tronco - Epic
-Armor - Legendary
-Cilo - Legendary
-Kamaro - Legendary
-Ponche - Legendary
-Ghini - Legendary
-Lamb - Legendary
-Poly - Legendary
-Sportrs - Legendary
-Chiron - Mythic
-Fenyr - Mythic
-Imola - Mythic
+
+Gen - Epic
+Sedan - Mythic
+Van - Mythic
+Coupe - Mythic
+Suv - Mythic
+Jeep - Mythic
+Mobil - Mythic
+Police - Mythic
+Rally - Mythic
+Tronco - Mythic
+
+Armor - Transcendent
+Cilo - Transcendent
+Kamaro - Transcendent
+Ponche - Transcendent
+Ghini - Transcendent
+Lamb - Transcendent
+Poly - Transcendent
+Sportrs - Transcendent
+Red sports car - Transcendent
+Chiron - Transcendent
+Fenyr - Transcendent
+Imola - Transcendent
 Yang - Transcendent

@@ -132,6 +132,10 @@ pub(super) const FIRE_BRIDGE: bool = true;
 /// of theirs, as it comes ashore ("or u can also use it offensively when
 /// raiding a base").
 pub(super) const FIRE_RAID: bool = true;
+/// And, raiding a base, at a Knight that guards it on their island (since
+/// later on 2026-12-15, mine, the Knight guarding its owner's anchor since
+/// then: `bridge_wars::black::knight::GUARDS`), as at a sentry of theirs.
+pub(super) const FIRE_GUARDS: bool = true;
 
 /// Whether it throws at an RC car of another team's coming at it or its
 /// teammate ("or use it at rc cars").
@@ -139,7 +143,14 @@ pub(super) const FIRE_CARS: bool = true;
 
 /// Whether it throws at two or more of another team's Graveyard zombies
 /// together, which one blast reaches ("or multiple graveyard zombies").
+/// Since 2026-12-15, the zombies going a minute after their throw
+/// (`black::graveyard::GHOULS_GO`), never at those that flicker, about to
+/// go of themselves ([`GHOULS_NEARLY_GONE`], mine: a person seeing them
+/// flicker spends no fireball on them).
 pub(super) const FIRE_GHOULS: bool = true;
+/// Whether a zombie in its last [`crate::bridge_wars::black::graveyard::FLICKER_SECS`]
+/// is left alone by [`FIRE_GHOULS`] (since 2026-12-15).
+pub(super) const GHOULS_NEARLY_GONE: bool = true;
 
 /// How often a second a bot in each case throws, thrown against each frame
 /// it is in it, as so many times its own leaning ([`Leanings::keen`]):
@@ -702,6 +713,7 @@ impl Squad {
                 .units
                 .iter()
                 .filter(|unit| unit.kind == UnitKind::Ghoul && unit.team() != team && !unit.unseen && unit.health > 0.0 && level(unit.at()))
+                .filter(|unit| !GHOULS_NEARLY_GONE || unit.lasts.is_none_or(|lasts| lasts > crate::bridge_wars::black::graveyard::FLICKER_SECS))
                 .map(|unit| unit.at())
                 .collect();
             let bunched = ghouls
@@ -738,8 +750,16 @@ impl Squad {
                     .iter()
                     .filter(|sentry| sentry.standing && sentry.team() == victim && level(sentry.at()))
                     .map(|sentry| (sentry.at().xz(), None));
+                let guards = view
+                    .units
+                    .iter()
+                    .filter(|_| FIRE_GUARDS && crate::bridge_wars::black::knight::GUARDS)
+                    .filter(|unit| unit.kind == UnitKind::Knight && unit.team() == victim && !unit.unseen && unit.health > 0.0 && level(unit.at()))
+                    .filter(|unit| nav.grid().region(unit.at().xz()) == Some(theirs))
+                    .map(|unit| (unit.at().xz(), None));
                 let target = keepers
                     .chain(sentries)
+                    .chain(guards)
                     .filter(|(at, _)| (3.0..=FIREBALL_RANGE - 1.5).contains(&at.distance(here)))
                     .min_by(|a, b| a.0.distance_squared(here).total_cmp(&b.0.distance_squared(here)));
                 if let Some((at, whom)) = target

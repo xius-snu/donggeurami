@@ -92,10 +92,14 @@ pub(super) enum Why {
     Hurt,
     /// With nobody about, a slip.
     Alone,
+    // The Sleep Dart, since later on 2026-12-15.
+    /// A Knight that guards the anchor it raids for (mine,
+    /// [`DART_THE_GUARD`]).
+    Guard,
 }
 
 /// How many [`Why`]s there are.
-pub const WHYS: usize = 21;
+pub const WHYS: usize = 22;
 
 impl Why {
     pub(in crate::bots::black) const ALL: [Why; WHYS] = [
@@ -120,13 +124,14 @@ impl Why {
         Why::Fight,
         Why::Hurt,
         Why::Alone,
+        Why::Guard,
     ];
 
     /// Which of the three it is a case of.
     fn kind(self) -> Utility {
         match self {
             Why::Engage | Why::Raid | Why::Bait | Why::Crowd | Why::Car | Why::Across | Why::Aloft => Utility::Slam,
-            Why::Defender | Why::Chased | Why::Pair | Why::Loot | Why::Home | Why::Mate | Why::Duel | Why::Getaway => Utility::Dart,
+            Why::Defender | Why::Chased | Why::Pair | Why::Loot | Why::Home | Why::Mate | Why::Duel | Why::Getaway | Why::Guard => Utility::Dart,
             _ => Utility::Giant,
         }
     }
@@ -155,6 +160,7 @@ impl Why {
             Why::Fight => "fight",
             Why::Hurt => "hurt",
             Why::Alone => "alone",
+            Why::Guard => "their Knight",
         }
     }
 
@@ -287,6 +293,35 @@ pub(super) const DART_THEN_THE_ANCHOR: bool = true;
 /// (Hajun: "or use it when its 1v2 so u sleep one and just focus on
 /// one"): on.
 pub(super) const DART_ONE_OF_TWO: bool = true;
+/// Whether a bot on a raid for an anchor darts a Knight that guards it
+/// (since later on 2026-12-15, mine, the Knight guarding its owner's anchor
+/// since then: `bridge_wars::black::knight::GUARDS`; [`Why::Guard`]), one
+/// of theirs within [`GUARD_NEAR`] of that anchor, as readily as
+/// [`GUARD_DART`] a second before how well it reads a game leans it; and
+/// whether it leaves a Knight asleep there be while it is about that
+/// anchor, a blow being what wakes it (`Squad::mind_units`): on.
+pub(super) const DART_THE_GUARD: bool = true;
+pub(super) const LET_THE_GUARD_SLEEP: bool = true;
+/// How near their anchor a Knight is guarding it, for [`DART_THE_GUARD`],
+/// in metres; and how readily, so often a second, before how well it reads
+/// a game leans it (as readily as a defender of the anchor is darted,
+/// near enough). Mine.
+pub(super) const GUARD_NEAR: f32 = 10.0;
+pub(super) const GUARD_DART: f32 = 1.8;
+/// Whether a bot that has just put someone to sleep where a punch throws
+/// them off the land, out on a bridge or by an edge, follows up with a
+/// punch toward the void, mostly (since 2026-12-15, the brief's, a sleeper
+/// being knocked by the blow that wakes them as anyone is: Hajun, that
+/// day, "someone hit by sleep dart should be able to be knocked back";
+/// `Down::knocked`; [`Squad::follows_up`]): on. Off, it makes of them what
+/// it makes of anyone it comes upon asleep (`Squad::mind_others`). Never
+/// a defender it darted for their anchor, nor one of two it darted to
+/// fight the other: those it leaves to sleep, as Hajun said.
+pub(super) const DART_FOLLOW_UP: bool = true;
+/// The share of the time a bot that would follow up on whoever it has
+/// just darted leaves them to sleep after all, before a poor player's
+/// slip toward a coin's. Mine.
+pub(super) const FOLLOW_UP_SPARES: f32 = 0.12;
 /// Whether a bot drinks a Giant Potion at home against someone come onto
 /// its island or at its anchor (Hajun: "when ur defending ur anchor from
 /// an invader"): on.
@@ -386,6 +421,19 @@ const COMING: (f32, f32) = (12.0, 20.0);
 /// reach (`Layout::middle_radius`), an amethyst pad is one of the middle's.
 /// Mine.
 const MIDDLE_PADS: f32 = 0.6;
+
+/// Whether someone `there` lies where a punch throws them off the land:
+/// out on a bridge with the void under them, or by an edge, a punch from
+/// one of the twelve places round them a fight is fought from
+/// (`Squad::spot`), that a body can walk to from `here`, carrying them off
+/// it more likely than not (`flung`). Mine.
+fn by_the_void(nav: &Nav, here: Vec2, there: Vec2) -> bool {
+    out_over_the_void(nav, there)
+        || (0..12).any(|place| {
+            let at = there + Vec2::from_angle(place as f32 * std::f32::consts::TAU / 12.0) * RING;
+            nav.walkable_at(at) && nav.connected(here, at) && flung(nav, at, there) > 0.3
+        })
+}
 
 /// Whether `pad` is one of the middle's amethyst pads on the map `layout`
 /// is ([`MIDDLE_PADS`]). On the volcano (since later on 2026-12-14) every
@@ -638,6 +686,38 @@ impl Squad {
         bot.black.fight.turned = Some((foe, until));
         bot.prey = Some(foe);
         bot.downed = Some((foe, None));
+        bot.think_at = bot.think_at.min(now);
+    }
+
+    /// Whether the bot would follow up on whoever is in `other`, asleep,
+    /// with a punch toward the void ([`DART_FOLLOW_UP`]): one it put to
+    /// sleep itself a moment ago, lying out on a bridge, or where a punch
+    /// from some place round them that it can walk to throws them off the
+    /// land ([`by_the_void`]). Whether it does is thrown
+    /// (`Squad::mind_others`, [`FOLLOW_UP_SPARES`]).
+    pub(super) fn follows_up(&self, bot: &Bot, view: &View, other: usize) -> bool {
+        use crate::bridge_wars::black::dart::{DART_RANGE, DART_SPEED};
+        if !DART_FOLLOW_UP || !crate::bridge_wars::Down::Asleep.knocked() {
+            return false;
+        }
+        let now = view.elapsed;
+        let darted = bot
+            .black
+            .fight
+            .last
+            .is_some_and(|used| used.kind == Utility::Dart && used.on == Some(other) && now - used.at < DART_RANGE / DART_SPEED + 1.0);
+        darted && by_the_void(view.nav, bot.body.at.xz(), view.seats[other].at.xz())
+    }
+
+    /// The bot follows up on whoever it put to sleep in `other`
+    /// ([`DART_FOLLOW_UP`]): on them before anyone else while they sleep,
+    /// and over them rather than making up its mind again to leave them,
+    /// as on one it slammed as a bait (`Squad::foe`'s prey,
+    /// `mind_downed`); where it stands to punch is where its punch throws
+    /// them off, if there is such a place (`Squad::spot`).
+    pub(super) fn follow_up(&mut self, bot: &mut Bot, other: usize, now: f32) {
+        bot.prey = Some(other);
+        bot.downed = Some((other, None));
         bot.think_at = bot.think_at.min(now);
     }
 

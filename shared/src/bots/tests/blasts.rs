@@ -76,7 +76,7 @@ fn standing(at: Vec2, person: bool) -> Seen {
 /// ([`Squad::long_enough`]).
 fn asked(nav: &Nav, who: &[&str], seat: usize, at: Vec2, down: Vec2, unmanned: bool, others: &[(usize, Seen)]) -> u32 {
     let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
-    let purses = [[0u16; 4]; ARENA_SEATS];
+    let purses = [[0u16; 5]; ARENA_SEATS];
     let mut outfits = Outfits::default();
     outfits.seat(ARENA_SEATS);
     let mut yes = 0;
@@ -286,7 +286,7 @@ impl Scene {
             health: self.health,
             ..standing(Vec2::ZERO, false)
         };
-        let purses = [[0u16; 4]; ARENA_SEATS];
+        let purses = [[0u16; 5]; ARENA_SEATS];
         let view = View {
             elapsed: self.now,
             nav: &self.nav,
@@ -422,7 +422,7 @@ fn a_bot_does_not_cut_its_own_way_home_unless_that_is_what_saves_it() {
                     let mut seen = vec![Seen::default(); ARENA_SEATS];
                     seen[0] = standing(foe, true);
                     seen[Scene::SEAT] = Seen { health, ..standing(at, false) };
-                    let purses = [[0u16; 4]; ARENA_SEATS];
+                    let purses = [[0u16; 5]; ARENA_SEATS];
                     let view = View {
                         elapsed: scene.now,
                         nav: &scene.nav,
@@ -514,7 +514,7 @@ fn first_case(nav: &Nav, seed: u64, who: &str, at: Vec2, raids: bool, units: &Un
     outfits.seat(ARENA_SEATS);
     outfits.kits[5] = Kit::default().holding(Utility::Fireball, 2);
     let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
-    let purses = [[0u16; 4]; ARENA_SEATS];
+    let purses = [[0u16; 5]; ARENA_SEATS];
     let mut now = 300.0;
     for frame in 0..(secs / Scene::FRAME) as usize {
         now += Scene::FRAME;
@@ -593,6 +593,20 @@ fn a_bot_throws_at_an_rc_car_coming_at_it_and_at_two_zombies_together_and_not_at
     }
     let (many, apart) = spread_out(&at_two, Fire::Ghouls);
     assert!(many * 2 > at_two.len() && apart > 0.2, "at two zombies {many} times of {}, {apart} s apart", at_two.len());
+    // The same two flickering, three seconds before they go of themselves
+    // (since 2026-12-15, `black::graveyard::GHOULS_GO`): never.
+    if crate::bots::blasts::GHOULS_NEARLY_GONE {
+        let mut going = Units::default();
+        for at in [Vec3::new(0.0, 0.25, 7.0), Vec3::new(1.0, 0.25, 7.5)] {
+            let id = going.make(UnitKind::Ghoul, 0, at, 0.0, 60.0);
+            going.lasts_until(id, Some(3.0));
+        }
+        for name in who {
+            for seed in 0..8 {
+                assert_eq!(first_case(&nav, seed, name, Vec2::new(0.0, -1.0), false, &going, &[], None, 2.0), None, "{name}, seed {seed}");
+            }
+        }
+    }
 }
 
 #[test]
@@ -614,17 +628,29 @@ fn raiding_a_base_a_bot_throws_at_whoever_keeps_it_and_at_its_sentries() {
         reload: 0.0,
         hurt: 0.0,
     };
+    // (And since later on 2026-12-15 a Knight that guards their anchor,
+    // `FIRE_GUARDS`, where the sentry stood.)
+    let mut guard = Units::default();
+    guard.make(UnitKind::Knight, 0, Vec3::new(keeper.x, 0.25, keeper.y), 0.0, 80.0);
+    let guards = super::super::blasts::FIRE_GUARDS && crate::bridge_wars::black::knight::GUARDS;
     let who = ["INTJ", "ENTP", "ESTP", "ESFP"];
-    let (mut at_keepers, mut at_sentries) = (Vec::new(), Vec::new());
+    let (mut at_keepers, mut at_sentries, mut at_guards) = (Vec::new(), Vec::new(), Vec::new());
     for name in who {
         for seed in 0..8 {
             at_keepers.push(first_case(&nav, seed, name, shore, true, &Units::default(), &[], Some(keeper), 3.0));
             at_sentries.push(first_case(&nav, seed, name, shore, true, &Units::default(), std::slice::from_ref(&sentry), None, 3.0));
             // Not on a raid, it is nothing of this case's.
             assert_ne!(first_case(&nav, seed, name, shore, false, &Units::default(), std::slice::from_ref(&sentry), None, 3.0).map(|(fire, _)| fire), Some(Fire::Raid));
+            if guards {
+                at_guards.push(first_case(&nav, seed, name, shore, true, &guard, &[], None, 3.0));
+                assert_ne!(first_case(&nav, seed, name, shore, false, &guard, &[], None, 3.0).map(|(fire, _)| fire), Some(Fire::Raid));
+            }
         }
     }
-    for (cases, what) in [(&at_keepers, "whoever keeps it"), (&at_sentries, "a sentry")] {
+    for (cases, what) in [(&at_keepers, "whoever keeps it"), (&at_sentries, "a sentry"), (&at_guards, "a Knight that guards")] {
+        if cases.is_empty() {
+            continue;
+        }
         let (many, apart) = spread_out(cases, Fire::Raid);
         assert!(many * 2 > cases.len() && apart > 0.3, "at {what} {many} times of {}, {apart} s apart", cases.len());
     }
@@ -666,7 +692,7 @@ fn a_bot_waits_for_whoever_is_on_the_bridge_to_be_out_on_it_and_not_a_step_from_
     // a half from the middle's shore, and at 15 m out.
     let (nav, span) = bridged_apart(56.0, Region::Team(1), Region::Middle);
     let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
-    let purses = [[0u16; 4]; ARENA_SEATS];
+    let purses = [[0u16; 5]; ARENA_SEATS];
     let mut outfits = Outfits::default();
     outfits.seat(ARENA_SEATS);
     let shore = span.rung(span.planks());

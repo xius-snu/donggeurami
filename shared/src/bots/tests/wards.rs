@@ -125,7 +125,7 @@ impl Scene {
         let Scene { nav, squad, bot, outfits, mint, seats, snares, sentries } = self;
         let ways = squad.snare_ways(bot);
         squad.ward_leans(bot);
-        let purses = [[0u16; 4]; ARENA_SEATS];
+        let purses = [[0u16; 5]; ARENA_SEATS];
         let view = View { elapsed: 200.0, nav, seats, purses: &purses, outfits, mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares, sentries, stock: None, units: &[], pulses: &[] };
         squad.snare_spot(bot, &ways, &view, dt)
     }
@@ -135,14 +135,14 @@ impl Scene {
     fn set_sentry(&mut self, dt: f32) -> Option<Vec2> {
         let Scene { nav, squad, bot, outfits, mint, seats, snares, sentries } = self;
         squad.ward_leans(bot);
-        let purses = [[0u16; 4]; ARENA_SEATS];
+        let purses = [[0u16; 5]; ARENA_SEATS];
         let view = View { elapsed: 200.0, nav, seats, purses: &purses, outfits, mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares, sentries, stock: None, units: &[], pulses: &[] };
         squad.sentry_spot(bot, &view, dt)
     }
 
     /// How much of its team's reaches `at` ([`wards::cover_at`]).
     fn cover(&self, at: Vec2) -> f32 {
-        let purses = [[0u16; 4]; ARENA_SEATS];
+        let purses = [[0u16; 5]; ARENA_SEATS];
         let view = View { elapsed: 200.0, nav: &self.nav, seats: &self.seats, purses: &purses, outfits: &self.outfits, mint: &self.mint, anchors: [120.0; ARENA_TEAMS], sticks: &[], traffic: None, snares: &self.snares, sentries: &self.sentries, stock: None, units: &[], pulses: &[] };
         wards::cover_at(&view, 0, at, self.nav.ground(at).unwrap_or(0.25))
     }

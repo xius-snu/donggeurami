@@ -886,13 +886,13 @@ fn run_for(game: &mut Game, secs: f32) -> Vec<Event> {
 #[test]
 fn whoever_dies_drops_all_they_hold_and_their_sword_for_themselves_or_a_teammate_to_take() {
     let spot = Vec3::new(9.0, STONE_TOP, 3.0);
-    let mut game = holding([120, 7, 3, 1], 2, spot);
+    let mut game = holding([120, 7, 3, 1, 0], 2, spot);
     game.fell(0);
     let events = game.step(DT);
     // Out of their purse and their hand, onto the land round where they
     // fell: a thing for each one of each item, up to the most of an item
     // (past it, fewer things, each worth more), and the sword.
-    assert_eq!(game.purses()[0], [0; 4]);
+    assert_eq!(game.purses()[0], [0; 5]);
     assert_eq!(game.kits()[0].sword, 0);
     let made: Vec<Piece> = events.iter().filter_map(|event| if let Event::Made(piece) = event { Some(*piece) } else { None }).collect();
     assert_eq!(made.len(), usize::from(DROP_MOST.min(120)) + 7 + 3 + 1);
@@ -924,7 +924,7 @@ fn whoever_dies_drops_all_they_hold_and_their_sword_for_themselves_or_a_teammate
     assert!(game.swords().is_empty());
     assert!(taken.iter().any(|event| matches!(event, Event::Taken { seat: 1, .. })));
     // A sword no better than the one held is left lying.
-    let mut game = holding([0; 4], 1, spot);
+    let mut game = holding([0; 5], 1, spot);
     game.kits[1].sword = 1;
     game.fell(0);
     let events = game.step(DT);
@@ -945,7 +945,7 @@ fn whoever_dies_drops_all_they_hold_and_their_sword_for_themselves_or_a_teammate
 #[test]
 fn what_is_dropped_lies_its_while_and_is_gone_and_a_great_purse_lies_as_no_more_things_than_the_most() {
     let spot = Vec3::new(-10.0, STONE_TOP, -8.0);
-    let mut game = holding([500, 0, 0, 2], 3, spot);
+    let mut game = holding([500, 0, 0, 2, 0], 3, spot);
     // Nobody about to take it: the other far off, on the far side; and an
     // anchor nothing breaks in the five minutes, so that the game goes on.
     game.sync(1, Vec3::new(14.0, STONE_TOP, 14.0), 0.0);
@@ -987,7 +987,7 @@ fn what_is_dropped_lies_its_while_and_is_gone_and_a_great_purse_lies_as_no_more_
 #[test]
 fn whoever_dies_in_the_sea_drops_it_on_the_land_where_they_last_stood() {
     let shore = Vec2::from_angle(0.7) * (RIM - 2.0);
-    let mut game = holding([30, 4, 0, 0], 0, Vec3::new(shore.x, SAND_TOP, shore.y));
+    let mut game = holding([30, 4, 0, 0, 0], 0, Vec3::new(shore.x, SAND_TOP, shore.y));
     // Out into the sea, wading: nothing of it lies in the water.
     let out = Vec2::from_angle(0.7) * (RIM + 2.5);
     game.sync(0, Vec3::new(out.x, SEA_BED, out.y), 0.0);
@@ -1010,7 +1010,7 @@ fn whoever_dies_in_the_sea_drops_it_on_the_land_where_they_last_stood() {
 
 #[test]
 fn a_treasure_chest_comes_unsaid_now_and_then_and_breaks_open_in_one_two_or_three_blows_throwing_out_what_was_in_it() {
-    let mut game = holding([0; 4], 0, Vec3::new(4.0, STONE_TOP, 0.0));
+    let mut game = holding([0; 5], 0, Vec3::new(4.0, STONE_TOP, 0.0));
     // Not at once.
     let early = run_for(&mut game, 10.0);
     assert!(!early.iter().any(|event| matches!(event, Event::ChestPlaced(_))));
@@ -1299,7 +1299,7 @@ fn a_game_tried_out_begins_at_a_later_wave_with_a_full_purse() {
     game.fill_purses(500);
     game.begin();
     assert_eq!((game.wave(), game.cleared()), (7, 7));
-    assert_eq!(game.purses(), &[[500; 4], [500; 4]]);
+    assert_eq!(game.purses(), &[[500; 5], [500; 5]]);
     // The next wave is the eighth, its spitters new in it.
     let mut began = None;
     for _ in 0..(FIRST_WAVE / DT) as usize + 10 {
@@ -1321,7 +1321,7 @@ fn nothing_is_believed_that_could_not_be() {
     // Nothing before the game begins.
     assert!(!game.buy(0, Ware::Sword(1), ITEM_SHOP));
     game.begin();
-    game.purses[0] = [50, 50, 50, 50];
+    game.purses[0] = [50, 50, 50, 50, 0];
     // Not at the wrong stand, nor from the anchor between them, nor by
     // the seat nobody sat in.
     assert!(!game.buy(0, Ware::Sword(1), UPGRADE_SHOP));

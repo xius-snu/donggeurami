@@ -19,7 +19,9 @@
 //! another team's (a Knight, a Graveyard's zombie), lies asleep on their
 //! back for [`DART_SLEEP`] (`Down::Asleep`, `Lying::lay`: asleep again,
 //! five seconds from then; lying flat already, as they were), and nothing
-//! else happens to them: no damage, no knock. Land in its way stops it, as
+//! else happens to them: no damage, no knock. (Asleep, the first blow that
+//! lands on them wakes them and knocks them as anyone, since 2026-12-15:
+//! [`SLEEPERS_KNOCKED`].) Land in its way stops it, as
 //! does an anchor still standing, whoever's; it flies through cars,
 //! sentries, sudden death's zombies and its own team. One rule, stepped by
 //! the server online and by the device offline, with the same numbers in
@@ -53,6 +55,22 @@ pub const DART_REACH: f32 = 0.45;
 pub const DART_BAND: f32 = 2.0 * DART_REACH;
 /// How long whoever it meets sleeps, in seconds (Hajun: "for 5 second").
 pub const DART_SLEEP: f32 = 5.0;
+/// **Whether a sleeper is knocked as anyone is** (since 2026-12-15;
+/// Hajun, that day: "hm i guess someone hit by sleep dart should be able
+/// to be knocked back, groundslam is ok."): the blow or the blast that
+/// wakes whoever sleeps knocks them as it would have knocked them awake,
+/// so that one asleep by the edge goes off it
+/// ([`crate::bridge_wars::Down::knocked`], which both hosts and every
+/// device ask). What hurts and never knocks (a sentry's shot, an anchor's
+/// laser) wakes them where they lie, as before. Off, as from 2026-12-13
+/// until then: the blow that wakes a sleeper knocks them nowhere. Whoever
+/// a bus has run over or a Ground Slam has laid flat is knocked nowhere
+/// either way. **Off again since later that day** (Hajun, the dart to cost
+/// 2 skulls: "but it should not allow knockback i guess that makes it more
+/// nonop so change it back so it cant be knockback while sleeping"): the
+/// computer's players' follow-up goes by it too (`bots::black::fight::
+/// DART_FOLLOW_UP`, `Down::knocked`).
+pub const SLEEPERS_KNOCKED: bool = false;
 /// How wide a body is to a dart, in metres from its middle: the game's
 /// bodies', at the shoulders, as a fireball has it. With [`DART_REACH`],
 /// anyone whose middle is within 0.9 m of its line is met (a fireball:

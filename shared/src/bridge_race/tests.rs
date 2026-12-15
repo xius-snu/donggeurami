@@ -1311,8 +1311,13 @@ fn the_round_goes_small_and_whole() {
         assert_eq!(postcard::from_bytes::<Tell>(&bytes).unwrap(), tell);
     }
     // Everyone's kit as the room is sent it, every one with two sticks.
+    // (64 bytes at the most until 2026-12-15, when a kit came to say until
+    // when its Graveyard's zombies stand, `Kit::graveyard_until`, a byte
+    // more each: four kits of 16 bytes and the list's length, 65 bytes,
+    // where they were 61, and the same three in hand.)
     let kits = crate::Kits(vec![with_sticks(Kit::default(), DYNAMITE_MOST); 4]);
-    assert!(postcard::to_allocvec(&kits).unwrap().len() <= 64);
+    let bytes = postcard::to_allocvec(&kits).unwrap().len();
+    assert!(bytes <= 68, "{bytes} bytes");
     // And the game is one a server keeps among its tables, on any thread.
     fn kept<T: Send + Sync + 'static>() {}
     kept::<Game>();

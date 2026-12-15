@@ -327,6 +327,63 @@ fn a_dart_sleeps_the_defender_for_the_anchor() {
     assert_eq!(not_yet, 0, "a defender darted for an anchor it is not there for");
 }
 
+/// A Knight that guards the anchor a bot raids for (since later on
+/// 2026-12-15, mine: `fight::DART_THE_GUARD`, the Knight guarding its
+/// owner's anchor since then): darted ashore, each bot in its own time; a
+/// Knight of a team it does not raid, or one far from the anchor, not for
+/// that; and asleep there, left be while the bot is about the anchor
+/// (`fight::LET_THE_GUARD_SLEEP`), and minded as ever awake.
+#[test]
+fn a_dart_sleeps_a_knight_that_guards_the_anchor_it_raids_for_and_leaves_it_asleep() {
+    use crate::bridge_wars::black::knight::GUARDS;
+    use crate::bridge_wars::{Down, Lying};
+    if !GUARDS {
+        return;
+    }
+    let layout = ArenaMap::Town.layout();
+    let island = layout.islands[2];
+    let anchor = layout.anchors[2];
+    let toward = (Vec2::ZERO - island).normalize();
+    let nav = || land_at(island, layout.island_radius, Region::Team(2), layout.island_radius + 20.0, Region::Middle);
+    let ashore_from = island + toward * (layout.island_radius - 1.0);
+    let raid = |owner: usize, at: Vec2| {
+        move |scene: &mut Scene, _: &mut Squad, bot: &mut Bot| {
+            scene.unit(UnitKind::Knight, owner, at);
+            bot.goal = Goal::Raid(2);
+            bot.raiding_since = Some(scene.now - 1.0);
+            bot.aim = Aim::Anchor;
+        }
+    };
+    let guard = anchor + toward.perp() * 2.0;
+    let thrown: Vec<(f32, Use, Why, Bot, f32)> = (0..40).filter_map(|seed| darts(seed, "INTJ", 0.6, nav(), ashore_from, &raid(2, guard), 3.0)).collect();
+    assert!(thrown.len() >= 28, "ashore: {} of 40", thrown.len());
+    assert!(thrown.iter().all(|(_, _, why, ..)| *why == Why::Guard));
+    assert!(spread(&thrown.iter().map(|(when, ..)| *when).collect::<Vec<_>>(), 0.6));
+    for (seed, owner, at) in (0..40).flat_map(|seed| [(seed, 3, guard), (seed, 2, island - toward * (layout.island_radius - 1.0))]) {
+        assert!(
+            darts(seed, "INTJ", 0.6, nav(), ashore_from, &raid(owner, at), 3.0).is_none_or(|(_, _, why, ..)| why != Why::Guard),
+            "a Knight of seat {owner}'s at {at}"
+        );
+    }
+    // Asleep by the anchor: left be; awake, minded.
+    let minded = |seed: u64, asleep: bool| -> Option<(Option<Vec2>, Option<u32>)> {
+        let (mut scene, mut squad, mut bot) = set(nav(), seed, "ESTP", anchor - toward.perp() * 1.5, 0.5);
+        let id = scene.unit(UnitKind::Knight, 2, guard);
+        if asleep {
+            scene.units[0].lying = Lying { kind: Down::Asleep, left: 4.0 };
+        }
+        bot.goal = Goal::Raid(2);
+        bot.raiding_since = Some(scene.now - 1.0);
+        bot.aim = Aim::Anchor;
+        let mut order = Order::default();
+        let walk = squad.mind_units(&mut bot, &scene.view(), RUN_SPEED, None, &mut order);
+        let minded = bot.black.units.iter().any(|&(unit, ..)| unit == id);
+        minded.then_some((walk, order.unit))
+    };
+    assert!((0..40).all(|seed| minded(seed, true).is_none()), "a guard asleep minded");
+    assert!((0..40).filter_map(|seed| minded(seed, false)).count() >= 30, "a guard awake let be");
+}
+
 /// Hajun: "or use it when its 1v2 so u sleep one and just focus on one".
 /// Two of another team on it and its teammate not by: it darts the one it
 /// is not fighting, leaves them asleep until the sleep is nearly out, and

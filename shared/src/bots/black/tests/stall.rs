@@ -3,21 +3,33 @@
 
 #[allow(unused_imports)]
 use super::*;
-use super::super::stall::{PLENTY, keeps_a_button, keeps_now};
+use super::super::stall::{PLENTY, keeps_a_button, keeps_now, paid_in};
 
 const STOCK: [Utility; 4] = [Utility::Slam, Utility::Dart, Utility::Knight, Utility::Grip];
 
+/// What the stall is paid in (skulls since 2026-12-15, in halves; amethyst
+/// with `black::skulls::SKULLS` off): where the tests here put what a bot
+/// holds to spend there.
+fn coin() -> usize {
+    paid_in().index()
+}
+
+/// What `kind` costs at the stall, in what it is paid in.
+fn priced(kind: Utility) -> u16 {
+    crate::bridge_wars::price(Ware::Utility(kind), &crate::Kit::default(), &crate::Upgrades::default()).map_or(0, |(_, cost)| cost)
+}
+
 /// One with amethyst to spare and nothing left it means to buy at the
 /// stall thinks again of what it sells, each in its own time and not at
-/// once: one of the four, one it leans to; never with nothing to spare,
+/// once: one of what it sells, one it leans to; never with nothing to spare,
 /// and a few times a life at the most.
 #[test]
 fn one_with_amethyst_to_spare_thinks_again_in_its_own_time() {
     let again = |seed: u64, who: &str, amethyst: u16| -> Option<(f32, Utility)> {
         let (mut scene, mut squad, mut bot) = set(land(20.0, Region::Team(1)), seed, who, Vec2::ZERO, 0.5);
-        scene.outfits.stock = Some(STOCK);
+        scene.outfits.stock = Some(Stock::of(&STOCK));
         scene.outfits.kits[SEAT].sword = 3;
-        scene.purses[SEAT][Item::Amethyst.index()] = amethyst;
+        scene.purses[SEAT][coin()] = amethyst;
         bot.black.wished = true;
         bot.black.wish = Vec::new();
         within(&mut scene, 90.0, |scene| {
@@ -44,9 +56,9 @@ fn one_with_amethyst_to_spare_thinks_again_in_its_own_time() {
     assert!(times.iter().filter(|when| **when < 2.0).count() <= 4, "at once: {times:?}");
     // A few times a life at the most.
     let (mut scene, mut squad, mut bot) = set(land(20.0, Region::Team(1)), 7, "ISTP", Vec2::ZERO, 0.5);
-    scene.outfits.stock = Some(STOCK);
+    scene.outfits.stock = Some(Stock::of(&STOCK));
     scene.outfits.kits[SEAT].sword = 3;
-    scene.purses[SEAT][Item::Amethyst.index()] = 30;
+    scene.purses[SEAT][coin()] = 30;
     bot.black.wished = true;
     bot.black.wish = Vec::new();
     within(&mut scene, 600.0, |scene| -> Option<()> {
@@ -68,6 +80,21 @@ fn one_with_amethyst_to_spare_thinks_again_in_its_own_time() {
 /// once it has the sword.
 #[test]
 fn what_is_kept_for_the_sword_bites_less_with_amethyst_about() {
+    // Paid in skulls (since 2026-12-15), the stall and the sword share no
+    // purse, and nothing is kept back for the sword from it.
+    if paid_in() != Item::Amethyst {
+        for seed in 0..12 {
+            let (mut scene, _, mut bot) = set(land(20.0, Region::Team(1)), seed, "ESTJ", Vec2::ZERO, 0.5);
+            bot.black.keeps = 4;
+            bot.black.stall.plenty = Some(8.0);
+            for held in [0, 3, 8, 30] {
+                scene.purses[SEAT][Item::Amethyst.index()] = held;
+                scene.purses[SEAT][coin()] = held;
+                assert_eq!(keeps_now(&bot, &scene.view()), 0);
+            }
+        }
+        return;
+    }
     for seed in 0..12 {
         let (mut scene, _, mut bot) = set(land(20.0, Region::Team(1)), seed, "ESTJ", Vec2::ZERO, 0.5);
         bot.black.keeps = 4;
@@ -105,14 +132,14 @@ fn one_that_can_pay_goes_to_the_stall_from_further_off() {
     for seed in 0..24 {
         let who = EVERYONE[seed as usize % EVERYONE.len()];
         let (mut scene, mut squad, mut bot) = set(land(60.0, Region::Middle), seed, who, far, 0.5);
-        scene.outfits.stock = Some(STOCK);
+        scene.outfits.stock = Some(Stock::of(&STOCK));
         bot.black.wished = true;
         bot.black.wish = vec![(Utility::Dart, 1)];
         bot.black.keeps = 0;
         let mut offers = Vec::new();
         squad.black_offers(&mut bot, &scene.view(), false, &mut offers);
         assert!(offers.is_empty(), "{who}: to the stall with nothing to pay with");
-        scene.purses[SEAT][Item::Amethyst.index()] = 2;
+        scene.purses[SEAT][coin()] = priced(Utility::Dart).max(2);
         let first = within(&mut scene, 120.0, |scene| {
             let mut offers = Vec::new();
             squad.black_offers(&mut bot, &scene.view(), false, &mut offers);
@@ -143,13 +170,13 @@ fn nothing_is_gone_to_the_stall_for_with_no_button_for_it() {
     for seed in 0..48 {
         let who = EVERYONE[seed as usize % EVERYONE.len()];
         let (mut scene, mut squad, mut bot) = set(land(60.0, Region::Middle), seed, who, Vec2::new(20.0, 0.0), 0.5);
-        scene.outfits.stock = Some(STOCK);
+        scene.outfits.stock = Some(Stock::of(&STOCK));
         scene.outfits.kits[SEAT].sword = 3;
         let others = [Utility::Fireball, Utility::Healing, Utility::Sentry, Utility::Builder, Utility::Speed];
         for kind in others {
             scene.give(SEAT, kind, 1);
         }
-        scene.purses[SEAT][Item::Amethyst.index()] = 30;
+        scene.purses[SEAT][coin()] = 30;
         bot.black.wished = true;
         bot.black.wish = vec![(Utility::Dart, 1), (Utility::Slam, 2)];
         bot.black.keeps = 0;
@@ -181,18 +208,21 @@ fn as_it_grows_rich_it_keeps_a_button_for_the_stall() {
     // INTP leans to the Sleep Dart, the Knight and the Life Grip of these
     // four, and not to the Ground Slam.
     let (mut scene, _, mut bot) = set(land(20.0, Region::Team(1)), 3, "INTP", Vec2::ZERO, 0.5);
-    scene.outfits.stock = Some(STOCK);
+    scene.outfits.stock = Some(Stock::of(&STOCK));
     bot.black.wished = true;
     bot.black.stall.rich = Some(5.0);
     bot.black.keeps = 0;
-    scene.purses[SEAT][Item::Amethyst.index()] = 3;
+    // (In skulls, half as many whole ones are as rich: in halves, the
+    // same count; `stall::rich_in_its_coin`.)
+    scene.purses[SEAT][coin()] = 3;
     assert!(!keeps_a_button(&bot, &scene.view()), "poor");
-    scene.purses[SEAT][Item::Amethyst.index()] = 6;
+    scene.purses[SEAT][coin()] = 6;
     assert!(keeps_a_button(&bot, &scene.view()), "rich");
-    // What it keeps back for the sword is not to spare.
+    // What it keeps back for the sword is not to spare, where the stall
+    // takes amethyst; in skulls, nothing is kept back.
     bot.black.keeps = 4;
     bot.black.stall.plenty = Some(40.0);
-    assert!(!keeps_a_button(&bot, &scene.view()), "rich but for the sword");
+    assert_eq!(keeps_a_button(&bot, &scene.view()), paid_in() != Item::Amethyst, "rich but for the sword");
     bot.black.keeps = 0;
     for kind in [Utility::Dart, Utility::Knight, Utility::Grip] {
         assert!(keeps_a_button(&bot, &scene.view()), "{kind:?} not yet on a button");

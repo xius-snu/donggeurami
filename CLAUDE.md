@@ -21,7 +21,9 @@ picture's three cards, Blend In's off too.
 
 As of 2026-12-15: `PROTOCOL_VERSION` 39 (since the morning of
 2026-12-15: the Black Market's Lifeline, below; so **APK 96 and older
-are told to update**), **APK 97** (`versionCode`, built 06:11 on
+are told to update**; **the tree is 40, committed and pushed, neither in
+an APK nor deployed yet**, the Black Market's rework, below, and
+`versionCode` 98), **APK 97** (`versionCode`, built 06:11 on
 2026-12-15 here, not put on a phone from here, `docs/building.md`), and
 the server deployed at 21:26:11 UTC on 2026-12-14 (06:26 on 2026-12-15
 here, nobody connected) with
@@ -53,7 +55,19 @@ committed and pushed, up to APK 97**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's ask of the night of 2026-12-14** (done on 2026-12-15;
+**Hajun's asks of 2026-12-15, after his girlfriend never bought at the
+Black Market** (protocol 40, versionCode 98; **not seen on a phone,
+nobody has played it**): all eight of its things sold every game, **paid
+in skulls** (1 a kill, 0.5 an assist, 2 an anchor broken, kept on death;
+his prices, 1 to 3), the Knight guarding your anchor until it is killed,
+a Graveyard's zombies gone a minute after the throw, a tap of what is
+thrown to land landing on ground, the aim's four ticks four small
+triangles, and the computer's players buying and using it all so
+(`docs/black-market/README.md`, `skulls.md`); his new prices and
+rarities in the shop, everyone beginning with the Gen and 3,000 coins,
+the shop and the bag A to Z within a rarity (`docs/bag.md`); seasons of
+four weeks, season 4 ending 2027-01-12 in Korea (`docs/ranks.md`).
+Before them, **Hajun's ask of the night of 2026-12-14** (done on 2026-12-15;
 protocol 39, APK 97, deployed; **not seen on a phone, nobody has
 played with it**): the Black Market's Life Grip turned round and called the
 Lifeline: pressed, it is waited for as a potion is drunk, and then you
@@ -591,9 +605,9 @@ to try again.
   `RT_SIGNUP=1`, `RT_TIME_OF_DAY`, `RT_SHADOWS=1|0`, `RT_CAR_AT`, `RT_CLOCK_OFF`,
   `RT_ARENA_FROM=<seconds>`, `RT_ARENA_PURSE=<count>`,
   `RT_ARENA_TEAM=red|blue|green|yellow` (offline),
-  `RT_ARENA_STOCK=slam,dart,emp,knight` (the four things the Black
-  Market sells, not thrown; offline, and the server's own: **never on the
-  VM**),
+  `RT_ARENA_STOCK=slam,dart,emp,knight` (what the Black Market sells,
+  any number of its nine, not thrown nor all eight; offline, and the
+  server's own: **never on the VM**),
   `RT_ARENA_WATCH=1` (offline: a game of Bridge Wars begun by itself and
   played by the computer alone, your seat too, to look on at; Tab is the
   next player's view; `src/arena/watch.rs`), `RT_UNFOCUSED=1` (the
@@ -876,7 +890,8 @@ to try again.
   to a row, each thing's name in its rarity's colour (`colours.bag`),
   kind by kind (furniture, houses, doors and windows, cars), the shop's
   commonest first and yours rarest first (`panel::shown`, Hajun's,
-  2026-11-25, APK 60). The
+  2026-11-25, APK 60), and since 2026-12-15 by name among things as rare
+  as each other (his: "within each rarity, order by name alphabetical"). The
   shop opens on All, has each thing's price under its name, red when you
   cannot afford it (APK 47), and a thing
   pressed there has Buy and Sell over its picture, a little see-through,
@@ -886,14 +901,17 @@ to try again.
   (`src/flick.rs`; the bag's lists alone so far), and a swipe across the
   window changes its tab (Hajun's, APK 48). **120 things** (since
   2026-12-12, APK 89, Hajun's bench and planter, Rare; 118 since
-  2026-11-25, APK 55): every line of Hajun's `assets/itemrarities.txt` in
-  its order, 97 buildings (House Builder's hammer sold only nineteen,
+  2026-11-25, APK 55): every line of Hajun's `assets/itemrarities.txt`,
+  97 buildings (House Builder's hammer sold only nineteen,
   `PieceDef::house_builder`; it sells all of them out of the bag's
   window since 2026-11-29) and 23 cars, each at its rarity's price, of
-  seven rarities, Transcendent the highest, sold back for half; the six
-  houses his list marks "(gem)" are bought with gems and sold back for half
-  of them (`roundtown_net::bag`: **a test holds the file and `THINGS`
-  together: change both, and deploy the server**). **The house of your
+  seven rarities, Transcendent the highest, sold back for half; **his
+  prices and rarities since 2026-12-15** (Common 400 to Transcendent
+  100,000, no price in gems, `Rarity::price`), and **the houses out of his
+  list**, kept at what they were sold for, to be paid back for it
+  (`Rarity::was`, `Rarity::gems`; `roundtown_net::bag`: **a test holds the
+  file, its prices and `THINGS` together: change both, and deploy the
+  server**). **The house of your
   plot is a setting of it** (since 2026-12-06, Hajun's; `docs/bag.md`;
   not seen on a phone): a Square or a Flat House, chosen out of a window
   that cannot be closed as you first come into the town (a press anywhere
@@ -907,7 +925,11 @@ to try again.
   Wide Roof House until it is changed, paid back then). **300 things
   stand on a plot at most** (`bag::MOST_STANDING`, since 2026-12-06;
   `MOST_PAINTED` 1,200). Everyone begins with ten gems, a car
-  and a street lamp. Online it is the account's (Postgres, `players.gems`
+  and a street lamp, **the car the Gen and 3,000 coins since 2026-12-15**
+  (Hajun's; the red sports car and 1,000 until then, which an account made
+  before keeps: `bag::FIRST_CAR`, `Bag::of_an_old_account`,
+  `rules::STARTING_BALANCE`; an account's bag is written as it is made).
+  Online it is the account's (Postgres, `players.gems`
   and `.bag`): buying and selling are the server's; offline the device's
   own, kept in `bag.json`. A tap on a car in it drives that one; a tap on a
   building, standing on your plot, puts it down, turned to the nearest
@@ -942,9 +964,12 @@ to try again.
   `leaderboard::TIER_BADGES`, off), its place white in a black stroke, as
   a card's Top 100 place is (`rank::stroked_place`). A tap on the plate
   that says what a game did to your SR opens it too (since 2026-12-03).
-  **A season is three days** (since 2026-12-06, Hajun's;
-  `rank::SEASON_1_ENDS`, 00:00 on 2026-12-09 in Korea, then every
-  `SEASON_LENGTH`): as it ends each game played in it gives its title by
+  **A season is four weeks** (since 2026-12-15, Hajun's: "also increase
+  the season length to 4 weeks"; three days from 2026-12-06, seasons 1 to
+  3, `rank::SEASON_1_ENDS`, 00:00 on 2026-12-09 in Korea, then every three
+  days, `Calendar::THREE_DAYS`): season 4, the one running then, ends
+  00:00 on 2027-01-12 in Korea (`rank::SEASON_4_ENDS`; mine, it made four
+  weeks long), then every `SEASON_LENGTH` (`Calendar::REAL`). As it ends each game played in it gives its title by
   the tier or the Top place it ended on, gems as before, SR is pulled 35%
   of the way back to 600 (`rank::soft_reset`; MMR a tenth to the middle),
   and a Top place wants 5 games a season (`TOP_GAMES`). **A server that
@@ -1353,9 +1378,15 @@ and the game is as that file has it. The rules both sides play by are
   jump beside it, the plank (building on and off), a small speech bubble
   where the chat's keyboard was (since 2026-11-27, `hud::chat_spot`), and
   up to five for things to use, shown only when filled (`src/utility.rs`).
-  What is aimed is held and dragged, its button marked by four short
-  ticks on its rim (since 2026-12-13, Hajun's, `hud::slot_tick`); a
-  potion is a press, its button plain, drunk for 1.6 s at half pace, put
+  What is aimed is held and dragged, its button marked by four small
+  triangles outside its rim, pointing out, in the rim's colour (since
+  2026-12-15, Hajun's, `hud::aim_arrow`, `colours.arena.slot_arrow`;
+  four short ticks on its rim from 2026-12-13, `hud::AIM_TICKS`, off),
+  and a quick tap of what is thrown to land (the sentry, the trap, the
+  dynamite, the Ground Slam, the Graveyard) puts it down on ground, never
+  in the void or lava, while a drag goes where it is aimed (since
+  2026-12-15, Hajun's: "easy first press, deeper second one";
+  `utility::TAPS_LAND_ON_GROUND`); a potion is a press, its button plain, drunk for 1.6 s at half pace, put
   down by a press anywhere else.
 - **Bridges** (`src/bridge.rs`): with building on you carry a plank at the
   builder's pace and planks are laid under your walk, each costing its
@@ -1466,26 +1497,43 @@ and the game is as that file has it. The rules both sides play by are
   phone, nobody has played it**): a third stand, black, near the middle
   of each map (on the island in the void; on Mars under the dome; on
   the volcano on the island in the lava;
-  `Layout::black_market`), opened as the other two are, selling **four
-  things thrown for each game** out of eight (of nine until 2026-12-14,
+  `Layout::black_market`), opened as the other two are, selling **all eight
+  of its things in every game** (since 2026-12-15, Hajun's: "ok lets
+  change it so every game all 8 items are sold."; `black::ALL_SOLD`,
+  protocol 40, its window two rows of four; until then four of the eight
+  thrown for each game from its seed, and of nine until 2026-12-14,
   when Hajun had the Lucky Box taken out, "i think that doesnt add much
-  content": `black::LUCKY_SOLD`, off) from its seed, the same for
+  content": `black::LUCKY_SOLD`, off), the same for
   everyone and said nowhere but on its cards (`bridge_wars::black::stock`,
-  `Outfits::stock`), each for amethyst and on the five buttons:
+  `Outfits::stock`), each for **skulls** (since later on 2026-12-15,
+  Hajun's; amethyst until then; `black::skulls`, `docs/black-market/
+  skulls.md`: 1 for a kill, 0.5 an assist, 2 an anchor broken, kept on
+  death, counted in halves in a fifth row top left) and on the five
+  buttons, the prices in skulls:
   **Ground Slam** (2, two held; aimed as dynamite: you leap there, and
   everyone of another team in its ring lies flat 2 s, 20 off each),
-  **RC Bomb** (3, one; a small car you drive with the stick for 20 s, the
+  **RC Bomb** (2, one; a small car you drive with the stick for 20 s, the
   camera on it, blown up by its button, its clock or its 40 health gone:
-  55, a knock one and a half times a fireball's, a 5 m hole in a bridge), **Sleep Dart** (1, three; aimed as the
+  55, a knock one and a half times a fireball's, a 5 m hole in a bridge), **Sleep Dart** (2, three; aimed as the
   fireball, narrower: the first of another team it meets sleeps 5 s, face
-  up, "zZZ" and the seconds over them, woken by any damage), **EMP** (2,
+  up, "zZZ" and the seconds over them, woken by any damage and knocked
+  nowhere: knocked as anyone is for some hours of 2026-12-15, off again,
+  Hajun's, `dart::SLEEPERS_KNOCKED`), **EMP** (2,
   three; a ring 12 m round you, going with you, for 8 s: every sentry,
   anchor's laser, trap and blindness trap of another team's it reaches
   is off, a red X over it, until 13 s after the press), **Graveyard** (3, two; aimed as
   dynamite: four zombies of yours rise in its ring half a second apart,
-  60 health, 8 a blow, a player's pace), **Knight** (3, one; a copy of
-  you, "{name}'s Knight", 80 health and a Silver Sword, 60 s counted on
-  its button, sharing your potions), **Giant Potion** (2, one; 10 s twice the
+  60 health, 8 a blow, a player's pace; **since later on 2026-12-15
+  gone a minute after the throw**, Hajun's "60s limit", flickering
+  their last 5 s, your button kept with the seconds of those that go
+  last over it, `graveyard::GHOULS_GO`), **Knight** (3, one; a copy of
+  you, "{name}'s Knight", 80 health and a Silver Sword, sharing your
+  potions; **since later on 2026-12-15 it guards your anchor**, Hajun's:
+  pressed anywhere it comes beside your anchor, "Knight spawned at your
+  anchor", keeps to your island and a little way onto its bridges, lives
+  until it is killed, your button empty at once and no other sold you
+  while it lives, `black::knight::GUARDS`; 60 s by your side until
+  then), **Giant Potion** (3, one; 10 s twice the
   size, knocking twice as far and knocked half as far, 50 more health,
   0.8 of the pace), **Lucky Box** (not sold since 2026-12-14; 2, one to a
   button; opens into one of the other eight), **Lifeline** (the Life

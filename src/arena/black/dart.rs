@@ -138,7 +138,14 @@ fn fly_offline(
         let slept = match sleeper {
             Sleeper::Body(body) => {
                 let lying = bodies.get(body).ok().and_then(|(.., lying)| lying);
-                squash::lay_down(&mut commands, body, lying, Down::Asleep, DART_SLEEP)
+                let slept = squash::lay_down(&mut commands, body, lying, Down::Asleep, DART_SLEEP);
+                // A hand in their harm, for an assist (since 2026-12-15,
+                // mine: `black::skulls::HELD_COUNTS`).
+                if slept && let Ok((_, _, _, seat, _)) = bodies.get(body) {
+                    let now = game.elapsed;
+                    game.skulls.held(seat.0, thrower, now);
+                }
+                slept
             }
             Sleeper::Unit(id) => game.units.lay(id, Down::Asleep, DART_SLEEP),
         };

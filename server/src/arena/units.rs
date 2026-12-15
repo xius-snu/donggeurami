@@ -275,6 +275,12 @@ impl Game {
     /// **Where each lane acts on an end of its kind**: a car blows up; a
     /// knight's button is free again. Empty until the lanes fill it.
     fn unit_ended(&mut self, end: Ended) {
+        // A Knight killed pays its killer a skull (since 2026-12-15, mine:
+        // `black::skulls::FOR_A_KNIGHT`).
+        if end.why == UnitEnd::Killed {
+            let paid = self.skulls.unit(end.kind, usize::from(end.owner), end.by.map(usize::from));
+            self.pay_skulls(&paid, "a unit");
+        }
         match end.kind {
             // The `minions` lane's.
             UnitKind::Knight => self.knight_ended(end),
@@ -408,6 +414,7 @@ pub(super) fn show_units(commands: &mut Commands, game: &mut Game) {
 
 #[cfg(test)]
 mod tests {
+    use roundtown_net::bridge_wars::black::dart::SLEEPERS_KNOCKED;
     use roundtown_net::bridge_wars::units::Target;
     use roundtown_net::{ArenaMap, Jammed, Kit, PAD_TOP, Utility, Venue, arrival};
 
@@ -646,9 +653,23 @@ mod tests {
         assert_eq!(game.units.seen(game.units.get(id).unwrap()).down.map(|(how, _)| how), Some(Down::Asleep));
         assert!(game.strike_unit(0, id, FROM, true, 2.0));
         assert_eq!(game.units.down(id), None, "woken");
-        assert_eq!(game.units.get(id).unwrap().body.shove, Vec2::ZERO, "by a blow that knocks it nowhere");
+        // By a blow that knocks it as it knocks a sleeping player (since
+        // 2026-12-15, the brief's: one rule for both), away from the
+        // hitter; with the switch off, nowhere.
+        let shove = game.units.get(id).unwrap().body.shove;
+        if SLEEPERS_KNOCKED {
+            assert!(shove.y < 0.0 && shove.x.abs() < 1e-4, "{shove}");
+        } else {
+            assert_eq!(shove, Vec2::ZERO, "by a blow that knocks it nowhere");
+        }
         assert!(game.units.lay(id, Down::Slammed, 2.0));
         assert!(!game.units.lay(id, Down::Asleep, 5.0));
+        // Slammed, a blow knocks it nowhere, the switch on or off.
+        let unit = game.units.get_mut(id).unwrap();
+        (unit.body.shove, unit.body.lift, unit.reel) = (Vec2::ZERO, 0.0, 0.0);
+        assert!(game.strike_unit(0, id, FROM, true, 2.0));
+        assert_eq!(game.units.get(id).unwrap().body.shove, Vec2::ZERO, "groundslam is ok");
+        assert_eq!(game.units.down(id), Some(Down::Slammed));
         play(&mut game, 2.2);
         assert_eq!(game.units.down(id), None);
     }
@@ -661,49 +682,132 @@ mod tests {
         assert_eq!(game.down(1), Some(Down::Asleep));
     }
 
+    /// Since 2026-12-15 (Hajun: "someone hit by sleep dart should be able
+    /// to be knocked back, groundslam is ok."): the blow that wakes a
+    /// sleeper knocks them as anyone, which for a person is their device
+    /// told so; with the switch off, nowhere.
     #[test]
-    fn a_sleeper_is_woken_by_a_punch_before_it_takes_and_knocked_nowhere_by_it() {
+    fn a_sleeper_is_woken_by_a_punch_before_it_takes_and_knocked_by_it_as_the_switch_says() {
         let mut game = quiet();
         game.at[1] = by(Vec2::new(0.0, -1.0));
         asleep(&mut game);
         game.wound(1, 0, Spot::of(FROM, Quat::IDENTITY), true);
         assert_eq!(game.down(1), None, "woken");
         assert_eq!(game.health[1], HEALTH - DAMAGE);
-        assert!(!game.events.iter().any(|event| matches!(event, Event::Knocked { .. })), "knocked nowhere");
+        let knocked = |game: &Game| game.events.iter().any(|event| matches!(event, Event::Knocked { seat: 1, running: true, .. }));
+        assert_eq!(knocked(&game), SLEEPERS_KNOCKED, "knocked as anyone, or with the switch off nowhere");
+        game.events.clear();
         game.hurt[1] = 0.0;
         game.wound(1, 0, Spot::of(FROM, Quat::IDENTITY), true);
-        assert!(game.events.iter().any(|event| matches!(event, Event::Knocked { .. })), "and the next blow knocks");
+        assert!(knocked(&game), "and the next blow knocks");
     }
 
+    /// Whoever a Ground Slam or a bus has laid flat is hit where they lie
+    /// and knocked nowhere, the switch on or off (Hajun, 2026-12-15:
+    /// "groundslam is ok").
     #[test]
-    fn a_sleeper_is_woken_by_a_fireball_dynamite_a_sentry_and_a_laser() {
-        let woken = |game: &mut Game, what: &str| {
+    fn whoever_lies_slammed_or_run_over_is_hit_where_they_lie_and_knocked_nowhere() {
+        for kind in [Down::Slammed, Down::RunOver] {
+            let mut game = quiet();
+            game.at[1] = by(Vec2::new(0.0, -1.0));
+            assert!(game.lay_down(1, kind, 5.0));
+            game.wound(1, 0, Spot::of(FROM, Quat::IDENTITY), true);
+            assert_eq!(game.health[1], HEALTH - DAMAGE, "{kind:?}: hit");
+            assert_eq!(game.down(1), Some(kind), "{kind:?}: and still down");
+            assert!(!game.events.iter().any(|event| matches!(event, Event::Knocked { .. })), "{kind:?}: knocked nowhere");
+        }
+    }
+
+    /// Asleep, whatever wakes them knocks them as it would have knocked
+    /// them awake (since 2026-12-15, with the switch on): a fireball does,
+    /// and dynamite, a sentry and an anchor's laser knock nobody, awake or
+    /// asleep, and so only wake them.
+    #[test]
+    fn a_sleeper_is_woken_by_a_fireball_dynamite_a_sentry_and_a_laser_and_knocked_as_anyone_awake() {
+        let woken = |game: &mut Game, what: &str, knocks: bool| {
             asleep(game);
             let health = game.health[1];
             assert!(step_until(game, 4.0, &mut |game| game.health[1] < health), "{what} never hit");
             assert_eq!(game.down(1), None, "{what} wakes");
-            assert!(!game.events.iter().any(|event| matches!(event, Event::Knocked { .. })), "{what}: knocked nowhere");
+            let knocked = game.events.iter().any(|event| matches!(event, Event::Knocked { seat: 1, .. }));
+            assert_eq!(knocked, knocks && SLEEPERS_KNOCKED, "{what}: knocked as anyone awake is");
+        };
+        // A fireball knocks whoever is awake; the rest, nobody.
+        let mut game = quiet();
+        game.at[1] = by(Vec2::new(0.0, -6.0));
+        game.outfits.kits[0] = Kit::default().holding(Utility::Fireball, 1);
+        assert!(game.throw(0, FROM, 0.0));
+        woken(&mut game, "a fireball", true);
+        let mut game = quiet();
+        game.at[1] = by(Vec2::new(0.0, -5.0));
+        game.outfits.kits[0] = Kit::default().holding(Utility::Dynamite, 1);
+        assert!(game.lob(0, FROM, 0.0, 5.0));
+        woken(&mut game, "dynamite", false);
+        let mut game = quiet();
+        game.at[1] = by(Vec2::new(3.0, -3.0));
+        game.outfits.kits[0] = Kit::default().holding(Utility::Sentry, 1);
+        assert!(game.place(0, FROM, 0.0, 3.0));
+        woken(&mut game, "a sentry", false);
+        let mut game = quiet();
+        game.outfits.teams[0].laser = 1;
+        let anchor = game.layout().anchors[0];
+        game.at[1] = Vec3::new(anchor.x + 2.0, PAD_TOP, anchor.y);
+        woken(&mut game, "a laser", false);
+        // Each of the four on someone awake, the same.
+        let awake = |game: &mut Game, what: &str| {
+            let health = game.health[1];
+            assert!(step_until(game, 4.0, &mut |game| game.health[1] < health), "{what} never hit");
+            game.events.iter().any(|event| matches!(event, Event::Knocked { seat: 1, .. }))
         };
         let mut game = quiet();
         game.at[1] = by(Vec2::new(0.0, -6.0));
         game.outfits.kits[0] = Kit::default().holding(Utility::Fireball, 1);
         assert!(game.throw(0, FROM, 0.0));
-        woken(&mut game, "a fireball");
+        assert!(awake(&mut game, "a fireball"));
         let mut game = quiet();
         game.at[1] = by(Vec2::new(0.0, -5.0));
         game.outfits.kits[0] = Kit::default().holding(Utility::Dynamite, 1);
         assert!(game.lob(0, FROM, 0.0, 5.0));
-        woken(&mut game, "dynamite");
-        let mut game = quiet();
-        game.at[1] = by(Vec2::new(3.0, -3.0));
-        game.outfits.kits[0] = Kit::default().holding(Utility::Sentry, 1);
-        assert!(game.place(0, FROM, 0.0, 3.0));
-        woken(&mut game, "a sentry");
+        assert!(!awake(&mut game, "dynamite"));
         let mut game = quiet();
         game.outfits.teams[0].laser = 1;
         let anchor = game.layout().anchors[0];
         game.at[1] = Vec3::new(anchor.x + 2.0, PAD_TOP, anchor.y);
-        woken(&mut game, "a laser");
+        assert!(!awake(&mut game, "a laser"));
+    }
+
+    /// One of the computer's players asleep by the edge of an island,
+    /// punched from the land side: knocked out over the void (since
+    /// 2026-12-15, the switch on), where with it off it stayed where it
+    /// lay.
+    #[test]
+    fn one_of_the_computer_s_asleep_by_the_edge_is_punched_out_over_the_void() {
+        let mut game = full_game();
+        assert!(game.brained(1));
+        // Out from team 0's island's middle, the way away from the middle
+        // of the map, to the last ground before the void.
+        let layout = game.layout();
+        let middle = layout.islands[0];
+        let out = middle.normalize();
+        let edge = (0..400)
+            .map(|step| middle + out * (step as f32 * 0.1))
+            .take_while(|at| game.nav.ground(*at).is_some())
+            .last()
+            .expect("an island");
+        let ground = |at: Vec2| game.nav.ground(at).expect("ground");
+        let lies = edge - out * 0.3;
+        let hitter = edge - out * 1.3;
+        game.at[0] = Vec3::new(hitter.x, ground(hitter), hitter.y);
+        game.at[1] = Vec3::new(lies.x, ground(lies), lies.y);
+        game.squad.stand(1, game.at[1], 0.0, game.elapsed);
+        asleep(&mut game);
+        game.step(FRAME);
+        assert_eq!(game.down(1), Some(Down::Asleep));
+        game.wound(1, 0, Spot::of(game.at[0], Quat::IDENTITY), true);
+        assert_eq!(game.down(1), None, "woken");
+        let past = |game: &Game| game.nav.ground(game.at[1].xz()).is_none() && (game.at[1].xz() - edge).dot(out) > 0.0;
+        let went = step_until(&mut game, 1.0, &mut |game| past(game));
+        assert_eq!(went, SLEEPERS_KNOCKED, "carried out over the void: {:?} from {edge}", game.at[1]);
     }
 
     #[test]

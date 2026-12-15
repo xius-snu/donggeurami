@@ -416,7 +416,14 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// is asked when the potion's wait has run out. An app from before would
 /// ask it at the press, with no wait, under the old name and the old
 /// words, and go where its card says its teammate comes.
-pub const PROTOCOL_VERSION: u32 = 39;
+///
+/// 40 since later on 2026-12-15 (Hajun: "ok lets change it so every game
+/// all 8 items are sold."): what a game's Black Market sells is said as
+/// some of the nine, as many as it sells ([`bridge_wars::black::Stock`],
+/// two bytes), where it was four of them in a row (`Tell::Seated`,
+/// `Tell::Back`). An app from before would read eight said as four
+/// things that are not, or not read it at all.
+pub const PROTOCOL_VERSION: u32 = 40;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -1696,28 +1703,47 @@ pub fn arena_team(seat: usize) -> u8 {
 /// What Bridge Wars' generators make, and its shop is paid in (since
 /// 2026-11-11; Hajun's four item models, `silver_item.glb` and the rest):
 /// silver and gold on each team's own island, sapphire on the four smaller
-/// islands between them, amethyst in the middle of the map.
+/// islands between them, amethyst in the middle of the map. And skulls,
+/// which no generator makes (since 2026-12-15, Hajun's): earned by kills,
+/// counted in halves, kept when you die, and what the Black Market's stall
+/// is paid in ([`bridge_wars::black::skulls`]).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Item {
     Silver,
     Gold,
     Sapphire,
     Amethyst,
+    /// Halves of a skull (since 2026-12-15): never on the ground, never on a
+    /// pad, never in [`Item::ALL`].
+    Skull,
 }
 
 impl Item {
-    /// Every item, in the order they are counted in ([`Purse`]) and shown
-    /// down the screen.
+    /// Every item a generator makes, in the order they are counted in
+    /// ([`Purse`]) and shown down the screen: not [`Item::Skull`], which
+    /// no generator makes and nothing lays on the ground.
     pub const ALL: [Item; 4] = [Item::Silver, Item::Gold, Item::Sapphire, Item::Amethyst];
 
     /// Its place in a [`Purse`].
     pub const fn index(self) -> usize {
         self as usize
     }
+
+    /// How `count` of it is written: as a number, and skulls, which are
+    /// counted in halves, "2.5", or "3" when whole
+    /// ([`bridge_wars::black::skulls::shown`]).
+    pub fn shown(self, count: u16) -> String {
+        match self {
+            Item::Skull => bridge_wars::black::skulls::shown(count),
+            _ => count.to_string(),
+        }
+    }
 }
 
-/// How many of each [`Item`] someone holds, by [`Item::index`].
-pub type Purse = [u16; 4];
+/// How many of each [`Item`] someone holds, by [`Item::index`]: the four
+/// the generators make, and halves of a skull (since 2026-12-15, five
+/// where there were four; nothing but Bridge Wars counts any).
+pub type Purse = [u16; 5];
 
 /// Something Bridge Wars' shops sell (Hajun's `bridgewarsgameevent.txt`;
 /// only the bridge until 2026-11-12). The item shop, at the red stand,
@@ -1933,7 +1959,9 @@ impl Utility {
     ];
 
     /// The nine the black stall sells (since 2026-12-13), in Hajun's
-    /// sheet's order: four of them a game ([`bridge_wars::black::stock`]).
+    /// sheet's order: four of them a game until 2026-12-15, and since then
+    /// all of them but the Lucky Box in every game
+    /// ([`bridge_wars::black::stock`]).
     pub const BLACK: [Utility; 9] = [
         Utility::Slam,
         Utility::RcBomb,
@@ -1948,7 +1976,8 @@ impl Utility {
 
     /// The first four of [`Utility::BLACK`]: what a stall is said to sell
     /// where there is no stock to say (never, in a game of Bridge Wars,
-    /// which throws its own as it is made).
+    /// which has its own as it is made), while its four are thrown
+    /// ([`bridge_wars::black::unsaid`]).
     pub const BLACK_FIRST: [Utility; 4] = [Utility::Slam, Utility::RcBomb, Utility::Dart, Utility::Emp];
 
     /// Whether it is one of the Black Market's nine, sold at its stall
@@ -2083,8 +2112,23 @@ pub struct Kit {
     /// Until when their Knight lives (since 2026-12-13, the Black
     /// Market's; [`Kit::knighted`]): set as it comes and cleared as it
     /// dies, by [`bridge_wars::black::knight`]; while it is not yet past,
-    /// the Knight's button shows its seconds and does nothing.
+    /// the Knight's button shows its seconds and does nothing. Since
+    /// 2026-12-15, a Knight guarding their anchor until it is killed
+    /// ([`bridge_wars::black::knight::GUARDS`]), it is
+    /// [`bridge_wars::black::knight::GUARDING`] while that lives: their
+    /// button is gone from the press, and the stall sells them no other.
     pub knight_until: u16,
+    /// Until when the last of their Graveyard's zombies stands, in whole
+    /// seconds into the fight (since 2026-12-15, Hajun: "lets just do 60s
+    /// limit with the timer shown both as graveyard itemslot";
+    /// [`bridge_wars::black::graveyard::GHOULS_GO`]): those of the throw
+    /// that goes last, while any of theirs stand or are still to rise, and
+    /// nothing once none do ([`bridge_wars::black::graveyard::graveyard_until`]),
+    /// written by whoever runs the game as they rise and go, and while the
+    /// thrower is alive. Their Graveyard's button shows its seconds and
+    /// stays, with none left on it, while it lasts, as a potion's does.
+    /// Protocol 40.
+    pub graveyard_until: u16,
 }
 
 impl Kit {
@@ -2181,14 +2225,21 @@ impl Kit {
 
     /// Until when, in whole seconds into the fight, what was drunk of
     /// `potion` lasts, or the Knight lives: 0 for one that is over, or
-    /// that does not last.
+    /// that does not last; and for a Knight that guards until it is
+    /// killed (since 2026-12-15, [`bridge_wars::black::knight::GUARDS`]),
+    /// which nothing is counted for on its button (Hajun: "item should be
+    /// removed from itemslo right away instead of 60s timer"). And since
+    /// 2026-12-15 until when their Graveyard's zombies stand
+    /// ([`Kit::graveyard_until`]).
     pub fn lasts_until(&self, potion: Utility) -> u16 {
         match potion {
             Utility::Speed => self.fast_until,
             Utility::Invisibility => self.unseen_until,
             Utility::Leap => self.leap_until,
             Utility::Giant => self.giant_until,
+            Utility::Knight if bridge_wars::black::knight::GUARDS => 0,
             Utility::Knight => self.knight_until,
+            Utility::Graveyard => self.graveyard_until,
             _ => 0,
         }
     }
@@ -2625,6 +2676,8 @@ pub mod bridge_wars {
             (Item::Amethyst, 0 | 1) => (60.0, 0.0),
             (Item::Amethyst, 2) => (45.0, 0.0),
             (Item::Amethyst, _) => (30.0, 0.0),
+            // (No generator makes skulls.)
+            (Item::Skull, _) => (f32::INFINITY, 0.0),
         }
     }
 
@@ -2637,6 +2690,8 @@ pub mod bridge_wars {
             Item::Gold => 6,
             Item::Sapphire => 4,
             Item::Amethyst => 2,
+            // (No generator makes skulls.)
+            Item::Skull => 0,
         }
     }
 
@@ -3755,6 +3810,10 @@ pub mod bridge_wars {
             Ware::Shield(1) if kit.shield < 1 => Some((Item::Silver, 24)),
             Ware::Shield(2) if kit.shield < 2 => Some((Item::Gold, 12)),
             Ware::Shield(3) if kit.shield < 3 => Some((Item::Amethyst, 6)),
+            // No Knight while one of theirs that guards lives (since
+            // 2026-12-15; Hajun: "and u cannot buy another knight item
+            // while ur knight is still alive"; `black::knight::GUARDS`).
+            Ware::Utility(Utility::Knight) if black::knight::GUARDS && kit.knight_until != 0 => None,
             // (A Lucky Box onto an empty button, always: [`Kit::slot_for`].)
             Ware::Utility(utility)
                 if match kit.slot_for(utility) {
@@ -3783,6 +3842,12 @@ pub mod bridge_wars {
                     Utility::Snare => (Item::Amethyst, 1),
                     // Since 2026-12-12 (Hajun: "Sentry: 6 Gold").
                     Utility::Sentry => (Item::Gold, 6),
+                    // The Black Market's in skulls since 2026-12-15
+                    // (Hajun's prices, `black::skulls::cost`); with
+                    // `black::skulls::SKULLS` off, as below.
+                    _ if black::skulls::SKULLS && utility.black() => {
+                        (Item::Skull, black::skulls::cost(utility).unwrap_or(u16::MAX))
+                    }
                     // The Black Market's (since 2026-12-13), each "cost: N
                     // amethyst" in Hajun's sheet.
                     // Ground Slam: "cost: 2 amethyst".
@@ -5095,11 +5160,13 @@ pub mod bridge_wars {
     pub struct Outfits {
         pub kits: Vec<Kit>,
         pub teams: [Upgrades; ARENA_TEAMS],
-        /// The four of the Black Market's nine its stall sells this game
-        /// (since 2026-12-13, [`black::stock`]): thrown by whoever runs
+        /// What of the Black Market's nine its stall sells this game
+        /// (since 2026-12-13, [`black::stock`]): decided by whoever runs
         /// the game as it is made, the server online and the device
-        /// offline, and said to every device with its seat. None, nothing
-        /// of the nine is sold (another game's outfits: Last Stand's).
+        /// offline, all of them it may sell since 2026-12-15 and four
+        /// thrown until then, and said to every device with its seat.
+        /// None, nothing of the nine is sold (another game's outfits: Last
+        /// Stand's).
         pub stock: Option<black::Stock>,
         /// How much longer each seat is blind, in seconds, and whose
         /// island it last sprang a trap on and has not stepped off since.
@@ -5131,8 +5198,8 @@ pub mod bridge_wars {
         }
 
         /// Sells `ware` to the one in `seat`, out of `purse` ([`buy`]):
-        /// one of the Black Market's nine only if it is among this game's
-        /// four ([`Outfits::sold`]).
+        /// one of the Black Market's nine only if this game's stall sells
+        /// it ([`Outfits::sold`]).
         pub fn buy(&mut self, seat: usize, ware: Ware, purse: &mut Purse) -> bool {
             if !self.sold(ware) {
                 return false;
@@ -5145,9 +5212,11 @@ pub mod bridge_wars {
         }
 
         /// Whether `ware` is sold in this game at all: everything of the
-        /// islands' shops, and of the Black Market's nine the four of its
-        /// stock (since 2026-12-13; Hajun: "4 of these items should be
-        /// chosen at random on each game").
+        /// islands' shops, and of the Black Market's nine what its stock
+        /// has (since 2026-12-13; Hajun: "4 of these items should be
+        /// chosen at random on each game"; all eight in every game since
+        /// 2026-12-15, "ok lets change it so every game all 8 items are
+        /// sold.").
         pub fn sold(&self, ware: Ware) -> bool {
             match ware {
                 Ware::Utility(utility) if utility.black() => self.stock.is_some_and(|stock| stock.contains(&utility)),
@@ -5288,21 +5357,28 @@ pub mod bridge_wars {
                 if kit.knight_until != 0 && !kit.knighted(elapsed) {
                     kit.knight_until = 0;
                 }
+                if kit.graveyard_until != 0 && f32::from(kit.graveyard_until) <= elapsed {
+                    kit.graveyard_until = 0;
+                }
                 // A button with none left on it is empty, unless what was
                 // drunk from it still lasts: the speed potion's while they
                 // run fast, the invisibility's while they are unseen, the
                 // leap potion's while they leap; and since 2026-12-13 the
                 // Giant Potion's while they are a giant, and the Knight's
-                // while it lives.
+                // while it lives, but for one that guards (since
+                // 2026-12-15, `black::knight::GUARDS`: gone at the press);
+                // and since 2026-12-15 the Graveyard's while any of its
+                // zombies stand (`black::graveyard::GHOULS_GO`).
                 let (fast, unseen, leaping) = (kit.fast_until != 0, kit.unseen_until != 0, kit.leap_until != 0);
-                let (giant, knighted) = (kit.giant_until != 0, kit.knight_until != 0);
+                let (giant, knighted, haunted) = (kit.giant_until != 0, kit.knight_until != 0, kit.graveyard_until != 0);
                 for slot in &mut kit.slots {
                     let lasting = |stack: &Stack| match stack.utility {
                         Utility::Speed => fast,
                         Utility::Invisibility => unseen,
                         Utility::Leap => leaping,
                         Utility::Giant => giant,
-                        Utility::Knight => knighted,
+                        Utility::Knight => knighted && !black::knight::GUARDS,
+                        Utility::Graveyard => haunted,
                         _ => false,
                     };
                     if slot.is_some_and(|stack| stack.count == 0 && !lasting(&stack)) {
@@ -6390,8 +6466,11 @@ fn deserialize_spot(ctx: &mut WriteCtx, message: &mut Bytes) -> Result<Spot> {
 /// House Builder's rules, which the server plays by online and the game by
 /// itself offline: in one place, so that the two never differ.
 pub mod rules {
-    /// What every player starts with, in coins.
-    pub const STARTING_BALANCE: u32 = 1000;
+    /// What every player starts with, in coins: 3,000 since 2026-12-15
+    /// (Hajun: "new users should spawn with 3000 coins"), 1,000 until then.
+    /// An account is given it as it is made, and one made before keeps
+    /// what it has.
+    pub const STARTING_BALANCE: u32 = 3000;
     /// What a game costs to join, in coins: nothing since 2026-12-06 (Hajun:
     /// "i want it so it has no entrance fees, but instead, the last place is
     /// -100 coin"; [`PRIZES`]); 100 until then.
@@ -6917,6 +6996,11 @@ impl Sentry {
 /// its [`Spot`] and [`Venue`] (a walker with a [`Member`] too, so that a
 /// device draws it as anyone's body), re-sent only as any of it changes.
 /// On a device it is what marks a body or a thing a unit, online and off.
+///
+/// And since 2026-12-15 until when it stands by the server's clock, if
+/// its lane has it go then ([`bridge_wars::units::Unit::ends`]: a
+/// Graveyard's zombie, a minute after its throw), which a device draws it
+/// flickering up to (`black::graveyard::FLICKER_SECS`). Protocol 40.
 #[derive(Component, Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 pub struct UnitSeen {
     pub id: u32,
@@ -6927,6 +7011,7 @@ pub struct UnitSeen {
     pub down: Option<(bridge_wars::Down, f64)>,
     pub unseen: bool,
     pub giant: bool,
+    pub ends: Option<f64>,
 }
 
 /// The builder a Bridge Builder has sent off, walking and laying its bridge
@@ -7637,16 +7722,24 @@ pub mod chat {
 /// its name is written in; and each has its price, which for now is its
 /// rarity's (Hajun: "rarity is tied to the color, but is not tied to the
 /// price. but for now, set the price for each rarity items to this"), in
-/// coins, or for those his list marks "(gem)" in gems ([`Money`]). Sold
+/// coins, or for those his list marked "(gem)" in gems ([`Money`]). Sold
 /// back, a thing fetches half of it ("sell price should be 50% of buy
-/// price"), in what it is sold for.
+/// price"), in what it is sold for. **Since 2026-12-15 his list has new
+/// prices and rarities, and neither houses nor any price in gems** (no
+/// house has been sold since 2026-12-06): a house keeps what it was sold
+/// for, which is what it is paid back for ([`Rarity::was`],
+/// [`Rarity::gems`]).
 ///
 /// **A bag** ([`Bag`]) is one person's: their gems, how many of each thing
 /// they own, and which of those stand on their plot and where. Everyone
 /// begins with ten gems, one car and one street lamp ([`Bag::new`]; Hajun:
 /// "make the default gem count to be 10 ... make every player own 1 car and
-/// 1 street lamp by default"). Nothing earns a gem yet; a thing sold for
-/// gems spends them.
+/// 1 street lamp by default"): the car the Gen since 2026-12-15 (Hajun:
+/// "remove the red sports car being given to new users. new users should
+/// spawn with 3000 coins, and a sedan", and then "oh not sedan i mean
+/// Gen"), and the red sports car until then, which an account made before
+/// keeps ([`Bag::of_an_old_account`]). A season's close gives gems; a thing
+/// sold for gems spends them.
 ///
 /// **A thing that stands on the plot is out of the bag** until it is taken
 /// back ([`Bag::free`]): it cannot be sold, nor stood there twice. Where it
@@ -7690,10 +7783,29 @@ pub mod bag {
             Rarity::Transcendent,
         ];
 
-        /// What a thing of this rarity costs for now, in coins (Hajun's
-        /// numbers, 2026-11-21, and Transcendent's 2026-11-25). A thing's
-        /// price is its own ([`Thing::price`]) and only begins as this.
+        /// What a thing of this rarity costs for now, in coins: Hajun's
+        /// list's since 2026-12-15 (`assets/itemrarities.txt`, held to it by
+        /// the game's `bag::panel` tests). A thing's price is its own
+        /// ([`Thing::price`]) and only begins as this; a house's is what it
+        /// was ([`Rarity::was`]).
         pub const fn price(self) -> u32 {
+            match self {
+                Rarity::Common => 400,
+                Rarity::Uncommon => 1_000,
+                Rarity::Rare => 3_000,
+                Rarity::Epic => 5_000,
+                Rarity::Legendary => 15_000,
+                Rarity::Mythic => 50_000,
+                Rarity::Transcendent => 100_000,
+            }
+        }
+
+        /// What a thing of this rarity cost in coins until 2026-12-15
+        /// (Hajun's numbers, 2026-11-21, and Transcendent's 2026-11-25):
+        /// what a house sold for coins was sold for, and is paid back for. A
+        /// house left the shop on 2026-12-06 and his list on 2026-12-15;
+        /// keeping the houses at what they were bought for is mine.
+        pub const fn was(self) -> u32 {
             match self {
                 Rarity::Common => 50,
                 Rarity::Uncommon => 150,
@@ -7705,9 +7817,11 @@ pub mod bag {
             }
         }
 
-        /// What a thing of this rarity costs for now if it is sold for
-        /// gems ([`Money::Gems`]; Hajun's list, 2026-11-25: "$1,000 or 50
-        /// gem" for Epic, and so on).
+        /// What a thing of this rarity cost if it was sold for gems
+        /// ([`Money::Gems`]; Hajun's list, 2026-11-25: "$1,000 or 50 gem"
+        /// for Epic, and so on, until 2026-12-15, when his list had no
+        /// price in gems): what the six houses sold for gems were sold
+        /// for, and are paid back for.
         pub const fn gems(self) -> u32 {
             match self {
                 Rarity::Common => 3,
@@ -7798,8 +7912,16 @@ pub mod bag {
         }
     }
 
-    /// A building sold for gems, at its rarity's price in them.
-    const fn gem_building(kind: &'static str, rarity: Rarity) -> Thing {
+    /// A house, at what its rarity cost until 2026-12-15 ([`Rarity::was`]).
+    const fn house(kind: &'static str, rarity: Rarity) -> Thing {
+        Thing {
+            price: rarity.was(),
+            ..building(kind, rarity)
+        }
+    }
+
+    /// A house sold for gems, at its rarity's price in them.
+    const fn gem_house(kind: &'static str, rarity: Rarity) -> Thing {
         Thing {
             price: rarity.gems(),
             money: Money::Gems,
@@ -7818,30 +7940,39 @@ pub mod bag {
     }
 
     /// The street lamp, and the car anyone drives (the game's `drive`):
-    /// what everyone begins with one of.
+    /// what everyone began with one of until 2026-12-15. The street lamp
+    /// still is; the red sports car, Hajun's `car1.glb`, is the car drawn
+    /// for anyone whose car is not said, and the car everyone begins with is
+    /// the Gen ([`FIRST_CAR`]).
     pub const LAMP: &str = "streetlamp";
     pub const CAR: &str = "red_sports_car";
+    /// The car everyone begins with since 2026-12-15 (Hajun: "remove the
+    /// red sports car being given to new users ... and a sedan", and then
+    /// "oh not sedan i mean Gen").
+    pub const FIRST_CAR: &str = "gen";
 
-    /// Everything there is to own, in the order Hajun listed it with its
-    /// rarity (`assets/itemrarities.txt`: 2026-11-21, and as he had it on
+    /// Everything there is to own, at the rarity Hajun listed it at
+    /// (`assets/itemrarities.txt`: 2026-11-21, and as he had it on
     /// 2026-11-25, with his new furniture, the 56 downloaded things, the
     /// houses of three to ten floors, the Wide Roof House and the pack's
-    /// cars; and Hajun's bench and planter since 2026-12-12). The game's bag
-    /// window shows them kind by kind and by rarity,
-    /// in this order only among things alike (its `bag::panel::shown`,
-    /// since 2026-11-25).
+    /// cars; Hajun's bench and planter since 2026-12-12; his new rarities
+    /// since 2026-12-15, when the houses left his list). The game's bag
+    /// window shows them kind by kind, by rarity and by name (its
+    /// `bag::panel::shown`; by name since 2026-12-15, Hajun's, in this
+    /// order until then), so that this order is only the one a bag is
+    /// kept in.
     pub const THINGS: &[Thing] = &[
-        building(LAMP, Rarity::Legendary),
+        building(LAMP, Rarity::Epic),
         building("singlebed", Rarity::Uncommon),
         building("doublebed", Rarity::Rare),
-        building("cafechair", Rarity::Common),
-        building("circletable", Rarity::Common),
+        building("cafechair", Rarity::Uncommon),
+        building("circletable", Rarity::Uncommon),
         building("cafedeskedge", Rarity::Common),
         building("cafedeskcorner", Rarity::Common),
         building("softcouch", Rarity::Rare),
-        building("end_table", Rarity::Common),
+        building("end_table", Rarity::Uncommon),
         building("cabinet", Rarity::Uncommon),
-        building("bathtub", Rarity::Rare),
+        building("bathtub", Rarity::Epic),
         // Hajun's bench and planter, as they stand about Bridge Wars' path
         // (since 2026-12-12; Hajun: "i think both bench and planter could be
         // rare tier").
@@ -7857,12 +7988,12 @@ pub mod bag {
         // The 56 things downloaded on 2026-11-24 (the game's
         // `mybuilds/newones`), the commonest first.
         building("alarm_clock", Rarity::Common),
-        building("chair", Rarity::Common),
+        building("chair", Rarity::Uncommon),
         building("closed_umbrella", Rarity::Common),
         building("computer_mouse", Rarity::Common),
         building("cup_of_tea", Rarity::Common),
         building("dumbbell", Rarity::Common),
-        building("empty_box", Rarity::Common),
+        building("empty_box", Rarity::Uncommon),
         building("frying_pan", Rarity::Common),
         building("hair_dryer", Rarity::Common),
         building("hamburger", Rarity::Common),
@@ -7870,97 +8001,100 @@ pub mod bag {
         building("mug_with_office_tool", Rarity::Common),
         building("screwdriver", Rarity::Common),
         building("stapler", Rarity::Common),
-        building("stool", Rarity::Common),
-        building("table", Rarity::Common),
+        building("stool", Rarity::Uncommon),
+        building("table", Rarity::Uncommon),
         building("tissue_box", Rarity::Common),
-        building("trash_bin", Rarity::Common),
+        building("trash_bin", Rarity::Uncommon),
         building("watering_can", Rarity::Common),
         building("wine_glass", Rarity::Common),
-        building("armchair", Rarity::Uncommon),
-        building("bathroom_sink", Rarity::Uncommon),
+        building("armchair", Rarity::Rare),
+        building("bathroom_sink", Rarity::Rare),
         building("coat_rack", Rarity::Uncommon),
         building("desk", Rarity::Uncommon),
-        building("desk_fan", Rarity::Uncommon),
-        building("doll", Rarity::Uncommon),
+        building("desk_fan", Rarity::Common),
+        building("doll", Rarity::Common),
         building("dresser", Rarity::Uncommon),
-        building("flowers", Rarity::Uncommon),
-        building("fruit_bowl", Rarity::Uncommon),
-        building("globe", Rarity::Uncommon),
-        building("headphones", Rarity::Uncommon),
+        building("flowers", Rarity::Common),
+        building("fruit_bowl", Rarity::Common),
+        building("globe", Rarity::Common),
+        building("headphones", Rarity::Common),
         building("lamp_with_shade", Rarity::Uncommon),
         building("mailbox", Rarity::Uncommon),
         building("monitor", Rarity::Uncommon),
-        building("painting", Rarity::Uncommon),
+        building("painting", Rarity::Common),
         building("piggy_bank", Rarity::Uncommon),
         building("potted_plant", Rarity::Uncommon),
-        building("present", Rarity::Uncommon),
+        building("present", Rarity::Common),
         building("printer", Rarity::Uncommon),
         building("propane_tank", Rarity::Uncommon),
-        building("rubber_duck", Rarity::Uncommon),
+        building("rubber_duck", Rarity::Common),
         building("table_large_circular", Rarity::Uncommon),
-        building("toilet", Rarity::Uncommon),
-        building("barbecue", Rarity::Rare),
-        building("bed", Rarity::Rare),
-        building("ceiling_fan", Rarity::Rare),
-        building("computer", Rarity::Rare),
-        building("couch", Rarity::Rare),
-        building("refrigerator", Rarity::Rare),
-        building("rocking_chair", Rarity::Rare),
-        building("stove", Rarity::Rare),
-        building("treadmill", Rarity::Rare),
-        building("grandfathers_clock", Rarity::Epic),
-        building("safe", Rarity::Epic),
+        building("toilet", Rarity::Rare),
+        building("barbecue", Rarity::Uncommon),
+        building("bed", Rarity::Uncommon),
+        building("ceiling_fan", Rarity::Uncommon),
+        building("computer", Rarity::Uncommon),
+        building("couch", Rarity::Uncommon),
+        building("refrigerator", Rarity::Uncommon),
+        building("rocking_chair", Rarity::Uncommon),
+        building("stove", Rarity::Uncommon),
+        building("treadmill", Rarity::Epic),
+        building("grandfathers_clock", Rarity::Rare),
+        building("safe", Rarity::Rare),
         building("telescope", Rarity::Epic),
-        building("chandelier", Rarity::Legendary),
+        building("chandelier", Rarity::Epic),
         // The houses: the Square House, the Flat House (Epic until
         // 2026-11-25, when his list had it Common) and the Wide Roof
         // House; and the Square House and the Roof Terrace House of two
-        // floors to ten, those of five, seven and nine sold for gems.
-        building("square_house", Rarity::Common),
-        building("square_house_roofless", Rarity::Common),
-        building("wide_roof_house", Rarity::Common),
-        building("square_house_two_floor", Rarity::Uncommon),
-        building("square_house_three_floor", Rarity::Rare),
-        building("square_house_four_floor", Rarity::Epic),
-        gem_building("square_house_five_floor", Rarity::Epic),
-        building("square_house_six_floor", Rarity::Legendary),
-        gem_building("square_house_seven_floor", Rarity::Legendary),
-        building("square_house_eight_floor", Rarity::Mythic),
-        gem_building("square_house_nine_floor", Rarity::Mythic),
-        building("square_house_ten_floor", Rarity::Transcendent),
-        building("square_house_roofless_two_floor", Rarity::Uncommon),
-        building("square_house_roofless_three_floor", Rarity::Rare),
-        building("square_house_roofless_four_floor", Rarity::Epic),
-        gem_building("square_house_roofless_five_floor", Rarity::Epic),
-        building("square_house_roofless_six_floor", Rarity::Legendary),
-        gem_building("square_house_roofless_seven_floor", Rarity::Legendary),
-        building("square_house_roofless_eight_floor", Rarity::Mythic),
-        gem_building("square_house_roofless_nine_floor", Rarity::Mythic),
-        building("square_house_roofless_ten_floor", Rarity::Transcendent),
-        // The car everyone begins with (the pack's `italia`), and the
-        // pack's other 22 (the game's `assets/cars`).
-        vehicle(CAR, Rarity::Mythic),
-        vehicle("gen", Rarity::Rare),
-        vehicle("sedan", Rarity::Rare),
-        vehicle("van", Rarity::Rare),
-        vehicle("coupe", Rarity::Rare),
-        vehicle("suv", Rarity::Rare),
-        vehicle("jeep", Rarity::Epic),
-        vehicle("mobil", Rarity::Epic),
-        vehicle("police", Rarity::Epic),
-        vehicle("rally", Rarity::Epic),
-        vehicle("tronco", Rarity::Epic),
-        vehicle("armor", Rarity::Legendary),
-        vehicle("cilo", Rarity::Legendary),
-        vehicle("kamaro", Rarity::Legendary),
-        vehicle("ponche", Rarity::Legendary),
-        vehicle("ghini", Rarity::Legendary),
-        vehicle("lamb", Rarity::Legendary),
-        vehicle("poly", Rarity::Legendary),
-        vehicle("sportrs", Rarity::Legendary),
-        vehicle("chiron", Rarity::Mythic),
-        vehicle("fenyr", Rarity::Mythic),
-        vehicle("imola", Rarity::Mythic),
+        // floors to ten, those of five, seven and nine sold for gems. Out
+        // of his list since 2026-12-15, at the rarities it had them at
+        // then and what they were sold for.
+        house("square_house", Rarity::Common),
+        house("square_house_roofless", Rarity::Common),
+        house("wide_roof_house", Rarity::Common),
+        house("square_house_two_floor", Rarity::Uncommon),
+        house("square_house_three_floor", Rarity::Rare),
+        house("square_house_four_floor", Rarity::Epic),
+        gem_house("square_house_five_floor", Rarity::Epic),
+        house("square_house_six_floor", Rarity::Legendary),
+        gem_house("square_house_seven_floor", Rarity::Legendary),
+        house("square_house_eight_floor", Rarity::Mythic),
+        gem_house("square_house_nine_floor", Rarity::Mythic),
+        house("square_house_ten_floor", Rarity::Transcendent),
+        house("square_house_roofless_two_floor", Rarity::Uncommon),
+        house("square_house_roofless_three_floor", Rarity::Rare),
+        house("square_house_roofless_four_floor", Rarity::Epic),
+        gem_house("square_house_roofless_five_floor", Rarity::Epic),
+        house("square_house_roofless_six_floor", Rarity::Legendary),
+        gem_house("square_house_roofless_seven_floor", Rarity::Legendary),
+        house("square_house_roofless_eight_floor", Rarity::Mythic),
+        gem_house("square_house_roofless_nine_floor", Rarity::Mythic),
+        house("square_house_roofless_ten_floor", Rarity::Transcendent),
+        // The red sports car (the pack's `italia`), which everyone began
+        // with until 2026-12-15, and the pack's other 22 (the game's
+        // `assets/cars`).
+        vehicle(CAR, Rarity::Transcendent),
+        vehicle("gen", Rarity::Epic),
+        vehicle("sedan", Rarity::Mythic),
+        vehicle("van", Rarity::Mythic),
+        vehicle("coupe", Rarity::Mythic),
+        vehicle("suv", Rarity::Mythic),
+        vehicle("jeep", Rarity::Mythic),
+        vehicle("mobil", Rarity::Mythic),
+        vehicle("police", Rarity::Mythic),
+        vehicle("rally", Rarity::Mythic),
+        vehicle("tronco", Rarity::Mythic),
+        vehicle("armor", Rarity::Transcendent),
+        vehicle("cilo", Rarity::Transcendent),
+        vehicle("kamaro", Rarity::Transcendent),
+        vehicle("ponche", Rarity::Transcendent),
+        vehicle("ghini", Rarity::Transcendent),
+        vehicle("lamb", Rarity::Transcendent),
+        vehicle("poly", Rarity::Transcendent),
+        vehicle("sportrs", Rarity::Transcendent),
+        vehicle("chiron", Rarity::Transcendent),
+        vehicle("fenyr", Rarity::Transcendent),
+        vehicle("imola", Rarity::Transcendent),
         vehicle("yang", Rarity::Transcendent),
     ];
 
@@ -9000,15 +9134,27 @@ pub mod bag {
     }
 
     impl Bag {
-        /// What everyone begins with: ten gems, one car and one street
-        /// lamp, nothing on their plot, no house chosen yet, and one floor
-        /// of each shape of house to choose.
+        /// What everyone begins with: ten gems, one car, the Gen since
+        /// 2026-12-15 ([`FIRST_CAR`]), and one street lamp, nothing on their
+        /// plot, no house chosen yet, and one floor of each shape of house
+        /// to choose.
         pub fn new() -> Self {
             Self {
                 gems: GEMS,
-                owned: vec![(LAMP.to_string(), 1), (CAR.to_string(), 1)],
+                owned: vec![(LAMP.to_string(), 1), (FIRST_CAR.to_string(), 1)],
                 stands: Vec::new(),
                 floors: Floors::default(),
+            }
+        }
+
+        /// What everyone began with until 2026-12-15: the same, with the
+        /// red sports car ([`CAR`]) for the Gen. The bag of an account made
+        /// before then that has kept none (the server's `bag::read`); every
+        /// account made since has what it begins with kept as it is made.
+        pub fn of_an_old_account() -> Self {
+            Self {
+                owned: vec![(LAMP.to_string(), 1), (CAR.to_string(), 1)],
+                ..Self::new()
             }
         }
 
@@ -9781,7 +9927,7 @@ pub mod bag {
             assert_eq!(worth(WIDE_ROOF), Some(0));
             // And so is the land it stands on, with what else stands there.
             let land = [stand(1, "square_house_three_floor", MIDDLE), stand(2, "singlebed", ground(1.0, 0.0))];
-            assert_eq!(crate::land::worth(&land), 4_000 + 150);
+            assert_eq!(crate::land::worth(&land), 4_000 + 1_000);
         }
 
         #[test]
@@ -10099,7 +10245,7 @@ pub mod bag {
             let (plain, settled) = from_kept(10, own(&[(LAMP, 1), (CAR, 1)]), lamp.clone(), None, &mut works);
             assert!(settled.is_nothing() && settled.paid.is_empty() && settled.house.is_none());
             assert_eq!(settled.says(), "nothing to pay back; no house stands");
-            assert_eq!(plain, Bag { stands: lamp, ..Bag::new() });
+            assert_eq!(plain, Bag { stands: lamp, ..Bag::of_an_old_account() });
             let (new, settled) = from_kept(10, Bag::new().owned, Vec::new(), None, &mut works);
             assert!(settled.is_nothing());
             assert_eq!(new, Bag::new());
@@ -10704,9 +10850,10 @@ pub enum Tell {
     Joined { seat: u8 },
     /// You are in a game of Bridge Wars, in this seat, on this map (since
     /// later on 2026-12-11): your island is [`arena_island`] of it, your
-    /// team [`arena_team`]. And, since 2026-12-13, the four things its
-    /// Black Market sells ([`bridge_wars::black::stock`]), said nowhere
-    /// but on the stall's own cards.
+    /// team [`arena_team`]. And, since 2026-12-13, what its Black Market
+    /// sells ([`bridge_wars::black::stock`]: four things until
+    /// 2026-12-15, protocol 39, and since then as many as it sells,
+    /// protocol 40), said nowhere but on the stall's own cards.
     Seated { seat: u8, map: ArenaMap, stock: bridge_wars::black::Stock },
     /// The player whose [`Member::id`] is `by` punched you, standing at
     /// `from` (in the island's space, or on a bus, in the bus's): your own
@@ -11214,10 +11361,10 @@ mod tests {
         // its while from the moment it is.
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
-        let mut purse: Purse = [0, 0, 0, 2];
+        let mut purse: Purse = [0, 0, 0, 2, 0];
         assert_eq!(sold_at(Ware::Utility(Utility::Leap)), Shop::Items);
         assert!(outfits.buy(0, Ware::Utility(Utility::Leap), &mut purse));
-        assert_eq!(purse, [0, 0, 0, 1]);
+        assert_eq!(purse, [0, 0, 0, 1, 0]);
         assert!(Utility::Leap.drunk() && Utility::Leap.lasts() && !Utility::Leap.aimed());
         assert!(!outfits.kit(0).leaping(100.0));
         assert_eq!(outfits.drink(0, Utility::Leap, 100.2), Some(Utility::Leap));
@@ -11252,7 +11399,7 @@ mod tests {
         let (mut kit, mut team) = (Kit::default(), Upgrades::default());
         assert_eq!(sold_at(Ware::BuildSpeed), Shop::Upgrades);
         assert_eq!((build_pace(&team), builder_speed(&team)), (0.5, BUILDER_SPEED));
-        let mut purse: Purse = [0, 0, 40, 0];
+        let mut purse: Purse = [0, 0, 40, 0, 0];
         let mut steps = Vec::new();
         while let Some((item, cost)) = price(Ware::BuildSpeed, &kit, &team) {
             assert_eq!(item, Item::Sapphire);
@@ -12104,8 +12251,8 @@ mod tests {
         assert!(steps(Ware::FortifyAnchor, &|team| team.fortify += 1).is_empty());
         for fortify in 0..=bridge_wars::FORTIFY_MOST {
             let team = Upgrades { fortify, ..Upgrades::default() };
-            let mut purse: Purse = [99; 4];
-            assert!(!buy(Ware::FortifyAnchor, &mut purse, &mut bare.clone(), &mut team.clone()) && purse == [99; 4]);
+            let mut purse: Purse = [99; 5];
+            assert!(!buy(Ware::FortifyAnchor, &mut purse, &mut bare.clone(), &mut team.clone()) && purse == [99; 5]);
         }
         assert_eq!(bridge_wars::LASER_PRICES.len(), usize::from(bridge_wars::LASER_MOST));
         assert_eq!(bridge_wars::FORTIFY_PRICES.len(), usize::from(bridge_wars::FORTIFY_MOST));
@@ -12113,14 +12260,14 @@ mod tests {
         assert!(!bridge_wars::for_the_anchor(Ware::Forge) && !bridge_wars::for_the_anchor(Ware::HealPool));
         // Buying takes the price and gives the thing; without the price,
         // nothing changes.
-        let (mut purse, mut kit, mut team): (Purse, Kit, Upgrades) = ([9, 7, 3, 0], bare, none);
+        let (mut purse, mut kit, mut team): (Purse, Kit, Upgrades) = ([9, 7, 3, 0, 0], bare, none);
         assert!(!buy(Ware::Sword(1), &mut purse, &mut kit, &mut team), "9 silver is not 10");
-        assert_eq!((purse, kit), ([9, 7, 3, 0], bare));
+        assert_eq!((purse, kit), ([9, 7, 3, 0, 0], bare));
         assert!(buy(Ware::Sword(2), &mut purse, &mut kit, &mut team));
-        assert_eq!((purse, kit.sword), ([9, 0, 3, 0], 2));
+        assert_eq!((purse, kit.sword), ([9, 0, 3, 0, 0], 2));
         assert!(!buy(Ware::Sword(2), &mut purse, &mut kit, &mut team));
         assert!(buy(Ware::Forge, &mut purse, &mut kit, &mut team) && buy(Ware::Trap, &mut purse, &mut kit, &mut team));
-        assert_eq!((purse, team.forge, team.traps), ([9, 0, 0, 0], 1, 1));
+        assert_eq!((purse, team.forge, team.traps), ([9, 0, 0, 0, 0], 1, 1));
         purse[0] = 120;
         assert!(buy(Ware::Utility(Utility::Fireball), &mut purse, &mut kit, &mut team));
         assert!(buy(Ware::Utility(Utility::Fireball), &mut purse, &mut kit, &mut team));
@@ -12129,10 +12276,23 @@ mod tests {
     }
 
     #[test]
-    fn the_black_market_sells_its_nine_for_amethyst_at_its_stall_alone() {
+    fn the_black_market_sells_its_nine_for_skulls_at_its_stall_alone() {
         use bridge_wars::{Outfits, Shop, at_a_shop, black, buy, most_held, price, sold_at};
         let (bare, none) = (Kit::default(), Upgrades::default());
-        // Hajun's sheet's prices and stacks, every one for amethyst.
+        // Hajun's sheet's prices and stacks, every one for amethyst until
+        // 2026-12-15; in skulls since, at his prices of that day
+        // (`black::skulls::cost`), with `black::skulls::SKULLS` on.
+        let skulls = [
+            (Utility::Slam, 2),
+            (Utility::RcBomb, 2),
+            (Utility::Dart, 2),
+            (Utility::Emp, 2),
+            (Utility::Graveyard, 3),
+            (Utility::Knight, 3),
+            (Utility::Giant, 3),
+            (Utility::LuckyBox, 2),
+            (Utility::Grip, 1),
+        ];
         let sheet = [
             (Utility::Slam, 2, 2),
             (Utility::RcBomb, 3, 1),
@@ -12148,7 +12308,11 @@ mod tests {
         for (utility, cost, most) in sheet {
             let ware = Ware::Utility(utility);
             assert!(utility.black() && Utility::ALL.contains(&utility));
-            assert_eq!(price(ware, &bare, &none), Some((Item::Amethyst, cost)), "{utility:?}");
+            let paid = match skulls.iter().find(|(kind, _)| *kind == utility) {
+                Some(&(_, whole)) if black::skulls::SKULLS => (Item::Skull, whole * black::skulls::HALVES),
+                _ => (Item::Amethyst, cost),
+            };
+            assert_eq!(price(ware, &bare, &none), Some(paid), "{utility:?}");
             assert_eq!((sold_at(ware), most_held(utility)), (Shop::BlackMarket, most), "{utility:?}");
             // Held to its most, none more (but the Lucky Box, a button to
             // each).
@@ -12166,15 +12330,19 @@ mod tests {
         assert_eq!(ways(Handling::Pressed), [Utility::RcBomb, Utility::Emp, Utility::Knight, Utility::LuckyBox]);
         assert_eq!(ways(Handling::Waited), [Utility::Grip]);
         // Lucky Boxes, each on a button of its own, as many as there are
-        // buttons free.
-        let (mut purse, mut kit, mut team): (Purse, Kit, Upgrades) = ([0, 0, 0, 30], bare.holding(Utility::Fireball, 1), none);
+        // buttons free; paid for in skulls since 2026-12-15
+        // (`black::skulls`), in amethyst with that off.
+        let (paid_in, each) = price(Ware::Utility(Utility::LuckyBox), &bare, &none).unwrap();
+        assert_eq!(paid_in, if black::skulls::SKULLS { Item::Skull } else { Item::Amethyst });
+        let (mut purse, mut kit, mut team): (Purse, Kit, Upgrades) = (Purse::default(), bare.holding(Utility::Fireball, 1), none);
+        purse[paid_in.index()] = 30;
         for slot in 1..UTILITY_SLOTS {
             assert!(buy(Ware::Utility(Utility::LuckyBox), &mut purse, &mut kit, &mut team));
             assert_eq!(kit.slots[slot], Some(Stack { utility: Utility::LuckyBox, count: 1 }));
             assert_eq!(usize::from(kit.held(Utility::LuckyBox)), slot);
         }
         assert!(!buy(Ware::Utility(Utility::LuckyBox), &mut purse, &mut kit, &mut team), "no button free");
-        assert_eq!(purse, [0, 0, 0, 30 - 2 * 4]);
+        assert_eq!(purse[paid_in.index()], 30 - each * 4);
         assert_eq!(kit.stacks(Utility::LuckyBox).count(), 4);
         // The stall is one, the map's, sold at with the others' slack.
         for map in ArenaMap::ALL {
@@ -12184,18 +12352,21 @@ mod tests {
             assert!(!at_a_shop(layout, layout.black_market + Vec2::new(4.0, 4.0), Shop::BlackMarket));
             assert!(!at_a_shop(layout, layout.black_market, Shop::Items) && !at_a_shop(layout, layout.shops[0], Shop::BlackMarket));
         }
-        // Of the nine, a game's outfits sell this game's four alone, and
-        // with no stock, none.
+        // Of the nine, a game's outfits sell what this game's stock has
+        // alone, and with no stock, none.
         let mut outfits = Outfits::default();
         outfits.stock = black::stock_named("slam,dart,emp,knight");
-        let mut purse: Purse = [0, 0, 0, 20];
+        let mut purse = Purse::default();
+        purse[paid_in.index()] = 20;
+        let cost = |utility: Utility| price(Ware::Utility(utility), &bare, &none).map_or(0, |(_, cost)| cost);
         assert!(outfits.buy(0, Ware::Utility(Utility::Slam), &mut purse));
         assert!(!outfits.buy(0, Ware::Utility(Utility::Grip), &mut purse), "not this game's");
         assert!(outfits.buy(0, Ware::Utility(Utility::Dart), &mut purse));
-        assert!(outfits.buy(0, Ware::Sword(1), &mut [99; 4]), "the islands' shops as ever");
-        assert_eq!(purse, [0, 0, 0, 17]);
+        assert!(outfits.buy(0, Ware::Sword(1), &mut [99; 5]), "the islands' shops as ever");
+        let left = 20 - cost(Utility::Slam) - cost(Utility::Dart);
+        assert_eq!(purse[paid_in.index()], left);
         let mut none_sold = Outfits::default();
-        assert!(!none_sold.buy(0, Ware::Utility(Utility::Slam), &mut purse) && purse == [0, 0, 0, 17]);
+        assert!(!none_sold.buy(0, Ware::Utility(Utility::Slam), &mut purse) && purse[paid_in.index()] == left);
     }
 
     #[test]
@@ -12219,17 +12390,68 @@ mod tests {
         outfits.tick(layout, 0.1, 41.5, &[]);
         assert_eq!((outfits.kits[1].slots[0], outfits.kits[1].giant_until), (None, 0));
         // The Knight's while is its lane's to set; its button stays with
-        // none on it while it lives.
-        outfits.kits[1].knight_until = 90;
+        // none on it while it lives, but for one that guards (since
+        // 2026-12-15, `black::knight::GUARDS`): gone at once, nothing
+        // counted on it, and no other sold meanwhile.
+        outfits.kits[1].knight_until = if black::knight::GUARDS { black::knight::GUARDING } else { 90 };
         let _ = outfits.spend(1, Utility::Knight);
         assert!(outfits.kits[1].knighted(60.0));
         outfits.tick(layout, 0.1, 60.0, &[]);
-        assert_eq!(outfits.kits[1].slots[1], Some(Stack { utility: Utility::Knight, count: 0 }));
-        assert_eq!(outfits.kits[1].lasts_until(Utility::Knight), 90);
+        if black::knight::GUARDS {
+            assert_eq!(outfits.kits[1].slots[1], None);
+            assert_eq!(outfits.kits[1].lasts_until(Utility::Knight), 0);
+            let team = Upgrades::default();
+            assert_eq!(bridge_wars::price(Ware::Utility(Utility::Knight), &outfits.kits[1], &team), None, "none while it lives");
+            let mut freed = outfits.kits[1];
+            freed.knight_until = 0;
+            let paid = if black::skulls::SKULLS { (Item::Skull, 3 * black::skulls::HALVES) } else { (Item::Amethyst, 3) };
+            assert_eq!(bridge_wars::price(Ware::Utility(Utility::Knight), &freed, &team), Some(paid));
+        } else {
+            assert_eq!(outfits.kits[1].slots[1], Some(Stack { utility: Utility::Knight, count: 0 }));
+            assert_eq!(outfits.kits[1].lasts_until(Utility::Knight), 90);
+        }
         // A death takes both.
         outfits.kits[1].giant_until = 99;
         outfits.die(1);
         assert_eq!((outfits.kits[1].giant_until, outfits.kits[1].knight_until), (0, 0));
+    }
+
+    #[test]
+    fn a_graveyard_s_button_stays_with_none_left_while_its_zombies_stand_their_seconds_over_it() {
+        use bridge_wars::{Outfits, black};
+        let mut outfits = Outfits::default();
+        outfits.seat(2);
+        outfits.kits[1] = Kit::default().holding(Utility::Graveyard, 1);
+        assert!(outfits.spend(1, Utility::Graveyard));
+        // Thrown 30.2 s into the fight: what its host writes as its
+        // zombies rise and stand (`black::graveyard::graveyard_until`).
+        let until = black::graveyard::graveyard_until(30.2);
+        outfits.kits[1].graveyard_until = until;
+        let layout = ArenaMap::Town.layout();
+        outfits.tick(layout, 0.1, 50.0, &[]);
+        let kit = outfits.kits[1];
+        if black::graveyard::GHOULS_GO {
+            assert_eq!(until, 91);
+            assert_eq!(kit.slots[0], Some(Stack { utility: Utility::Graveyard, count: 0 }));
+            assert_eq!(kit.lasts_until(Utility::Graveyard), 91);
+            // Another bought goes onto it.
+            assert_eq!(kit.slot_for(Utility::Graveyard), Some(0));
+            // Its host says none stand: the button goes.
+            outfits.kits[1].graveyard_until = 0;
+            outfits.tick(layout, 0.1, 51.0, &[]);
+            assert_eq!(outfits.kits[1].slots[0], None);
+            // And past its time, whatever its host has said.
+            outfits.kits[1] = Kit::default().holding(Utility::Graveyard, 0);
+            outfits.kits[1].graveyard_until = until;
+            outfits.tick(layout, 0.1, 91.0, &[]);
+            assert_eq!((outfits.kits[1].slots[0], outfits.kits[1].graveyard_until), (None, 0));
+            // A death takes it.
+            outfits.kits[1].graveyard_until = 99;
+            outfits.die(1);
+            assert_eq!(outfits.kits[1].graveyard_until, 0);
+        } else {
+            assert_eq!((until, kit.slots[0]), (0, None));
+        }
     }
 
     #[test]
@@ -12240,7 +12462,7 @@ mod tests {
         // Five kinds bought in turn take the five buttons in that order,
         // and more of a kind goes onto the button it is on.
         let order = [Utility::Healing, Utility::Fireball, Utility::Speed, Utility::Builder, Utility::Invisibility];
-        let (mut purse, mut kit, mut team): (Purse, Kit, Upgrades) = ([200; 4], Kit::default(), none);
+        let (mut purse, mut kit, mut team): (Purse, Kit, Upgrades) = ([200; 5], Kit::default(), none);
         for (slot, utility) in order.into_iter().enumerate() {
             assert_eq!((kit.free_slot(), kit.slot_of(utility), kit.held(utility)), (Some(slot), None, 0));
             assert!(buy(Ware::Utility(utility), &mut purse, &mut kit, &mut team));
@@ -12281,7 +12503,7 @@ mod tests {
         assert_eq!(after.slots[0], None);
         assert_eq!((after.slots[1], after.slots[2]), (stack(Utility::Fireball, 3), stack(Utility::Speed, 1)));
         assert_eq!((after.slots[3], after.slots[4]), (None, stack(Utility::Invisibility, 1)));
-        let mut purse: Purse = [200; 4];
+        let mut purse: Purse = [200; 5];
         assert!(outfits.buy(0, Ware::Utility(Utility::Builder), &mut purse));
         assert!(outfits.buy(0, Ware::Utility(Utility::Healing), &mut purse));
         assert_eq!((outfits.kits[0].slot_of(Utility::Builder), outfits.kits[0].slot_of(Utility::Healing)), (Some(0), Some(3)));
@@ -12367,10 +12589,10 @@ mod tests {
         assert_eq!(price(Ware::Compass, &Kit::default(), &none), Some((Item::Amethyst, 2)));
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
-        let mut purse: Purse = [0, 0, 0, 5];
-        assert!(!outfits.buy(0, Ware::Compass, &mut [0, 0, 0, 1]), "one amethyst is not its price");
+        let mut purse: Purse = [0, 0, 0, 5, 0];
+        assert!(!outfits.buy(0, Ware::Compass, &mut [0, 0, 0, 1, 0]), "one amethyst is not its price");
         assert!(outfits.buy(0, Ware::Compass, &mut purse));
-        assert_eq!(purse, [0, 0, 0, 3]);
+        assert_eq!(purse, [0, 0, 0, 3, 0]);
         let kit = outfits.kit(0);
         assert!(kit.compass && kit.slots == [None; UTILITY_SLOTS]);
         // Once a life: not again while it is theirs.
@@ -12381,7 +12603,7 @@ mod tests {
         // Lost on dying, and to be bought again.
         outfits.die(0);
         assert!(!outfits.kit(0).compass);
-        assert!(outfits.buy(0, Ware::Compass, &mut [0, 0, 0, 2]));
+        assert!(outfits.buy(0, Ware::Compass, &mut [0, 0, 0, 2, 0]));
         // A kit goes over the network as it did before there was one: the
         // same bytes with it and without, and read back without it.
         let with = Kit { sword: 2, compass: true, ..Kit::default() };
@@ -13558,7 +13780,7 @@ mod tests {
         outfits.seat(ARENA_SEATS);
         // A speed potion: nothing until it is drunk; drunk, 45 s of being
         // fast, the button kept for as long, and empty after.
-        let mut purse: Purse = [0, 3, 0, 6];
+        let mut purse: Purse = [0, 3, 0, 6, 0];
         assert!(outfits.buy(0, Ware::Utility(Utility::Speed), &mut purse));
         assert!(!outfits.spend(0, Utility::Fireball) && !outfits.kits[0].fast(10.0));
         assert_eq!(outfits.drink(0, Utility::Healing, 10.0), None, "not the potion they have");
@@ -13755,21 +13977,24 @@ mod tests {
         let bytes = postcard::to_allocvec(&dropped).unwrap();
         assert!(bytes.len() <= 28, "{} bytes", bytes.len());
         assert_eq!(postcard::from_bytes::<Loot>(&bytes).unwrap(), dropped);
-        let mut purse: Purse = [0; 4];
+        let mut purse: Purse = [0; 5];
         purse[Item::Silver.index()] = 7;
         purse[Item::Amethyst.index()] = 1;
-        assert_eq!(purse, [7, 0, 0, 1]);
+        assert_eq!(purse, [7, 0, 0, 1, 0]);
         assert_eq!(Item::ALL.map(Item::index), [0, 1, 2, 3]);
+        assert_eq!(Item::Skull.index(), 4);
         // What a killer gets of a purse is its sapphire and its amethyst,
         // all of each, and what is left to go with the dead is the silver
-        // and the gold.
-        let mut held: Purse = [30, 20, 7, 5];
+        // and the gold; and their skulls, which are kept as they die
+        // (since 2026-12-15, `black::skulls::kept`).
+        let mut held: Purse = [30, 20, 7, 5, 3];
         let won = bridge_wars::spoils(&mut held);
-        assert_eq!((won, held), ([0, 0, 7, 5], [30, 20, 0, 0]));
+        assert_eq!((won, held), ([0, 0, 7, 5, 0], [30, 20, 0, 0, 3]));
         assert_eq!(bridge_wars::spoils(&mut held), Purse::default(), "nothing twice");
-        let mut killer: Purse = [1, 2, 3, u16::MAX - 2];
+        assert_eq!(bridge_wars::black::skulls::kept(&held), [0, 0, 0, 0, 3]);
+        let mut killer: Purse = [1, 2, 3, u16::MAX - 2, 0];
         bridge_wars::gain(&mut killer, won);
-        assert_eq!(killer, [1, 2, 10, u16::MAX]);
+        assert_eq!(killer, [1, 2, 10, u16::MAX, 0]);
         // Someone of another team, of the eight: not a teammate (seats 0
         // and 4 are a team), not themselves, and no zombie either way.
         assert!(bridge_wars::takes_spoils(0, 1) && bridge_wars::takes_spoils(7, 4));
@@ -13861,9 +14086,9 @@ mod tests {
         // and their silver and gold left to go with them.
         let flat = |_: Vec2| Some(0.25);
         let feet = Vec3::new(10.0, 0.25, -4.0);
-        let mut held: Purse = [30, 20, 7, 3];
+        let mut held: Purse = [30, 20, 7, 3, 2];
         let dropped = mint.spill(&mut held, feet, 100.0, &mut dice, &flat).expect("there is ground");
-        assert_eq!(held, [30, 20, 0, 0]);
+        assert_eq!(held, [30, 20, 0, 0, 2]);
         let of = |item: Item| dropped.iter().filter(|piece| piece.item == item).count();
         assert_eq!((dropped.len(), of(Item::Sapphire), of(Item::Amethyst)), (10, 7, 3));
         for piece in &dropped {
@@ -13913,7 +14138,7 @@ mod tests {
         assert_eq!(near.len(), dropped.iter().filter(|piece| across(piece, feet) <= MAGNET).count());
         // More than ten of one are ten things, the count shared out among
         // them.
-        let mut held: Purse = [0, 0, 23, 1];
+        let mut held: Purse = [0, 0, 23, 1, 0];
         let many = Mint::new(ArenaMap::Town, 0.0, &mut steady(0.5)).spill(&mut held, feet, 5.0, &mut dice, &flat).expect("ground");
         let worths: Vec<u16> = many.iter().filter(|piece| piece.item == Item::Sapphire).map(|piece| piece.worth).collect();
         assert_eq!((many.len(), worths.len(), worths.iter().sum::<u16>()), (11, usize::from(SPILL_MOST), 23));
@@ -13921,7 +14146,7 @@ mod tests {
         // Only onto ground. On a bridge, a plank's width of it: nothing
         // comes down off its sides.
         let bridge = |at: Vec2| (at.y.abs() <= 1.0).then_some(0.24);
-        let mut held: Purse = [0, 0, 9, 9];
+        let mut held: Purse = [0, 0, 9, 9, 0];
         let on_bridge = Mint::new(ArenaMap::Town, 0.0, &mut steady(0.5))
             .spill(&mut held, Vec3::new(40.0, 0.24, 0.3), 5.0, &mut dice, &bridge)
             .expect("the bridge");
@@ -13929,43 +14154,43 @@ mod tests {
         assert!(on_bridge.iter().all(|piece| piece.at.y.abs() <= 1.0 && piece.ground == 0.24), "{on_bridge:?}");
         // At the very edge of an island: on the island.
         let shore = |at: Vec2| (at.x <= 0.0).then_some(0.25);
-        let mut held: Purse = [0, 0, 10, 10];
+        let mut held: Purse = [0, 0, 10, 10, 0];
         let ashore = Mint::new(ArenaMap::Town, 0.0, &mut steady(0.5))
             .spill(&mut held, Vec3::new(-0.2, 0.25, 7.0), 5.0, &mut dice, &shore)
             .expect("the island");
         assert!(ashore.len() == 20 && ashore.iter().all(|piece| piece.at.x <= 0.0), "{ashore:?}");
         // Beside a stand: not onto its roof, which is no step up.
         let stand = |at: Vec2| Some(if at.x > 1.0 { 3.0 } else { 0.25 });
-        let mut held: Purse = [0, 0, 10, 0];
+        let mut held: Purse = [0, 0, 10, 0, 0];
         let by_stand = Mint::new(ArenaMap::Town, 0.0, &mut steady(0.5))
             .spill(&mut held, Vec3::new(0.5, 0.25, 0.0), 5.0, &mut dice, &stand)
             .expect("the ground");
         assert!(by_stand.iter().all(|piece| piece.at.x <= 1.0 && piece.ground == 0.25), "{by_stand:?}");
         // Killed at the top of a jump, they drop onto the ground under
         // them all the same.
-        let mut held: Purse = [0, 0, 2, 0];
+        let mut held: Purse = [0, 0, 2, 0, 0];
         let jumping = Mint::new(ArenaMap::Town, 0.0, &mut steady(0.5)).spill(&mut held, feet + Vec3::Y * 1.6, 5.0, &mut dice, &flat);
         assert!(jumping.is_some_and(|dropped| dropped.len() == 2 && dropped[0].ground == 0.25));
         // Out over the void there is nowhere for any of it to lie:
         // nothing is dropped, and they hold what they held, to go as it
         // does with a fall. Nor from under an island, falling past it.
-        let mut held: Purse = [4, 4, 4, 4];
+        let mut held: Purse = [4, 4, 4, 4, 0];
         let mut empty = Mint::new(ArenaMap::Town, 0.0, &mut steady(0.5));
         assert_eq!(empty.spill(&mut held, feet, 5.0, &mut dice, &|_| None), None);
         assert_eq!(empty.spill(&mut held, feet - Vec3::Y * 3.0, 5.0, &mut dice, &flat), None);
-        assert_eq!((held, empty.pieces().len()), ([4, 4, 4, 4], 0));
+        assert_eq!((held, empty.pieces().len()), ([4, 4, 4, 4, 0], 0));
         // Holding neither, on land: nothing dropped, and nothing to hand
         // anyone.
-        let mut held: Purse = [9, 9, 0, 0];
+        let mut held: Purse = [9, 9, 0, 0, 0];
         assert_eq!(empty.spill(&mut held, feet, 5.0, &mut dice, &flat), Some(Vec::new()));
-        assert_eq!(held, [9, 9, 0, 0]);
+        assert_eq!(held, [9, 9, 0, 0, 0]);
         // What lies on a plank goes with the plank; what lies on land
         // stays, and so does whatever a generator made, wherever.
         let mut both = Mint::new(ArenaMap::Town, 0.0, &mut steady(0.5));
         both.run(1000.0, &[0; ARENA_TEAMS], &mut steady(0.5));
         let made = both.pieces().len();
         assert!(made > 0);
-        let mut held: Purse = [0, 0, 6, 0];
+        let mut held: Purse = [0, 0, 6, 0, 0];
         let lying = both.spill(&mut held, Vec3::new(40.0, 0.24, 0.0), 1000.0, &mut dice, &bridge).expect("the bridge");
         assert_eq!(both.shed(&|_| true), Vec::new());
         let gone = both.shed(&|at| at.x < 40.0);
@@ -14422,7 +14647,7 @@ mod tests {
         assert_eq!(sent(&Minigame::BlendIn), [2]);
         assert_eq!(sent(&Ask::RunOver { bus: 2 }), [20, 2]);
         assert_eq!(sent(&Ask::Join(Minigame::LastStand)), [21, 5]);
-        let stock = [Utility::Slam, Utility::Dart, Utility::Emp, Utility::Knight];
+        let stock = bridge_wars::black::Stock::of(&[Utility::Slam, Utility::Dart, Utility::Emp, Utility::Knight]);
         assert_eq!(sent(&Tell::Back { seat: 1, metres: 0.0, compass: false, map: ArenaMap::Mars, stock })[0], 12);
         assert_eq!(sent(&Tell::Entered { game: Minigame::KnockOff, seat: 3 }), [13, 3, 3]);
         // And each game's own come back as they went.
@@ -14584,17 +14809,20 @@ mod tests {
     #[test]
     fn a_thing_costs_what_its_rarity_does_for_now_and_sells_back_for_half() {
         use bag::{Group, Money, Rarity, THINGS, thing};
-        // Hajun's numbers, 2026-11-21, and Transcendent's and those in gems
-        // with his list of 2026-11-25.
-        let prices = [50, 150, 400, 1_000, 2_500, 15_000, 100_000];
+        // Hajun's numbers of 2026-12-15 (2026-11-21's until then, and
+        // Transcendent's and those in gems with his list of 2026-11-25).
+        let prices = [400, 1_000, 3_000, 5_000, 15_000, 50_000, 100_000];
         let gems = [3, 8, 20, 50, 125, 750, 5_000];
         for ((rarity, price), gem) in Rarity::ALL.into_iter().zip(prices).zip(gems) {
             assert_eq!((rarity.price(), rarity.gems()), (price, gem), "{rarity:?}");
         }
         for thing in THINGS {
-            let own = match thing.money {
-                Money::Coins => thing.rarity.price(),
-                Money::Gems => thing.rarity.gems(),
+            // A house at what it was sold for (his list has none since
+            // 2026-12-15), the rest at their rarity's price.
+            let own = match (thing.money, bag::is_house(thing.kind)) {
+                (Money::Gems, _) => thing.rarity.gems(),
+                (Money::Coins, true) => thing.rarity.was(),
+                (Money::Coins, false) => thing.rarity.price(),
             };
             assert_eq!(thing.price, own, "{}", thing.kind);
             assert_eq!(thing.resale(), thing.price / 2, "{}", thing.kind);
@@ -14611,17 +14839,21 @@ mod tests {
         // As their file has them (`assets/itemrarities.txt`; the game's
         // `bag::panel` holds every line of it to these).
         let rare = |kind: &str| thing(kind).map(|thing| (thing.rarity, thing.money));
-        assert_eq!(rare("streetlamp"), Some((Rarity::Legendary, Money::Coins)));
+        assert_eq!(rare("streetlamp"), Some((Rarity::Epic, Money::Coins)));
         assert_eq!(rare("singlebed"), Some((Rarity::Uncommon, Money::Coins)));
         assert_eq!(rare("square_house_roofless"), Some((Rarity::Common, Money::Coins)));
         assert_eq!(rare("square_house_five_floor"), Some((Rarity::Epic, Money::Gems)));
         assert_eq!(rare("square_house_roofless_nine_floor"), Some((Rarity::Mythic, Money::Gems)));
         assert_eq!(rare("square_house_ten_floor"), Some((Rarity::Transcendent, Money::Coins)));
-        assert_eq!(rare("chandelier"), Some((Rarity::Legendary, Money::Coins)));
+        assert_eq!(rare("chandelier"), Some((Rarity::Epic, Money::Coins)));
         assert_eq!(rare("bench"), Some((Rarity::Rare, Money::Coins)));
         assert_eq!(rare("planter"), Some((Rarity::Rare, Money::Coins)));
-        assert_eq!(rare("red_sports_car"), Some((Rarity::Mythic, Money::Coins)));
-        assert_eq!(rare("gen"), Some((Rarity::Rare, Money::Coins)));
+        assert_eq!(rare("red_sports_car"), Some((Rarity::Transcendent, Money::Coins)));
+        assert_eq!(rare("gen"), Some((Rarity::Epic, Money::Coins)));
+        // His prices of 2026-12-15; and a house's what it was sold for.
+        assert_eq!(Rarity::ALL.map(Rarity::price), [400, 1_000, 3_000, 5_000, 15_000, 50_000, 100_000]);
+        assert_eq!(Rarity::ALL.map(Rarity::was), [50, 150, 400, 1_000, 2_500, 15_000, 100_000]);
+        assert_eq!(["square_house", "square_house_two_floor", "square_house_five_floor"].map(|kind| thing(kind).map(|thing| thing.price)), [Some(50), Some(150), Some(50)]);
         assert_eq!(rare("yang"), Some((Rarity::Transcendent, Money::Coins)));
         let sold_for_gems = THINGS.iter().filter(|thing| thing.money == Money::Gems).count();
         assert_eq!((THINGS.len(), sold_for_gems), (120, 6));
@@ -14650,15 +14882,20 @@ mod tests {
         let mut bag = Bag::new();
         assert_eq!(bag.buy("yang", 100_000), Ok(0));
         assert_eq!(bag.gems, 10);
-        assert_eq!(bag.cars().collect::<Vec<_>>(), [bag::CAR, "yang"]);
+        assert_eq!(bag.cars().collect::<Vec<_>>(), [bag::FIRST_CAR, "yang"]);
     }
 
     #[test]
     fn everyone_begins_with_ten_gems_a_car_and_a_street_lamp() {
-        use bag::{Bag, CAR, GEMS, LAMP};
+        use bag::{Bag, CAR, FIRST_CAR, GEMS, LAMP};
         let bag = Bag::new();
         assert_eq!((bag.gems, GEMS), (10, 10));
-        assert_eq!((bag.count(CAR), bag.count(LAMP), bag.owned.len()), (1, 1, 2));
+        // The Gen since 2026-12-15, and no red sports car; and the coins.
+        assert_eq!((bag.count(FIRST_CAR), bag.count(CAR), bag.count(LAMP), bag.owned.len()), (1, 0, 1, 2));
+        assert_eq!((FIRST_CAR, crate::rules::STARTING_BALANCE), ("gen", 3_000));
+        // An account made before then has the red sports car it was given.
+        let old = Bag::of_an_old_account();
+        assert_eq!((old.count(CAR), old.count(FIRST_CAR), old.count(LAMP), old.gems, old.owned.len()), (1, 0, 1, 10, 2));
         assert!(bag.has_car() && bag.stands.is_empty());
         assert_eq!(bag.free(LAMP), 1);
         assert_eq!(bag.count("singlebed"), 0);
@@ -14666,35 +14903,36 @@ mod tests {
 
     #[test]
     fn buying_takes_the_price_and_selling_gives_half_of_it_back() {
-        use bag::{Bag, CAR, LAMP, MOST_OF_A_KIND, No};
+        use bag::{Bag, FIRST_CAR, LAMP, MOST_OF_A_KIND, No};
         let mut bag = Bag::new();
-        // A bed for 150 out of 1,000; then no coins for a lamp at 2,500.
-        assert_eq!(bag.buy("singlebed", 1_000), Ok(850));
+        // A bed for 1,000 out of 3,000 (his prices since 2026-12-15); then
+        // no coins for a lamp at 5,000.
+        assert_eq!(bag.buy("singlebed", 3_000), Ok(2_000));
         assert_eq!(bag.count("singlebed"), 1);
-        assert_eq!(bag.buy(LAMP, 850), Err(No::Coins));
+        assert_eq!(bag.buy(LAMP, 2_000), Err(No::Coins));
         assert_eq!(bag.count(LAMP), 1);
         assert_eq!(bag.buy("a_castle", 1_000_000), Err(No::Unknown));
         // Exactly the price is enough.
-        assert_eq!(bag.buy("cafechair", 50), Ok(0));
+        assert_eq!(bag.buy("cafedeskedge", 400), Ok(0));
         // Kept in the order of the things there are, whatever was bought
         // when.
         let kinds: Vec<&str> = bag.owned.iter().map(|(kind, _)| kind.as_str()).collect();
-        assert_eq!(kinds, [LAMP, "singlebed", "cafechair", CAR]);
-        // Sold back for half: the bed for 75, the lamp for 1,250, the car
-        // for 7,500; and then there is none to sell.
-        assert_eq!(bag.sell("singlebed", 0), Ok(75));
-        assert_eq!(bag.sell("singlebed", 75), Err(No::None));
-        assert_eq!(bag.sell(LAMP, 75), Ok(1_325));
-        assert_eq!(bag.sell(CAR, 0), Ok(7_500));
+        assert_eq!(kinds, [LAMP, "singlebed", "cafedeskedge", FIRST_CAR]);
+        // Sold back for half: the bed for 500, the lamp for 2,500, the Gen
+        // (Epic) for 2,500; and then there is none to sell.
+        assert_eq!(bag.sell("singlebed", 0), Ok(500));
+        assert_eq!(bag.sell("singlebed", 500), Err(No::None));
+        assert_eq!(bag.sell(LAMP, 500), Ok(3_000));
+        assert_eq!(bag.sell(FIRST_CAR, 0), Ok(2_500));
         assert!(!bag.has_car());
         assert_eq!(bag.sell("a_castle", 0), Err(No::Unknown));
         // No more of one kind than anyone may own.
         let mut many = Bag::new();
         for _ in 0..MOST_OF_A_KIND {
-            many.buy("cafechair", 50).unwrap();
+            many.buy("cafedeskedge", 400).unwrap();
         }
-        assert_eq!(many.buy("cafechair", 50), Err(No::Full));
-        assert_eq!(many.count("cafechair"), MOST_OF_A_KIND);
+        assert_eq!(many.buy("cafedeskedge", 400), Err(No::Full));
+        assert_eq!(many.count("cafedeskedge"), MOST_OF_A_KIND);
     }
 
     #[test]
@@ -14722,7 +14960,7 @@ mod tests {
         assert_eq!(bag.put(5, "singlebed", here), Err(No::None));
         let far = At::Ground { x: 40.0, y: 0.0, z: 0.0, yaw: 0.0 };
         let nowhere = At::Ground { x: f32::NAN, y: 0.0, z: 0.0, yaw: 0.0 };
-        bag.buy("singlebed", 150).unwrap();
+        bag.buy("singlebed", 1_000).unwrap();
         assert_eq!(bag.put(5, "singlebed", far), Err(No::Place));
         assert_eq!(bag.put(5, "singlebed", nowhere), Err(No::Place));
         let in_a_wall = At::Wall { wall: 2, along: 1.5, up: 0.0, face: 1 };
@@ -14732,7 +14970,7 @@ mod tests {
         assert_eq!(bag.take(1), Ok(()));
         assert_eq!(bag.take(1), Err(No::None));
         assert_eq!(bag.free(LAMP), 1);
-        assert_eq!(bag.sell(LAMP, 0), Ok(1_250));
+        assert_eq!(bag.sell(LAMP, 0), Ok(2_500));
         // No more on a plot than a plot is told of at once.
         // (Three hundred, of four kinds: no more than 99 of one are owned.)
         let mut full = Bag::new();

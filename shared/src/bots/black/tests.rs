@@ -9,6 +9,7 @@ use std::sync::Arc;
 use super::super::*;
 use super::*;
 use crate::bridge_wars::Lying;
+use crate::bridge_wars::black::Stock;
 use crate::bridge_wars::{Lob, Mint, Outfits, at_a_shop, sold_at};
 use crate::nav::Grid;
 use crate::{Kit, Purse};
@@ -86,7 +87,7 @@ impl Scene {
             outfits,
             mint: Mint::new(ArenaMap::Town, 0.0, &mut || 0.5),
             seen: vec![Seen::default(); ARENA_SEATS],
-            purses: [[0; 4]; ARENA_SEATS],
+            purses: [[0; 5]; ARENA_SEATS],
             anchors: [120.0; ARENA_TEAMS],
             sentries: Vec::new(),
             units: Vec::new(),
@@ -143,6 +144,8 @@ impl Scene {
             unseen: false,
             giant: false,
             last_hit: None,
+            ends: None,
+            lasts: None,
         });
         id
     }
@@ -272,7 +275,7 @@ fn a_wish_is_of_the_games_four_and_thrown_each_life() {
     for who in EVERYONE {
         for seed in 0..60 {
             let (mut scene, mut squad, mut bot) = set(land(20.0, Region::Team(1)), seed, who, Vec2::ZERO, 0.5);
-            scene.outfits.stock = Some(stock);
+            scene.outfits.stock = Some(Stock::of(&stock));
             let room = squad.black_room(&mut bot, &scene.view());
             let wish = bot.black.wish().to_vec();
             let buttons: usize = wish.iter().map(|&(kind, many)| if kind == Utility::LuckyBox { usize::from(many) } else { 1 }).sum();
@@ -298,6 +301,47 @@ fn a_wish_is_of_the_games_four_and_thrown_each_life() {
     assert!(kept.iter().all(|count| *count >= 40), "from none of the sword's price to all of it: {kept:?}");
 }
 
+/// With all eight sold in every game (since 2026-12-15, Hajun: "ok lets
+/// change it so every game all 8 items are sold."; `black::ALL_SOLD`), a
+/// wish is of any of the eight, nothing in it counting on four: each of
+/// them wished in some lives, by kinds that lean to it, on three buttons
+/// at the most as before, and the Lucky Box, not sold, by nobody. Of the
+/// 960 lives (a middling player's, as written) 96 wish nothing, 384 one
+/// thing, 290 two and 190 three, 1.60 things a life, where the same lives
+/// with four thrown for each wished 109, 434, 321 and 96, 1.42 a life: more
+/// of them have something they lean to sold. Each of the eight is wished
+/// in 119 to 226 of them (of four thrown, in 145 to 208 of the 470 to 490
+/// whose stall sold it).
+#[test]
+fn a_wish_is_of_all_eight_when_the_stall_sells_all_eight() {
+    let stock = crate::bridge_wars::black::every();
+    assert_eq!(stock.len(), 8);
+    let mut sizes = [0usize; 4];
+    let mut wished = [0usize; 9];
+    for who in EVERYONE {
+        for seed in 0..60 {
+            let (mut scene, mut squad, mut bot) = set(land(20.0, Region::Team(1)), seed, who, Vec2::ZERO, 0.5);
+            scene.outfits.stock = Some(stock);
+            let room = squad.black_room(&mut bot, &scene.view());
+            let wish = bot.black.wish().to_vec();
+            assert!(wish.len() <= 3 && room >= crate::UTILITY_SLOTS - wish.len(), "{who} wants {wish:?}");
+            for &(kind, many) in &wish {
+                assert!(stock.contains(&kind), "{who} wants {kind:?}, which is not sold");
+                assert!((1..=crate::bridge_wars::most_held(kind).max(1)).contains(&many), "{who} wants {many} of {kind:?}");
+                assert!(bot.persona.carries[9 + place(kind)] > 0.0, "{who} does not lean to {kind:?}");
+                wished[place(kind)] += 1;
+            }
+            sizes[wish.len()] += 1;
+        }
+    }
+    println!("of 960 lives with all eight sold, nothing, one thing, two and three: {sizes:?}; each of the nine wished: {wished:?}");
+    assert!((40..200).contains(&sizes[0]) && sizes[1] >= 200 && sizes[2] >= 150 && sizes[3] >= 100, "nothing, one thing, two and three: {sizes:?}");
+    for kind in stock.iter() {
+        assert!(!joined(*kind) || wished[place(*kind)] >= 60, "{kind:?} wished in {} lives of 960", wished[place(*kind)]);
+    }
+    assert_eq!(wished[place(Utility::LuckyBox)], 0);
+}
+
 /// With a way to the stall, a bot keeps a button for each thing it means
 /// to buy there and has not yet, and fills the rest at its island's stand
 /// as it always did; in a game whose bots are told to keep from the stall
@@ -311,7 +355,7 @@ fn buttons_are_kept_for_the_stall_while_there_is_a_way_to_it() {
     for seed in 0..40 {
         let who = EVERYONE[seed as usize % EVERYONE.len()];
         let (mut scene, mut squad, mut bot) = set(Nav::arena(ArenaMap::Mars), seed, who, near, 0.8);
-        scene.outfits.stock = Some(stock);
+        scene.outfits.stock = Some(Stock::of(&stock));
         let room = squad.black_room(&mut bot, &scene.view());
         let wish = bot.black.wish().to_vec();
         let buttons: usize = wish.iter().map(|&(kind, many)| if kind == Utility::LuckyBox { usize::from(many) } else { 1 }).sum();
@@ -324,7 +368,7 @@ fn buttons_are_kept_for_the_stall_while_there_is_a_way_to_it() {
         assert!(wish.iter().any(|(kind, _)| *kind == Utility::LuckyBox) || squad.black_room(&mut bot, &scene.view()) == crate::UTILITY_SLOTS);
         // Told to keep from the stall: nothing.
         let (mut scene, mut squad, mut bot) = set(Nav::arena(ArenaMap::Mars), seed, who, near, 0.8);
-        scene.outfits.stock = Some(stock);
+        scene.outfits.stock = Some(Stock::of(&stock));
         squad.shun_the_stall();
         assert_eq!(squad.black_room(&mut bot, &scene.view()), crate::UTILITY_SLOTS);
         assert!(bot.black.wish().is_empty());
@@ -343,7 +387,7 @@ fn a_better_bot_means_to_buy_more_at_the_stall() {
             .flat_map(|who| (0..40).map(move |seed| (*who, seed)))
             .map(|(who, seed)| {
                 let (mut scene, mut squad, mut bot) = set(land(20.0, Region::Team(1)), seed, who, Vec2::ZERO, competence);
-                scene.outfits.stock = Some(stock);
+                scene.outfits.stock = Some(Stock::of(&stock));
                 squad.black_room(&mut bot, &scene.view());
                 bot.black.wish().len()
             })
@@ -396,6 +440,7 @@ fn the_stall_has_somewhere_to_stand_on_both_maps() {
 /// Sword.
 #[test]
 fn a_bot_buys_at_the_stall_what_it_means_to_and_can_pay_for() {
+    let dart = crate::bridge_wars::price(Ware::Utility(Utility::Dart), &Kit::default(), &crate::Upgrades::default()).map_or(1, |(_, cost)| cost);
     let buys = |seed: u64, amethyst: u16, keeps: u16| -> Option<f32> {
         let nav = Nav::arena(ArenaMap::Mars);
         let stall = nav.layout().black_market;
@@ -404,8 +449,9 @@ fn a_bot_buys_at_the_stall_what_it_means_to_and_can_pay_for() {
         let level = nav.ground(from).expect("ground");
         squad.seat(SEAT, Vec3::new(from.x, level, from.y), 0.0);
         let mut scene = Scene::new(nav);
-        scene.outfits.stock = Some([Utility::Slam, Utility::Dart, Utility::Knight, Utility::Grip]);
-        scene.purses[SEAT][Item::Amethyst.index()] = amethyst;
+        scene.outfits.stock = Some(Stock::of(&[Utility::Slam, Utility::Dart, Utility::Knight, Utility::Grip]));
+        // (In what the stall is paid in: skulls since 2026-12-15.)
+        scene.purses[SEAT][super::stall::paid_in().index()] = amethyst;
         {
             let bot = squad.bots[SEAT].as_mut().expect("seated");
             bot.black.wished = true;
@@ -427,14 +473,20 @@ fn a_bot_buys_at_the_stall_what_it_means_to_and_can_pay_for() {
             scene.purses[SEAT] = purse;
             sold.then(|| squad.bought(SEAT, ware, scene.now))
         });
-        assert!(amethyst > keeps || !asked, "asked with nothing to pay with");
+        let kept = if super::stall::paid_in() == Item::Amethyst { keeps } else { 0 };
+        assert!(amethyst >= dart + kept || !asked, "asked with nothing to pay with");
         bought.map(|(when, ())| when)
     };
-    let paid = times(24, |seed| buys(seed, 3, 0));
+    let paid = times(24, |seed| buys(seed, dart + 2, 0));
     assert!(paid.len() >= 20, "bought in {} games of 24", paid.len());
     assert!(spread(&paid, 1.0), "each in its own time: {paid:?}");
-    assert!(times(12, |seed| buys(seed, 0, 0)).is_empty(), "bought with no amethyst");
-    assert!(times(12, |seed| buys(seed, 3, 4)).is_empty(), "bought with the sword's amethyst");
+    assert!(times(12, |seed| buys(seed, 0, 0)).is_empty(), "bought with nothing");
+    if super::stall::paid_in() == Item::Amethyst {
+        assert!(times(12, |seed| buys(seed, 3, 4)).is_empty(), "bought with the sword's amethyst");
+    } else {
+        // Skulls are nothing of the sword's: kept back or not, it buys.
+        assert!(times(12, |seed| buys(seed, dart + 2, 4)).len() >= 10, "skulls kept for the sword");
+    }
 }
 
 /// What a bot means to buy at the stall has it the keener on the middle's
@@ -448,7 +500,7 @@ fn what_it_means_to_buy_draws_it_to_the_middle() {
     let mut pulls = Vec::new();
     for seed in 0..40 {
         let (mut scene, mut squad, mut bot) = set(Nav::arena(ArenaMap::Mars), seed, "ISTP", near, 0.5);
-        scene.outfits.stock = Some([Utility::Slam, Utility::Dart, Utility::Knight, Utility::Grip]);
+        scene.outfits.stock = Some(Stock::of(&[Utility::Slam, Utility::Dart, Utility::Knight, Utility::Grip]));
         bot.black.wished = true;
         bot.black.wish = vec![(Utility::Slam, 1)];
         // Not yet paid for: the pull alone, and no going to the stall.
@@ -457,7 +509,8 @@ fn what_it_means_to_buy_draws_it_to_the_middle() {
         squad.black_offers(&mut bot, &scene.view(), true, &mut offers);
         assert!(offers.is_empty(), "to the stall with nothing to pay with");
         // Paid for, and near: across to it, whatever it is about.
-        scene.purses[SEAT][Item::Amethyst.index()] = 2;
+        let slam = crate::bridge_wars::price(Ware::Utility(Utility::Slam), &Kit::default(), &crate::Upgrades::default()).map_or(2, |(_, cost)| cost);
+        scene.purses[SEAT][super::stall::paid_in().index()] = slam;
         squad.black_offers(&mut bot, &scene.view(), false, &mut offers);
         assert!(matches!(offers.as_slice(), [(score, Goal::Shop(Ware::Utility(Utility::Slam)))] if *score >= 0.68), "{offers:?}");
         // Holding it, nothing more is wanted.
@@ -934,7 +987,7 @@ fn lifeline_played(seed: u64, hit: Option<f32>) -> (Option<f32>, Option<f32>, bo
     scene.stand(MATE, Vec2::new(-22.0, 0.0));
     scene.stand(0, Vec2::new(-19.0, 2.0));
     scene.give(SEAT, Utility::Grip, 1);
-    scene.outfits.stock = Some([Utility::Grip, Utility::Dart, Utility::Emp, Utility::Knight]);
+    scene.outfits.stock = Some(Stock::of(&[Utility::Grip, Utility::Dart, Utility::Emp, Utility::Knight]));
     let (mut began, mut asked, mut waited) = (None, None, true);
     let mut health = 1.0;
     within(&mut scene, 14.0, |scene| -> Option<()> {

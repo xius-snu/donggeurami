@@ -45,7 +45,9 @@ impl Game {
                     return false;
                 }
                 unit.reel = HURT_TIME;
-                let knocked = unit.kind.walks() && unit.lying.how().is_none();
+                // (Asleep, knocked as anyone since 2026-12-15:
+                // `Down::knocked`.)
+                let knocked = unit.kind.walks() && unit.lying.knockable();
                 let Some(hurt) = self.units.hurt(id, units, Some(owner)) else {
                     return false;
                 };

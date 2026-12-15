@@ -280,13 +280,11 @@ impl Game {
             self.outfits.reveal(seat);
             self.anchors[other] = (self.anchors[other] - RC_DAMAGE).max(0.0);
             self.wards.struck(other);
+            self.skulls.struck_anchor(other, seat, self.elapsed);
             info!("Bridge Wars game {}: seat {seat}'s car took {RC_DAMAGE} off team {other}'s anchor", self.id);
             if self.anchors[other] <= 0.0 {
                 info!("Bridge Wars game {}: seat {seat}'s car broke team {other}'s anchor", self.id);
-                self.say(Feed::AnchorBroken {
-                    team: other as u8,
-                    by: seat as u8,
-                });
+                self.anchor_broken(other, seat);
             }
         }
         self.blast(at, RC_RADIUS, team, seat, RC_DAMAGE, Weapon::RcBomb, true);

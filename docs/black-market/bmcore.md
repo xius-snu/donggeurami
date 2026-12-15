@@ -1,5 +1,96 @@
 # The Black Market's frame (lane `bmcore`)
 
+## 2026-12-15: all eight sold in every game, two rows of four
+
+**What.** Hajun, on 2026-12-15, after games in which nobody he played with bought
+anything at the stall: "ok lets change it so every game all 8 items are sold." The stall
+sells every one of its eight things in every game (the Lucky Box still not,
+`black::LUCKY_SOLD`), behind a switch of its own, **`bridge_wars::black::ALL_SOLD`, on**.
+Off, four of the eight are thrown for each game from its seed, as from 2026-12-13
+(`black::thrown`, whose test runs whichever way the switch is).
+
+- **What a game sells is a set** (`black::Stock`; four `Utility`s in a row until now):
+  some of the nine, each once, in the nine's order whatever order they were named or
+  thrown in, a bit to each of them (`Stock::of`, `contains`, `iter`, `len`).
+  `black::stock(dice)` is everything the stall may sell (`black::every`, no die thrown)
+  or, the switch off, `black::thrown(dice)`; the server (`arena::black::thrown_stock`)
+  and a device offline (its own `thrown_stock`) both go by it, as before, and
+  `Outfits::sold` sells what the set has. What a device is told where its game has none
+  to tell (never, in a game of Bridge Wars) is `black::unsaid()`: everything, or the first
+  four with the switch off (`Utility::BLACK_FIRST`).
+- **`RT_ARENA_STOCK` names any of the nine, as many as it names** (`slam,dart,emp,knight`
+  as before, `lucky` alone, all nine), whichever way the switch is; nothing for a name
+  given twice or not one of the nine (four different names, and only four, until now).
+  Still the server's and offline's, never on the VM.
+- **The window** (`market::black_stall`): a card to each thing sold, in rows of four at
+  the most (`market::BLACK_ROW`; `market::rows`, as few rows as that leaves, as even as
+  they come): **two rows of four**, the Ground Slam, the RC Bomb, the Sleep Dart and the
+  EMP over the Graveyard, the Knight, the Giant Potion and the Lifeline, each row as wide
+  as its one row of four was (68.9 vmin). Where it was on the screen (`TOP_BLACK`, 24% of
+  the way down), now 46.2 vmin tall: its foot 70% of the way down, where the item shop's
+  three rows end 80% of the way down; the screen's height being its short side, that is
+  the same on 16:9, 19.5:9 and 4:3, and its width clears the buttons on the right as the
+  item shop's widest row does (a test holds both). With the switch off it is one row of
+  four, as it was.
+- **The computer's players** choose what to buy out of whatever the stall sells
+  (`Squad::wish`, whose one look at the stock by its place, `stock[which]`, is a look at
+  a list of what is sold now; the words that said "the four" in `bots/black.rs`,
+  `bots/black/stall.rs` and `bots.rs` say what the stall sells). Nothing else of theirs
+  is changed: how many buttons they keep for the stall is thrown as it was. Over the 960
+  lives of `a_wish_is_of_all_eight_when_the_stall_sells_all_eight` (a middling player's),
+  with all eight sold 96 wish nothing, 384 one thing, 290 two and 190 three, 1.60 a life;
+  the same lives with four thrown 109, 434, 321 and 96, 1.42 a life. What they buy by the
+  situation is Hajun's later ask, a later piece of work.
+- **Protocol 40** (`PROTOCOL_VERSION`; mine): what a game sells is told to each device
+  with its seat (`Tell::Seated`, `Tell::Back`), never worked out on the device from the
+  seed. It was four things in a row; it is the set now, two bytes. An app of 39 reading
+  it would take those two bytes for two things and find nothing after them, or misread
+  them, so APK 97 and older are to be told to update: an APK and a deploy together, as
+  ever. The other way, keeping the four on the wire and having the device show eight by
+  a switch of its own, would have had APK 97 show four cards of the eight and buy none of
+  the others while the computer's players bought all eight, and two things saying what
+  is sold where one says it now. Nothing of it is deployed: the server on the VM is 39.
+
+**Checked.** roundtown_net's 609 tests (three new: the switch both ways, the set and how it
+goes over the wire, and the computer's wish over all eight; the knob's written again; the
+four-thrown odds kept, on `thrown`), the server's 338 (the stall's test written again for
+both ways of the switch), the game's 816 (the window's test written again: two rows of
+four in the nine's order, their height and width, rows of any count, one row with four),
+each map's eight fixed games (the town's and Mars's as they were; the volcano's below),
+and a hundred games of the computer alone on the volcano each way of the switch. And
+hidden, the desktop build with the scripted driver (never committed), offline on the
+town's map: the window by day and by night at 16:9 and at a phone's 19.5:9, and by day at
+4:3, enlarged: every card's words inside its card, nothing of the window under a button
+at 16:9 or 19.5:9, at 4:3 its lower left corner just over the edge of the stick's ring
+(the item shop's three rows, wider, come further over it); the Knight bought, its card
+"Max", the rest dimmed with no amethyst left. Seen there: the island's generator's two
+lines ("Amethyst Generator Lvl 1", "Next Amethyst in …") show through the see-through
+window, the second between its two rows now (at its foot when it was one row).
+
+**A bar moved, with its reason beside it** (`server/src/arena.rs`, the volcano's eight
+fixed games): with all eight sold those games' dice moved, and in seed 7 a team's bridge
+came in from the west to the island in the lava right into the black stall, its last
+planks under the stand (`Layout::VOLCANO`'s `black_market`, (-3.24, 2.42)): two of the
+computer's players that meant to come off it onto the island there got nowhere, at 189 s
+and 458 s, and a third jumped from its end into the lava at 629 s. Over a hundred games
+on the volcano, seeds 100 to 199, nobody walked off an edge and one got nowhere once,
+elsewhere, both with all eight sold and with four thrown (the switch off for the
+second hundred; over at 827 s and 819 s on average, 15.7 and 15.1 things a game bought
+at the stall, by 5.3 and 5.4 of the eight). So "nobody walks off" and "nobody gets
+nowhere more than once" hold the eight together now, one of each at the most, where they
+held each game. **A bridge laid into the back of that stall is a hazard of its own**,
+seldom met, not mended here.
+
+**Not checked.** A phone or an iPhone (nor the iPhone's type-check); online, two copies
+against a server on this PC or the VM; APK 97 against a server of 40 (told to update by
+the number, as any app before is; not run); the window on Mars or the volcano (the same
+code; their stalls are by a generator too); a person buying there; a game of the
+computer's players looked on at.
+
+**Mine.** The switch's name; the set, on the wire as two bytes, and protocol 40; rows of
+four at the most, as even as they come, the nine's order, the window where it was; the
+knob naming any number of the nine; the volcano's two bars held to the eight together.
+
 ## 2026-12-13: nine kinds, the stall, four a game, the buttons, the Lucky Box
 
 **What.** Hajun's Black Market ("Black Market Items (choose 4 random items

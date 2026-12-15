@@ -1,13 +1,14 @@
 //! The Black Market's nine in a game of Bridge Wars this device runs
 //! itself, offline (since 2026-12-13; Hajun: "it has a black market stall
 //! near the center of the map ... 4 of these items should be chosen at
-//! random on each game with no separate anouncement").
+//! random on each game with no separate anouncement"; and on 2026-12-15,
+//! "ok lets change it so every game all 8 items are sold.").
 //!
-//! The four its stall sells are thrown as the game is made
-//! ([`thrown_stock`], as the server throws its own) and kept in its
-//! `Outfits` (`Outfits::stock`, which refuses the rest), and the stall's
-//! window reads them from [`BlackStock`], online the four the server said
-//! (`Tell::Seated`, `Tell::Back`).
+//! What its stall sells is decided as the game is made ([`thrown_stock`],
+//! as the server decides its own: all eight since 2026-12-15, four thrown
+//! until then) and kept in its `Outfits` (`Outfits::stock`, which refuses
+//! the rest), and the stall's window reads it from [`BlackStock`], online
+//! what the server said (`Tell::Seated`, `Tell::Back`).
 //!
 //! **How a use reaches its function** (`CONTRACT-core.md`): your button
 //! (`utility`) writes `arena::Used::Black`, or the Giant Potion's
@@ -54,7 +55,7 @@ mod walkers;
 // to see (`arena::drive_bots`, the `bots` lane's, 2026-12-14).
 pub(super) use emp::Offline as EmpsOffline;
 
-/// The four of the nine this game's Black Market sells, for its window
+/// What of the nine this game's Black Market sells, for its window
 /// (`market`): offline the device's own game's, online what the server
 /// said; none out of a game of Bridge Wars. Written only as it changes.
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -72,11 +73,12 @@ pub(super) struct BlackUsed {
     pub(super) used: Use,
 }
 
-/// The four this device's own game's stall sells: thrown, every four of
-/// the nine as likely as any other (`rules::stock`), or, for trying one
-/// of them out on desktop, the four `RT_ARENA_STOCK` names
-/// (`RT_ARENA_STOCK=slam,dart,emp,knight`; the server has the same knob
-/// for its own games, never on the VM).
+/// What this device's own game's stall sells (`rules::stock`): all eight
+/// since 2026-12-15, and with `rules::ALL_SOLD` off four thrown, every
+/// four as likely as any other; or, for trying some of them out on
+/// desktop, what `RT_ARENA_STOCK` names (`RT_ARENA_STOCK=slam,dart,emp,
+/// knight`, as many as it names; the server has the same knob for its own
+/// games, never on the VM).
 pub(super) fn thrown_stock() -> Stock {
     rules::stock_knob().unwrap_or_else(|| rules::stock(&mut || fastrand::f32()))
 }
@@ -114,7 +116,7 @@ pub(super) fn plugin(app: &mut App) {
     walkers::plugin(app);
 }
 
-/// Says which four the game here sells ([`BlackStock`]), as it changes:
+/// Says what the game here sells ([`BlackStock`]), as it changes:
 /// its own offline, the server's online, none with no game.
 fn keep_stock(game: Option<Res<Game>>, mut stock: ResMut<BlackStock>) {
     stock.set_if_neq(BlackStock(game.and_then(|game| game.outfits.stock)));

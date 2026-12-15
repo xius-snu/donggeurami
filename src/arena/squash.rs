@@ -375,7 +375,8 @@ fn follow_flat(
     clock: Res<TownClock>,
     flattened: Query<&Flattened, With<Remote>>,
     mut others: Query<(Entity, &Member, Option<&mut Squashed>, Has<Dead>), (With<Remote>, With<WalkCycle>, Without<Player>, Without<UnitSeen>)>,
-    mut me: Query<(Entity, Option<&mut Squashed>, Has<Dead>), With<Player>>,
+    mut me: Query<(Entity, Option<&mut Squashed>, Has<Dead>, Option<&Shove>), With<Player>>,
+    mut knocked_awake: Local<Option<f64>>,
     mut commands: Commands,
 ) {
     let Some(game) = game.filter(|game| game.online && game.playing()) else {
@@ -408,10 +409,31 @@ fn follow_flat(
             (None, None) => {}
         }
     }
-    let Ok((you, squashed, dead)) = me.single_mut() else {
+    let Ok((you, squashed, dead, shove)) = me.single_mut() else {
         return;
     };
     if dead {
+        return;
+    }
+    // Knocked out of your sleep by a blow the server told of (since
+    // 2026-12-15, `Shove::woken`), with what it has sent of who lies yet
+    // to say you are up: that sleep is over here, and you are not laid
+    // down by it again as it comes in late; a sleep that ends at another
+    // time is another dart's.
+    let told = flat.how(game.me);
+    let asleep_until = told.filter(|(kind, _)| *kind == Down::Asleep).map(|(_, until)| until);
+    if shove.is_some_and(|shove| shove.woken) && asleep_until.is_some() {
+        *knocked_awake = asleep_until;
+    } else if asleep_until.is_none() {
+        *knocked_awake = None;
+    }
+    let over = |until: f64| knocked_awake.is_some_and(|woke| (woke - until).abs() < 0.01);
+    if asleep_until.is_some_and(over) {
+        if let Some(mut squashed) = squashed
+            && squashed.left > 0.0
+        {
+            squashed.left = 0.0;
+        }
         return;
     }
     match (lies(game.me), squashed) {
@@ -455,6 +477,13 @@ fn follow_flat(
 /// Whoever lies down comes down (since 2026-12-13, mine): one this device
 /// moves, slammed in a jump or asleep on a plank that went, falls to the
 /// floor under it at [`FLAT_FALL`], or on into the void.
+///
+/// And a sleeper a blow has knocked (since 2026-12-15, Hajun's: "someone
+/// hit by sleep dart should be able to be knocked back, groundslam is
+/// ok."; [`Shove::woken`]) is up at once, and keeps what the blow carries
+/// them by, where anyone else lying lets go of it: so that one asleep by
+/// the edge goes off it. Asleep and held by no trap, a blow may so knock
+/// them ([`Shove::asleep`], kept here).
 #[allow(clippy::type_complexity)]
 fn lie(
     time: Res<Time>,
@@ -472,6 +501,7 @@ fn lie(
         Has<Intent>,
         &mut Transform,
         Has<UnitSeen>,
+        Has<crate::Snared>,
     )>,
     mut commands: Commands,
 ) {
@@ -485,11 +515,13 @@ fn lie(
         None if std::mem::take(&mut *had) => false,
         None => return,
     };
-    for (body, mut squashed, &venue, shove, jump, dead, remote, walked, mut place, unit) in &mut bodies {
+    for (body, mut squashed, &venue, shove, jump, dead, remote, walked, mut place, unit, held) in &mut bodies {
         // (A unit lies and gets up as its game has it, `units::follow`,
         // online and off.)
         let remote = remote || unit;
-        let mut up = !playing || !venue.is_arena() || dead;
+        // Knocked out of its sleep (since 2026-12-15): up, as it flies.
+        let woken = shove.as_ref().is_some_and(|shove| shove.woken);
+        let mut up = !playing || !venue.is_arena() || dead || woken;
         if !remote {
             squashed.left -= dt;
             up |= squashed.left <= 0.0;
@@ -502,7 +534,7 @@ fn lie(
             }
         }
         if let Some(mut shove) = shove {
-            if shove.across != Vec2::ZERO {
+            if !woken && shove.across != Vec2::ZERO {
                 shove.across = Vec2::ZERO;
             }
             // (One of the computer's players' is counted with its brain,
@@ -513,8 +545,16 @@ fn lie(
             if shove.pinned == up {
                 shove.pinned = !up;
             }
+            let asleep = !up && squashed.kind == Down::Asleep && !held;
+            if shove.asleep != asleep {
+                shove.asleep = asleep;
+            }
+            if shove.woken {
+                shove.woken = false;
+            }
         }
-        if let Some(mut jump) = jump
+        if !woken
+            && let Some(mut jump) = jump
             && jump.velocity_y != 0.0
         {
             jump.velocity_y = 0.0;
@@ -746,5 +786,65 @@ mod tests {
         world.get_mut::<Squashed>(hit).expect("lying").left = 5.0;
         frame(&mut world);
         assert_eq!(left(&world, hit), 5.0);
+    }
+
+    /// Since 2026-12-15 (Hajun: "someone hit by sleep dart should be able
+    /// to be knocked back, groundslam is ok."): asleep and held by no trap,
+    /// a body is one a blow may knock ([`Shove::asleep`]); knocked, it is
+    /// up at once and carried by the blow; slammed, or asleep in a trap,
+    /// it is hit where it lies and carried by nothing.
+    #[test]
+    fn a_sleeper_knocked_is_up_and_carried_and_one_slammed_or_held_is_not() {
+        let mut world = World::new();
+        world.insert_resource(crate::arena::tests::a_game());
+        world.init_resource::<Time>();
+        world.init_resource::<Islands>();
+        let lie = world.register_system(lie);
+        let body = |world: &mut World, kind: Down| {
+            world
+                .spawn((
+                    Squashed { left: 5.0, kind },
+                    Venue::Arena(ArenaMap::Town),
+                    Shove::default(),
+                    PlayerJump::default(),
+                    Intent::default(),
+                    Transform::default(),
+                ))
+                .id()
+        };
+        let asleep = body(&mut world, Down::Asleep);
+        let slammed = body(&mut world, Down::Slammed);
+        let held = body(&mut world, Down::Asleep);
+        world.entity_mut(held).insert(crate::Snared { at: Vec3::ZERO, left: 5.0 });
+        let frame = |world: &mut World| {
+            world.run_system(lie).expect("it runs");
+            world.flush();
+        };
+        frame(&mut world);
+        let shove = |world: &World, body: Entity| {
+            let shove = world.get::<Shove>(body).expect("a body");
+            (shove.pinned, shove.asleep, shove.woken, shove.across)
+        };
+        assert!(matches!(shove(&world, asleep), (true, true, ..)));
+        assert!(matches!(shove(&world, slammed), (true, false, ..)));
+        assert!(matches!(shove(&world, held), (true, false, ..)), "held by a trap, knocked nowhere");
+        // A punch on each.
+        let mut bodies = world.query::<(&mut Shove, &mut PlayerJump)>();
+        for body in [asleep, slammed, held] {
+            let (mut shove, mut jump) = bodies.get_mut(&mut world, body).expect("a body");
+            assert!(shove.knock(&mut jump, Vec2::ZERO, Vec2::X, true), "it lands");
+        }
+        frame(&mut world);
+        let rise = |world: &World, body: Entity| world.get::<PlayerJump>(body).expect("a body").velocity_y;
+        let knocked = roundtown_net::bridge_wars::black::dart::SLEEPERS_KNOCKED;
+        assert_eq!(world.get::<Squashed>(asleep).is_none(), knocked, "up as it flies");
+        assert_eq!(shove(&world, asleep).3.x > 0.0, knocked, "carried away from the blow");
+        assert_eq!(rise(&world, asleep) > 0.0, knocked, "and up");
+        assert!(!shove(&world, asleep).2, "said once");
+        for body in [slammed, held] {
+            assert!(world.get::<Squashed>(body).is_some(), "still down");
+            assert_eq!(shove(&world, body).3, Vec2::ZERO);
+            assert_eq!(rise(&world, body), 0.0);
+        }
     }
 }

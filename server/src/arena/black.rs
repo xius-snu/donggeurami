@@ -4,10 +4,11 @@
 //! to a function of its own, in a file of its own (`black/<thing>.rs`),
 //! each its lane's to fill; the frame is `bmcore`'s.
 //!
-//! The four a game's stall sells are thrown as the game is made
-//! ([`thrown_stock`]) and kept in its outfits, which sell nothing else of
-//! the nine (`Outfits::sold`); each device is told them with its seat
-//! (`Tell::Seated`, `Tell::Back`).
+//! What a game's stall sells is decided as the game is made
+//! ([`thrown_stock`]: all eight since 2026-12-15, four thrown until then)
+//! and kept in its outfits, which sell nothing else of the nine
+//! (`Outfits::sold`); each device is told it with its seat (`Tell::Seated`,
+//! `Tell::Back`).
 
 use super::*;
 
@@ -73,10 +74,12 @@ pub(super) enum Happened {
     Grip(grip::Happened),
 }
 
-/// The four of the nine a game made from `seed` sells: the test knob's
-/// (`RT_ARENA_STOCK`, never on the VM), or thrown by dice of their own from
-/// the seed, so that everything else the game throws from it is as it
-/// was (mine).
+/// What of the nine a game made from `seed` sells: the test knob's
+/// (`RT_ARENA_STOCK`, never on the VM), or the game's own
+/// (`black::stock`): since 2026-12-15 all eight, no die thrown
+/// (`black::ALL_SOLD`), and with that off four thrown by dice of their own
+/// from the seed, so that everything else the game throws from it is as
+/// it was (mine).
 pub(super) fn thrown_stock(seed: u64) -> roundtown_net::bridge_wars::black::Stock {
     roundtown_net::bridge_wars::black::stock_knob().unwrap_or_else(|| {
         let mut dice = fastrand::Rng::with_seed(seed ^ 0xb1ac_3a2c_e7_u64);
@@ -204,33 +207,44 @@ pub(super) fn flush(
 mod tests {
     use super::super::tests::full_game;
     use super::*;
-    use roundtown_net::bridge_wars::black::{STOCK, stock_named};
+    use roundtown_net::bridge_wars::black::{ALL_SOLD, THROWN, every, stock_named};
 
     #[test]
-    fn a_game_sells_four_of_the_nine_at_its_black_stall_alone_thrown_from_its_seed() {
-        // Four different ones of the nine, one game's from its seed, the
+    fn a_game_sells_all_eight_at_its_black_stall_alone_or_four_thrown_from_its_seed() {
+        // Since 2026-12-15 every game all eight (`ALL_SOLD`); with that off,
+        // four different ones of the nine, one game's from its seed, the
         // next game's another four more often than not.
-        let fours: Vec<_> = (0..40u64).map(thrown_stock).collect();
-        for four in &fours {
-            assert!(four.iter().all(|utility| utility.black()), "{four:?}");
-            assert!(four.windows(2).all(|pair| pair[0] != pair[1]), "{four:?}");
+        let stocks: Vec<_> = (0..40u64).map(thrown_stock).collect();
+        for stock in &stocks {
+            assert!(stock.iter().all(|utility| utility.black()), "{stock:?}");
+            assert_eq!(stock.len(), if ALL_SOLD { every().len() } else { THROWN }, "{stock:?}");
         }
         assert_eq!(thrown_stock(7), thrown_stock(7));
-        assert!(fours.iter().filter(|four| **four != fours[0]).count() > 30);
+        if ALL_SOLD {
+            assert!(stocks.iter().all(|stock| *stock == every()));
+        } else {
+            assert!(stocks.iter().filter(|stock| **stock != stocks[0]).count() > 30);
+        }
         // The game's own, in its outfits.
         let mut game = full_game();
         assert_eq!(game.outfits.stock, Some(thrown_stock(7)));
         // Sold at the stall alone, and of the nine only its four.
         game.outfits.stock = stock_named("slam,dart,emp,knight");
         let stall = game.layout().black_market;
-        game.purses[0] = [0, 0, 0, 20];
+        // (In skulls since 2026-12-15, `black::skulls`; in amethyst with
+        // that off.)
+        let (bare, none) = (roundtown_net::Kit::default(), roundtown_net::Upgrades::default());
+        let cost = |utility: Utility| price(Ware::Utility(utility), &bare, &none).expect("sold");
+        let paid_in = cost(Utility::Slam).0;
+        game.purses[0] = Purse::default();
+        game.purses[0][paid_in.index()] = 20;
         assert!(!game.buy(0, Ware::Utility(Utility::Slam), game.layout().shops[0]), "away from the stall");
         assert!(!game.buy(0, Ware::Utility(Utility::Grip), stall), "not this game's");
         assert!(game.buy(0, Ware::Utility(Utility::Slam), stall));
         assert!(game.buy(0, Ware::Utility(Utility::Dart), stall + Vec2::new(2.0, 1.0)));
-        assert_eq!(game.purses[0], [0, 0, 0, 17]);
+        assert_eq!(game.purses[0][paid_in.index()], 20 - cost(Utility::Slam).1 - cost(Utility::Dart).1);
         assert_eq!((game.outfits.kit(0).held(Utility::Slam), game.outfits.kit(0).held(Utility::Dart)), (1, 1));
-        assert_eq!(STOCK, 4);
+        assert_eq!(THROWN, 4);
     }
 
     #[test]

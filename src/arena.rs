@@ -552,7 +552,9 @@ pub(crate) struct Resources {
 impl Resources {
     /// How many of `item` you hold, as written beside its picture.
     pub(crate) fn count(&self, item: Item) -> String {
-        self.held[item.index()].to_string()
+        // (Skulls in halves, shown "2.5", or "3" when whole: since
+        // 2026-12-15.)
+        item.shown(self.held[item.index()])
     }
 
     /// The metres of bridge you have left, as written in front of you
@@ -821,6 +823,14 @@ struct Game {
     /// the rest ([`lose_on_death`]). Online the server hands them over.
     won: Purse,
     killed_by: Option<usize>,
+    /// Offline, skulls (since 2026-12-15, Hajun's: what the Black Market
+    /// is paid in, earned by kills; `rules::black::skulls`): who has had a
+    /// hand in whose harm lately, and what each has earned; and the death
+    /// this frame put down to someone, by seat and then by killer, for
+    /// [`Game::die`] to pay. Online the server keeps its own, and what
+    /// you hold of them comes with your purse.
+    skulls: rules::black::skulls::Skulls,
+    credited: Option<(usize, usize)>,
     /// Offline, where you were killed, if it was where you stood and not
     /// by a fall: for what you held of sapphire and amethyst to be dropped
     /// round as you lose the rest ([`lose_on_death`], [`drop_spoils`]).
@@ -972,6 +982,13 @@ impl Game {
     /// zombie, in a seat past the players', is always back, a while later.
     /// What to mark its body dead with.
     fn die(&mut self, seat: usize) -> Dead {
+        // What their death pays in skulls (since 2026-12-15): a skull to
+        // whoever it is put down to, half to whoever else had a hand in it
+        // lately (`rules::black::skulls::Skulls::death`), as the server
+        // pays online.
+        let killer = self.credited.take().filter(|(victim, _)| *victim == seat).map(|(_, killer)| killer);
+        let paid = self.skulls.death(seat, killer, self.elapsed);
+        self.pay_skulls(&paid);
         // Their sword and what was on their second button go with them.
         self.outfits.die(seat);
         self.last_hit.remove(&seat);
@@ -997,6 +1014,38 @@ impl Game {
 }
 
 impl Game {
+    /// Offline, puts what `paid` says, halves of a skull by seat, into
+    /// their purses: yours as what you have won is, handed you the moment
+    /// after ([`take_spoils`]), the computer's players' at once. Online
+    /// nothing: the server pays.
+    fn pay_skulls(&mut self, paid: &[(usize, u16)]) {
+        if self.online {
+            return;
+        }
+        let yours = (!self.watched).then_some(self.me);
+        pay_skulls_to(paid, yours, &mut self.won, self.brains.as_deref_mut().map(|brains| &mut brains.purses));
+    }
+
+    /// Offline, whoever is in `by` has hit the anchor of `team`: kept for
+    /// the skulls its break pays (since 2026-12-15).
+    fn struck_anchor(&mut self, team: usize, by: usize) {
+        let now = self.elapsed;
+        self.skulls.struck_anchor(team, by, now);
+    }
+
+    /// Offline, the anchor of `team` has been broken by whoever is in
+    /// `by`: the skulls that pays are paid (since 2026-12-15, Hajun's:
+    /// "anchor breaks should give 2"; never at 14:00, when every anchor
+    /// breaks by nobody's hand), and what the chat says of it.
+    fn anchor_broken(&mut self, team: usize, by: usize) -> Fed {
+        let paid = self.skulls.anchor(team, by, self.elapsed);
+        self.pay_skulls(&paid);
+        Fed(Feed::AnchorBroken {
+            team: team as u8,
+            by: by as u8,
+        })
+    }
+
     /// What whoever is in `seat` hits with: the sword in their hand, by
     /// its tier, or a bare hand.
     fn weapon_of(&self, seat: usize) -> Weapon {
@@ -1017,9 +1066,12 @@ impl Game {
             return None;
         }
         self.last_hit.insert(victim, (by, self.elapsed, with));
+        // A hand in their harm, for an assist (since 2026-12-15).
+        self.skulls.hurt(victim, by, self.elapsed);
         if killed {
             self.slain(victim, by, at);
             rules::count_kill(&mut self.kills, by, victim);
+            self.credited = Some((victim, by));
         }
         (killed && victim < ARENA_SEATS).then_some(Fed(Feed::Killed {
             seat: victim as u8,
@@ -1133,6 +1185,7 @@ impl Game {
         if let Some(by) = by {
             self.spoils(seat, by);
             rules::count_kill(&mut self.kills, by, seat);
+            self.credited = Some((seat, by));
         }
         Some(Fed(match by {
             Some(by) => Feed::Knocked {
@@ -1977,9 +2030,9 @@ fn hear(
                 // with what only it knew of the game, as the server kept
                 // it, the metres of bridge left and the compass.
                 // On the map the server threw for the game (since later on
-                // 2026-12-11), its Black Market selling the four the server
+                // 2026-12-11), its Black Market selling what the server
                 // threw for it (since 2026-12-13).
-                let (mine, back, map, four) = match tell {
+                let (mine, back, map, sold) = match tell {
                     Tell::Back { seat, metres, compass, map, stock } => {
                         (*seat, Some((*metres, *compass)), *map, *stock)
                     }
@@ -2024,7 +2077,7 @@ fn hear(
                     usize::from(mine),
                     seat.0,
                     true,
-                    (map, four),
+                    (map, sold),
                     &mut begun,
                     &lobby,
                     &mut orbit,
@@ -2486,11 +2539,11 @@ fn play(
             // Which team is yours is thrown for each game, and where you
             // stand in the waiting room says nothing of it.
             let me = thrown_seat();
-            // Its Black Market's four, thrown here as the server throws its
-            // own (since 2026-12-13).
-            let four = black::thrown_stock();
+            // What its Black Market sells, decided here as the server decides
+            // its own (since 2026-12-13; all eight since 2026-12-15).
+            let sold = black::thrown_stock();
             let mut game =
-                open(&mut commands, you, me, seat.0, false, (arena, four), &mut begun, &lobby, &mut orbit, &mut driving);
+                open(&mut commands, you, me, seat.0, false, (arena, sold), &mut begun, &lobby, &mut orbit, &mut driving);
             let venue = game.venue();
             let spot = match game.brains.as_deref_mut() {
                 Some(brains) => come_in(venue, rooms.of(arena).as_ref(), map, &mut brains.mingle, &[], me).0,
@@ -2736,8 +2789,8 @@ fn play(
 /// A new game with you in `me`, your health full: the camera fixed over
 /// you, the board, the anchors' bars, the game's name across the screen.
 /// Offline you are put in the waiting room by whoever calls this; online
-/// the server puts you there. On `map`, its Black Market selling `four`
-/// (since 2026-12-13). Getting there gets you out of the car
+/// the server puts you there. On `map`, its Black Market selling what
+/// `sold` has (since 2026-12-13). Getting there gets you out of the car
 /// (`drive::toggle`, on the change of island), and the camera goes back to
 /// how it was before the car had it, not to the car's.
 #[allow(clippy::too_many_arguments)]
@@ -2747,7 +2800,7 @@ fn open(
     me: usize,
     town_seat: usize,
     online: bool,
-    (map, four): (ArenaMap, black::Stock),
+    (map, sold): (ArenaMap, black::Stock),
     begun: &mut Begun,
     lobby: &Lobby,
     orbit: &mut OrbitCamera,
@@ -2762,10 +2815,10 @@ fn open(
         .remove::<Dead>();
     // What you have to build with: the file's metres of bridge, and
     // nothing in your purse (but for trying the shops out,
-    // `RT_ARENA_PURSE`).
+    // `RT_ARENA_PURSE`, and as many halves of a skull since 2026-12-15).
     commands.insert_resource(Resources {
         bridge_metres: ui().arena.bridge_metres,
-        held: [purse_from(); 4],
+        held: [purse_from(); 5],
     });
     spawn_board(commands);
     spawn_anchor_bars(commands, arena_team(me));
@@ -2811,7 +2864,7 @@ fn open(
         outfits: {
             let mut outfits = Outfits::default();
             outfits.seat(ARENA_SEATS);
-            outfits.stock = Some(four);
+            outfits.stock = Some(sold);
             outfits
         },
         brains: (!online).then(|| {
@@ -2819,7 +2872,7 @@ fn open(
             // Watched, the computer's players begin with what you would
             // (`RT_ARENA_PURSE`): a game begun late is not begun bare.
             if watch::on() {
-                brains.purses = [[purse_from(); 4]; ARENA_SEATS];
+                brains.purses = [[purse_from(); 5]; ARENA_SEATS];
             }
             brains
         }),
@@ -2829,6 +2882,8 @@ fn open(
         compass: false,
         last_hit: HashMap::new(),
         won: Purse::default(),
+        skulls: Default::default(),
+        credited: None,
         killed_by: None,
         died_at: None,
         spilt: Vec::new(),
@@ -3583,6 +3638,9 @@ fn snares_offline(
     let snapped = game.snares.step_with(time.delta_secs(), &feet, &game.jams, &|at| nav.and_then(|nav| nav.ground(at)));
     for sprung in &snapped.sprung {
         info!("seat {}'s trap shut on seat {} at {:.1}", sprung.by, sprung.seat, sprung.at);
+        // A hand in their harm, should they die held (since 2026-12-15).
+        let now = game.elapsed;
+        game.skulls.held(usize::from(sprung.seat), usize::from(sprung.by), now);
         if game.mine(usize::from(sprung.by)) {
             notices.write(Notice(ui().words.arena.snare_sprung.clone()));
         }
@@ -3951,6 +4009,24 @@ fn lose_on_death(died: Query<(), (With<Player>, Added<Dead>)>, mut game: Option<
     }
 }
 
+/// Offline, puts what `paid` says, halves of a skull by seat, into
+/// purses (since 2026-12-15): the seat that is `yours` into `won`, handed
+/// you the moment after as what you win by a kill is ([`take_spoils`]),
+/// every other into `purses`, the computer's players'.
+fn pay_skulls_to(paid: &[(usize, u16)], yours: Option<usize>, won: &mut Purse, mut purses: Option<&mut [Purse; ARENA_SEATS]>) {
+    if paid.is_empty() {
+        return;
+    }
+    debug!("skulls paid, in halves: {paid:?}");
+    let skull = Item::Skull.index();
+    for &(seat, halves) in paid {
+        let purse = if Some(seat) == yours { Some(&mut *won) } else { purses.as_deref_mut().and_then(|purses| purses.get_mut(seat)) };
+        if let Some(purse) = purse {
+            purse[skull] = purse[skull].saturating_add(halves);
+        }
+    }
+}
+
 /// Hands you what you have won by killing someone in a game played
 /// offline ([`Game::spoils`]): their sapphire and their amethyst, into
 /// what you hold, the moment after.
@@ -3973,7 +4049,9 @@ fn take_spoils(game: Option<ResMut<Game>>, mut stock: ResMut<Resources>) {
 fn lost_on_death(stock: &Resources, offline: bool) -> Resources {
     Resources {
         bridge_metres: 0.0,
-        held: if offline { Purse::default() } else { stock.held },
+        // (But your skulls, which are kept: since 2026-12-15, Hajun's: "i
+        // think kept on death is good".)
+        held: if offline { rules::black::skulls::kept(&stock.held) } else { stock.held },
     }
 }
 
@@ -4018,7 +4096,7 @@ fn trap_alerts(
 /// Any fight's game says what has just happened in it so (since
 /// 2026-11-18), taking down the lines up first ([`Alert`]); the line is
 /// [`InArena`], and goes with the game if it is still up.
-pub(crate) fn alert(commands: &mut Commands, images: &mut Assets<Image>, line: &Line) {
+pub(crate) fn alert(commands: &mut Commands, images: &mut Assets<Image>, line: &Line) -> Entity {
     // Put up clear, to be brought up.
     let colours = ui().colours.arena;
     let ink = colours.alert.with_alpha(0.0);
@@ -4060,7 +4138,8 @@ pub(crate) fn alert(commands: &mut Commands, images: &mut Assets<Image>, line: &
             if !line.after.is_empty() {
                 row.spawn(hud::words(line.after.as_str(), ALERT_TEXT, ink));
             }
-        });
+        })
+        .id()
 }
 
 /// How strongly an alert is drawn `age` seconds after it went up: coming
@@ -4846,11 +4925,15 @@ fn drive_bots(
     let seats = game.seats.len();
     let mut seen = vec![Seen::default(); seats];
     let mut body_of: Vec<Option<Entity>> = vec![None; seats];
-    for (body, at, venue, seat, health, _, _, fallen, ..) in &bodies {
+    for (body, at, venue, seat, health, shove, _, fallen, ..) in &bodies {
         if !venue.is_arena() || seat.0 >= seats {
             continue;
         }
         body_of[seat.0] = Some(body);
+        // A sleeper a blow has knocked this frame is up, as it flies
+        // (since 2026-12-15, `Shove::woken`; `squash::lie` stands it up
+        // after this): its brain carries it by the knock, as anyone's.
+        let lies = flat.get(body).ok().filter(|_| !shove.woken);
         seen[seat.0] = Seen {
             at: at.translation,
             alive: !fallen,
@@ -4860,12 +4943,12 @@ fn drive_bots(
             // (Of a person's whole, a giant's over it past 1, as the
             // server has it: not its bar's share, since 2026-12-13.)
             health: health.map_or(1.0, |health| health.left() / health.full()),
-            flat: flat.contains(body),
+            flat: lies.is_some(),
             held: game.snares.hold(seat.0).map(|hold| hold.at),
             // How they lie, and how long yet (since 2026-12-13), as the
             // server tells its own (`Game::step`).
-            asleep: flat.get(body).is_ok_and(|down| down.kind == rules::Down::Asleep),
-            up_in: flat.get(body).map_or(0.0, |down| down.left.max(0.0)),
+            asleep: lies.is_some_and(|down| down.kind == rules::Down::Asleep),
+            up_in: lies.map_or(0.0, |down| down.left.max(0.0)),
         };
     }
     let computers = move |seat: &usize| *seat != me || watched;
@@ -4875,7 +4958,8 @@ fn drive_bots(
         let fallen = !seen[seat].alive;
         if fallen && !dead[seat] {
             squad.died(seat, elapsed);
-            purses[seat] = Purse::default();
+            // (But their skulls: kept, since 2026-12-15.)
+            purses[seat] = rules::black::skulls::kept(&purses[seat]);
         } else if !fallen && dead[seat] {
             let turn = body_of[seat]
                 .and_then(|body| bodies.get(body).ok())
@@ -4962,11 +5046,18 @@ fn drive_bots(
                 game.outfits.reveal(seat);
                 game.anchors[team] = (game.anchors[team] - damage).max(0.0);
                 game.wards.struck(team);
+                // (Kept for the skulls its break pays, since 2026-12-15:
+                // `Game::anchor_broken`'s, the brains' purses being out.)
+                game.skulls.struck_anchor(team, seat, game.elapsed);
                 let anchor = layout.anchors[team];
                 spawn_number(&mut commands, Vec3::new(anchor.x, 1.2, anchor.y), damage);
                 commands.entity(entity).insert(Punching::next());
                 if game.anchors[team] <= 0.0 {
                     info!("team {team}'s anchor is broken, by seat {seat}");
+                    let paid = game.skulls.anchor(team, seat, game.elapsed);
+                    if !game.online {
+                        pay_skulls_to(&paid, (!game.watched).then_some(game.me), &mut game.won, Some(&mut *purses));
+                    }
                     fed.write(Fed(Feed::AnchorBroken {
                         team: team as u8,
                         by: seat as u8,
@@ -5535,12 +5626,10 @@ fn hit_anchors(
                 game.outfits.reveal(me);
                 game.anchors[team] = (game.anchors[team] - damage).max(0.0);
                 game.wards.struck(team);
+                game.struck_anchor(team, me);
                 if game.anchors[team] <= 0.0 {
                     info!("team {team}'s anchor is broken");
-                    fed.write(Fed(Feed::AnchorBroken {
-                        team: team as u8,
-                        by: me as u8,
-                    }));
+                    fed.write(game.anchor_broken(team, me));
                 }
             }
         }
@@ -6017,9 +6106,11 @@ fn place_tags(
             Has<NoBar>,
             Has<TeamBar>,
             Option<&TagOver>,
+            Option<&roundtown_net::UnitSeen>,
         ),
         Without<Player>,
     >,
+    town: Option<Res<crate::clock::TownClock>>,
     bigger: Query<&Bigger>,
     wears: Query<&Wears>,
     mut tags: Query<(Entity, &TagOf, &mut Visibility, &mut UiTransform, &ComputedNode, &Children)>,
@@ -6039,7 +6130,7 @@ fn place_tags(
         return;
     }
     if in_a_fight {
-        for (body, _, health, team, name, _, _, no_bar, team_bar, _) in &bodies {
+        for (body, _, health, team, name, _, _, no_bar, team_bar, ..) in &bodies {
             if (health.is_some() || no_bar) && !tags.iter().any(|(_, of, ..)| of.0 == body) {
                 let side = fighting.teams_out.then_some((team.0, Some(*team) == my_team));
                 let big = bigger.get(body).map_or(1.0, |bigger| bigger.0);
@@ -6063,7 +6154,7 @@ fn place_tags(
         })
         .collect();
     for (tag, of, mut shown, mut place, node, children) in &mut tags {
-        let Ok((_, body, health, team, _, dead, squashed, no_bar, _, tag_over)) = bodies.get(of.0) else {
+        let Ok((_, body, health, team, _, dead, squashed, no_bar, _, tag_over, unit)) = bodies.get(of.0) else {
             commands.entity(tag).despawn();
             continue;
         };
@@ -6076,6 +6167,10 @@ fn place_tags(
         // Nor over anyone unseen, who is not drawn either: but one of your
         // own team, whom you see, see-through (`gear`).
         let unseen = wears.get(of.0).is_ok_and(|wears| wears.unseen) && Some(*team) != my_team;
+        // Nor over a Graveyard's zombie in the moments of its flicker as it
+        // is about to go, as it is not drawn (since 2026-12-15,
+        // `black::graveyard::drawn`).
+        let unseen = unseen || unit.zip(town.as_deref()).is_some_and(|(unit, town)| !crate::black::graveyard::drawn(unit, town.now()));
         // Over their head; or, lying flat where a bus ran them over,
         // over the end of them that is furthest up the screen (`squash`).
         let over = if squashed {
@@ -6845,6 +6940,8 @@ mod tests {
         compass: false,
         last_hit: HashMap::new(),
         won: Purse::default(),
+        skulls: Default::default(),
+        credited: None,
         killed_by: None,
         died_at: None,
         spilt: Vec::new(),
@@ -6876,33 +6973,33 @@ mod tests {
         // One of the computer's players kills another there, of another
         // team: the sapphire and the amethyst change hands at once, and
         // the silver and the gold stay to go with the dead.
-        purses(&mut game)[1] = [9, 9, 4, 2];
-        purses(&mut game)[2] = [1, 1, 1, 1];
+        purses(&mut game)[1] = [9, 9, 4, 2, 0];
+        purses(&mut game)[2] = [1, 1, 1, 1, 0];
         assert!(game.struck(1, 2, Weapon::Fists, void, true).is_some());
-        assert_eq!((purses(&mut game)[1], purses(&mut game)[2]), ([9, 9, 0, 0], [1, 1, 5, 3]));
+        assert_eq!((purses(&mut game)[1], purses(&mut game)[2]), ([9, 9, 0, 0, 0], [1, 1, 5, 3, 0]));
         // A blow that does not kill takes nothing.
-        purses(&mut game)[3] = [5, 5, 2, 6];
+        purses(&mut game)[3] = [5, 5, 2, 6, 0];
         assert!(game.struck(3, 2, Weapon::Fists, void, false).is_none());
-        assert_eq!(purses(&mut game)[3], [5, 5, 2, 6]);
+        assert_eq!(purses(&mut game)[3], [5, 5, 2, 6, 0]);
         // You kill one (you are in seat 0): what it held waits to be
         // handed you (`take_spoils`), and is out of its purse already.
         assert!(game.struck(3, 0, Weapon::Sword(1), void, true).is_some());
-        assert_eq!((game.won, purses(&mut game)[3]), ([0, 0, 2, 6], [5, 5, 0, 0]));
+        assert_eq!((game.won, purses(&mut game)[3]), ([0, 0, 2, 6, 0], [5, 5, 0, 0, 0]));
         // You knock one off the world: the same, as it falls.
-        purses(&mut game)[5] = [0, 3, 3, 0];
+        purses(&mut game)[5] = [0, 3, 3, 0, 0];
         game.struck(5, 0, Weapon::Fists, void, false);
         game.elapsed += CREDIT_SECS - 1.0;
         assert_eq!(game.fell(5).map(|said| said.0), Some(Feed::Knocked { seat: 5, by: 0 }));
-        assert_eq!((game.won, purses(&mut game)[5]), ([0, 0, 5, 6], [0, 3, 0, 0]));
+        assert_eq!((game.won, purses(&mut game)[5]), ([0, 0, 5, 6, 0], [0, 3, 0, 0, 0]));
         // One that falls with nobody's hand in it leaves nothing to anyone.
-        purses(&mut game)[6] = [0, 0, 8, 8];
+        purses(&mut game)[6] = [0, 0, 8, 8, 0];
         assert_eq!(game.fell(6).map(|said| said.0), Some(Feed::Fell { seat: 6 }));
-        assert_eq!((game.won, purses(&mut game)[6]), ([0, 0, 5, 6], [0, 0, 8, 8]));
+        assert_eq!((game.won, purses(&mut game)[6]), ([0, 0, 5, 6, 0], [0, 0, 8, 8, 0]));
         // Your teammate, in seat 4, caught in your blast: nothing of
         // theirs is yours.
-        purses(&mut game)[4] = [0, 0, 7, 7];
+        purses(&mut game)[4] = [0, 0, 7, 7, 0];
         game.struck(4, 0, Weapon::Dynamite, void, true);
-        assert_eq!((game.won, purses(&mut game)[4]), ([0, 0, 5, 6], [0, 0, 7, 7]));
+        assert_eq!((game.won, purses(&mut game)[4]), ([0, 0, 5, 6, 0], [0, 0, 7, 7, 0]));
         // One of them kills you: who it was is kept, and where, for what
         // you hold to go to as you lose the rest (`lose_on_death`).
         assert_eq!((game.killed_by, game.died_at), (None, None));
@@ -6917,11 +7014,11 @@ mod tests {
             ai: true,
         });
         (game.killed_by, game.died_at) = (None, None);
-        purses(&mut game)[2] = [0, 0, 5, 3];
+        purses(&mut game)[2] = [0, 0, 5, 3, 0];
         game.struck(2, ARENA_SEATS, Weapon::Fists, void, true);
-        assert_eq!(purses(&mut game)[2], [0, 0, 5, 3]);
+        assert_eq!(purses(&mut game)[2], [0, 0, 5, 3, 0]);
         game.struck(ARENA_SEATS, 0, Weapon::Fists, void, true);
-        assert_eq!(game.won, [0, 0, 5, 6]);
+        assert_eq!(game.won, [0, 0, 5, 6, 0]);
         assert!(game.spilt.is_empty() && game.mint.pieces().is_empty(), "nothing was dropped out there");
 
         // **On land** (since the night of 2026-11-15): killed where it
@@ -6930,10 +7027,10 @@ mod tests {
         // of them until it walks into them.
         let heart = map.heart(Region::Team(1));
         let land = Vec3::new(heart.x, map.ground(heart).expect("an island"), heart.y);
-        purses(&mut game)[1] = [9, 9, 4, 2];
-        purses(&mut game)[2] = [1, 1, 1, 1];
+        purses(&mut game)[1] = [9, 9, 4, 2, 0];
+        purses(&mut game)[2] = [1, 1, 1, 1, 0];
         assert!(game.struck(1, 2, Weapon::Fists, land, true).is_some());
-        assert_eq!((purses(&mut game)[1], purses(&mut game)[2]), ([9, 9, 0, 0], [1, 1, 1, 1]));
+        assert_eq!((purses(&mut game)[1], purses(&mut game)[2]), ([9, 9, 0, 0, 0], [1, 1, 1, 1, 0]));
         assert_eq!((game.spilt.len(), game.mint.pieces().len()), (6, 6));
         for piece in &game.spilt {
             assert!(piece.dropped() && map.stays_at(piece.at) && (piece.ground - land.y).abs() < 0.6, "{piece:?}");
@@ -6941,27 +7038,27 @@ mod tests {
         }
         // You kill one there: nothing waits to be handed you.
         let won = game.won;
-        purses(&mut game)[3] = [0, 0, 3, 0];
+        purses(&mut game)[3] = [0, 0, 3, 0, 0];
         game.struck(3, 0, Weapon::Sword(1), land, true);
-        assert_eq!((game.won, purses(&mut game)[3], game.spilt.len()), (won, [0, 0, 0, 0], 9));
+        assert_eq!((game.won, purses(&mut game)[3], game.spilt.len()), (won, [0, 0, 0, 0, 0], 9));
         // A zombie's kill is a death on land as any is (mine).
-        purses(&mut game)[5] = [0, 0, 0, 2];
+        purses(&mut game)[5] = [0, 0, 0, 2, 0];
         game.struck(5, ARENA_SEATS, Weapon::Fists, land, true);
-        assert_eq!((purses(&mut game)[5], game.spilt.len()), ([0, 0, 0, 0], 11));
+        assert_eq!((purses(&mut game)[5], game.spilt.len()), ([0, 0, 0, 0, 0], 11));
         // And you, killed there: where is kept, and what you hold is
         // dropped as you lose the rest (`lose_on_death` does this).
         game.struck(0, 7, Weapon::Fists, land, true);
         assert_eq!((game.killed_by, game.died_at.take()), (Some(7), Some(land)));
-        let mut yours: Purse = [3, 3, 2, 2];
+        let mut yours: Purse = [3, 3, 2, 2, 0];
         {
             let Game { mint, brains, spilt, elapsed, .. } = &mut game;
             let nav = &brains.as_deref().expect("the computer's players").nav;
             assert!(drop_spoils(mint, nav, &mut yours, land, *elapsed, spilt));
-            assert_eq!((yours, spilt.len()), ([3, 3, 0, 0], 15));
+            assert_eq!((yours, spilt.len()), ([3, 3, 0, 0, 0], 15));
             // Over the void there is nowhere for it to lie.
-            let mut theirs: Purse = [0, 0, 1, 1];
+            let mut theirs: Purse = [0, 0, 1, 1, 0];
             assert!(!drop_spoils(mint, nav, &mut theirs, void, *elapsed, spilt));
-            assert_eq!((theirs, spilt.len()), ([0, 0, 1, 1], 15));
+            assert_eq!((theirs, spilt.len()), ([0, 0, 1, 1, 0], 15));
         }
         // On a bridge it lies on the planks, and on nothing else; and on
         // a bridge that is coming down nothing is dropped: what the dead
@@ -6973,10 +7070,10 @@ mod tests {
         }
         let middle = span.point(0.5);
         let on_it = Vec3::new(middle.x, roundtown_net::nav::PLANK_TOP, middle.y);
-        purses(&mut game)[6] = [0, 0, 9, 9];
+        purses(&mut game)[6] = [0, 0, 9, 9, 0];
         let before = game.spilt.len();
         game.struck(6, 1, Weapon::Fists, on_it, true);
-        assert_eq!((purses(&mut game)[6], game.spilt.len()), ([0, 0, 0, 0], before + 18));
+        assert_eq!((purses(&mut game)[6], game.spilt.len()), ([0, 0, 0, 0, 0], before + 18));
         let nav = &mut game.brains.as_deref_mut().expect("the computer's players").nav;
         for piece in &game.spilt[before..] {
             assert!(nav.on_plank(piece.at) && nav.stays_at(piece.at) && piece.ground == roundtown_net::nav::PLANK_TOP, "{piece:?}");
@@ -6985,11 +7082,11 @@ mod tests {
         let later = nav.cascade(&taken);
         nav.doom(&later, 1);
         assert!(nav.walkable_at(middle) && !nav.stays_at(middle));
-        purses(&mut game)[7] = [0, 0, 2, 2];
-        purses(&mut game)[2] = [0, 0, 0, 0];
+        purses(&mut game)[7] = [0, 0, 2, 2, 0];
+        purses(&mut game)[2] = [0, 0, 0, 0, 0];
         let before = game.spilt.len();
         game.struck(7, 2, Weapon::Fists, on_it, true);
-        assert_eq!((purses(&mut game)[7], purses(&mut game)[2], game.spilt.len()), ([0, 0, 0, 0], [0, 0, 2, 2], before));
+        assert_eq!((purses(&mut game)[7], purses(&mut game)[2], game.spilt.len()), ([0, 0, 0, 0, 0], [0, 0, 2, 2, 0], before));
         // What was dropped on it goes with its planks as they go, and
         // what lies on the island stays.
         let nav = &mut game.brains.as_deref_mut().expect("the computer's players").nav;
@@ -7256,16 +7353,16 @@ mod tests {
     fn dying_loses_the_metres_of_bridge_and_offline_everything_held() {
         let stock = Resources {
             bridge_metres: 62.5,
-            held: [31, 4, 2, 1],
+            held: [31, 4, 2, 1, 0],
         };
         // Offline all of it is this device's to take.
         let lost = lost_on_death(&stock, true);
-        assert_eq!((lost.bridge_metres, lost.held), (0.0, [0; 4]));
+        assert_eq!((lost.bridge_metres, lost.held), (0.0, [0; 5]));
         assert_eq!((lost.metres(), lost.count(Item::Silver), lost.count(Item::Amethyst)), ("0m".into(), "0".into(), "0".into()));
         // Online the metres are, and what is held is the server's, which
         // empties it as it has you dead.
         let lost = lost_on_death(&stock, false);
-        assert_eq!((lost.bridge_metres, lost.held), (0.0, [31, 4, 2, 1]));
+        assert_eq!((lost.bridge_metres, lost.held), (0.0, [31, 4, 2, 1, 0]));
         // With nothing, nothing changes.
         assert_eq!(lost_on_death(&Resources::default(), true), Resources::default());
     }
@@ -7357,7 +7454,7 @@ mod tests {
         world.insert_resource(FightTime(12.0));
         world.insert_resource(Resources {
             bridge_metres: 30.0,
-            held: [1, 2, 3, 4],
+            held: [1, 2, 3, 4, 0],
         });
         let armed = Wears {
             sword: 3,
@@ -7382,7 +7479,7 @@ mod tests {
         assert!(world.resource::<OfflineArena>().0);
         assert_eq!((world.resource::<Outfit>().kit.sword, world.resource::<FightTime>().0), (2, 12.0));
         assert_eq!(world.get::<Wears>(you), Some(&armed));
-        assert_eq!(*world.resource::<Resources>(), Resources { bridge_metres: 30.0, held: [1, 2, 3, 4] });
+        assert_eq!(*world.resource::<Resources>(), Resources { bridge_metres: 30.0, held: [1, 2, 3, 4, 0] });
         // A game of Bridge Wars begun: its own, from then on, on its map.
         world.entity_mut(you).remove::<Dead>();
         world.insert_resource(a_game());
@@ -7546,7 +7643,7 @@ mod tests {
             metres: 0.0,
             compass: false,
             map: ArenaMap::Town,
-            stock: Utility::BLACK_FIRST,
+            stock: roundtown_net::bridge_wars::black::unsaid(),
         };
         let town = Tell::Arrive {
             venue: Venue::Town,
@@ -7582,7 +7679,7 @@ mod tests {
             Tell::Seated {
                 seat: 0,
                 map: ArenaMap::Mars,
-                stock: Utility::BLACK_FIRST,
+                stock: roundtown_net::bridge_wars::black::unsaid(),
             },
         ] {
             world.insert_resource(LeftAway(true));

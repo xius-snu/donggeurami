@@ -168,8 +168,15 @@
             // The four short marks on the rim of one of those buttons while
             // what is on it is held and dragged to aim (a fireball, dynamite,
             // a trap, a sentry, the bridge builder), and not a potion, which
-            // is pressed.
+            // is pressed. Not shown since 2026-12-15: the triangles below
+            // are there instead.
             slot_tick: "#ffffffcc",
+            // The four small triangles outside the rim of one of those
+            // buttons while what is on it is held and dragged to aim, each
+            // pointing away from it (since 2026-12-15): the rim's own
+            // colour, slot_rim's, as Hajun chose them, here to be changed
+            // apart from it.
+            slot_arrow: "#ffffff80",
             // The number that floats up off a body as a punch lands on it.
             damage: "#ff6a5a",
             // Everyone else's name over their head, in their team's colour:
@@ -320,6 +327,10 @@
             item_gold: "#f2b63a",
             item_sapphire: "#5b7dff",
             item_amethyst: "#cf5fe0",
+            // Your skulls, what the Black Market is paid in, in a fifth
+            // row under the amethyst and on the stall's cards (since
+            // 2026-12-15).
+            item_skull: "#e5484d",
             // The line in the upper half of the screen that says what has
             // just happened: "Sapphire generators have been upgraded to
             // Lvl II.", with the item's picture after its name.
@@ -1029,6 +1040,14 @@
             gold: "Gold",
             sapphire: "Sapphire",
             amethyst: "Amethyst",
+            // And what the Black Market is paid in (since 2026-12-15).
+            skull: "Skull",
+            // Beside your skulls as more come in: {skulls} is how many,
+            // "1", "0.5" or "2".
+            skulls_won: "+{skulls}",
+            // Said across your screen the first time in a game you have a
+            // whole skull to spend.
+            skulls_hint: "Spend skulls at the Black Market",
             // The lines in the upper half of the screen as the game's
             // timetable moves on: a generator's tier raised ({level} is I,
             // II or III; the item's picture is drawn right after {item},
@@ -1057,6 +1076,9 @@
             // the screen to whoever threw it, and to whoever it holds.
             snare_sprung: "Someone stepped on your trap!",
             snared: "You're trapped!",
+            // Your Knight come by your anchor, wherever you pressed it:
+            // said across your screen (since 2026-12-15, Hajun's words).
+            knight_spawned: "Knight spawned at your anchor",
             // Someone has hit your team's respawn anchor, and it still
             // stands: said in the same line, every few seconds at the most.
             anchor_attacked: "Your anchor is under attack!",
@@ -2373,6 +2395,9 @@
         knight: (
             name: "Knight",
             card: "Ally for {seconds}s",
+            // Its card's line since 2026-12-15, guarding your anchor until
+            // it is killed (on one line of a card, as "Join teammate" is).
+            guards: "Guards anchor",
             picture: "#cfd6df",
             named: "{name}'s Knight",
             weapon: "a Knight",

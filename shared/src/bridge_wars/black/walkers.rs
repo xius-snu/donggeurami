@@ -17,6 +17,17 @@
 //!   nobody to fight keeps [`KNIGHT_KEEPS`] from its owner (Hajun: "it
 //!   follows u ... and attacks nearby enemies within its vision radius").
 //!   With its owner dead it fights on where it is.
+//! * **A Knight that guards** (since 2026-12-15, Hajun's:
+//!   [`super::knight::GUARDS`], [`Post`]): never by its owner, but about
+//!   its team's island. It goes for whoever of another team is at its
+//!   standing anchor first, and then for the nearest who is on the
+//!   island's land or a little way off it on a bridge ([`GUARD_REACH`],
+//!   thrown each time it looks: Hajun's "staying in ur island or very near
+//!   like on bridge and fight defenders who come near"), lets go of
+//!   whoever goes further, and with nobody there strolls about the island,
+//!   now by its anchor and now anywhere on it, standing a while here and
+//!   there looking out ([`ROAM_STANDS`]); off its island with nobody to
+//!   fight, back at a run. All of that mine but the island and the bridge.
 //! * **How it gets there**: straight where a body can walk straight
 //!   ([`Nav::line`]), and otherwise along a way found over the squares
 //!   ([`Nav::path`]), found again now and then, thrown; with no way it
@@ -40,11 +51,11 @@ use bevy::math::{Vec2, Vec3, Vec3Swizzles};
 
 use super::graveyard::{GHOUL_HITS_EVERY, GHOUL_SIGHT, GHOUL_SPEED};
 use super::knight::{KNIGHT_KEEPS, KNIGHT_LEASH, KNIGHT_SIGHT, knight_pace};
-use crate::Kit;
 use crate::bots::{Body, Dice};
 use crate::bridge_wars::units::{Foe, Target, Unit, UnitKind};
 use crate::bridge_wars::{BOT_PUNCH_EVERY, REACH, RUN_SPEED};
-use crate::nav::{BODY, Nav};
+use crate::nav::{BODY, Nav, Region};
+use crate::{ANCHOR_RADIUS, ARENA_TEAMS, Kit};
 
 /// How often a Knight's blow comes at the most, in seconds: as often as one
 /// of the computer's players' does (mine: it "hits as a player of your
@@ -96,6 +107,30 @@ const JUMP_SPARE: f32 = 0.9;
 const LEAP_SECS_ALOFT: f32 = 1.55;
 const LEAP_SPARE: f32 = 1.5;
 const JUMP_KEEN: f32 = 0.8;
+/// A Knight that guards ([`Post`], since 2026-12-15): how far off its
+/// island's land onto a bridge it goes for someone, in metres, thrown each
+/// time it looks again (Hajun: "staying in ur island or very near like on
+/// bridge"; the numbers mine); how near the middle of its anchor someone
+/// is at it, to be gone for before anyone else (a blow's reach and a step
+/// past the anchor's own width, mine); and how far from its island's
+/// middle anyone may be before how far they are off its land is worked
+/// out at all (well past every island's rim: a shortcut, no more).
+const GUARD_REACH: (f32, f32) = (4.5, 7.5);
+const AT_THE_ANCHOR: f32 = ANCHOR_RADIUS + REACH + 0.6;
+const GUARD_LOOKS: f32 = 45.0;
+/// With nobody to fight, a Knight that guards strolls about its island
+/// (mine): to a place thrown on its land, [`ROAM_NEAR_SHARE`] of the time
+/// within [`ROAM_NEAR`] metres of its anchor and otherwise anywhere on it,
+/// at [`ROAM_PACE`] of its pace, there once within [`ROAM_THERE`] of it,
+/// and stands there for so long, thrown, looking out from the anchor,
+/// before the next. [`ROAM_TRIES`] places are thrown before it gives up
+/// for a frame looking for one it can walk to.
+const ROAM_NEAR_SHARE: f32 = 0.5;
+const ROAM_NEAR: f32 = 7.0;
+const ROAM_PACE: f32 = 0.5;
+const ROAM_THERE: f32 = 0.6;
+const ROAM_STANDS: (f32, f32) = (1.5, 5.0);
+const ROAM_TRIES: usize = 12;
 
 /// The owner of a Knight, alive in the game: where their feet are and what
 /// they have on them, which the Knight has too (Hajun: "it should get the
@@ -106,17 +141,44 @@ pub struct Owner {
     pub kit: Kit,
 }
 
+/// Where a Knight that guards keeps (since 2026-12-15,
+/// [`super::knight::GUARDS`]; Hajun: "the knight can just roam around
+/// while staying in ur island or very near like on bridge and fight
+/// defenders who come near"): the team whose island it is, where their
+/// anchor is, and whether that stands.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Post {
+    pub team: u8,
+    pub anchor: Vec2,
+    pub standing: bool,
+}
+
+impl Post {
+    /// The post of a Knight of `team`'s on `nav`'s map, their anchor
+    /// standing if `standing`.
+    pub fn of(nav: &Nav, team: u8, standing: bool) -> Self {
+        Self {
+            team,
+            anchor: nav.layout().anchors[usize::from(team) % ARENA_TEAMS],
+            standing,
+        }
+    }
+}
+
 /// What a walker's mind has in front of it this frame: the map; every
 /// enemy of its team ([`crate::bridge_wars::units::Units::foes`]); where
 /// every walking unit stands, by its number, to keep apart from; its
-/// owner, if it is a Knight and they are alive and in the game; and how
-/// far into the fight it is, in seconds.
+/// owner, if it is a Knight and they are alive and in the game; how far
+/// into the fight it is, in seconds; and, a Knight that guards (since
+/// 2026-12-15), its post, which it keeps to rather than to its owner
+/// (whose potions it has all the same).
 pub struct Around<'a> {
     pub nav: &'a Nav,
     pub foes: &'a [Foe],
     pub walkers: &'a [(u32, Vec3)],
     pub owner: Option<Owner>,
     pub elapsed: f32,
+    pub post: Option<Post>,
 }
 
 /// A walker's blow, for its host to deal: on whom, from where its feet
@@ -144,7 +206,10 @@ pub struct Stepped {
 /// longer; a jump it is taking over the void, where it comes down and
 /// how long it has left to; whether it is on its way to its owner; and
 /// where it stood the frame before, how it walked from there and whether
-/// on its own legs, to see whether something stopped it.
+/// on its own legs, to see whether something stopped it. A Knight that
+/// guards (since 2026-12-15): how far off its island it goes for someone,
+/// as it last threw it, and where on the island it strolls to, with how
+/// long it stands there.
 #[derive(Clone, Debug, Default)]
 struct Mind {
     cooldown: f32,
@@ -158,6 +223,8 @@ struct Mind {
     jump: Option<(Vec2, f32)>,
     following: bool,
     last: Option<(Vec2, Vec2, bool)>,
+    reach: f32,
+    roam: Option<(Vec2, f32)>,
 }
 
 /// Every walker's mind of one kind in a game, by its unit's number, with
@@ -280,47 +347,56 @@ impl Minds {
             }
         }
         unit.body.leap = false;
-        let owner = if knight { around.owner } else { None };
-        // A Knight gone too far from its owner lets go of whoever it is
-        // after and comes back.
-        let leashed = owner.is_some_and(|owner| owner.at.xz().distance(here) > KNIGHT_LEASH);
-        let sight = if knight { KNIGHT_SIGHT } else { GHOUL_SIGHT };
-        let fits = |foe: &Foe, sight: f32| {
-            foe.kind != Some(UnitKind::Car)
-                && foe.at.xz().distance(here) <= sight
-                && (foe.at.y - height).abs() <= SEEN_OVER
-                && owner.is_none_or(|owner| foe.at.xz().distance(owner.at.xz()) <= KNIGHT_LEASH)
+        // (A Knight that guards keeps to its post, not to its owner.)
+        let post = if knight { around.post } else { None };
+        let owner = if knight && post.is_none() { around.owner } else { None };
+        let after = match post {
+            Some(post) => guarded(mind, dice, nav, post, around.foes, here, height),
+            None => {
+                // A Knight gone too far from its owner lets go of whoever it
+                // is after and comes back.
+                let leashed = owner.is_some_and(|owner| owner.at.xz().distance(here) > KNIGHT_LEASH);
+                let sight = if knight { KNIGHT_SIGHT } else { GHOUL_SIGHT };
+                let fits = |foe: &Foe, sight: f32| {
+                    foe.kind != Some(UnitKind::Car)
+                        && foe.at.xz().distance(here) <= sight
+                        && (foe.at.y - height).abs() <= SEEN_OVER
+                        && owner.is_none_or(|owner| foe.at.xz().distance(owner.at.xz()) <= KNIGHT_LEASH)
+                };
+                // Whoever it is after, while they are still there and in
+                // its sight; and now and then the nearest there is with a
+                // way to them, or whoever it is after while there is still
+                // a way to them: with none, a Knight keeps by its owner
+                // rather than stand at an edge facing someone it cannot get
+                // to (the checker's, 2026-12-13).
+                let mut after = mind
+                    .after
+                    .filter(|_| !leashed)
+                    .and_then(|who| around.foes.iter().find(|foe| foe.who == who))
+                    .filter(|foe| fits(foe, sight + KEEPS_AFTER))
+                    .copied();
+                let lost = mind.after.is_some() && after.is_none();
+                if !leashed && (mind.look <= 0.0 || lost) {
+                    mind.look = dice.between(LOOK_EVERY.0, LOOK_EVERY.1);
+                    let mut near: Vec<(f32, &Foe)> = around
+                        .foes
+                        .iter()
+                        .filter(|foe| fits(foe, sight))
+                        .map(|foe| (foe.at.xz().distance_squared(here), foe))
+                        .collect();
+                    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    let reachable = |foe: &Foe| nav.connected(here, foe.at.xz());
+                    after = near.into_iter().map(|(_, foe)| *foe).find(reachable).or(after.filter(reachable));
+                }
+                after
+            }
         };
-        // Whoever it is after, while they are still there and in its
-        // sight; and now and then the nearest there is with a way to them,
-        // or whoever it is after while there is still a way to them: with
-        // none, a Knight keeps by its owner rather than stand at an edge
-        // facing someone it cannot get to (the checker's, 2026-12-13).
-        let mut after = mind
-            .after
-            .filter(|_| !leashed)
-            .and_then(|who| around.foes.iter().find(|foe| foe.who == who))
-            .filter(|foe| fits(foe, sight + KEEPS_AFTER))
-            .copied();
-        let lost = mind.after.is_some() && after.is_none();
-        if !leashed && (mind.look <= 0.0 || lost) {
-            mind.look = dice.between(LOOK_EVERY.0, LOOK_EVERY.1);
-            let mut near: Vec<(f32, &Foe)> = around
-                .foes
-                .iter()
-                .filter(|foe| fits(foe, sight))
-                .map(|foe| (foe.at.xz().distance_squared(here), foe))
-                .collect();
-            near.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let reachable = |foe: &Foe| nav.connected(here, foe.at.xz());
-            after = near.into_iter().map(|(_, foe)| *foe).find(reachable).or(after.filter(reachable));
-        }
         mind.after = after.map(|foe| foe.who);
         let mut walk = Vec2::ZERO;
         let mut blow = None;
         let mut face = None;
-        match (after, owner) {
-            (Some(foe), _) => {
+        match (after, owner, post) {
+            (Some(foe), ..) => {
                 mind.following = false;
                 let off = foe.at.xz() - here;
                 face = Some(off.normalize_or_zero());
@@ -337,7 +413,12 @@ impl Minds {
                     });
                 }
             }
-            (None, Some(owner)) => {
+            (None, _, Some(post)) => {
+                // Nobody to fight, guarding: about its island.
+                mind.following = false;
+                (walk, face) = roam(mind, dice, unit, nav, post, here, pace, dt);
+            }
+            (None, Some(owner), None) => {
                 // Nobody to fight: by its owner, 2 to 3 m off, coming on
                 // once further than that and stopping in the middle of it.
                 let goal = owner.at.xz();
@@ -353,17 +434,8 @@ impl Minds {
                     walk = go(mind, dice, nav, here, goal, pace, dt);
                     // No way to them on foot: a jump toward them, if there
                     // is ground a jump off that way.
-                    if walk == Vec2::ZERO && mind.way.is_empty() && unit.body.free(nav) {
-                        let reach = if unit.body.high { pace * LEAP_SECS_ALOFT - LEAP_SPARE } else { pace * JUMP_SECS - JUMP_SPARE };
-                        if let Some((_, down)) = nav.leap(here, goal, reach)
-                            && nav.falls_in(down).is_none()
-                            && dice.roll() < JUMP_KEEN
-                        {
-                            let aloft = if unit.body.high { LEAP_SECS_ALOFT } else { JUMP_SECS };
-                            mind.jump = Some((down, aloft + 1.5));
-                            unit.body.leap = true;
-                            walk = (down - here).normalize_or_zero() * pace;
-                        }
+                    if walk == Vec2::ZERO && mind.way.is_empty() {
+                        walk = leap_to(mind, dice, unit, nav, here, goal, pace);
                     }
                 } else if away < near && away > 1e-3 {
                     // Walked into by its owner: a step out of their way.
@@ -373,7 +445,7 @@ impl Minds {
                     face = Some((goal - here) / away);
                 }
             }
-            (None, None) => {
+            (None, None, None) => {
                 mind.following = false;
                 mind.way.clear();
             }
@@ -409,6 +481,120 @@ impl Minds {
         mind.last = Some((here, walk, unit.body.free(nav)));
         Stepped { walk, blow }
     }
+}
+
+/// Whom a Knight that guards goes for ([`Post`]), looking again now and
+/// then, and at once when whoever it was after is lost: of the other
+/// teams' (never a car, nobody unseen, which [`Around::foes`] leaves out,
+/// nobody much higher or lower than it), whoever is at its standing anchor
+/// first, then whoever is on its island's land or within its reach of it
+/// on a bridge ([`GUARD_REACH`], thrown each look), the nearest first, with
+/// a way to them over land and planks; and whoever it is after, kept while
+/// they are at the anchor or within that reach and [`KEEPS_AFTER`] more of
+/// its land, and while there is a way to them.
+fn guarded(mind: &mut Mind, dice: &mut Dice, nav: &Nav, post: Post, foes: &[Foe], here: Vec2, height: f32) -> Option<Foe> {
+    let region = Region::Team(post.team);
+    let island = nav.layout().islands[usize::from(post.team) % ARENA_TEAMS];
+    let fits = |foe: &Foe| foe.kind != Some(UnitKind::Car) && (foe.at.y - height).abs() <= SEEN_OVER;
+    let at_anchor = |foe: &Foe| post.standing && foe.at.xz().distance(post.anchor) <= AT_THE_ANCHOR;
+    let ashore = |foe: &Foe, reach: f32| foe.at.xz().distance(island) < GUARD_LOOKS && nav.grid().off_region(foe.at.xz(), region, reach).is_some();
+    let kept = mind
+        .after
+        .and_then(|who| foes.iter().find(|foe| foe.who == who))
+        .filter(|foe| fits(foe) && (at_anchor(foe) || ashore(foe, mind.reach + KEEPS_AFTER)))
+        .copied();
+    let lost = mind.after.is_some() && kept.is_none();
+    if mind.look > 0.0 && !lost {
+        return kept;
+    }
+    mind.look = dice.between(LOOK_EVERY.0, LOOK_EVERY.1);
+    mind.reach = dice.between(GUARD_REACH.0, GUARD_REACH.1);
+    let reach = mind.reach;
+    let mut near: Vec<(bool, f32, &Foe)> = foes
+        .iter()
+        .filter(|foe| fits(foe))
+        .filter_map(|foe| {
+            let anchor = at_anchor(foe);
+            (anchor || ashore(foe, reach)).then(|| (!anchor, foe.at.xz().distance_squared(here), foe))
+        })
+        .collect();
+    near.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    let reachable = |foe: &Foe| nav.connected(here, foe.at.xz());
+    near.into_iter().map(|(.., foe)| *foe).find(reachable).or(kept.filter(reachable))
+}
+
+/// A frame of a Knight that guards with nobody to fight ([`Post`]): how it
+/// walks, and which way it faces if it stands. To a place on its island
+/// thrown for it ([`roam_spot`]), strolling, or at a run while it is off
+/// the island's land; there, standing a while looking out from its
+/// anchor, and then the next. With no place on the island it can walk to
+/// (on a bridge cut off from it), a jump toward the island where there is
+/// ground a jump off, as a Knight jumps after its owner; else it stands.
+#[allow(clippy::too_many_arguments)]
+fn roam(mind: &mut Mind, dice: &mut Dice, unit: &mut Unit, nav: &Nav, post: Post, here: Vec2, pace: f32, dt: f32) -> (Vec2, Option<Vec2>) {
+    let home = nav.grid().region(here) == Some(Region::Team(post.team)) && !nav.on_plank(here);
+    let out = (here - post.anchor).normalize_or_zero();
+    if mind.roam.is_none_or(|(_, stands)| stands <= 0.0) {
+        mind.roam = roam_spot(nav, dice, post, here).map(|at| (at, dice.between(ROAM_STANDS.0, ROAM_STANDS.1)));
+    }
+    let Some((to, stands)) = mind.roam else {
+        let island = nav.heart(Region::Team(post.team));
+        return (leap_to(mind, dice, unit, nav, here, island, pace), Some(out));
+    };
+    if here.distance(to) <= ROAM_THERE {
+        mind.roam = Some((to, stands - dt));
+        mind.way.clear();
+        return (Vec2::ZERO, Some(out));
+    }
+    let walk = go(mind, dice, nav, here, to, if home { pace * ROAM_PACE } else { pace }, dt);
+    // (Cut off from it since it was thrown: another, or a jump.)
+    if walk == Vec2::ZERO && mind.way.is_empty() && !home {
+        mind.roam = None;
+    }
+    (walk, None)
+}
+
+/// A place on the island of `post`'s team for a Knight that guards it to
+/// stroll to from `here`: thrown, [`ROAM_NEAR_SHARE`] of the time within
+/// [`ROAM_NEAR`] of the anchor and otherwise within the island's reach of
+/// its middle; on its land, not a plank, where a body walks, clear of the
+/// anchor, and with a way to it from `here`. None if [`ROAM_TRIES`] throws
+/// find none.
+fn roam_spot(nav: &Nav, dice: &mut Dice, post: Post, here: Vec2) -> Option<Vec2> {
+    let layout = nav.layout();
+    let island = layout.islands[usize::from(post.team) % ARENA_TEAMS];
+    (0..ROAM_TRIES).find_map(|_| {
+        let (middle, most) = if dice.roll() < ROAM_NEAR_SHARE { (post.anchor, ROAM_NEAR) } else { (island, layout.island_radius) };
+        let at = middle + Vec2::from_angle(dice.between(0.0, std::f32::consts::TAU)) * most * dice.roll().sqrt();
+        (nav.walkable_at(at)
+            && nav.grid().region(at) == Some(Region::Team(post.team))
+            && !nav.on_plank(at)
+            && at.distance(post.anchor) > ANCHOR_RADIUS + 0.8
+            && nav.connected(here, at))
+        .then_some(at)
+    })
+}
+
+/// A Knight with no way on foot to `goal` takes a jump toward it, if it
+/// stands on ground and there is ground a jump off that way ([`Nav::leap`])
+/// that is staying, and it means to ([`JUMP_KEEN`]): how it walks for that,
+/// its jump kept in mind and flagged on its body; otherwise nowhere.
+#[allow(clippy::too_many_arguments)]
+fn leap_to(mind: &mut Mind, dice: &mut Dice, unit: &mut Unit, nav: &Nav, here: Vec2, goal: Vec2, pace: f32) -> Vec2 {
+    if !unit.body.free(nav) {
+        return Vec2::ZERO;
+    }
+    let reach = if unit.body.high { pace * LEAP_SECS_ALOFT - LEAP_SPARE } else { pace * JUMP_SECS - JUMP_SPARE };
+    if let Some((_, down)) = nav.leap(here, goal, reach)
+        && nav.falls_in(down).is_none()
+        && dice.roll() < JUMP_KEEN
+    {
+        let aloft = if unit.body.high { LEAP_SECS_ALOFT } else { JUMP_SECS };
+        mind.jump = Some((down, aloft + 1.5));
+        unit.body.leap = true;
+        return (down - here).normalize_or_zero() * pace;
+    }
+    Vec2::ZERO
 }
 
 /// Walks `body` by `walk`, metres a second across the ground, for `dt`
@@ -477,10 +663,10 @@ fn go(mind: &mut Mind, dice: &mut Dice, nav: &Nav, here: Vec2, goal: Vec2, pace:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bridge_wars::black::knight::guard_spot;
     use crate::bridge_wars::units::{Units, UnitEnd};
     use crate::bridge_wars::Down;
     use crate::ArenaMap;
-    use crate::nav::Region;
 
     /// How high the islands' tops are, in metres (sudden death's zombies'
     /// tests have it so).
@@ -520,6 +706,7 @@ mod tests {
                 walkers: &walkers,
                 owner,
                 elapsed: gone,
+                post: None,
             };
             let stepped = minds.step(unit, &around, DT);
             units.step(id, nav, stepped.walk, DT);
@@ -673,6 +860,143 @@ mod tests {
         assert_eq!(minds.after(id), None);
     }
 
+    /// Frames of the Knight numbered `id` of `units` guarding `post`, its
+    /// owner far off at the map's middle, each moved as [`walk_for`] moves
+    /// one, for `secs`: every blow it threw, with the time, and where it
+    /// stood each frame.
+    fn guard_for(units: &mut Units, minds: &mut Minds, id: u32, nav: &Nav, foes: &[Foe], post: Post, secs: f32) -> (Vec<(f32, Blow)>, Vec<Vec2>) {
+        let owner = Owner {
+            at: Vec3::new(0.0, LAND_TOP, 0.0),
+            kit: Kit::default(),
+        };
+        let (mut blows, mut stood) = (Vec::new(), Vec::new());
+        let mut gone = 0.0;
+        while gone < secs {
+            units.tick(DT, f64::from(gone), -50.0);
+            let walkers: Vec<(u32, Vec3)> = units.all().iter().map(|unit| (unit.id, unit.at())).collect();
+            let Some(unit) = units.get_mut(id) else {
+                break;
+            };
+            let around = Around {
+                nav,
+                foes,
+                walkers: &walkers,
+                owner: Some(owner),
+                elapsed: gone,
+                post: Some(post),
+            };
+            let stepped = minds.step(unit, &around, DT);
+            units.step(id, nav, stepped.walk, DT);
+            if let Some(blow) = stepped.blow {
+                blows.push((gone, blow));
+            }
+            stood.push(units.get(id).expect("it stands").at().xz());
+            gone += DT;
+        }
+        (blows, stood)
+    }
+
+    #[test]
+    fn a_knight_that_guards_strolls_about_its_island_with_nobody_there_and_keeps_to_it_not_its_owner() {
+        for map in ArenaMap::ALL {
+            let nav = Nav::arena(map);
+            let post = Post::of(&nav, 0, true);
+            let (spot, yaw) = guard_spot(&nav, 0).expect("by the anchor");
+            let mut units = Units::default();
+            let id = units.make(UnitKind::Knight, 0, spot, yaw, 80.0);
+            let mut minds = Minds::new(11);
+            let (blows, stood) = guard_for(&mut units, &mut minds, id, &nav, &[], post, 40.0);
+            assert!(blows.is_empty());
+            // Never off its island's land, its owner at the middle of the map.
+            assert!(stood.iter().all(|at| nav.grid().off_region(*at, Region::Team(0), 0.8).is_some()), "{map:?}");
+            // About it, standing now and then a second and more.
+            let furthest = stood.iter().map(|at| at.distance(spot.xz())).fold(0.0f32, f32::max);
+            assert!(furthest > 4.0, "{map:?}: no further than {furthest} m from where it came");
+            let (mut stands, mut still) = (0, 0);
+            for pair in stood.windows(2) {
+                if pair[0].distance(pair[1]) < 1e-4 {
+                    still += 1;
+                    if still == 60 {
+                        stands += 1;
+                    }
+                } else {
+                    still = 0;
+                }
+            }
+            assert!(stands >= 2, "{map:?}: stood a second {stands} times");
+        }
+    }
+
+    #[test]
+    fn a_knight_that_guards_goes_for_whoever_is_at_its_anchor_first_and_then_for_the_nearest_on_its_island() {
+        let nav = Nav::arena(ArenaMap::Town);
+        let layout = nav.layout();
+        let anchor = layout.anchors[0];
+        let inward = (layout.islands[0] - anchor).normalize();
+        let post = Post::of(&nav, 0, true);
+        let mut units = Units::default();
+        let from = on(&nav, anchor + inward * 12.0);
+        let id = units.make(UnitKind::Knight, 0, from, 0.0, 80.0);
+        let mut minds = Minds::new(12);
+        // One of another team 3 m from it, and one at the anchor 12 m off.
+        let near = foe(1, on(&nav, from.xz() + inward.perp() * 3.0));
+        let at_it = foe(2, on(&nav, anchor + inward.perp() * (ANCHOR_RADIUS + 1.0)));
+        let (blows, _) = guard_for(&mut units, &mut minds, id, &nav, &[near, at_it], post, 4.0);
+        assert!(!blows.is_empty(), "it hit nobody");
+        assert!(blows.iter().all(|(_, blow)| blow.on == Target::Seat(2) && blow.running), "{blows:?}");
+        // With them gone, the other.
+        let (blows, _) = guard_for(&mut units, &mut minds, id, &nav, &[near], post, 4.0);
+        assert!(blows.iter().any(|(_, blow)| blow.on == Target::Seat(1)), "{blows:?}");
+        // The anchor broken: whoever stands where it was is as anyone on
+        // the island, the nearer gone for first.
+        let broken = Post { standing: false, ..post };
+        let mut units = Units::default();
+        let id = units.make(UnitKind::Knight, 0, from, 0.0, 80.0);
+        let mut minds = Minds::new(12);
+        let (blows, _) = guard_for(&mut units, &mut minds, id, &nav, &[near, at_it], broken, 2.0);
+        assert!(!blows.is_empty() && blows.iter().all(|(_, blow)| blow.on == Target::Seat(1)), "{blows:?}");
+    }
+
+    #[test]
+    fn a_knight_that_guards_goes_a_little_way_onto_a_bridge_off_its_island_and_lets_go_of_whoever_goes_further() {
+        let mut nav = Nav::arena(ArenaMap::Town);
+        let span = nav.grid().span(Region::Team(0), Region::Middle, 0.0).expect("a way in from team 0's island");
+        for index in 0..=span.planks() {
+            nav.hear(0, 0, index as u16, span.rung(index));
+        }
+        let post = Post::of(&nav, 0, true);
+        // On the bridge, so far off the island's land.
+        let out = |far: f32| -> Vec3 {
+            (0..=1000)
+                .map(|step| span.point(step as f32 / 1000.0))
+                .find(|at| nav.grid().off_region(*at, Region::Team(0), 40.0).is_some_and(|off| off >= far))
+                .map(|at| Vec3::new(at.x, nav.ground(at).expect("a plank"), at.y))
+                .unwrap_or_else(|| panic!("nowhere on the bridge {far} m out"))
+        };
+        let start = on(&nav, span.from - span.way() * 3.0);
+        // Someone 3 m out along it: gone for, and hit.
+        let mut units = Units::default();
+        let id = units.make(UnitKind::Knight, 0, start, 0.0, 80.0);
+        let mut minds = Minds::new(13);
+        let near = foe(1, out(3.0));
+        let (blows, _) = guard_for(&mut units, &mut minds, id, &nav, &[near], post, 4.0);
+        assert!(blows.iter().any(|(_, blow)| blow.on == Target::Seat(1)), "{blows:?}");
+        // Gone 14 m out: let go of, and it is back on its island.
+        let far = foe(1, out(14.0));
+        let (blows, stood) = guard_for(&mut units, &mut minds, id, &nav, &[far], post, 6.0);
+        assert!(blows.is_empty(), "{blows:?}");
+        assert_eq!(minds.after(id), None);
+        let last = *stood.last().expect("it stood");
+        assert!(nav.grid().region(last) == Some(Region::Team(0)) && !nav.on_plank(last), "at {last}");
+        // A fresh one never goes for someone that far out at all.
+        let mut units = Units::default();
+        let id = units.make(UnitKind::Knight, 0, start, 0.0, 80.0);
+        let mut minds = Minds::new(14);
+        let (blows, stood) = guard_for(&mut units, &mut minds, id, &nav, &[far], post, 5.0);
+        assert!(blows.is_empty() && minds.after(id).is_none());
+        assert!(stood.iter().all(|at| nav.grid().off_region(*at, Region::Team(0), 0.8).is_some()));
+    }
+
     #[test]
     fn walked_on_its_own_legs_alone_a_body_falls_and_is_knocked_once() {
         let nav = Nav::arena(ArenaMap::Town);
@@ -727,6 +1051,7 @@ mod tests {
                     walkers: &walkers,
                     owner: Some(owner),
                     elapsed: gone,
+                    post: None,
                 };
                 let stepped = minds.step(unit, &around, DT);
                 assert!(stepped.walk.length() <= knight_pace(&kit, gone) * 1.0001 + 1e-3);
@@ -758,6 +1083,7 @@ mod tests {
                     walkers: &walkers,
                     owner: None,
                     elapsed: frame as f32 * DT,
+                    post: None,
                 };
                 let stepped = minds.step(unit, &around, DT);
                 units.step(id, &nav, stepped.walk, DT);

@@ -1,5 +1,113 @@
 # The Sleep Dart (lane `dart`)
 
+## Later on 2026-12-15: knocked nowhere again
+
+Hajun, the same day, setting the Black Market's prices in skulls (not yet built): "sleepdart should be 2 skulls, but it should not allow knockback i guess that makes it more nonop so change it back so it cant be knockback while sleeping". So
+`bridge_wars::black::dart::SLEEPERS_KNOCKED` is off: the blow that wakes a sleeper knocks them
+nowhere, as from 2026-12-13 until that morning, and the computer's players' follow-up of a
+dart toward the void (`fight::DART_FOLLOW_UP`) is off with it, going by `Down::knocked`. The
+entry below is kept as the account of the switch, which keeps all of it. Kept on:
+`summons::LIFELINE_RAID_LEFT`, the Lifeline's fix that entry's dice showed. Protocol 40 in the
+tree; nothing committed, no APK, no deploy. The tests and the eight fixed games of each map were
+run with the switch off by the session that did the taps (`docs/bridge-wars.md`, at its top).
+
+## 2026-12-15: whoever sleeps is knocked by the blow that wakes them
+
+Hajun, on 2026-12-15, talking over how to make the Black Market's things worth buying: "hm
+i guess someone hit by sleep dart should be able to be knocked back, groundslam is ok."
+Protocol 39 still (below); no APK, no deploy, nothing committed: built in the tree for the
+session that asked for it. **Not seen on a phone; nobody has played with it.**
+
+**What now happens.** A sleeper is woken by the first thing that hurts them, as before, and
+that same blow now knocks them as it would knock anyone awake: a punch or a sword, standing
+or on the run, a Giant's twice as far; a fireball's blast; an RC Bomb's; a Knight's or a
+Graveyard zombie's blow; sudden death's zombies' little knock. So a sleeper by an edge or out
+on a bridge can be punched into the void, which from 2026-12-13 until now nobody could ("a
+sleeper ... is knocked nowhere", the entry below). What hurts and never knocks anyone, awake
+or not, only wakes them, as it did: a sentry's shot, an anchor's laser, and a stick of
+dynamite's blast, which on both hosts hurts and knocks nobody back. Whoever a Ground Slam or a bus
+has laid flat is as before, hit where they lie and knocked nowhere ("groundslam is ok"). A
+Knight or a Graveyard zombie asleep is knocked as a sleeping player is (the brief's call).
+**One switch**: `bridge_wars::black::dart::SLEEPERS_KNOCKED`, on; off, a sleeper is knocked
+nowhere, as from 2026-12-13, and every test goes by it.
+
+**The computer's players** (one brain, the server's and offline):
+
+- They fight a sleeper as anyone they could knock: from the place round them where a punch
+  throws them off the land, if there is one, on the run if they would, to the beat of a
+  fight. Until now they stood over anyone lying and struck as fast as a blow takes, as they
+  still do over whoever a bus or a slam has laid flat (`bots::Squad::fight`'s `pinned`).
+- One that has just darted someone of another team where a punch would throw them off the
+  land (out on a bridge, or by an edge with a place round them it can walk to that throws
+  them into the void) follows it up, going for them before anyone else and over them rather
+  than leaving them, and spares them only now and then (`fight::DART_FOLLOW_UP`, the brief's,
+  and `FOLLOW_UP_SPARES` 0.12, mine; whoever it leaves is left as any sleeper is). A defender
+  it darted to get at their anchor, and one of two it darted to fight the other, it leaves to
+  sleep, as Hajun said of those (`fight::darted`, unchanged).
+- And one thing the dice showed once they had moved: a wait of the Lifeline begun to be
+  carried onto its teammate's raid is let go of, nothing spent, if the teammate has left the
+  island raided by the time it runs out (`summons::LIFELINE_RAID_LEFT`, mine; counted as its
+  own reason in `Counts::let_go`). In one of `lane_summons`' whole-flow games on Mars the
+  teammate walked off onto a bridge in those 1.6 s and the bot was carried to them all the
+  same, which that test forbids; nothing of the sleepers was in it.
+
+**Protocol 39 still**: nothing new is sent, and nothing sent means anything new. Online a
+blow is the server's to judge, whoever's device threw it: the server of this knocks a
+sleeper it wakes, one of the computer's players by its brain and a person by the word it
+sends whoever is knocked (`Tell::Knocked`), which their own device carries out on their
+body. APK 97 and older go on playing against it, and the one difference there is their own
+body, asleep and hit: woken, and knocked on their screen only if the server's word that
+they are awake has reached them before its word of the blow (their `Shove` keeps them
+pinned while their device has them asleep); everyone else they see as this build does.
+This build against the server now deployed sees nothing new: that server knocks no sleeper,
+and offline the rules are the device's own.
+
+### How it is built
+
+- **The rule**, `shared/src/bridge_wars/down.rs`: `Down::knocked` (asleep, with the switch
+  on; never run over or slammed) and `Lying::knockable`. The units' own blows and blasts
+  (`Units::strike_hard`, `Units::blast`, `shared/src/bridge_wars/units.rs`) ask it before the
+  blow wakes the unit, as they asked whether it lay at all.
+- **The server**: `Game::harm` (`server/src/arena.rs`) wakes the sleeper (`hurt_by`, as
+  before) and then knocks them as anyone, by the same branches (a bot's brain, a person's
+  device by `Tell::Knocked`, an RC car), where it returned for anyone lying; a walker's blow
+  on a unit (`server/src/arena/black/walkers.rs`) asks `knockable`.
+- **Every device**: a body's `Shove` keeps whether it lies asleep beside whether it is pinned
+  (`src/lib.rs`): a blow that lands on a sleeper unpins them, knocks them as anyone and says
+  so (`Shove::woken`), and `squash::lie` stands them up keeping what the blow carries them by
+  and their rise, where for anyone else lying it lets go of both. Online, the server's word
+  that they lie asleep may come after its word of the blow: a sleep they were knocked out of
+  is not taken up again (`squash::follow_flat`). Offline, the computer's player knocked awake
+  is up to its brain the same frame (`arena::drive_bots`), which would otherwise have taken
+  the knock off it as off anyone flat; the Knight's and zombies' blows on units ask
+  `knockable` (`src/arena/black/walkers.rs`).
+
+### Checked, and not
+
+- Unit tests, all of them by the switch: the rule (`down.rs`), the units' blows and blasts on a
+  sleeping, a slammed and a standing walker (`units.rs`), on the server a punch, a fireball,
+  dynamite, a sentry and a laser on a sleeper and on someone awake, someone slammed or run
+  over hit where they lie, a walker asleep and slammed (`server/src/arena/units.rs`), and one
+  of the computer's asleep a step in from an island's edge punched out over the void; on the
+  device a punch on a sleeper (`src/lib.rs`), and `lie` with a sleeper, a slammed body and a
+  sleeper held by a trap (`src/arena/squash.rs`).
+- `roundtown_net`'s 606 tests pass (one new here; three of them another session's), the
+  server's 338 (two new), the game's 816 (two new); and with the switch off, all three again,
+  606, 338 and 816, the fixed games below among them.
+- Each map's eight fixed games pass, no bar moved (over at 746, 845 and 783 s on average on
+  the town's map, Mars and the volcano; none drawn).
+- Hidden, the desktop build offline with the scripted driver (never committed), on the town's
+  map: your teammate out of the way, one of the computer's put to sleep by a dart thrown from
+  3.5 m, brought to 1.3 m in front of you and punched where it lay, was up at once and
+  knocked 1.4 m back and 1.5 m up in 0.3 s, coming down 2.2 m from where it had slept; seen
+  in the pictures, enlarged (lying with "5s" over it, then up and off). In a first try with
+  your teammate about, the sleeper was woken and in the air before your punch, by a blow of
+  someone else's, most likely your teammate's (the computer's, at home); not looked into.
+- Not checked: a phone; a person put to sleep online and punched, from either device (the
+  server's tests send the knock; the device's own handling is tested in pieces, not run
+  against a server); whole games measured a hundred a map for how often the follow-up comes
+  and what it does to a game.
+
 ## 2026-12-13/14: the Sleep Dart, on both hosts and on every device
 
 Hajun's paragraph (`bridgewarsgameevent.md`, 2026-12-13): "Sleep dart: (cost: 1 amethyst,

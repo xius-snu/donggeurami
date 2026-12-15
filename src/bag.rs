@@ -1132,7 +1132,7 @@ mod tests {
         world.write_message(Deal::Buy("square_house_five_floor"));
         world.run_system_once(deal).unwrap();
         world.resource_mut::<Messages<Deal>>().clear();
-        assert_eq!(world.resource::<Bag>().purse, Some(100_000 - 400));
+        assert_eq!(world.resource::<Bag>().purse, Some(100_000 - 3_000));
         world.write_message(Deal::Sell("softcouch"));
         world.run_system_once(deal).unwrap();
         world.resource_mut::<Messages<Deal>>().clear();
@@ -1170,17 +1170,17 @@ mod tests {
         let mut world = world(false);
         world.write_message(Deal::Buy("singlebed"));
         world.run_system_once(deal).unwrap();
-        assert_eq!((world.resource::<Bag>().has.count("singlebed"), balance(&mut world)), (1, 850));
+        assert_eq!((world.resource::<Bag>().has.count("singlebed"), balance(&mut world)), (1, 0));
         world.resource_mut::<Messages<Deal>>().clear();
         world.write_message(Deal::Sell(LAMP));
         world.run_system_once(deal).unwrap();
-        assert_eq!((world.resource::<Bag>().has.count(LAMP), balance(&mut world)), (0, 2_100));
-        // What cannot be afforded is not bought, and nothing is asked of
-        // anyone.
+        assert_eq!((world.resource::<Bag>().has.count(LAMP), balance(&mut world)), (0, 2_500));
+        // What cannot be afforded is not bought (the red sports car, at
+        // 100,000), and nothing is asked of anyone.
         world.resource_mut::<Messages<Deal>>().clear();
         world.write_message(Deal::Buy(CAR));
         world.run_system_once(deal).unwrap();
-        assert_eq!((world.resource::<Bag>().has.count(CAR), balance(&mut world)), (1, 2_100));
+        assert_eq!((world.resource::<Bag>().has.count(CAR), balance(&mut world)), (0, 2_500));
         assert!(asked(&mut world).is_empty());
     }
 
@@ -1344,7 +1344,7 @@ mod tests {
     #[test]
     fn a_bag_is_kept_as_it_is_and_read_back_the_same() {
         let mut bag = rules::Bag::new();
-        bag.buy("doublebed", 1_000).unwrap();
+        bag.buy("doublebed", 3_000).unwrap();
         bag.put(3, LAMP, here()).unwrap();
         let mut paints = Paints::default();
         paints.set(&bag.stands, 3, "lampostbody", [200, 30, 30]).unwrap();

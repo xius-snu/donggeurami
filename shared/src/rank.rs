@@ -180,10 +180,23 @@ pub const DAY: u64 = 86_400;
 /// the same number. A midnight in Korea is a number that is 54,000 more
 /// than a whole count of days (a test keeps it one).
 pub const SEASON_1_ENDS: u64 = 1_796_742_000;
-/// How long every season after the first is: three days (Hajun,
-/// 2026-12-05: "i think each season should be 3 days for now"), so each
-/// ends at a midnight in Korea too.
-pub const SEASON_LENGTH: u64 = 3 * DAY;
+/// How long the seasons after the first were until season 4: three days
+/// (Hajun, 2026-12-05: "i think each season should be 3 days for now"),
+/// so each ended at a midnight in Korea too ([`Calendar::THREE_DAYS`]).
+pub const THREE_DAYS: u64 = 3 * DAY;
+/// **The first season of four weeks**: the one that was running when
+/// Hajun had seasons four weeks long (2026-12-15: "also increase the
+/// season length to 4 weeks"), counted from its beginning, the end of
+/// season 3 (2026-12-15 00:00 in Korea), so that it ends 2027-01-12 00:00
+/// in Korea ([`SEASON_4_ENDS`]; mine, the season running made four weeks
+/// long rather than ended two days later and the next made four weeks).
+pub const LONG_FROM: u16 = 4;
+/// When season 4 ends: 2027-01-12 00:00 in Korea, 2027-01-11 15:00 UTC,
+/// four weeks after season 3's end (a test keeps it so).
+pub const SEASON_4_ENDS: u64 = 1_799_679_600;
+/// How long every season is from season 4 on: four weeks (Hajun,
+/// 2026-12-15), so each ends at a midnight in Korea too.
+pub const SEASON_LENGTH: u64 = 28 * DAY;
 /// **Whether your rank in a game as it is now is a title to wear**
 /// ([`Worn::Rank`], "Gold Bridge Wars", since 2026-12-03): off since
 /// 2026-12-06 (Hajun, 2026-12-05: "remove the current title thing where
@@ -780,7 +793,8 @@ pub struct Season {
 }
 
 /// When seasons end: the season `first` at `first_ends`, and each after it
-/// `length` later. The game's own is [`Calendar::REAL`], which is what
+/// `length` later; those before `first` by the calendar `before`, if there
+/// is one. The game's own is [`Calendar::REAL`], which is what
 /// [`season_at`] and [`season_ends`] go by on both sides; the server keeps
 /// the one it closes seasons by, which is that one but in a run made to
 /// try a season's end out (its `RT_SEASON_SECS`), and says the season it
@@ -790,25 +804,46 @@ pub struct Calendar {
     pub first: u16,
     pub first_ends: u64,
     pub length: u64,
+    pub before: Option<&'static Calendar>,
 }
 
 impl Calendar {
-    /// The game's own: season 1 until [`SEASON_1_ENDS`], and three days to
+    /// Seasons 1 to 3: season 1 until [`SEASON_1_ENDS`], and three days to
     /// each after it.
-    pub const REAL: Calendar = Calendar {
+    pub const THREE_DAYS: Calendar = Calendar {
         first: 1,
         first_ends: SEASON_1_ENDS,
-        length: SEASON_LENGTH,
+        length: THREE_DAYS,
+        before: None,
     };
 
-    /// When season `number` ends (the first's end, for one before it).
+    /// The game's own: seasons 1 to 3 as they were ([`Calendar::THREE_DAYS`]),
+    /// and from season 4 ([`LONG_FROM`]) four weeks to each.
+    pub const REAL: Calendar = Calendar {
+        first: LONG_FROM,
+        first_ends: SEASON_4_ENDS,
+        length: SEASON_LENGTH,
+        before: Some(&Calendar::THREE_DAYS),
+    };
+
+    /// When season `number` ends (the first's end, for one before it with
+    /// no calendar before).
     pub fn ends(&self, number: u16) -> u64 {
-        self.first_ends.saturating_add(u64::from(number.saturating_sub(self.first)).saturating_mul(self.length))
+        match self.before {
+            Some(before) if number < self.first => before.ends(number),
+            _ => self.first_ends.saturating_add(u64::from(number.saturating_sub(self.first)).saturating_mul(self.length)),
+        }
     }
 
     /// The season `now` (seconds since 1970) is in: the first until its
-    /// end, which is where the second begins, to the second.
+    /// end, which is where the second begins, to the second; before the
+    /// first begins, the calendar before's, if there is one.
     pub fn at(&self, now: u64) -> Season {
+        if let Some(before) = self.before
+            && now < self.first_ends.saturating_sub(self.length)
+        {
+            return before.at(now);
+        }
         let passed = if now < self.first_ends { 0 } else { 1 + (now - self.first_ends) / self.length.max(1) };
         let number = u16::try_from(u64::from(self.first).saturating_add(passed)).unwrap_or(u16::MAX);
         let begins = if number > self.first {
@@ -826,8 +861,9 @@ impl Calendar {
     }
 }
 
-/// When season `number` ends: season 1 at [`SEASON_1_ENDS`], and each
-/// after it three days later.
+/// When season `number` ends: season 1 at [`SEASON_1_ENDS`], each after it
+/// three days later until season 4, and from it four weeks
+/// ([`Calendar::REAL`]).
 pub fn season_ends(number: u16) -> u64 {
     Calendar::REAL.ends(number)
 }
@@ -1658,7 +1694,7 @@ mod tests {
     }
 
     #[test]
-    fn seasons_are_three_days_each_ending_at_a_midnight_in_korea() {
+    fn seasons_end_at_a_midnight_in_korea_three_days_apart_until_season_4_and_four_weeks_from_it() {
         // Season 1 ends 2026-12-09 00:00 KST, 2026-12-08 15:00 UTC: the
         // third midnight in Korea after the day it was written, 2026-12-06.
         assert_eq!(SEASON_1_ENDS, 1_796_742_000);
@@ -1676,23 +1712,33 @@ mod tests {
         // The day ranks came, 2026-11-30 12:00 UTC, and long before: 1.
         assert_eq!((season_at(1_796_040_000).number, season_at(0).number), (1, 1));
         assert_eq!(season_at(1_796_040_000), Season { number: 1, begins: 0, ends: SEASON_1_ENDS });
-        // Every season after it is three days, ending at a midnight in
-        // Korea, each beginning the second the one before ends.
-        assert_eq!(SEASON_LENGTH, 3 * DAY);
+        // Every season after it until season 4 was three days, and from
+        // it, the one running when Hajun had them four weeks (2026-12-15),
+        // four weeks: each ending at a midnight in Korea, each beginning the
+        // second the one before ends.
+        assert_eq!((THREE_DAYS, SEASON_LENGTH, LONG_FROM), (3 * DAY, 28 * DAY, 4));
         for number in 2..200u16 {
             let (begins, ends) = (season_ends(number - 1), season_ends(number));
-            assert_eq!(ends - begins, 3 * DAY, "season {number}");
+            let length = if number < LONG_FROM { 3 * DAY } else { 28 * DAY };
+            assert_eq!(ends - begins, length, "season {number}");
             assert_eq!((ends + 9 * 3600) % DAY, 0, "season {number}");
             assert_eq!(season_at(begins), Season { number, begins, ends });
             assert_eq!(season_at(ends - 1).number, number);
             assert_eq!(season_at(begins + DAY + 5).number, number);
         }
-        // Season 2 ends 2026-12-12 00:00 KST.
-        assert_eq!(season_ends(2), 1_797_001_200);
+        // Season 2 ended 2026-12-12 00:00 KST and season 3 2026-12-15
+        // 00:00 KST, as they did; season 4 ends 2027-01-12 00:00 KST.
+        assert_eq!((season_ends(2), season_ends(3), season_ends(4)), (1_797_001_200, 1_797_260_400, SEASON_4_ENDS));
+        assert_eq!(SEASON_4_ENDS, 1_799_679_600);
+        assert_eq!(SEASON_4_ENDS, Calendar::THREE_DAYS.ends(3) + 28 * DAY);
+        // The evening this was written, 2026-12-15 in Korea: season 4,
+        // since season 3's end.
+        assert_eq!(season_at(1_797_340_000), Season { number: 4, begins: 1_797_260_400, ends: SEASON_4_ENDS });
+        assert_eq!(season_at(1_797_260_399).number, 3);
         // A calendar of a run's own (the server's `RT_SEASON_SECS`): the
         // season the tables are in until a minute and a half from its
         // start, and one every minute and a half after.
-        let run = Calendar { first: 7, first_ends: 1_000_090, length: 90 };
+        let run = Calendar { first: 7, first_ends: 1_000_090, length: 90, before: None };
         assert_eq!(run.at(1_000_000), Season { number: 7, begins: 1_000_000, ends: 1_000_090 });
         assert_eq!(run.at(1_000_089).number, 7);
         assert_eq!(run.at(1_000_090), Season { number: 8, begins: 1_000_090, ends: 1_000_180 });

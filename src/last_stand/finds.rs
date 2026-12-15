@@ -274,6 +274,8 @@ pub(super) fn found_words(find: Find) -> String {
                 Item::Gold => &words.arena.gold,
                 Item::Sapphire => &words.arena.sapphire,
                 Item::Amethyst => &words.arena.amethyst,
+                // (Never in a chest: Bridge Wars' Black Market's alone.)
+                Item::Skull => &words.arena.skull,
             };
             fill(&words.last_stand.found, &[("count", &count.to_string()), ("item", name)])
         }

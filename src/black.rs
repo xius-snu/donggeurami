@@ -30,6 +30,9 @@ pub(crate) mod giant;
 pub(crate) mod lucky;
 // Lifeline (the Life Grip until 2026-12-15).
 pub(crate) mod grip;
+// What the stall is paid in since 2026-12-15: skulls, their "+1" and the
+// line said the first time in a game you have one to spend.
+pub(crate) mod skulls;
 
 pub(crate) fn plugin(app: &mut App) {
     // Each of the nine's own, each on a line of its own.
@@ -42,4 +45,5 @@ pub(crate) fn plugin(app: &mut App) {
     giant::plugin(app);
     lucky::plugin(app);
     grip::plugin(app);
+    skulls::plugin(app);
 }

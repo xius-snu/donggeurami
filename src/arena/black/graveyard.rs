@@ -12,7 +12,7 @@
 
 use bevy::gltf::GltfMaterialName;
 use bevy::prelude::*;
-use roundtown_net::bridge_wars::black::graveyard::{has_ground, ring_at};
+use roundtown_net::bridge_wars::black::graveyard::{graveyard_until, has_ground, ring_at};
 use roundtown_net::bridge_wars::units::UnitKind;
 use roundtown_net::{UnitSeen, Use, Utility};
 
@@ -68,6 +68,7 @@ fn used(
             continue;
         }
         info!("seat {seat} put a Graveyard down at {ring:.1}");
+        let until = graveyard_until(game.elapsed);
         offline.rings.push(Ring {
             seat,
             at: ring,
@@ -75,7 +76,16 @@ fn used(
             since: town.now(),
             age: 0.0,
             risen: 0,
+            until,
         });
+        // Its button counting from the throw, before anything has risen
+        // (since 2026-12-15): kept with none left on it from now, whatever
+        // runs first this frame (`walkers::walk` keeps it after).
+        if let Some(kit) = game.outfits.kits.get_mut(seat)
+            && kit.graveyard_until < until
+        {
+            kit.graveyard_until = until;
+        }
     }
 }
 

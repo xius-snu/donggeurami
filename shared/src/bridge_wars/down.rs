@@ -8,7 +8,10 @@
 //! zombies, or a walking unit ([`super::units`]). Whoever lies down, of
 //! whatever kind, does nothing until they are up, is hit as anyone is and
 //! is knocked nowhere: what each host already did for whoever a bus had
-//! flattened.
+//! flattened. But a sleeper (since 2026-12-15, Hajun's: "someone hit by
+//! sleep dart should be able to be knocked back, groundslam is ok."): the
+//! blow that wakes them knocks them as anyone ([`Down::knocked`],
+//! [`super::black::dart::SLEEPERS_KNOCKED`]).
 
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +30,25 @@ pub enum Down {
     Asleep,
 }
 
+impl Down {
+    /// Whether a blow or a blast that lands on whoever lies so knocks them
+    /// (since 2026-12-15, [`super::black::dart::SLEEPERS_KNOCKED`]): asleep,
+    /// it does, as it would have knocked them awake, the damage waking
+    /// them first; run over or slammed, never (the bus's "they cannot move
+    /// for 10second", mine; and of the slam Hajun's "groundslam is ok"
+    /// that day). The one question every host and device asks of a body
+    /// lying down before it knocks it.
+    pub fn knocked(self) -> bool {
+        self.knocked_with(super::black::dart::SLEEPERS_KNOCKED)
+    }
+
+    /// [`Down::knocked`] with the switch as `sleepers` says: off, nobody
+    /// lying down is knocked, as from 2026-12-13 to 15.
+    pub fn knocked_with(self, sleepers: bool) -> bool {
+        self == Down::Asleep && sleepers
+    }
+}
+
 /// How someone lies: as what, and for how much longer, in seconds (none:
 /// up). Both hosts keep one for everyone who can be laid down and change
 /// it only through [`Lying::lay`], [`Lying::wake`] and [`Lying::tick`],
@@ -41,6 +63,12 @@ impl Lying {
     /// How they lie, if they do.
     pub fn how(&self) -> Option<Down> {
         (self.left > 0.0).then_some(self.kind)
+    }
+
+    /// Whether a blow or a blast that lands on them now knocks them: up, or
+    /// lying as [`Down::knocked`] says (since 2026-12-15: asleep).
+    pub fn knockable(&self) -> bool {
+        self.how().is_none_or(Down::knocked)
     }
 
     /// Lays them down as `kind` for `secs`, by the one rule: whoever is up
@@ -172,5 +200,29 @@ mod tests {
         slammed.tick(1.0);
         assert_eq!(slammed.how(), None);
         assert_eq!(slammed.left, 0.0);
+    }
+
+    /// Since 2026-12-15 (Hajun: "someone hit by sleep dart should be able
+    /// to be knocked back, groundslam is ok."): a sleeper is knocked, the
+    /// flat never; and with the switch off, as before, nobody lying.
+    #[test]
+    fn a_sleeper_is_knocked_and_nobody_flat_and_with_the_switch_off_nobody_lying() {
+        use crate::bridge_wars::black::dart::SLEEPERS_KNOCKED;
+        // On, Hajun's.
+        assert!(Down::Asleep.knocked_with(true));
+        assert!(!Down::Slammed.knocked_with(true), "groundslam is ok");
+        assert!(!Down::RunOver.knocked_with(true));
+        // Off, as from 2026-12-13 until then.
+        for kind in [Down::RunOver, Down::Slammed, Down::Asleep] {
+            assert!(!kind.knocked_with(false), "{kind:?}");
+        }
+        // And as the switch stands.
+        assert_eq!(Down::Asleep.knocked(), SLEEPERS_KNOCKED);
+        assert!(!Down::Slammed.knocked() && !Down::RunOver.knocked());
+        assert!(Lying::default().knockable(), "up");
+        assert_eq!(lying(Down::Asleep, 3.0).knockable(), SLEEPERS_KNOCKED);
+        assert!(!lying(Down::Slammed, 2.0).knockable());
+        assert!(!lying(Down::RunOver, 9.0).knockable());
+        assert!(lying(Down::Slammed, 0.0).knockable(), "a while run out is up");
     }
 }

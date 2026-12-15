@@ -242,3 +242,45 @@ pub(super) fn grip() -> Image {
         spiral.min(arm).min(hand)
     })
 }
+
+/// A skull, what the Black Market is paid in (since 2026-12-15, Hajun's:
+/// "ok go with the middle skull option", the shorter of three drawn for
+/// him that day, the first "a bit too tall/long"): a head and a jaw run
+/// into each other, two round eyes, a nose cut as a small triangle
+/// pointing down, and three cuts up between the teeth; nearly as wide as
+/// it is tall, filling its picture as the stones do theirs (its taller
+/// side 0.86 of the way to the edge), for its row under them top left.
+/// Not a thing on a button: in the row and on the stall's cards
+/// (`market`), by [`super::item_picture`].
+pub(super) fn skull() -> Image {
+    drawn(skull_distance)
+}
+
+/// How far `at` is from the edge of [`skull`]'s shape, as `drawn` takes
+/// it: the mock-up's shape, drawn in a space of its own, moved and made
+/// bigger to fill the picture as it was fitted to the stones.
+fn skull_distance(at: Vec2) -> f32 {
+    /// Where the shape's middle is in its own space, and how much bigger
+    /// it is drawn than it is there.
+    const MIDDLE: Vec2 = Vec2::new(0.0, 0.015_625);
+    const BIGGER: f32 = 1.156_454;
+    /// Half the width of a cut between the teeth.
+    const LINE: f32 = 0.045;
+    // A smooth union, which runs the head into the jaw (Inigo Quilez's
+    // polynomial `smin`).
+    let joined = |a: f32, b: f32, k: f32| {
+        let h = (k - (a - b).abs()).max(0.0) / k;
+        a.min(b) - h * h * k * 0.25
+    };
+    let at = at / BIGGER + MIDDLE;
+    let head = ellipse_distance(at, Vec2::new(0.0, 0.12), Vec2::new(0.72, 0.64));
+    let jaw = box_distance(at - Vec2::new(0.0, -0.47), Vec2::new(0.43 - 0.12, 0.25 - 0.12)) - 0.12;
+    let bone = joined(head, jaw, 0.30);
+    let eyes = circle_distance(at, Vec2::new(-0.29, 0.02), 0.20).min(circle_distance(at, Vec2::new(0.29, 0.02), 0.20));
+    let nose = polygon_distance(at, &[Vec2::new(-0.085, -0.17), Vec2::new(0.0, -0.33), Vec2::new(0.085, -0.17)]) - 0.012;
+    let teeth = [-0.15, 0.0, 0.15]
+        .into_iter()
+        .map(|x| line_distance(at, Vec2::new(x, -0.50), Vec2::new(x, -1.5)))
+        .fold(f32::INFINITY, f32::min);
+    bone.max(-eyes).max(-nose).max(LINE - teeth) * BIGGER
+}

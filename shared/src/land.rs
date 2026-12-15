@@ -1151,10 +1151,12 @@ mod tests {
     #[test]
     fn land_is_worth_what_stands_on_it_at_the_shop_s_prices() {
         assert_eq!(worth(&[]), 0);
-        assert_eq!(land(1, 3).worth(), 150);
+        // Three cafe chairs, 1,000 each since 2026-12-15 (Hajun's list:
+        // Uncommon, and its prices), and a street lamp, Epic, 5,000.
+        assert_eq!(land(1, 3).worth(), 3_000);
         let mut lamp = land(2, 1);
         lamp.stands[0].kind = crate::bag::LAMP.into();
-        assert_eq!(lamp.worth(), 2_500);
+        assert_eq!(lamp.worth(), 5_000);
         // What there is no such thing as is worth nothing.
         lamp.stands[0].kind = "a_castle".into();
         assert_eq!(lamp.worth(), 0);
@@ -1183,7 +1185,7 @@ mod tests {
         // Someone of the channel whose name is not known yet is left out.
         assert_eq!(all_deeds(&estate, |_| None).len(), PLOTS - 1);
         // What stands on a plot nobody here has is the land's own.
-        assert_eq!(estate.lot(1).map(Lot::worth), Some(200));
+        assert_eq!(estate.lot(1).map(Lot::worth), Some(4_000));
         assert!(estate.lot(0).is_none());
     }
 
@@ -1304,7 +1306,7 @@ mod tests {
         // counted in the channel.
         assert_eq!(estate.leave(2, Some(land(2, 3)), 100.0, true), Some(2));
         assert_eq!(holder(&estate, 2), Holder::Away);
-        assert_eq!((estate.count(), estate.lot(2).map(Lot::worth)), (2, Some(150)));
+        assert_eq!((estate.count(), estate.lot(2).map(Lot::worth)), (2, Some(3_000)));
         assert!(!estate.tick(100.0 + GRACE));
         // Back within that: theirs again, where it was.
         assert_eq!(estate.join(2, nobody_standing), Some(2));

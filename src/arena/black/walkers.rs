@@ -12,14 +12,20 @@
 //! mind on its own legs alone (`units::step_offline` steps every unit with
 //! no walk, which lifts, drops and knocks it; any other of their kinds,
 //! made by hand, is stood as the hooks stand one), its blow dealt by its
-//! owner's doing as a blow of the computer's players is.
+//! owner's doing as a blow of the computer's players is. Since 2026-12-15
+//! a zombie goes a minute after its throw (`graveyard::GHOULS_GO`: told
+//! its end as it rises, which the units' own tick keeps), and its
+//! thrower's button counts the seconds of those that go last
+//! (`Kit::graveyard_until`), as the server's `Game::haunt` does.
 
 use std::collections::HashMap;
 
 use roundtown_net::bots::Dice;
-use roundtown_net::bridge_wars::black::graveyard::{GHOUL_DAMAGE, GHOUL_HEALTH, GHOULS, GHOULS_EACH, RING_LASTS, rises_at, rising_spot};
-use roundtown_net::bridge_wars::black::knight::{Tally, knight_damage, knight_knocks};
-use roundtown_net::bridge_wars::black::walkers::{Around, Blow, Minds, Owner, walk_only};
+use roundtown_net::bridge_wars::black::graveyard::{
+    GHOUL_DAMAGE, GHOUL_HEALTH, GHOULS, GHOULS_EACH, GHOULS_GO, RING_LASTS, ghouls_end, rises_at, rising_spot,
+};
+use roundtown_net::bridge_wars::black::knight::{GUARDS, Tally, knight_damage, knight_knocks};
+use roundtown_net::bridge_wars::black::walkers::{Around, Blow, Minds, Owner, Post, walk_only};
 use roundtown_net::UnitSeen;
 use roundtown_net::bridge_wars::units::{Target, UnitEnd, UnitKind};
 
@@ -45,7 +51,9 @@ pub(super) struct Knight {
 
 /// A Graveyard's ring lying: whose, where its middle is, which way it was
 /// thrown, when it was put down by the town's clock, how long ago in the
-/// fight's own seconds, and how many have risen in it.
+/// fight's own seconds, how many have risen in it, and until when in whole
+/// seconds into the fight its zombies stand, as its thrower's button
+/// counts them (since 2026-12-15, `graveyard::graveyard_until`).
 pub(super) struct Ring {
     pub(super) seat: usize,
     pub(super) at: Vec3,
@@ -53,17 +61,19 @@ pub(super) struct Ring {
     pub(super) since: f64,
     pub(super) age: f32,
     pub(super) risen: usize,
+    pub(super) until: u16,
 }
 
 /// What this device's own game keeps of its Knights and Graveyards: which
 /// game it is of, the Knights, the rings lying, the zombies risen still
-/// about, each kind's minds, and the dice where a zombie rises is thrown by.
+/// about, each with until when its thrower's button counts it, each kind's
+/// minds, and the dice where a zombie rises is thrown by.
 #[derive(Resource)]
 pub(super) struct Offline {
     game: Option<u32>,
     pub(super) knights: Vec<Knight>,
     pub(super) rings: Vec<Ring>,
-    risen: Vec<u32>,
+    risen: Vec<(u32, u16)>,
     knight_minds: Minds,
     ghoul_minds: Minds,
     dice: Dice,
@@ -144,7 +154,7 @@ fn walk(
             }
             UnitKind::Ghoul => {
                 offline.ghoul_minds.forget(end.id);
-                offline.risen.retain(|&id| id != end.id);
+                offline.risen.retain(|&(id, _)| id != end.id);
             }
             UnitKind::Car => {}
         }
@@ -185,7 +195,7 @@ fn walk(
         ring.age += dt;
         while ring.risen < GHOULS && ring.age >= rises_at(ring.risen) {
             ring.risen += 1;
-            risings.push((ring.seat, ring.at, ring.heading));
+            risings.push((ring.seat, ring.at, ring.heading, ring.since, ring.until));
         }
     }
     offline.rings.retain(|ring| ring.age < RING_LASTS);
@@ -193,7 +203,7 @@ fn walk(
     if rings.0 != lying {
         rings.0 = lying;
     }
-    for (seat, ring, heading) in risings {
+    for (seat, ring, heading, since, until) in risings {
         let dice = &mut offline.dice;
         let Some(spot) = rising_spot(nav, ring, &mut || dice.roll()) else {
             continue;
@@ -205,8 +215,32 @@ fn walk(
             game.units.end(oldest, UnitEnd::Ended, None);
         }
         let id = game.units.make(UnitKind::Ghoul, seat, spot, heading, GHOUL_HEALTH);
-        offline.risen.push(id);
+        game.units.lasts_until(id, ghouls_end(since));
+        offline.risen.push((id, until));
         info!("seat {seat}'s Graveyard raised zombie {id} at {spot:.1}");
+    }
+    // Each thrower's button as what of theirs stands, while they are
+    // alive (since 2026-12-15): the server's `Game::haunt` over again.
+    if GHOULS_GO {
+        let mut most = [0u16; ARENA_SEATS];
+        for ring in offline.rings.iter().filter(|ring| ring.risen < GHOULS && ring.seat < ARENA_SEATS) {
+            most[ring.seat] = most[ring.seat].max(ring.until);
+        }
+        for &(id, until) in &offline.risen {
+            if let Some(unit) = game.units.get(id)
+                && let Some(most) = most.get_mut(usize::from(unit.owner))
+            {
+                *most = (*most).max(until);
+            }
+        }
+        for (seat, until) in most.into_iter().enumerate() {
+            if alive.contains_key(&seat)
+                && let Some(kit) = game.outfits.kits.get_mut(seat)
+                && kit.graveyard_until != until
+            {
+                kit.graveyard_until = until;
+            }
+        }
     }
     // Every Knight and zombie walked by its mind, and its blow kept to be
     // dealt; any other of their kinds left as it is.
@@ -229,12 +263,16 @@ fn walk(
                     let kit = owner.map(|owner| owner.kit).unwrap_or_default();
                     let attacked = std::mem::take(&mut knight.attacked);
                     knight.tally.follow(&mut unit, &kit, elapsed, owner.is_some(), attacked);
+                    // (A Knight that guards keeps to its team's island,
+                    // since later on 2026-12-15, its anchor standing or not.)
+                    let post = GUARDS.then(|| Post::of(nav, team, game.anchors[usize::from(team) % ARENA_TEAMS] > 0.0));
                     let around = Around {
                         nav,
                         foes: &foes,
                         walkers: &walkers,
                         owner,
                         elapsed,
+                        post,
                     };
                     let stepped = offline.knight_minds.step(&mut unit, &around, dt);
                     if let Some(blow) = stepped.blow {
@@ -252,13 +290,14 @@ fn walk(
                 }
                 None => Vec2::ZERO,
             },
-            UnitKind::Ghoul if offline.risen.contains(&id) => {
+            UnitKind::Ghoul if offline.risen.iter().any(|&(risen, _)| risen == id) => {
                 let around = Around {
                     nav,
                     foes: &foes,
                     walkers: &walkers,
                     owner: None,
                     elapsed,
+                    post: None,
                 };
                 let stepped = offline.ghoul_minds.step(&mut unit, &around, dt);
                 if let Some(blow) = stepped.blow {
@@ -338,7 +377,9 @@ fn walk(
                     continue;
                 }
                 unit.reel = rules::HURT_TIME;
-                let knocked = unit.kind.walks() && unit.lying.how().is_none();
+                // (Asleep, knocked as anyone since 2026-12-15:
+                // `Down::knocked`.)
+                let knocked = unit.kind.walks() && unit.lying.knockable();
                 let Some(hurt) = game.units.hurt(id, damage, Some(owner)) else {
                     continue;
                 };

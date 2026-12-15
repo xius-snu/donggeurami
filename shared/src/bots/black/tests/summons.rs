@@ -2,7 +2,10 @@
 //! players: the EMP, the Graveyard, the Knight and the Life Grip: when one of the computer's players uses each).
 //! Since 2026-12-15 the Life Grip is the Lifeline, which carries whoever
 //! uses it to their teammate: its tests are at the end, and the Life
-//! Grip's are kept, of the mechanism kept behind `grip::LIFELINE`.
+//! Grip's are kept, of the mechanism kept behind `grip::LIFELINE`. And
+//! since later that day the Knight guards its owner's anchor, pressed for
+//! what the island wants: its tests follow the Knight's, which are kept, of
+//! the mind kept behind `knight::GUARDS`.
 //!
 //! Each of his cases is a moment set up for one bot, played on a frame at
 //! a time over many seeds: it is taken in most of them, each in its own
@@ -13,6 +16,7 @@
 #[allow(unused_imports)]
 use super::*;
 use crate::bots::black::summons::{EMP, GRAVEYARD, GRIP, KNIGHT};
+use crate::bridge_wars::black::knight::{GUARDING, GUARDS};
 
 /// The mean of some times.
 fn mean(times: &[f32]) -> f32 {
@@ -243,7 +247,9 @@ fn a_knight_is_called_at_home_with_a_raider_on_its_island() {
 /// With its Knight out and its health, a bot goes after whoever of another
 /// team it sees and can get at, over what else it might be doing; from
 /// further off by some and not others; hurt, on a raid, with none out, or
-/// with nobody near enough, it is offered nothing of this.
+/// with nobody near enough, it is offered nothing of this. (Since later on
+/// 2026-12-15 a Knight that guards, `knight::GUARDS`, is at home, and no
+/// reason to go after anyone: offered nothing.)
 #[test]
 fn a_bot_with_its_knight_out_goes_after_whoever_it_sees() {
     let offered = |seed: u64, foe: Option<Vec2>, knighted: bool, health: f32, goal: Goal| -> Option<f32> {
@@ -252,7 +258,7 @@ fn a_bot_with_its_knight_out_goes_after_whoever_it_sees() {
             scene.stand(0, at);
         }
         if knighted {
-            scene.outfits.kits[SEAT].knight_until = (scene.now + 40.0) as u16;
+            scene.outfits.kits[SEAT].knight_until = if GUARDS { GUARDING } else { (scene.now + 40.0) as u16 };
             squad.nerves(&mut bot);
         }
         scene.seen[SEAT].health = health;
@@ -261,6 +267,12 @@ fn a_bot_with_its_knight_out_goes_after_whoever_it_sees() {
         squad.summons_offers(&mut bot, &scene.view(), &mut offers);
         offers.iter().find(|(_, goal)| *goal == Goal::Hunt).map(|(score, _)| *score)
     };
+    if GUARDS {
+        for goal in [Goal::Collect, Goal::Idle] {
+            assert!(times(40, |seed| offered(seed, Some(Vec2::new(12.0, 0.0)), true, 1.0, goal)).is_empty(), "{goal:?}");
+        }
+        return;
+    }
     let near = times(40, |seed| offered(seed, Some(Vec2::new(12.0, 0.0)), true, 1.0, Goal::Collect));
     assert_eq!(near.len(), 40, "12 m off");
     assert!(near.iter().all(|score| *score > 0.8 && *score < 0.95), "over a pad, under getting away: {near:?}");
@@ -278,6 +290,119 @@ fn a_bot_with_its_knight_out_goes_after_whoever_it_sees() {
             "offered with a Knight {knighted}, health {health}, {goal:?}"
         );
     }
+}
+
+// ------------------------------------------------- a Knight that guards
+// (Since later on 2026-12-15, `knight::GUARDS`: wherever it is pressed it
+// comes by its owner's anchor, and a bot presses it for what its island
+// wants, `Squad::guard_knight`. Team 1's, the bot's, on the town's map.)
+
+/// When the bot presses its Knight that guards within `secs`, and for
+/// which of `GUARD_CASES`.
+fn guards(scene: &mut Scene, squad: &mut Squad, bot: &mut Bot, secs: f32) -> Option<(f32, u8)> {
+    used(scene, secs, |scene| squad.guard_knight(bot, &scene.view(), FRAME)).map(|(when, _)| (when, why(bot, KNIGHT).expect("noted")))
+}
+
+/// The bot standing `at` on the town's map, its teammate standing `mate`
+/// if anywhere, and the scene told of each.
+fn guard_scene(seed: u64, at: Vec2, mate: Option<Vec2>, competence: f32) -> (Scene, Squad, Bot) {
+    let (mut scene, squad, mut bot) = set(Nav::arena(ArenaMap::Town), seed, "ISFJ", at, competence);
+    bot.body.at.y = scene.nav.ground(at).unwrap_or(0.25);
+    scene.me(&bot);
+    if let Some(mate) = mate {
+        scene.stand(MATE, mate);
+    }
+    (scene, squad, bot)
+}
+
+/// Someone of another team's on its island: pressed soon, wherever the
+/// bot is, its teammate home or not, its anchor standing or broken; and
+/// never while one of its lives.
+#[test]
+fn a_knight_that_guards_is_pressed_soon_from_anywhere_with_someone_on_its_island_and_never_a_second() {
+    if !GUARDS {
+        return;
+    }
+    let nav = Nav::arena(ArenaMap::Town);
+    let home = nav.layout().islands[1];
+    let (middle, theirs) = (nav.heart(Region::Middle), nav.heart(Region::Team(3)));
+    let pressed = |seed: u64, at: Vec2, mate: Option<Vec2>, broken: bool, living: bool| -> Option<(f32, u8)> {
+        let (mut scene, mut squad, mut bot) = guard_scene(seed, at, mate, 0.5);
+        scene.stand(0, home + Vec2::new(4.0, 2.0));
+        if broken {
+            scene.anchors[1] = 0.0;
+        }
+        if living {
+            scene.outfits.kits[SEAT].knight_until = GUARDING;
+        }
+        guards(&mut scene, &mut squad, &mut bot, 3.0)
+    };
+    for (at, mate, broken) in [(middle, Some(home), false), (theirs, None, false), (home, Some(home), false), (middle, None, true)] {
+        let went: Vec<(f32, u8)> = (0..40).filter_map(|seed| pressed(seed, at, mate, broken, false)).collect();
+        assert!(went.len() >= 38, "from {at}, broken {broken}: {} of 40", went.len());
+        assert!(went.iter().all(|(_, case)| *case == 0), "{went:?}");
+        let when: Vec<f32> = went.iter().map(|(when, _)| *when).collect();
+        assert!(mean(&when) < 0.8 && spread(&when, 0.5), "{when:?}");
+        assert!((0..40).all(|seed| pressed(seed, at, mate, broken, true).is_none()), "a second Knight");
+    }
+}
+
+/// Someone of another team's on a bridge to its island and near it: a
+/// raid coming, pressed; further out along it, not for that.
+#[test]
+fn a_knight_that_guards_is_pressed_for_a_raid_coming_over_a_bridge() {
+    if !GUARDS {
+        return;
+    }
+    let nav = Nav::arena(ArenaMap::Town);
+    let layout = nav.layout();
+    let home = layout.islands[1];
+    let out = |far: f32| home + (-home).normalize() * (layout.island_radius + far);
+    let pressed = |seed: u64, foe: Vec2| -> Option<(f32, u8)> {
+        let (mut scene, mut squad, mut bot) = guard_scene(seed, home, Some(home + Vec2::new(2.0, 0.0)), 0.5);
+        let (from, to) = (out(-1.0), out(50.0));
+        let rungs = (from.distance(to) / 1.5).ceil() as u16;
+        for index in 0..=rungs {
+            scene.nav.hear(0, 0, index, from.lerp(to, f32::from(index) / f32::from(rungs)));
+        }
+        scene.stand(0, foe);
+        guards(&mut scene, &mut squad, &mut bot, 4.0)
+    };
+    let coming: Vec<(f32, u8)> = (0..40).filter_map(|seed| pressed(seed, out(14.0))).collect();
+    assert!(coming.len() >= 34 && coming.iter().all(|(_, case)| *case == 1), "{coming:?}");
+    let far: Vec<(f32, u8)> = (0..40).filter_map(|seed| pressed(seed, out(45.0))).collect();
+    assert!(far.iter().all(|(_, case)| *case == 3), "{far:?}");
+    let when = |went: &[(f32, u8)]| mean(&went.iter().map(|(when, _)| *when).collect::<Vec<_>>());
+    assert!(when(&coming) < when(&far), "coming {} s, far {} s", when(&coming), when(&far));
+}
+
+/// Its island unwatched, the bot and its teammate both away: pressed in a
+/// few seconds; with its anchor broken, a tenth as readily. Home with
+/// nothing pressing: in a while all the same, a Knight held being no
+/// guard.
+#[test]
+fn a_knight_that_guards_is_pressed_for_an_island_unwatched_and_in_the_end_with_nothing_pressing() {
+    if !GUARDS {
+        return;
+    }
+    let nav = Nav::arena(ArenaMap::Town);
+    let home = nav.layout().islands[1];
+    let middle = nav.heart(Region::Middle);
+    let pressed = |seed: u64, at: Vec2, mate: Option<Vec2>, broken: bool, secs: f32| -> Option<(f32, u8)> {
+        let (mut scene, mut squad, mut bot) = guard_scene(seed, at, mate, 0.5);
+        if broken {
+            scene.anchors[1] = 0.0;
+        }
+        guards(&mut scene, &mut squad, &mut bot, secs)
+    };
+    let unwatched: Vec<(f32, u8)> = (0..40).filter_map(|seed| pressed(seed, middle, Some(middle + Vec2::new(3.0, 0.0)), false, 4.0)).collect();
+    assert!(unwatched.len() >= 36 && unwatched.iter().all(|(_, case)| *case == 2), "{unwatched:?}");
+    let broken = (0..40).filter_map(|seed| pressed(seed, middle, None, true, 4.0)).count();
+    assert!(broken <= 20, "with its anchor broken, {broken} of 40");
+    let idle: Vec<(f32, u8)> = (0..40).filter_map(|seed| pressed(seed, home, Some(home), false, 30.0)).collect();
+    assert!(idle.len() >= 36 && idle.iter().all(|(_, case)| *case == 3), "{idle:?}");
+    let when: Vec<f32> = idle.iter().map(|(when, _)| *when).collect();
+    assert!(mean(&when) > 1.0 && spread(&when, 3.0), "{when:?}");
 }
 
 // ------------------------------------------------------------- Life Grip

@@ -777,6 +777,7 @@ pub(crate) fn plugin(app: &mut App, db: Option<String>) {
             first: ranks.season,
             first_ends: unix_now().saturating_add(secs),
             length: secs,
+            before: None,
         };
         warn!("{SEASON_KNOB}={secs}: a season of ranks every {secs} s, season {} ending first, for trying a season's end out; never on a server real players use", ranks.season);
     }
@@ -1894,6 +1895,7 @@ mod tests {
             first: 1,
             first_ends: end + 3600 + 90,
             length: 90,
+            before: None,
         };
         assert_eq!(late_first_close(true, &ranks, end + 3600, false), None);
         // A database with no rating in it is in the clock's season:
@@ -2058,6 +2060,7 @@ mod tests {
             first: 1,
             first_ends: now - 150,
             length: 100,
+            before: None,
         };
         for rating in ranks.ratings.values_mut() {
             if rating.played > 0 {

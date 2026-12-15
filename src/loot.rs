@@ -121,6 +121,10 @@ pub(crate) fn model(item: Item) -> &'static str {
         Item::Gold => "gold_item.glb",
         Item::Sapphire => "sapphire_item.glb",
         Item::Amethyst => "amethyst_item.glb",
+        // (A skull never lies anywhere: it is no stone, and goes nowhere
+        // but into a purse, since 2026-12-15. The amethyst's, for the
+        // match's sake.)
+        Item::Skull => "amethyst_item.glb",
     }
 }
 

@@ -173,7 +173,7 @@ none; walking off an edge none. **Not met:**
   it stood out on the middle with a bridge home, nobody about: it shows no more than that
   nothing is broken. What the lane changes is shown by `purse`'s unit tests and the whole
   games' counts),
-  `flow::a_bot_with_amethyst_goes_and_buys_at_the_stall` (on the stall's land, up to 30 m from
+  `flow::a_bot_with_amethyst_goes_and_buys_at_the_stall` (since later on 2026-12-15, the stall paid in skulls, `a_bot_with_what_the_stall_takes_goes_and_buys_there`; on the stall's land, up to 30 m from
   it, with ten amethyst: bought there within the test's time in 6 or more of ten seeds on each
   map).
 - One bar of a test there was changed: `bots::black::tests::a_wish_is_of_the_games_four_and_thrown_each_life`,

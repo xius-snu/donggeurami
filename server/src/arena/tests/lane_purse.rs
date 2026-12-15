@@ -227,7 +227,7 @@ impl Watch {
             if !(alive[seat] && self.alive[seat]) {
                 continue;
             }
-            let spent: [u32; 4] = std::array::from_fn(|item| u32::from(was[item].saturating_sub(is[item])));
+            let spent: [u32; 5] = std::array::from_fn(|item| u32::from(was[item].saturating_sub(is[item])));
             if spent.iter().all(|spent| *spent == 0) {
                 continue;
             }
@@ -260,6 +260,11 @@ impl Watch {
                 for (place, kind) in AMETHYST_KINDS.into_iter().enumerate() {
                     told.bought[11 + place] += u32::from(new.held(kind).saturating_sub(old.held(kind)));
                 }
+            }
+            // The stall's things, by what it takes (skulls since later on
+            // 2026-12-15, `black::skulls::SKULLS`; amethyst until then).
+            let stall_takes = if roundtown_net::bridge_wars::black::skulls::SKULLS { Item::Skull } else { Item::Amethyst };
+            if spent[stall_takes.index()] > 0 {
                 for (place, kind) in Utility::BLACK.into_iter().enumerate() {
                     let more = u32::from(new.held(kind).saturating_sub(old.held(kind)));
                     told.bought[FIRST_BLACK + place] += more;
@@ -627,14 +632,17 @@ mod flow {
     /// the middle, goes and buys it there, on both maps (Hajun, 2026-12-14: "and also make them buy black market
     /// items (right now they rarely do)").
     #[test]
-    fn a_bot_with_amethyst_goes_and_buys_at_the_stall() {
+    fn a_bot_with_what_the_stall_takes_goes_and_buys_there() {
         for map in [ArenaMap::Town, ArenaMap::Mars] {
             let mut bought = Vec::new();
             for seed in 1..=10u64 {
                 let mut game = alone(seed, map);
-                game.outfits.stock = Some([Utility::Slam, Utility::Dart, Utility::Knight, Utility::Grip]);
+                game.outfits.stock = Some(roundtown_net::bridge_wars::black::Stock::of(&[Utility::Slam, Utility::Dart, Utility::Knight, Utility::Grip]));
                 game.outfits.kits[BOT].sword = 3;
-                game.purses[BOT][Item::Amethyst.index()] = 10;
+                // (What the stall is paid in: skulls since 2026-12-15, ten
+                // halves of one; amethyst with `black::skulls::SKULLS` off.)
+                let paid_in = if roundtown_net::bridge_wars::black::skulls::SKULLS { Item::Skull } else { Item::Amethyst };
+                game.purses[BOT][paid_in.index()] = 10;
                 // Stood on the stall's land as far from it as there is,
                 // up to 30 m (on the town's map the island in the void is
                 // small: a few metres; on Mars the dome's floor), with a way

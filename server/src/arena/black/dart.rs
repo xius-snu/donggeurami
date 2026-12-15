@@ -118,7 +118,15 @@ impl Game {
             match stop {
                 Stop::Slept(sleeper) => {
                     let slept = match sleeper {
-                        Sleeper::Seat(seat) => self.lay_down(seat, Down::Asleep, DART_SLEEP),
+                        Sleeper::Seat(seat) => {
+                            let slept = self.lay_down(seat, Down::Asleep, DART_SLEEP);
+                            // A hand in their harm, for an assist (since
+                            // 2026-12-15, mine: `black::skulls::HELD_COUNTS`).
+                            if slept {
+                                self.skulls.held(seat, thrower, self.elapsed);
+                            }
+                            slept
+                        }
                         Sleeper::Unit(id) => self.units.lay(id, Down::Asleep, DART_SLEEP),
                     };
                     self.outfits.reveal(thrower);
@@ -454,5 +462,26 @@ mod tests {
         asleep(&mut game);
         game.run_over(1);
         assert_eq!(game.down(1), Some(Down::RunOver), "a bus");
+    }
+
+    #[test]
+    fn whoever_is_killed_within_ten_seconds_of_a_dart_putting_them_to_sleep_pays_its_thrower_half_a_skull() {
+        // (Since 2026-12-15: skulls, Hajun's; a dart's sleep as an assist,
+        // mine, `black::skulls::HELD_COUNTS`.)
+        use roundtown_net::Item;
+        use roundtown_net::bridge_wars::black::skulls;
+        let mut game = ready(0, 3);
+        game.at[1] = NOWHERE + Vec3::new(0.3, 0.0, -6.0);
+        game.elapsed = 200.0;
+        assert!(game.use_black(0, NOWHERE, Use::Dart { heading: 0.0 }));
+        fly_out(&mut game);
+        assert_eq!(game.down(1), Some(Down::Asleep));
+        // Seat 2 kills them in their sleep.
+        game.elapsed += 4.0;
+        game.health[1] = 5.0;
+        assert!(!game.hurt_by(1, 2, 20.0, Weapon::Fists));
+        let held = |seat: usize| game.purses[seat][Item::Skull.index()];
+        let (kill, assist) = if skulls::SKULLS { (skulls::KILL, if skulls::FOR_ASSISTS && skulls::HELD_COUNTS { skulls::ASSIST } else { 0 }) } else { (0, 0) };
+        assert_eq!((held(2), held(0)), (kill, assist));
     }
 }

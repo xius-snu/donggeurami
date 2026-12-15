@@ -387,12 +387,12 @@ mod tests {
         assert_eq!(price("square_house_roofless_ten_floor"), Some(294_000));
         let mut bag = empty();
         assert_eq!(bag.floors, bag::Floors { square: 1, flat: 1 });
-        let left = buy(&mut bag, "softcouch", 1_000).unwrap();
-        assert_eq!(left, 1_000 - bag::Rarity::Rare.price());
+        let left = buy(&mut bag, "softcouch", 5_000).unwrap();
+        assert_eq!(left, 5_000 - bag::Rarity::Rare.price());
         assert_eq!(bag.free("softcouch"), 1);
         assert_eq!(buy(&mut bag, bag::CAR, left), Err(No::Unknown));
-        assert_eq!(sell(&mut bag, "softcouch", left), Ok(1_000));
-        assert_eq!(sell(&mut bag, "softcouch", 1_000), Err(No::None));
+        assert_eq!(sell(&mut bag, "softcouch", left), Ok(5_000));
+        assert_eq!(sell(&mut bag, "softcouch", 5_000), Err(No::None));
         assert_eq!(bag.gems, 0);
     }
 

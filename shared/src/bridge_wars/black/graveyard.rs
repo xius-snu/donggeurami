@@ -15,6 +15,17 @@
 //! [`GRAVEYARD_RADIUS`]), and used as `Use::Graveyard { heading, far }`.
 //! Its zombies are *ghouls* in code, to keep them apart from sudden
 //! death's.
+//!
+//! **Since 2026-12-15 they go a minute after it is thrown** (Hajun: "lets
+//! just do 60s limit with the timer shown both as graveyard itemslot", and
+//! of a timer over each head, "hmm would 60s timer above zombie head look
+//! not too messy", then "ye just do flicker then"; [`GHOULS_GO`]): all four
+//! of a throw at once, [`GHOUL_SECS`] after the release by the host's clock
+//! ([`crate::bridge_wars::units::Unit::ends`]), killed sooner as before;
+//! every device draws them flickering for their last [`FLICKER_SECS`]; and
+//! the thrower's button stays while any of theirs stand, the seconds of
+//! those that go last over it, as a potion's while it lasts
+//! ([`crate::Kit::graveyard_until`]). Until then they stood until killed.
 
 use bevy::math::{Vec2, Vec3, Vec3Swizzles};
 use bevy::prelude::Component;
@@ -43,6 +54,37 @@ pub const GHOUL_SIGHT: f32 = 14.0;
 /// The most of one thrower's at once, a ninth taking the oldest's place
 /// (the integrator's).
 pub const GHOULS_EACH: usize = 8;
+
+/// Whether a Graveyard's zombies go [`GHOUL_SECS`] after it is thrown
+/// (since 2026-12-15, Hajun's: "lets just do 60s limit with the timer
+/// shown both as graveyard itemslot"; he had thought of them marching on
+/// the anchors, and chose this instead). Off, they stand until they are
+/// killed, as from 2026-12-13, and nothing is counted on the button.
+pub const GHOULS_GO: bool = true;
+/// How long after the release all four of a throw go, in seconds (Hajun:
+/// "60s limit"): each on its throw's clock, the last to rise as the first.
+pub const GHOUL_SECS: f32 = 60.0;
+/// For how long before they go they flicker on every device, in seconds
+/// (Hajun, offered it against a timer over each head: "ye just do flicker
+/// then"; the five seconds the integrator's), so that nobody is surprised
+/// as they vanish.
+pub const FLICKER_SECS: f32 = 5.0;
+
+/// Until when, by the host's clock, the zombies of a Graveyard let go at
+/// `since` stand, if anything ends them ([`GHOULS_GO`]): [`GHOUL_SECS`]
+/// after it ([`crate::bridge_wars::units::Units::lasts_until`]).
+pub fn ghouls_end(since: f64) -> Option<f64> {
+    GHOULS_GO.then(|| since + f64::from(GHOUL_SECS))
+}
+
+/// Until when, in whole seconds into the fight, the zombies of a Graveyard
+/// let go `elapsed` seconds into it stand, as its thrower's button counts
+/// them ([`crate::Kit::graveyard_until`]); 0, nothing counted, with
+/// [`GHOULS_GO`] off. A second at most after they go, by the rounding up,
+/// and the button is emptied as they go.
+pub fn graveyard_until(elapsed: f32) -> u16 {
+    if GHOULS_GO { (elapsed + GHOUL_SECS).ceil() as u16 } else { 0 }
+}
 
 /// How long after the release the ring fades to half, as the fourth is
 /// up, and how long after the release it is gone, 2 s after that, in
@@ -168,6 +210,17 @@ mod tests {
     use crate::bots::Dice;
     use crate::ArenaMap;
     use crate::nav::Region;
+
+    #[test]
+    fn a_throw_s_zombies_go_a_minute_after_it_and_its_button_counts_to_the_whole_second() {
+        if GHOULS_GO {
+            assert_eq!(ghouls_end(1_000.25), Some(1_060.25));
+            assert_eq!((graveyard_until(10.2), graveyard_until(10.0)), (71, 70));
+            assert!(FLICKER_SECS > 0.0 && FLICKER_SECS < GHOUL_SECS);
+        } else {
+            assert_eq!((ghouls_end(1_000.25), graveyard_until(10.2)), (None, 0));
+        }
+    }
 
     #[test]
     fn the_four_rise_half_a_second_apart_and_the_ring_fades_to_half_and_is_gone_two_seconds_after() {

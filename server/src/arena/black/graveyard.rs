@@ -13,10 +13,19 @@
 //! way to within 14 m and hits it for 8 ([`Game::ghoul_walk`], from
 //! `Game::unit_minds`), until it is killed: a death of its thrower's
 //! changes nothing, and it goes with the game.
+//!
+//! **Since 2026-12-15 they go a minute after the release**
+//! (`graveyard::GHOULS_GO`, Hajun's "60s limit"): each is told its end
+//! ([`Units::lasts_until`], `graveyard::ghouls_end` of its ring's moment,
+//! which the room is sent in its `UnitSeen`, and every device draws it
+//! flickering up to), the units' own tick ends it then, and its thrower's
+//! button counts the seconds of those that go last ([`Game::haunt`],
+//! `Kit::graveyard_until`).
 
 use roundtown_net::bots::Dice;
 use roundtown_net::bridge_wars::black::graveyard::{
-    GHOUL_DAMAGE, GHOUL_HEALTH, GHOULS, GHOULS_EACH, Graveyards, RING_LASTS, has_ground, ring_at, rises_at, rising_spot,
+    GHOUL_DAMAGE, GHOUL_HEALTH, GHOULS, GHOULS_EACH, GHOULS_GO, Graveyards, RING_LASTS, ghouls_end, graveyard_until, has_ground, ring_at,
+    rises_at, rising_spot,
 };
 use roundtown_net::bridge_wars::black::walkers::{Around, Minds};
 use roundtown_net::bridge_wars::units::{UnitEnd, UnitKind};
@@ -26,7 +35,9 @@ use super::super::*;
 /// A Graveyard's ring lying: whose, where its middle is, which way it was
 /// thrown (its zombies rise facing that way), when it was put down by the
 /// game's clock ([`Game::now`]), how long ago in the fight's own seconds,
-/// and how many have risen in it.
+/// how many have risen in it, and until when in whole seconds into the
+/// fight its zombies stand, as its thrower's button counts them (since
+/// 2026-12-15, `graveyard_until`; 0 for as long as they live).
 #[derive(Debug)]
 struct Ring {
     seat: usize,
@@ -35,16 +46,18 @@ struct Ring {
     since: f64,
     age: f32,
     risen: usize,
+    until: u16,
 }
 
 /// What a game keeps of its Graveyards: the rings lying, the zombies risen
-/// in them still about, by number, their minds, and the dice where in a ring each rises is thrown by (thrown from
+/// in them still about, by number, with until when each stands as its
+/// thrower's button counts it, their minds, and the dice where in a ring each rises is thrown by (thrown from
 /// the game's number as the first is used: nothing else the game throws is
 /// moved by it).
 #[derive(Default, Debug)]
 pub(in crate::arena) struct State {
     rings: Vec<Ring>,
-    risen: Vec<u32>,
+    risen: Vec<(u32, u16)>,
     minds: Minds,
     dice: Option<Dice>,
 }
@@ -83,22 +96,25 @@ impl Game {
             since,
             age: 0.0,
             risen: 0,
+            until: graveyard_until(self.elapsed),
         });
         info!("Bridge Wars game {}: seat {seat} put a Graveyard down at {ring:.1}", self.id);
         self.tell_graveyards();
+        self.haunt();
         true
     }
 
     /// A frame of the fight, `dt` seconds, for its Graveyards: each ring a
     /// moment older, a zombie risen in it at each of its times, and the
-    /// ring gone [`RING_LASTS`] after it was put down, the room told.
+    /// ring gone [`RING_LASTS`] after it was put down, the room told; and
+    /// each thrower's button counting what of theirs stands ([`Game::haunt`]).
     pub(in crate::arena) fn graveyard_step(&mut self, dt: f32) {
         let mut risings = Vec::new();
         for ring in &mut self.black.graveyard.rings {
             ring.age += dt;
             while ring.risen < GHOULS && ring.age >= rises_at(ring.risen) {
                 ring.risen += 1;
-                risings.push((ring.seat, ring.at, ring.heading));
+                risings.push((ring.seat, ring.at, ring.heading, ring.since, ring.until));
             }
         }
         let lying = self.black.graveyard.rings.len();
@@ -106,16 +122,50 @@ impl Game {
         if self.black.graveyard.rings.len() != lying {
             self.tell_graveyards();
         }
-        for (seat, at, heading) in risings {
-            self.raise_ghoul(seat, at, heading);
+        for (seat, at, heading, since, until) in risings {
+            self.raise_ghoul(seat, at, heading, ghouls_end(since), until);
+        }
+        self.haunt();
+    }
+
+    /// Each thrower's Graveyard button as what of theirs stands (since
+    /// 2026-12-15, `graveyard::GHOULS_GO`; `Kit::graveyard_until`): until
+    /// when the last of their zombies stands, of a ring still raising them
+    /// or risen and not yet gone, in whole seconds into the fight; nothing
+    /// once none do, and their button empty with it if none is left on it
+    /// (`Outfits::tick`). Written while they are alive, as the Knight's
+    /// seconds are: a death empties their buttons, and they find it again
+    /// as they come back.
+    fn haunt(&mut self) {
+        if !GHOULS_GO {
+            return;
+        }
+        let mut until = [0u16; ARENA_SEATS];
+        for ring in self.black.graveyard.rings.iter().filter(|ring| ring.risen < GHOULS && ring.seat < ARENA_SEATS) {
+            until[ring.seat] = until[ring.seat].max(ring.until);
+        }
+        for &(id, ends) in &self.black.graveyard.risen {
+            if let Some(unit) = self.units.get(id)
+                && let Some(most) = until.get_mut(usize::from(unit.owner))
+            {
+                *most = (*most).max(ends);
+            }
+        }
+        for (seat, until) in until.into_iter().enumerate() {
+            if seat < self.outfits.kits.len() && self.alive(seat) && self.outfits.kits[seat].graveyard_until != until {
+                self.outfits.kits[seat].graveyard_until = until;
+            }
         }
     }
 
     /// A zombie of `seat`'s rises in the ring lying at `ring`, facing
     /// `heading`, at a place thrown in it on ground or a bridge, if a throw
     /// finds one; the oldest of theirs gone first if they have
-    /// [`GHOULS_EACH`] already ("a ninth taking the oldest's place").
-    fn raise_ghoul(&mut self, seat: usize, ring: Vec3, heading: f32) {
+    /// [`GHOULS_EACH`] already ("a ninth taking the oldest's place"). It
+    /// goes at `ends` by the game's clock, if anything ends it (since
+    /// 2026-12-15, `ghouls_end`), and its thrower's button counts it to
+    /// `until`.
+    fn raise_ghoul(&mut self, seat: usize, ring: Vec3, heading: f32, ends: Option<f64>, until: u16) {
         let id = self.id;
         let dice = self.black.graveyard.dice.get_or_insert_with(|| Dice::new(u64::from(id) ^ 0x6772_6176_6579));
         let Some(spot) = rising_spot(&self.nav, ring, &mut || dice.roll()) else {
@@ -129,7 +179,8 @@ impl Game {
             self.end_unit(oldest, UnitEnd::Ended, None);
         }
         let id = self.make_unit(UnitKind::Ghoul, seat, spot, heading, GHOUL_HEALTH);
-        self.black.graveyard.risen.push(id);
+        self.units.lasts_until(id, ends);
+        self.black.graveyard.risen.push((id, until));
     }
 
     /// The rings lying, told to the room.
@@ -147,7 +198,7 @@ impl Game {
         // Only one risen in a Graveyard has a mind: one made by hand, as the
         // hooks' tests and `Try::Unit` make them, stands as it did (mine:
         // other lanes' tests make them to be hit).
-        if !self.black.graveyard.risen.contains(&id) {
+        if !self.black.graveyard.risen.iter().any(|&(risen, _)| risen == id) {
             return Vec2::ZERO;
         }
         let Some(mut unit) = self.units.get(id).copied() else {
@@ -161,6 +212,7 @@ impl Game {
             walkers: &walkers,
             owner: None,
             elapsed: self.elapsed,
+            post: None,
         };
         let stepped = self.black.graveyard.minds.step(&mut unit, &around, dt);
         if let Some(stands) = self.units.get_mut(id) {
@@ -175,7 +227,7 @@ impl Game {
     /// A zombie has ended: its mind goes with it.
     pub(in crate::arena) fn ghoul_ended(&mut self, end: Ended) {
         self.black.graveyard.minds.forget(end.id);
-        self.black.graveyard.risen.retain(|&id| id != end.id);
+        self.black.graveyard.risen.retain(|&(id, _)| id != end.id);
     }
 }
 
@@ -200,7 +252,7 @@ pub(in crate::arena) fn flush(
 
 #[cfg(test)]
 mod tests {
-    use roundtown_net::bridge_wars::black::graveyard::{GHOUL_HITS_EVERY, GRAVEYARD_RADIUS};
+    use roundtown_net::bridge_wars::black::graveyard::{GHOUL_HITS_EVERY, GHOUL_SECS, GRAVEYARD_RADIUS};
     use roundtown_net::nav::Region;
     use roundtown_net::{ArenaMap, Venue, arrival};
 
@@ -447,6 +499,106 @@ mod tests {
         assert!(game.units.all().is_empty(), "no zombie nor Knight is left");
         assert!(world.get_entity(game.shown).is_err(), "the rings went with the game's entity");
         assert_eq!(world.query::<&Graveyards>().iter(&world).count(), 0);
+    }
+
+    #[test]
+    fn a_graveyard_s_four_go_together_a_minute_after_its_throw_its_button_counting_them_and_staying_with_none_left() {
+        if !GHOULS_GO {
+            return;
+        }
+        let mut game = quiet(ArenaMap::Town, &[]);
+        let middle = game.nav.heart(Region::Team(0));
+        game.at[0] = ground(&game, middle + Vec2::new(0.0, 2.0));
+        game.outfits.kits[0] = Kit::default().holding(Utility::Graveyard, 1);
+        run(&mut game, 3.3);
+        let (at, thrown_at, since) = (game.at[0], game.elapsed, game.now());
+        assert!(game.use_black(0, at, Use::Graveyard { heading: 0.0, far: 4.0 }));
+        let until = graveyard_until(thrown_at);
+        assert_eq!(until, (thrown_at + GHOUL_SECS).ceil() as u16);
+        // Its button counts from the throw, and stays with none left on
+        // it, its seconds over it, as a potion's does.
+        assert_eq!(game.outfits.kit(0).graveyard_until, until);
+        run(&mut game, 2.2);
+        let kit = game.outfits.kit(0);
+        assert_eq!((kit.held(Utility::Graveyard), kit.slot_of(Utility::Graveyard), kit.lasts_until(Utility::Graveyard)), (0, Some(0), until));
+        // Each of the four told its end, the throw's and the same for all:
+        // a minute after the release, by the game's clock, sent in what the
+        // room sees of it.
+        let theirs = game.units.owned(0, UnitKind::Ghoul);
+        assert_eq!(theirs.len(), GHOULS);
+        for &id in &theirs {
+            let ghoul = game.units.get(id).unwrap();
+            assert_eq!(ghoul.ends, ghouls_end(since));
+            assert_eq!(game.units.seen(ghoul).ends, Some(since + f64::from(GHOUL_SECS)));
+        }
+        // All four stand until just before the minute is up, and are gone
+        // together as it is, ended by nobody: the button with them.
+        let mut ends = Vec::new();
+        while game.elapsed < thrown_at + GHOUL_SECS - 2.0 * FRAME {
+            game.step(FRAME);
+            ends.extend(game.ended.iter().copied());
+        }
+        assert!(ends.is_empty(), "{ends:?}");
+        assert_eq!(game.units.owned(0, UnitKind::Ghoul).len(), GHOULS);
+        let lasts = game.units.get(theirs[0]).unwrap().lasts.unwrap();
+        assert!(lasts > 0.0 && lasts < 3.0 * FRAME, "{lasts} s left");
+        assert_eq!(game.outfits.kit(0).slot_of(Utility::Graveyard), Some(0));
+        for _ in 0..4 {
+            game.step(FRAME);
+            ends.extend(game.ended.iter().copied());
+        }
+        assert!(game.units.owned(0, UnitKind::Ghoul).is_empty());
+        assert_eq!(ends.len(), GHOULS);
+        assert!(ends.iter().all(|end| end.why == UnitEnd::Ended && end.by.is_none()), "{ends:?}");
+        let kit = game.outfits.kit(0);
+        assert_eq!((kit.graveyard_until, kit.slot_of(Utility::Graveyard)), (0, None), "the button gone as they go");
+    }
+
+    #[test]
+    fn killed_sooner_they_are_gone_sooner_the_button_counts_the_throw_that_goes_last_and_goes_with_the_last_of_them() {
+        if !GHOULS_GO {
+            return;
+        }
+        let mut game = quiet(ArenaMap::Town, &[]);
+        let (used, _) = thrown(&mut game, 0, 4.0);
+        assert!(used);
+        let first = game.outfits.kit(0).graveyard_until;
+        run(&mut game, 10.0);
+        // The second, ten seconds on: its time on the button, the later.
+        let at = game.at[0];
+        assert!(game.use_black(0, at, Use::Graveyard { heading: 0.0, far: 6.0 }));
+        let second = graveyard_until(game.elapsed);
+        assert!(second > first);
+        assert_eq!(game.outfits.kit(0).graveyard_until, second);
+        run(&mut game, 2.2);
+        let theirs = game.units.owned(0, UnitKind::Ghoul);
+        assert_eq!(theirs.len(), 2 * GHOULS);
+        // The second's four killed: the first's still count, theirs on
+        // the button now.
+        for &id in &theirs[GHOULS..] {
+            game.units.hurt(id, GHOUL_HEALTH, Some(1));
+        }
+        run(&mut game, 0.1);
+        assert_eq!(game.units.owned(0, UnitKind::Ghoul).len(), GHOULS);
+        assert_eq!(game.outfits.kit(0).graveyard_until, first);
+        assert_eq!(game.outfits.kit(0).slot_of(Utility::Graveyard), Some(0));
+        // Their thrower dies and comes back: the zombies stand on, and are
+        // counted again as they are alive, their buttons emptied meanwhile.
+        game.health[0] = 0.0;
+        game.die(0);
+        run(&mut game, 0.1);
+        assert_eq!((game.outfits.kit(0).graveyard_until, game.units.owned(0, UnitKind::Ghoul).len()), (0, GHOULS));
+        game.health[0] = 100.0;
+        run(&mut game, 0.1);
+        assert_eq!(game.outfits.kit(0).graveyard_until, first);
+        // The first's killed too: nothing counted.
+        game.outfits.kits[0] = game.outfits.kit(0).holding(Utility::Graveyard, 0);
+        for id in game.units.owned(0, UnitKind::Ghoul) {
+            game.units.hurt(id, GHOUL_HEALTH, Some(1));
+        }
+        run(&mut game, 0.1);
+        let kit = game.outfits.kit(0);
+        assert_eq!((kit.graveyard_until, kit.slot_of(Utility::Graveyard)), (0, None));
     }
 
     #[test]

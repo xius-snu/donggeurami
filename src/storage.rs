@@ -1502,7 +1502,7 @@ mod tests {
         let kinds = |has: &rules::Bag, food_only: bool| choosable(has, food_only).into_iter().map(|(thing, count)| (thing.kind, count)).collect::<Vec<_>>();
         assert_eq!(kinds(&has, true), [("hamburger", 2)]);
         let all = kinds(&has, false);
-        for kind in ["hamburger", "doll", rules::LAMP, rules::CAR] {
+        for kind in ["hamburger", "doll", rules::LAMP, rules::FIRST_CAR] {
             assert!(all.iter().any(|&(of, _)| of == kind), "{kind}: {all:?}");
         }
         // Nothing standing is offered: it is not in the bag.

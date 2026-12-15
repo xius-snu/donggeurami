@@ -163,6 +163,7 @@ mod tests {
             down: None,
             unseen: false,
             giant: true,
+            ends: None,
         };
         let body = (Transform::default(), seen, Wears::default(), Shove::default(), Health::of(130.0));
         app.world_mut().spawn(body).id()

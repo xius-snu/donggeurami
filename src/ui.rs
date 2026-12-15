@@ -340,6 +340,9 @@ pub(crate) struct BlackGraveyard {
 pub(crate) struct BlackKnight {
     pub name: String,
     pub card: String,
+    /// Its card's line since later on 2026-12-15, a Knight guarding your
+    /// anchor until it is killed (`knight::GUARDS`; mine, his to change).
+    pub guards: String,
     #[serde(deserialize_with = "colour")]
     pub picture: Color,
     pub named: String,
@@ -1692,8 +1695,9 @@ pub(crate) struct MeleeColours {
 
 /// Bridge Wars' own (`arena`, and `hud`'s layout there): your health bar,
 /// its fill, what shows behind it and its rim; the rim of an empty slot
-/// among the buttons bottom right, and the marks on the rim of one with
-/// something aimed on it (`hud::slot_tick`); a damage number; the names and the
+/// among the buttons bottom right, the marks on the rim of one with
+/// something aimed on it (`hud::slot_tick`, off since 2026-12-15) and the
+/// triangles outside it (`hud::aim_arrow`); a damage number; the names and the
 /// health bars over everyone else's head, a teammate's and an enemy's; the
 /// respawn anchors' bars, your team's and another's; the planks of the
 /// bridges (`bridge`), their tops and their sides; the minimap; the
@@ -1715,6 +1719,8 @@ pub(crate) struct ArenaColours {
     pub slot_rim: Color,
     #[serde(deserialize_with = "colour")]
     pub slot_tick: Color,
+    #[serde(deserialize_with = "colour")]
+    pub slot_arrow: Color,
     #[serde(deserialize_with = "colour")]
     pub damage: Color,
     #[serde(deserialize_with = "colour")]
@@ -1889,6 +1895,10 @@ pub(crate) struct ArenaColours {
     pub item_sapphire: Color,
     #[serde(deserialize_with = "colour")]
     pub item_amethyst: Color,
+    /// Your skulls' picture, beside their count and on the Black Market's
+    /// cards (since 2026-12-15).
+    #[serde(deserialize_with = "colour")]
+    pub item_skull: Color,
     #[serde(deserialize_with = "colour")]
     pub alert: Color,
     /// What is written over and under a sapphire or an amethyst generator
@@ -1947,6 +1957,7 @@ impl ArenaColours {
             roundtown_net::Item::Gold => self.item_gold,
             roundtown_net::Item::Sapphire => self.item_sapphire,
             roundtown_net::Item::Amethyst => self.item_amethyst,
+            roundtown_net::Item::Skull => self.item_skull,
         }
     }
 }
@@ -2813,6 +2824,13 @@ pub(crate) struct ArenaWords {
     pub gold: String,
     pub sapphire: String,
     pub amethyst: String,
+    /// What the Black Market is paid in (since 2026-12-15); what is
+    /// written beside your skulls as more come in (`{skulls}`); and what
+    /// is said across your screen the first time in a game you have a
+    /// whole one (`black::skulls`).
+    pub skull: String,
+    pub skulls_won: String,
+    pub skulls_hint: String,
     /// The lines that say what the timetable has just done, in the upper
     /// half of the screen: a generator's tier raised (`{item}`, and
     /// `{level}` as I, II or III), every anchor broken, and sudden death;
@@ -2838,6 +2856,10 @@ pub(crate) struct ArenaWords {
     /// Hajun's words, and to whoever it holds.
     pub snare_sprung: String,
     pub snared: String,
+    /// The line said across your screen as your Knight comes by your
+    /// anchor (since later on 2026-12-15, Hajun's words: "Knight spawned at
+    /// your anchor"; `arena::black::knight::spawned`).
+    pub knight_spawned: String,
     /// The line said when your team's anchor has been hit and still
     /// stands, no oftener than every few seconds (`arena`).
     pub anchor_attacked: String,
@@ -2854,6 +2876,7 @@ impl ArenaWords {
             roundtown_net::Item::Gold => &self.gold,
             roundtown_net::Item::Sapphire => &self.sapphire,
             roundtown_net::Item::Amethyst => &self.amethyst,
+            roundtown_net::Item::Skull => &self.skull,
         }
     }
 }

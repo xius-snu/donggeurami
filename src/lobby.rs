@@ -170,8 +170,9 @@ impl Lobby {
     }
 }
 
-/// What every player starts with.
-pub(crate) const STARTING_BALANCE: u32 = 1000;
+/// What every player starts with: 3,000 since 2026-12-15 (Hajun's), as an
+/// account does online (`roundtown_net::rules::STARTING_BALANCE`).
+pub(crate) const STARTING_BALANCE: u32 = roundtown_net::rules::STARTING_BALANCE;
 
 /// What a player has to spend. Everyone starts on `STARTING_BALANCE`, and for
 /// now only House Builder changes it: its entry fee takes from it, and its

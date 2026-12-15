@@ -679,6 +679,18 @@ impl Grid {
         self.nearest(at, within, |index| self.clear_index(index)).map(|index| self.centre(index))
     }
 
+    /// How far `at` is from the land `region`, in metres, if no further
+    /// than `within`: nothing on it, and otherwise to the middle of the
+    /// nearest square of it (since 2026-12-15: how far onto a bridge off
+    /// its island a Knight that guards it goes,
+    /// `bridge_wars::black::walkers::Post`).
+    pub fn off_region(&self, at: Vec2, region: Region, within: f32) -> Option<f32> {
+        if self.region(at) == Some(region) {
+            return Some(0.0);
+        }
+        self.nearest(at, within, |index| region_of(self.flags[index]) == Some(region)).map(|index| self.centre(index).distance(at))
+    }
+
     /// The straight bridge from the land `from` to the land `to`, on the
     /// line between their middles moved `aside` to its right: from just
     /// inside the one's shore to just inside the other's ([`SPAN_INSET`]).

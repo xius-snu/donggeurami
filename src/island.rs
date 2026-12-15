@@ -494,6 +494,7 @@ pub(crate) fn spawn_island(
 #[allow(clippy::type_complexity)]
 pub(crate) fn show_where_i_am(
     me: Query<(&Venue, Option<&crate::Team>), With<Player>>,
+    town: Option<Res<crate::clock::TownClock>>,
     mut things: Query<
         (
             &Venue,
@@ -503,20 +504,25 @@ pub(crate) fn show_where_i_am(
             Option<&crate::Team>,
             Has<Scenery>,
             (Has<crate::drive::InCar>, Has<crate::passenger::Aboard>),
+            Option<&roundtown_net::UnitSeen>,
         ),
         Without<Player>,
     >,
 ) {
     let (here, mine) = me.single().map_or((None, None), |(venue, team)| (Some(*venue), team));
     let borrowed = here.map(scenery).filter(|seen| Some(*seen) != here);
-    for (venue, mut visibility, dead, wears, team, setting, (driving, riding)) in &mut things {
+    let now = town.map(|town| town.now());
+    for (venue, mut visibility, dead, wears, team, setting, (driving, riding), unit) in &mut things {
         let in_car = driving || riding;
         // Nor anyone who has drunk Bridge Wars' invisibility potion, but
         // one of your own team, whom you see see-through (`gear`); nor
         // anyone in their own car, which is drawn where they are (`drive`).
         let unseen = wears.is_some_and(|wears| wears.unseen) && !(mine.is_some() && team == mine) || in_car;
         let on_it = Some(*venue) == here || (setting && Some(*venue) == borrowed);
-        visibility.set_if_neq(if on_it && !dead && !unseen {
+        // Nor a Graveyard's zombie in the moments of its flicker as it is
+        // about to go (since 2026-12-15, `black::graveyard::drawn`).
+        let flickered = unit.zip(now).is_some_and(|(unit, now)| !crate::black::graveyard::drawn(unit, now));
+        visibility.set_if_neq(if on_it && !dead && !unseen && !flickered {
             Visibility::Inherited
         } else {
             Visibility::Hidden

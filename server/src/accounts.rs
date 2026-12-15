@@ -571,8 +571,10 @@ pub(crate) struct Record {
     pub tag: Option<u16>,
     /// What it has earned toward its level.
     pub xp: u32,
-    /// Its gems, and its bag as it is kept (`bag::Kept`): none until it
-    /// first changes, and then what everyone begins with.
+    /// Its gems, and its bag as it is kept (`bag::Kept`): since 2026-12-15
+    /// what it began with as it is made; none, of an account made before
+    /// that has not changed it since, which has what everyone began with
+    /// then (`bag::read`).
     pub gems: u32,
     pub bag: Option<String>,
 }
@@ -587,7 +589,7 @@ impl Record {
             tag: None,
             xp: 0,
             gems: roundtown_net::bag::GEMS,
-            bag: None,
+            bag: Some(crate::bag::kept(&roundtown_net::bag::Bag::new(), &roundtown_net::bag::Paints::default())),
         }
     }
 }

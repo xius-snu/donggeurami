@@ -32,7 +32,7 @@ impl Seeing {
     fn new(purse: Purse) -> Self {
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
-        let mut purses = [[0u16; 4]; ARENA_SEATS];
+        let mut purses = [[0u16; 5]; ARENA_SEATS];
         purses[SEAT] = purse;
         Self {
             nav: island(),
@@ -90,8 +90,8 @@ fn keen_after(seed: u64, who: &str, purse: Purse, ware: Ware, foe: f32, offers: 
 /// spent as before, the urge being none.
 #[test]
 fn a_windfall_is_spent_before_long_and_not_at_once_by_everyone() {
-    let ones = [0, 0, 3, 0];
-    let lots = [0, 0, 14, 0];
+    let ones = [0, 0, 3, 0, 0];
+    let lots = [0, 0, 14, 0, 0];
     let few: Vec<f32> = (0..40).filter_map(|seed| keen_after(seed, EVERY[seed as usize % 16], ones, Ware::Forge, f32::INFINITY, &[], 120.0)).collect();
     let many: Vec<f32> = (0..40).filter_map(|seed| keen_after(seed, EVERY[seed as usize % 16], lots, Ware::Forge, f32::INFINITY, &[], 120.0)).collect();
     assert_eq!(few.len(), 40, "some never went to buy: {few:?}");
@@ -101,14 +101,14 @@ fn a_windfall_is_spent_before_long_and_not_at_once_by_everyone() {
     let mean = |times: &[f32]| times.iter().sum::<f32>() / times.len().max(1) as f32;
     assert!(mean(&many) < 0.7 * mean(&few), "no sooner with more: {} against {}", mean(&many), mean(&few));
     // The same of amethyst for the Aura Sword.
-    assert!((0..20).all(|seed| keen_after(seed, "ESTP", [0, 0, 0, 5], Ware::Sword(3), f32::INFINITY, &[], 120.0).is_some()));
+    assert!((0..20).all(|seed| keen_after(seed, "ESTP", [0, 0, 0, 5, 0], Ware::Sword(3), f32::INFINITY, &[], 120.0).is_some()));
     // In a fight, a quarter of the urge: never as keen as that.
     assert!((0..20).all(|seed| keen_after(seed, "ESTP", lots, Ware::Forge, 5.0, &[], 120.0).is_none()));
     // Its island to see to: nothing.
     let defend = [(0.88, Goal::Defend)];
     assert!((0..20).all(|seed| keen_after(seed, "ESTP", lots, Ware::Forge, f32::INFINITY, &defend, 120.0).is_none()));
     // Silver for a sword: no urge.
-    assert!((0..10).all(|seed| keen_after(seed, "ESTP", [40, 0, 0, 0], Ware::Sword(1), f32::INFINITY, &[], 60.0).is_none()));
+    assert!((0..10).all(|seed| keen_after(seed, "ESTP", [40, 0, 0, 0, 0], Ware::Sword(1), f32::INFINITY, &[], 60.0).is_none()));
     // And scored never over what is more pressing.
     assert_eq!(Squad::spend_score(0.72, 0.3, true, &[]), 0.87);
     assert_eq!(Squad::spend_score(0.55, 0.0, false, &[]), 0.55);
@@ -157,8 +157,8 @@ fn a_bot_buys_one_thing_after_another_at_the_stand_it_stands_at() {
     for seed in 0..16 {
         let who = EVERY[seed as usize % 16];
         let mut rig = Rig::new(Nav::arena(ArenaMap::Town), seed, who, stand, 200.0);
-        let mut purses = [[0u16; 4]; ARENA_SEATS];
-        purses[SEAT] = [40, 8, 12, 8];
+        let mut purses = [[0u16; 5]; ARENA_SEATS];
+        purses[SEAT] = [40, 8, 12, 8, 0];
         let mut seen = vec![Seen::default(); ARENA_SEATS];
         let mut bought = 0;
         for _ in 0..(20.0 / Rig::FRAME) as usize {
@@ -210,7 +210,7 @@ fn a_bot_buys_one_thing_after_another_at_the_stand_it_stands_at() {
 /// and no more of anything than it keeps and one over.
 #[test]
 fn nothing_useless_is_bought_only_to_empty_a_purse() {
-    let rich: Purse = [400, 200, 60, 60];
+    let rich: Purse = [400, 200, 60, 60, 0];
     let team = Upgrades::default();
     for who in EVERY {
         let persona = persona(who);

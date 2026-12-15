@@ -17,6 +17,7 @@
 //! each test says how many must, and that they do not all do it alike.
 
 use roundtown_net::bridge_wars::Down;
+use roundtown_net::bridge_wars::black::knight::GUARDS;
 use roundtown_net::bridge_wars::units::UnitKind;
 
 use super::*;
@@ -182,10 +183,16 @@ fn a_bot_calls_its_knight_with_another_team_at_its_anchor_and_never_a_second() {
             let Some(took) = took else {
                 continue;
             };
-            // It stands by it, its own, and the one it held is spent.
+            // It stands by it, its own, and the one it held is spent (a
+            // Knight that guards, since later on 2026-12-15: by its anchor).
             let knight = game.units.owned(BOT, UnitKind::Knight)[0];
             let unit = *game.units.get(knight).expect("just seen");
-            assert!(unit.at().distance(game.at[BOT]) < 4.0, "{map:?} seed {seed}: the Knight comes beside it");
+            if GUARDS {
+                let anchor = game.layout().anchors[TEAM];
+                assert!(unit.at().xz().distance(anchor) < 3.5, "{map:?} seed {seed}: the Knight comes by its anchor");
+            } else {
+                assert!(unit.at().distance(game.at[BOT]) < 4.0, "{map:?} seed {seed}: the Knight comes beside it");
+            }
             assert_eq!(game.outfits.kit(BOT).held(Utility::Knight), 0);
             assert!(game.outfits.kit(BOT).knighted(game.elapsed));
             called.push(took);
@@ -201,7 +208,11 @@ fn a_bot_calls_its_knight_with_another_team_at_its_anchor_and_never_a_second() {
         }
         println!("{map:?}: a Knight called after {called:.1?} s");
         assert!(called.len() >= 7, "{map:?}: {called:?}");
-        assert!(spread(&called, SEEDS.count(), 0.8), "{map:?}: all alike, {called:?}");
+        // (A Knight that guards, since later on 2026-12-15, is pressed the
+        // soonest of all with someone on the island, three times a second,
+        // a third of a second on average: spread over half a second.)
+        let apart = if GUARDS { 0.5 } else { 0.8 };
+        assert!(spread(&called, SEEDS.count(), apart), "{map:?}: all alike, {called:?}");
     }
 }
 
@@ -357,9 +368,21 @@ fn a_real_knight_and_real_zombies_are_struck_by_some_bots_and_run_from_by_others
         let (mut struck, mut broke, mut ran) = (0, 0, 0);
         for seed in 1..=16 {
             let (mut game, mut stands) = alone(seed, ArenaMap::Town);
-            let bot = by_anchor(&game, 3.0, 6.0);
+            // (A Knight that guards, since later on 2026-12-15, comes by its
+            // owner's anchor: the bot is on their island, by it, a raider.)
+            let (bot, foe) = if kind == UnitKind::Knight && GUARDS {
+                let layout = game.layout();
+                let anchor = layout.anchors[FOE % ARENA_TEAMS];
+                let out = (layout.islands[FOE % ARENA_TEAMS] - anchor).normalize();
+                let spot = |along: f32, aside: f32| {
+                    let at = anchor + out * along + out.perp() * aside;
+                    Vec3::new(at.x, game.nav.ground(at).expect("their island"), at.y)
+                };
+                (spot(3.0, 6.0), spot(3.0, -2.0))
+            } else {
+                (by_anchor(&game, 3.0, 6.0), by_anchor(&game, 3.0, -2.0))
+            };
             put_bot(&mut game, bot);
-            let foe = by_anchor(&game, 3.0, -2.0);
             put(&mut game, &mut stands, FOE, foe);
             game.yaw[FOE] = toward(foe, bot);
             if kind == UnitKind::Knight {

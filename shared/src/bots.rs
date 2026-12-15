@@ -2968,7 +2968,7 @@ impl Bot {
             barred: None,
             tries: 0,
             browsing: None,
-            wants: [0; 4],
+            wants: [0; 5],
             urgency: 0,
             speed: 0.0,
             rest_until: 0.0,
@@ -3378,10 +3378,10 @@ pub struct View<'a> {
     /// 2026-12-12, [`crate::bridge_wars::Sentries::placed`]): always seen
     /// by everyone (Hajun: "it should always be visible").
     pub sentries: &'a [Placed],
-    /// The four things the Black Market sells this game (since
-    /// 2026-12-13, [`crate::bridge_wars::black::stock`]), none with no
-    /// stall: what a bot may buy there, of what it would carry
-    /// (`black::wish`).
+    /// What the Black Market sells this game (since 2026-12-13,
+    /// [`crate::bridge_wars::black::stock`]: four things until 2026-12-15,
+    /// all eight since), none with no stall: what a bot may buy there, of
+    /// what it would carry (`black::wish`).
     pub stock: Option<crate::bridge_wars::black::Stock>,
     /// Every unit of the game, whoever's (since 2026-12-13,
     /// [`crate::bridge_wars::units::Units::all`]): knights, Graveyard's
@@ -3847,7 +3847,7 @@ impl Squad {
         if let Some(vigil) = &mut bot.vigil {
             vigil.stand = None;
         }
-        bot.wants = [0; 4];
+        bot.wants = [0; 5];
         // Dead on a raid, it stays home a while once it stands again; and a
         // rush it was on, or setting out on, is over.
         if matches!(bot.goal, Goal::Raid(_)) {
@@ -6348,7 +6348,8 @@ impl Squad {
         }
         // What it would take from a pad: the price of the first few
         // things on its list, less what it holds.
-        let mut wants = [0u16; 4];
+        // (Skulls too since 2026-12-15, which no pad gives: a purse's five.)
+        let mut wants = Purse::default();
         for &ware in list.iter().take(3) {
             if let Some((item, cost)) = price(ware, &kit, &upgrades) {
                 wants[item.index()] = wants[item.index()].saturating_add(cost);
@@ -6899,16 +6900,16 @@ impl Squad {
         bot.wants = match best {
             // (At another island's pad, cut off from its own: what it is
             // saving for, and silver for planks at the least.)
-            Goal::Fetch(_, Item::Silver) => [wants[0].max(8u16.saturating_sub(purse[0])), wants[1], 0, 0],
+            Goal::Fetch(_, Item::Silver) => [wants[0].max(8u16.saturating_sub(purse[0])), wants[1], 0, 0, 0],
             Goal::Fetch(_, item) => {
-                let mut all = [0; 4];
+                let mut all = [0; 5];
                 all[item.index()] = 9;
                 all
             }
-            Goal::Raid(_) => [20u16.saturating_sub(purse[0]), 7u16.saturating_sub(purse[1]), 0, 0],
+            Goal::Raid(_) => [20u16.saturating_sub(purse[0]), 7u16.saturating_sub(purse[1]), 0, 0, 0],
             // Out looking about: whatever sapphire or amethyst lies where
             // it comes by.
-            Goal::Scout(_) => [0, 0, 9, 9],
+            Goal::Scout(_) => [0, 0, 9, 9, 0],
             _ => wants,
         };
         // Over a fright: the next one finds it a little braver, or less.
@@ -8465,6 +8466,14 @@ impl Squad {
         // stays over them and finishes them, or leaves them be
         // ([`Squad::mind_downed`]).
         let lying = view.seats[foe].flat;
+        // And whether a blow knocks them nowhere where they lie: run over
+        // or slammed. Asleep, the blow that wakes them knocks them as
+        // anyone (since 2026-12-15, Hajun's: "someone hit by sleep dart
+        // should be able to be knocked back, groundslam is ok.";
+        // `Down::knocked`): it goes up to them as to anyone lying, but to
+        // where its punch throws them off the land if there is such a
+        // place, and on the run if it would ([`Squad::spot`]).
+        let pinned = lying && !(view.seats[foe].asleep && crate::bridge_wars::Down::Asleep.knocked());
         if lying {
             if self.mind_downed(bot, view, foe) {
                 return Vec2::ZERO;
@@ -8495,12 +8504,12 @@ impl Squad {
                 // Not to the beat: a little sooner, a little later; the
                 // best of them nearly to it. Someone lying flat it hits
                 // as fast as a blow takes, as it does an anchor.
-                let (soonest, latest) = if lying {
+                let (soonest, latest) = if pinned {
                     skill.anchor_every
                 } else {
                     (every * (0.75 + 0.2 * pvp + 0.05 * craft), every * (1.3 - 0.24 * pvp - 0.06 * craft))
                 };
-                let floor = if lying { HURT_TIME + 0.02 } else { HURT_TIME * craft };
+                let floor = if pinned { HURT_TIME + 0.02 } else { HURT_TIME * craft };
                 bot.punch_at = now + self.dice.around(soonest, latest.max(soonest)).max(floor);
                 bot.windup = self.dice.around(windup * 0.5, windup * 1.6);
                 order.punch = Some(foe);
@@ -8555,7 +8564,7 @@ impl Squad {
             duel.stance = Stance::Press;
             duel.spot = None;
         }
-        if struck && lying {
+        if struck && pinned {
             // Over them, blow after blow: no stepping back between, a blow
             // knocking nobody lying flat (since later on 2026-11-30; until
             // then it stepped back out of their reach after each blow and
@@ -8709,8 +8718,9 @@ impl Squad {
             },
             // Someone lying flat: within reach of them, and there; no spot
             // round them to knock them off anything from, a blow knocking
-            // nobody lying flat (since later on 2026-11-30).
-            Stance::Press if lying => {
+            // nobody lying flat (since later on 2026-11-30). (Asleep, a
+            // spot, since 2026-12-15: below.)
+            Stance::Press if pinned => {
                 duel.spot = None;
                 if away <= REACH * PRESS_IN { Vec2::ZERO } else { toward(self, bot, aim, pace) }
             }
@@ -8753,7 +8763,7 @@ impl Squad {
         // off its land after them, nor while it backs off a step.
         let due = now >= bot.punch_at - 0.15 && away <= REACH + BODY + 1.2;
         let backing = now < duel.back_until && !duel.lunge;
-        if duel.charge && due && !backing && !lying && !(me_out && foe_out) && duel.stance != Stance::Wait {
+        if duel.charge && due && !backing && !pinned && !(me_out && foe_out) && duel.stance != Stance::Wait {
             walk = off.normalize_or_zero() * pace;
         }
         // Off the bridge and past them: on the land, it fights on as it
@@ -10069,7 +10079,7 @@ mod tests {
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
         let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
-        let purses = [[0u16; 4]; ARENA_SEATS];
+        let purses = [[0u16; 5]; ARENA_SEATS];
         let mut seen = vec![Seen::default(); ARENA_SEATS];
         seen[0] = Seen {
             at: Vec3::new(waits_at.x, 0.25, waits_at.y),
@@ -10331,22 +10341,22 @@ mod tests {
             shopping(&plain, &healing, role, false, elapsed, purse, kit, &team, short, false, false, true, crate::UTILITY_SLOTS)
         };
         // Short of 44 m of bridge: two buys of it before anything.
-        assert_eq!(&list(Role::Runner, 10.0, &[8, 0, 0, 0], &kit, 44.6)[..2], &[Ware::Bridge, Ware::Bridge]);
+        assert_eq!(&list(Role::Runner, 10.0, &[8, 0, 0, 0, 0], &kit, 44.6)[..2], &[Ware::Bridge, Ware::Bridge]);
         // The keeper: a basic sword, and a shield.
-        assert_eq!(list(Role::Keeper, 10.0, &[10, 1, 0, 0], &kit, 0.0), vec![Ware::Sword(1), Ware::Shield(1)]);
+        assert_eq!(list(Role::Keeper, 10.0, &[10, 1, 0, 0, 0], &kit, 0.0), vec![Ware::Sword(1), Ware::Shield(1)]);
         // The runner waits for the silver sword's gold, early on.
-        assert!(list(Role::Runner, 10.0, &[10, 1, 0, 0], &kit, 0.0).is_empty());
-        assert_eq!(list(Role::Runner, 60.0, &[10, 5, 0, 0], &kit, 0.0)[0], Ware::Sword(2));
+        assert!(list(Role::Runner, 10.0, &[10, 1, 0, 0, 0], &kit, 0.0).is_empty());
+        assert_eq!(list(Role::Runner, 60.0, &[10, 5, 0, 0, 0], &kit, 0.0)[0], Ware::Sword(2));
         // Sapphire goes on the team, the heal pool first.
         let armed = Kit { sword: 2, shield: 1, ..kit };
-        let bought = list(Role::Runner, 200.0, &[0, 0, 3, 0], &armed, 0.0);
+        let bought = list(Role::Runner, 200.0, &[0, 0, 3, 0, 0], &armed, 0.0);
         assert_eq!(&bought[..2], &[Ware::HealPool, Ware::Forge]);
         // With a sword, a healing potion for the second button.
         assert!(bought.contains(&Ware::Utility(Utility::Healing)) && bought.contains(&Ware::Shield(2)));
 
         // Who it is moves things up and down. The daredevil has its
         // fireball before its sword; the sentinel, by the book, its sword.
-        let silver: Purse = [60, 0, 0, 0];
+        let silver: Purse = [60, 0, 0, 0, 0];
         let fireballs = [(Utility::Fireball, 3)];
         let daring = shopping(persona("ESTP"), &fireballs, Role::Runner, false, 60.0, &silver, &kit, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
         assert_eq!(daring[0], Ware::Utility(Utility::Fireball), "{daring:?}");
@@ -10355,7 +10365,7 @@ mod tests {
         assert!(!steady.contains(&Ware::Utility(Utility::Fireball)), "not before it is armed, and late: {steady:?}");
         // The defender spends its team's sapphire on defences, the
         // commander on swords.
-        let sapphire: Purse = [0, 0, 9, 0];
+        let sapphire: Purse = [0, 0, 9, 0, 0];
         let safe = shopping(persona("ISFJ"), &healing, Role::Keeper, false, 200.0, &sapphire, &armed, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
         assert_eq!(&safe[..3], &[Ware::HealPool, Ware::AnchorLaser, Ware::BetterShields], "{safe:?}");
         // (Fortify Anchor not sold since 2026-12-11: nobody buys it.)
@@ -10368,11 +10378,11 @@ mod tests {
         // The troll has an invisibility potion as soon as it has the
         // amethyst for it, before the best of swords; a keeper who
         // fancies one, with nobody to fetch amethyst, a healing potion.
-        let amethyst: Purse = [0, 0, 0, 4];
+        let amethyst: Purse = [0, 0, 0, 4, 0];
         let unseen = [(Utility::Invisibility, 1)];
         let sly = shopping(persona("ESFP"), &unseen, Role::Runner, false, 200.0, &amethyst, &armed, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
         assert_eq!(sly[0], Ware::Utility(Utility::Invisibility), "{sly:?}");
-        let home = shopping(persona("ESFP"), &unseen, Role::Keeper, false, 200.0, &[0, 9, 0, 0], &armed, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
+        let home = shopping(persona("ESFP"), &unseen, Role::Keeper, false, 200.0, &[0, 9, 0, 0, 0], &armed, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
         assert!(home.contains(&Ware::Utility(Utility::Healing)) && !home.contains(&Ware::Utility(Utility::Invisibility)));
         // Sixteen of them, each by its own name, and none with odds of
         // nothing at all.
@@ -10505,7 +10515,7 @@ mod tests {
         };
         let plain = plain();
         let carried = [(Utility::Fireball, 2), (Utility::Healing, 1), (Utility::Speed, 1), (Utility::Builder, 1)];
-        let rich: Purse = [200, 20, 0, 5];
+        let rich: Purse = [200, 20, 0, 5, 0];
         let buy = |kit: &Kit, purse: &Purse, short: f32, laying: bool| {
             shopping(&plain, &carried, Role::Runner, false, 400.0, purse, kit, &team, short, laying, false, true, crate::UTILITY_SLOTS)
         };
@@ -10533,7 +10543,7 @@ mod tests {
         let short = buy(&armed, &rich, 44.6, false);
         assert_eq!(short[0], Ware::Utility(Utility::Builder), "{short:?}");
         assert!(!short.contains(&Ware::Bridge), "{short:?}");
-        assert_eq!(&buy(&armed, &[200, 20, 0, 0], 44.6, false)[..2], &[Ware::Bridge, Ware::Bridge]);
+        assert_eq!(&buy(&armed, &[200, 20, 0, 0, 0], 44.6, false)[..2], &[Ware::Bridge, Ware::Bridge]);
         assert_eq!(buy(&armed, &rich, 20.0, true)[0], Ware::Bridge);
         assert_eq!(buy(&armed.holding(Utility::Builder, 1), &rich, 44.6, false)[0], Ware::Bridge);
         // One that carries none buys the metres, whatever amethyst it has.
@@ -10541,7 +10551,7 @@ mod tests {
         assert_eq!(&none[..2], &[Ware::Bridge, Ware::Bridge]);
         // A keeper with nobody to fetch it amethyst makes do with healing
         // potions in place of what amethyst buys, once.
-        let home = shopping(&plain, &carried, Role::Keeper, false, 400.0, &[200, 20, 0, 0], &armed, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
+        let home = shopping(&plain, &carried, Role::Keeper, false, 400.0, &[200, 20, 0, 0, 0], &armed, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
         assert_eq!(things(&home), vec![Utility::Fireball, Utility::Healing]);
         // With a bridge worth a builder to be had, one that carries them
         // buys one in its turn among the rest; with one in hand, with no
@@ -10551,7 +10561,7 @@ mod tests {
         };
         assert_eq!(spare(&armed, &rich, &carried), vec![Utility::Fireball, Utility::Builder, Utility::Healing, Utility::Speed]);
         assert!(!spare(&armed.holding(Utility::Builder, 1), &rich, &carried).contains(&Utility::Builder));
-        assert!(!spare(&armed, &[200, 20, 0, 0], &carried).contains(&Utility::Builder));
+        assert!(!spare(&armed, &[200, 20, 0, 0, 0], &carried).contains(&Utility::Builder));
         assert!(!spare(&armed, &rich, &[(Utility::Healing, 1)]).contains(&Utility::Builder));
     }
 
@@ -10581,7 +10591,7 @@ mod tests {
             outfits
         };
         let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
-        let purses = [[0u16; 4]; ARENA_SEATS];
+        let purses = [[0u16; 5]; ARENA_SEATS];
         let mut seen = vec![Seen::default(); ARENA_SEATS];
         for (seat, one) in seen.iter_mut().enumerate() {
             *one = Seen {
@@ -10672,7 +10682,7 @@ mod tests {
         mut each: impl FnMut(f32, &Order, &Nav, &Bot) -> bool,
     ) {
         let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
-        let purses = [[0u16; 4]; ARENA_SEATS];
+        let purses = [[0u16; 5]; ARENA_SEATS];
         let mut seen = vec![Seen::default(); ARENA_SEATS];
         if let Some(at) = foe {
             seen[0] = Seen {
@@ -10992,7 +11002,7 @@ mod tests {
             if let Some(clock) = self.clock.as_mut() {
                 *clock += f64::from(Self::FRAME);
             }
-            let purses = [[0u16; 4]; ARENA_SEATS];
+            let purses = [[0u16; 5]; ARENA_SEATS];
             let order = {
                 let view = View {
                     elapsed: self.now,
@@ -11073,7 +11083,7 @@ mod tests {
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
         let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
-        let purses = [[0u16; 4]; ARENA_SEATS];
+        let purses = [[0u16; 5]; ARENA_SEATS];
         let seats = vec![Seen::default(); ARENA_SEATS];
         let looks = |squad: &mut Squad, bot: &mut Bot, snares: &[Laid]| {
             let view = View {
@@ -11212,7 +11222,7 @@ mod tests {
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
         let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
-        let purses = [[0u16; 4]; ARENA_SEATS];
+        let purses = [[0u16; 5]; ARENA_SEATS];
         let snares = [
             snare_of_theirs(1, Vec3::new(-1.0, 0.25, 0.5), Flying),
             snare_of_theirs(3, Vec3::new(-3.0, 0.25, -1.5), Arming),
@@ -11884,7 +11894,7 @@ mod tests {
             bot.path_cuts = nav.cuts;
             bot.progress = (corner, rig.now);
             let seen = vec![Seen::default(); ARENA_SEATS];
-            let purses = [[0u16; 4]; ARENA_SEATS];
+            let purses = [[0u16; 5]; ARENA_SEATS];
             let (mut arrived, mut furthest_back) = (None, 0.0f32);
             for frame in 0..(8.0 / Rig::FRAME) as usize {
                 rig.now += Rig::FRAME;
@@ -11936,8 +11946,8 @@ mod tests {
         let mut waits = Vec::new();
         for seed in 0..10 {
             let mut rig = Rig::new(Nav::arena(ArenaMap::Town), seed, "ESTJ", stand, 30.0);
-            let mut purses = [[0u16; 4]; ARENA_SEATS];
-            purses[seat] = [40, 20, 0, 0];
+            let mut purses = [[0u16; 5]; ARENA_SEATS];
+            purses[seat] = [40, 20, 0, 0, 0];
             let mut seen = vec![Seen::default(); ARENA_SEATS];
             let (mut arrived, mut bought) = (rig.now, 0);
             for _ in 0..(20.0 / Rig::FRAME) as usize {
@@ -12020,7 +12030,7 @@ mod tests {
             // ago: setting out is not getting nowhere.)
             assert_eq!(bot.progress.1, 0.0);
             let seen = vec![Seen::default(); ARENA_SEATS];
-            let purses = [[0u16; 4]; ARENA_SEATS];
+            let purses = [[0u16; 5]; ARENA_SEATS];
             let (mut arrived, mut slowest) = (None, f32::MAX);
             let mut was = from;
             for frame in 0..(6.0 / Rig::FRAME) as usize {
@@ -12401,7 +12411,7 @@ mod tests {
             outfits
         };
         let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
-        let purses = [[0u16; 4]; ARENA_SEATS];
+        let purses = [[0u16; 5]; ARENA_SEATS];
         // How often one of team 1's, stepping onto team 0's island, is
         // there for their anchor, for whoever is home, and for their pad.
         let shares = |name: &str, anchors: [f32; ARENA_TEAMS], home: bool, now: f32, taken: bool| {
@@ -12612,7 +12622,7 @@ mod tests {
             outfits
         };
         let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
-        let purses = [[0u16; 4]; ARENA_SEATS];
+        let purses = [[0u16; 5]; ARENA_SEATS];
         let seen = everyone_at_home();
         // What the one of team 0's that goes out settles on, thinking of
         // it now and then from four minutes in to ten.
@@ -12699,7 +12709,7 @@ mod tests {
             ..Kit::default()
         };
         let healing = [(Utility::Healing, 1)];
-        let sapphire: Purse = [0, 0, 9, 0];
+        let sapphire: Purse = [0, 0, 9, 0, 0];
         let buys = |name: &str, team: &Upgrades| shopping(persona(name), &healing, Role::Runner, false, 200.0, &sapphire, &armed, team, 0.0, false, false, true, crate::UTILITY_SLOTS);
         // One given to bridges has its team's building quickened before
         // anything else sapphire buys; one that is not, after all of it.
@@ -12720,8 +12730,8 @@ mod tests {
         // makes do with a healing potion, as for anything amethyst buys.
         let leaps = [(Utility::Leap, 1)];
         let carried = |role, purse: &Purse| shopping(persona("ENFP"), &leaps, role, false, 200.0, purse, &armed, &team, 0.0, false, false, true, crate::UTILITY_SLOTS);
-        assert!(carried(Role::Runner, &[0, 0, 0, 1]).contains(&Ware::Utility(Utility::Leap)));
-        let kept = carried(Role::Keeper, &[0, 9, 0, 0]);
+        assert!(carried(Role::Runner, &[0, 0, 0, 1, 0]).contains(&Ware::Utility(Utility::Leap)));
+        let kept = carried(Role::Keeper, &[0, 9, 0, 0, 0]);
         assert!(kept.contains(&Ware::Utility(Utility::Healing)) && !kept.contains(&Ware::Utility(Utility::Leap)), "{kept:?}");
     }
 
@@ -12851,7 +12861,7 @@ mod tests {
         // 18; Hajun: "dont use it on tiny bridges".)
         let (nav, span) = blasts::bridged_apart(56.0, Region::Team(1), Region::Middle);
         let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
-        let purses = [[0u16; 4]; ARENA_SEATS];
+        let purses = [[0u16; 5]; ARENA_SEATS];
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
         let standing = |at: Vec2, person: bool| Seen {
@@ -12970,7 +12980,7 @@ mod tests {
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
         let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
-        let mut purses = [[0u16; 4]; ARENA_SEATS];
+        let mut purses = [[0u16; 5]; ARENA_SEATS];
         purses[seat][Item::Silver.index()] = silver;
         // Everyone else at home, but the two whose island it is on: down,
         // and not standing again while this lasts.
@@ -13119,7 +13129,7 @@ mod tests {
             let mut outfits = Outfits::default();
             outfits.seat(ARENA_SEATS);
             let mint = Mint::new(ArenaMap::Mars, 0.0, &mut || 0.5);
-            let purses = [[0u16; 4]; ARENA_SEATS];
+            let purses = [[0u16; 5]; ARENA_SEATS];
             let mut seen: Vec<Seen> = (0..ARENA_SEATS)
                 .map(|other| {
                     let home = Layout::MARS.islands[other % ARENA_TEAMS];
@@ -13208,7 +13218,7 @@ mod tests {
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
         let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
-        let purses = [[0u16; 4]; ARENA_SEATS];
+        let purses = [[0u16; 5]; ARENA_SEATS];
         let mut seen: Vec<Seen> = (0..ARENA_SEATS)
             .map(|other| {
                 let home = Layout::TOWN.islands[other % ARENA_TEAMS];
@@ -13407,7 +13417,7 @@ mod tests {
             bot.path_cuts = nav.cuts;
             bot.progress = (edge, rig.now);
             let seen = vec![Seen::default(); ARENA_SEATS];
-            let purses = [[0u16; 4]; ARENA_SEATS];
+            let purses = [[0u16; 5]; ARENA_SEATS];
             let mut arrived = None;
             for _ in 0..(6.0 / Rig::FRAME) as usize {
                 rig.now += Rig::FRAME;
@@ -13451,7 +13461,7 @@ mod tests {
         // staying, as a game drops them.
         let spill = |rig: &mut Rig, at: Vec2, seed: u64| {
             let mut dice = Dice::new(seed + 1);
-            let mut held: Purse = [0, 0, 5, 2];
+            let mut held: Purse = [0, 0, 5, 2, 0];
             let nav = &rig.nav;
             let ground = |at: Vec2| nav.stays_at(at).then(|| nav.ground(at)).flatten();
             let dropped = rig

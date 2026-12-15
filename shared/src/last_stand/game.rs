@@ -514,7 +514,7 @@ impl Game {
     /// things, whatever they held.
     pub fn fill_purses(&mut self, count: u16) {
         for purse in &mut self.purses {
-            *purse = [count; 4];
+            *purse = [count; 5];
         }
     }
 

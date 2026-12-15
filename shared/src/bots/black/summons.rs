@@ -42,13 +42,21 @@
 //! the potion's wait, which a blow spills; and, mine, out of a trap, away
 //! hurt, and off somewhere with no way home ([`LIFELINE_CASES`]). The
 //! Life Grip's own cases stay behind that switch.
+//!
+//! **Since later on 2026-12-15 the Knight guards its owner's anchor**
+//! (Hajun: "how would u make it so knight just defends anchor ... i guess u
+//! need to update how the ai uses this item"; `bridge_wars::black::knight::
+//! GUARDS`): wherever it is pressed it comes by the anchor, so a bot presses
+//! it for what its island wants ([`Squad::guard_knight`], [`GUARD_CASES`]),
+//! his cases for the follower that it was being for a Knight that is no
+//! more; and a Knight of its own out is no reason to look for a fight.
 
 #[allow(unused_imports)]
 use super::super::*;
 #[allow(unused_imports)]
 use super::*;
 
-use crate::bridge_wars::black::knight::KNIGHT_SECS;
+use crate::bridge_wars::black::knight::{GUARDS, KNIGHT_SECS};
 
 /// Which of the four a use is of, for [`State::last`] and [`Counts`].
 pub(super) const EMP: usize = 0;
@@ -75,6 +83,13 @@ pub const GRAVEYARD_CASES: [&str; 5] = ["its base raided", "chased and hurt", "r
 /// with a raider; hurt with someone on it; the careful, alone far from
 /// home; and a slip, nobody about.
 pub const KNIGHT_CASES: [&str; 6] = ["on a raid", "in a fight", "at home with a raider", "hurt", "alone far from home", "a slip"];
+/// Why a bot pressed its Knight once it guards its anchor (since later on
+/// 2026-12-15, [`Counts::knight`] with `knight::GUARDS` on; mine): someone
+/// of another team's on its island's land or at its standing anchor; one
+/// of theirs coming, on a way over land and planks to the island and near
+/// it; the island unwatched, it and its teammate both away from it; and
+/// nothing pressing, a Knight held being no guard.
+pub const GUARD_CASES: [&str; 4] = ["its island raided", "a raid coming", "its island unwatched", "nothing pressing"];
 /// Why a bot pulled its teammate to it with the Life Grip
 /// ([`Counts::grip`]): falling into the void; lying flat or held among
 /// another team (the first session's saves); laid on the road by a bus;
@@ -148,6 +163,16 @@ pub(super) const LIFELINE_OUT_OF_A_TRAP: bool = true;
 pub(super) const LIFELINE_AWAY_HURT: bool = true;
 pub(super) const LIFELINE_NO_WAY_HOME: bool = true;
 pub(super) const LIFELINE_STAYS: bool = true;
+/// And whether a wait begun to be carried onto its teammate's raid is let
+/// go of as it runs out, nothing spent, where its teammate is ashore on
+/// that island no longer (since 2026-12-15, mine): it was let go of only
+/// with them dead or out, with nothing by them to come down on, or with
+/// them beside it, and a teammate who had walked off the island raided
+/// onto a bridge in the 1.6 s of the wait had it carried there "to their
+/// raid" all the same, in one of the games of `lane_summons`' whole-flow
+/// test on Mars once the dice had moved (the sleepers knocked, that day).
+/// Its own reason in [`Counts::let_go`].
+pub(super) const LIFELINE_RAID_LEFT: bool = true;
 
 /// How much further than its ring the nearest of their sentries and
 /// their anchor's laser may be, in metres, for a bot coming up to an
@@ -205,6 +230,15 @@ pub(super) const GRAVEYARD_KEEN: [f32; 3] = [1.6, 1.0, 0.8];
 /// How far a bot whose Knight lives goes after someone of another team it
 /// sees, in metres, thrown between these once a life. Mine.
 const KNIGHT_CHASE: (f32, f32) = (28.0, 55.0);
+/// How readily, so often a second at the most, a bot presses its Knight
+/// once it guards ([`Squad::guard_knight`], since later on 2026-12-15), in
+/// [`GUARD_CASES`]' order, before how well it reads a game (a raid coming)
+/// and how well it plays (nothing pressing) lean it; a tenth of that with
+/// its anchor broken, but with someone on its island. Mine.
+pub(super) const GUARD_KEEN: [f32; 4] = [3.0, 2.0, 1.2, 0.5];
+/// How near the middle of its island someone of another team's with a
+/// way to it over land and planks is coming, in metres. Mine.
+pub(super) const GUARD_COMING: f32 = 35.0;
 /// How readily, so often a second at the most, a bot calls its Knight on
 /// a raid, at home with someone of another team's on its island, going to
 /// a fight (hunting, seeing someone off), and in a fight wherever it is
@@ -322,6 +356,13 @@ pub(super) fn lands_by(nav: &Nav, at: Vec3) -> bool {
     staying(there)
         && nav.ground(there).is_some_and(|ground| at.y > ground - 0.6 && at.y < ground + 2.2)
         && [0.0, 0.13].iter().any(|&yaw| landing(at, yaw, &|spot| standing_on(nav, spot).filter(|_| staying(spot))).is_some())
+}
+
+/// Whether `at` is on the land of the island of `team`, not on a plank
+/// over it: ashore there, as [`Join::of`] has a teammate ashore on the
+/// island they raid.
+pub(super) fn ashore_on(nav: &Nav, at: Vec2, team: u8) -> bool {
+    nav.grid().region(at) == Some(Region::Team(team)) && !nav.on_plank(at)
 }
 
 /// How things stand by a bot's teammate, for its Lifeline to carry it
@@ -444,9 +485,11 @@ pub struct Counts {
     /// The waits let go of as they ran out with nothing asked, by why: its
     /// teammate dead or out by then; nothing that stays by them to come
     /// down on (in the air off an edge, or on a bridge that is coming
-    /// down); its teammate beside it by now; or none held any more, or
-    /// another of its things asked that frame.
-    pub let_go: [u32; 4],
+    /// down); its teammate beside it by now; none held any more, or
+    /// another of its things asked that frame; or, begun for their raid,
+    /// its teammate ashore on that island no longer
+    /// ([`LIFELINE_RAID_LEFT`], since 2026-12-15).
+    pub let_go: [u32; 5],
 }
 
 impl Squad {
@@ -462,6 +505,7 @@ impl Squad {
         match kind {
             Utility::Emp => &EMP_CASES,
             Utility::Graveyard => &GRAVEYARD_CASES,
+            Utility::Knight if GUARDS => &GUARD_CASES,
             Utility::Knight => &KNIGHT_CASES,
             Utility::Grip if crate::bridge_wars::black::grip::LIFELINE => &LIFELINE_CASES,
             Utility::Grip => &GRIP_CASES,
@@ -574,7 +618,9 @@ impl Squad {
                 }
             }
         }
-        if !KNIGHT_NOT_WASTED || matches!(bot.goal, Goal::Raid(_) | Goal::Retreat) {
+        // (A Knight that guards, since later on 2026-12-15, is no reason to
+        // go looking for a fight: it is at home.)
+        if !KNIGHT_NOT_WASTED || GUARDS || matches!(bot.goal, Goal::Raid(_) | Goal::Retreat) {
             return;
         }
         let kit = view.outfits.kit(bot.seat);
@@ -622,5 +668,62 @@ impl Squad {
         let left = (f32::from(kit.knight_until) - now).clamp(0.0, KNIGHT_SECS) / KNIGHT_SECS;
         let score = 0.8 + 0.06 * bot.temper.pvp + 0.04 * left + 0.04 * (1.0 - nearest / numbers.chase).clamp(0.0, 1.0);
         offers.push((score, Goal::Hunt));
+    }
+
+    /// Whether the bot presses its Knight now, a Knight that guards (since
+    /// later on 2026-12-15, `knight::GUARDS`; Hajun: "i guess u need to
+    /// update how the ai uses this item"): wherever the bot is, it comes by
+    /// its own anchor, so it is pressed for what its island wants
+    /// ([`GUARD_CASES`], each a rate a second, [`GUARD_KEEN`]): soonest
+    /// with someone of another team's on the island's land or at its
+    /// standing anchor; with one of theirs coming, on a way over land and
+    /// planks to the island and within [`GUARD_COMING`] of its middle, the
+    /// readier the better it reads a game; with the island unwatched, the
+    /// bot and its teammate both away from it; and with nothing pressing,
+    /// in a while all the same, the readier the better it plays: a Knight
+    /// held guards nothing. With its anchor broken, a tenth as readily but
+    /// with someone on the island (mine: an island nobody comes back to is
+    /// less to keep). Everyone it can see counts, however far, as it sees
+    /// who is home on an island it would raid. **Never** while one of its
+    /// lives (refused, and the stall sells it none).
+    pub(super) fn guard_knight(&mut self, bot: &mut Bot, view: &View, dt: f32) -> Option<Use> {
+        let now = view.elapsed;
+        if view.outfits.kit(bot.seat).knighted(now) {
+            return None;
+        }
+        let nav = view.nav;
+        let layout = nav.layout();
+        let team = arena_team(bot.seat);
+        let mine = usize::from(team) % ARENA_TEAMS;
+        let standing = view.anchors[mine] > 0.0;
+        let anchor = layout.anchors[mine];
+        let heart = nav.heart(Region::Team(team));
+        let foes: Vec<Vec3> = view
+            .seats
+            .iter()
+            .enumerate()
+            .filter(|&(other, seen)| other < ARENA_SEATS && seen.alive && seen.in_play && !seen.unseen && arena_team(other) != team)
+            .map(|(_, seen)| seen.at)
+            .collect();
+        let raided = foes.iter().any(|at| (ashore_on(nav, at.xz(), team) && at.y > -1.0) || (standing && at.xz().distance(anchor) < 12.0));
+        let coming = foes.iter().any(|at| at.xz().distance(layout.islands[mine]) < GUARD_COMING && nav.connected(at.xz(), heart));
+        let watched = |at: Vec3| ashore_on(nav, at.xz(), team) || at.xz().distance(anchor) < 15.0;
+        let mate = view.seats.get(mate_of(bot.seat)).filter(|seen| seen.alive && seen.in_play);
+        let unwatched = !watched(bot.body.at) && !mate.is_some_and(|seen| watched(seen.at));
+        let (case, keen) = if raided {
+            (0, GUARD_KEEN[0])
+        } else if coming {
+            (1, GUARD_KEEN[1] * (0.5 + 0.5 * bot.temper.wits))
+        } else if unwatched {
+            (2, GUARD_KEEN[2])
+        } else {
+            (3, GUARD_KEEN[3] * (0.5 + 0.5 * bot.competence))
+        };
+        let keen = if standing || case == 0 { keen } else { 0.1 * keen };
+        if self.black_dice.roll() >= dt * keen {
+            return None;
+        }
+        self.noted(bot, KNIGHT, case, now);
+        Some(Use::Knight)
     }
 }

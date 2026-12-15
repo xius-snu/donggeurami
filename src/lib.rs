@@ -830,6 +830,17 @@ pub(crate) struct Shove {
     /// Flat on the road, run over by a bus ([`Squashed`]): a blow that
     /// lands takes, and moves the body nowhere.
     pub(crate) pinned: bool,
+    /// Pinned asleep, a Sleep Dart's (since 2026-12-15; Hajun: "someone hit
+    /// by sleep dart should be able to be knocked back, groundslam is
+    /// ok."): a blow that lands wakes them and knocks them as anyone
+    /// (`roundtown_net::bridge_wars::Down::knocked`), and [`Shove::woken`]
+    /// says so. Kept by `arena::squash::lie` as it keeps [`Shove::pinned`],
+    /// and never while a trap holds them.
+    pub(crate) asleep: bool,
+    /// A blow has woken them from their sleep and knocked them, since
+    /// `arena::squash::lie` last looked: it stands them up and keeps what
+    /// the blow carries them by, where for anyone lying it lets go of it.
+    pub(crate) woken: bool,
     /// A giant (since 2026-12-13, the Giant Potion; `black::giant`): it
     /// takes half of every knock along the ground, whatever knocked it
     /// (Hajun: "you take half the knockback"). Kept as `arena::Wears`
@@ -858,10 +869,16 @@ impl Shove {
             return false;
         }
         let melee = ui::ui().melee;
-        // Flat on the road, it is hit where it lies.
+        // Flat on the road, it is hit where it lies; asleep, it is woken
+        // and knocked as anyone (since 2026-12-15, `Down::knocked`).
         if self.pinned {
-            self.hurt = melee.hurt_time;
-            return true;
+            if !(self.asleep && roundtown_net::bridge_wars::Down::Asleep.knocked()) {
+                self.hurt = melee.hurt_time;
+                return true;
+            }
+            self.pinned = false;
+            self.asleep = false;
+            self.woken = true;
         }
         let away = (at - from).normalize_or(Vec2::NEG_Y);
         let push = (melee.knock_back + if running { melee.sprint_bonus } else { 0.0 }) * back * roundtown_net::bridge_wars::black::giant::knock_taken(self.giant);
@@ -5599,6 +5616,8 @@ mod ground_tests {
             across: Vec2::new(melee.knock_back, 0.0),
             hurt: 0.0,
             pinned: false,
+            asleep: false,
+            woken: false,
             giant: false,
         };
         jump.velocity_y = melee.knock_up;
@@ -5634,6 +5653,30 @@ mod ground_tests {
         shove.hurt = 0.0;
         assert!(shove.knock(&mut jump, Vec2::ZERO, Vec2::X, false));
         assert!(shove.across.x > 0.0 && jump.velocity_y > 0.0);
+    }
+
+    /// Since 2026-12-15 (Hajun: "someone hit by sleep dart should be able
+    /// to be knocked back, groundslam is ok."): asleep, a punch wakes them
+    /// and knocks them as anyone, and says so for `arena::squash::lie`;
+    /// with the switch off, as one laid flat.
+    #[test]
+    fn a_punch_on_a_sleeper_wakes_them_and_knocks_them_as_the_switch_says() {
+        let melee = ui::ui().melee;
+        let mut jump = PlayerJump::default();
+        let mut shove = Shove {
+            pinned: true,
+            asleep: true,
+            ..default()
+        };
+        assert!(shove.knock(&mut jump, Vec2::ZERO, Vec2::X, true));
+        assert_eq!(shove.hurt, melee.hurt_time);
+        if roundtown_net::bridge_wars::black::dart::SLEEPERS_KNOCKED {
+            assert!(shove.across.x > melee.knock_back && jump.velocity_y > 0.0, "{} {}", shove.across, jump.velocity_y);
+            assert!(shove.woken && !shove.pinned && !shove.asleep);
+        } else {
+            assert_eq!((shove.across, jump.velocity_y), (Vec2::ZERO, 0.0));
+            assert!(!shove.woken && shove.pinned);
+        }
     }
 
     #[test]

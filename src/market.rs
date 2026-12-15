@@ -70,10 +70,11 @@
 //! stall near the center of the map"): on each of Bridge Wars' maps one
 //! more stand, roofed in black ([`BLACK_ROOF_MATERIALS`]), whose outline
 //! opens a window of the same pieces titled "Black Market"
-//! (`words.market.black_market` in the file): one row of four cards, the
-//! four of its nine things this game's stall sells (`arena::BlackStock`,
-//! said nowhere else), each its picture, its name, its line and its price
-//! in amethyst ([`black_stall`]).
+//! (`words.market.black_market` in the file): a card to each of its nine
+//! things this game's stall sells (`arena::BlackStock`, said nowhere
+//! else), each its picture, its name, its line and its price in amethyst
+//! ([`black_stall`]); since 2026-12-15, when it began to sell all eight in
+//! every game, two rows of four, where it was one row of four.
 
 use bevy::gltf::GltfMaterialName;
 use bevy::mesh::VertexAttributeValues;
@@ -134,9 +135,20 @@ const OUTLINE_OVER: f32 = 0.02;
 /// words, on two lines, and it has its pips besides.
 const TOP_ITEMS: f32 = 16.0;
 const TOP_UPGRADES: f32 = 24.0;
-/// And the Black Market's, one row (since 2026-12-13): as low as the upgrade
-/// shop's, mine.
+/// And the Black Market's, one row (since 2026-12-13), and two since
+/// 2026-12-15: as low as the upgrade shop's, mine; its two rows end a
+/// tenth of the screen higher than the item shop's three.
 const TOP_BLACK: f32 = 24.0;
+/// How many cards the Black Market's window has to a row at the most
+/// (since 2026-12-15, when it began to sell all eight: two rows of four,
+/// each as wide as its one row of four was; mine).
+const BLACK_ROW: usize = 4;
+/// Whether a price in skulls (the Black Market's, since 2026-12-15) you
+/// cannot pay is written red, the bag's shop's red, on its card faded as
+/// any card you cannot afford is (mine, by how the skulls were asked for:
+/// "red when you cannot afford it", as the bag's prices are). The other
+/// stands' prices as they were.
+const SKULLS_SHORT_RED: bool = true;
 const HEADER: f32 = 6.0;
 const TITLE_IN: f32 = 1.2;
 const CARD_WIDTH: f32 = 15.5;
@@ -724,7 +736,7 @@ fn watch(
     }
     let stall = stall_of(venue, shop, &outfit, &stock.held, &stalls, black.0);
     // (A stall with nothing to sell puts up no window: the Black Market's
-    // in a game that has not said its four.)
+    // in a game that has not said what it sells.)
     if stall.shelves.iter().all(Vec::is_empty) {
         return;
     }
@@ -757,12 +769,12 @@ fn sells(venue: Venue, shop: Shop, stalls: &Stalls) -> bool {
 
 /// What the window of the `shop` of `venue`'s map shows, for someone with
 /// `outfit` holding `held`: Bridge Wars' own on its map
-/// ([`bridge_wars_stall`]; at the Black Market, the four of `black` its
-/// game sells, [`black_stall`]); elsewhere, what the fight's game hands
-/// over ([`Stalls`]).
+/// ([`bridge_wars_stall`]; at the Black Market, what `black` says its game
+/// sells, [`black_stall`]); elsewhere, what the fight's game hands over
+/// ([`Stalls`]).
 fn stall_of(venue: Venue, shop: Shop, outfit: &Outfit, held: &Purse, stalls: &Stalls, black: Option<Stock>) -> Stall {
     match (venue.is_arena(), shop) {
-        (true, Shop::BlackMarket) => black.map_or_else(Stall::default, |four| black_stall(&four, outfit, held)),
+        (true, Shop::BlackMarket) => black.map_or_else(Stall::default, |sold| black_stall(&sold, outfit, held)),
         (true, _) => bridge_wars_stall(shop, outfit, held),
         (false, _) => stalls.of(shop).clone(),
     }
@@ -787,16 +799,36 @@ impl Stalls {
 }
 
 /// The Black Market's window (since 2026-12-13), for someone with `outfit`
-/// holding `held`: its title out of the file, and one row of four cards,
-/// the four of its nine things that `four` says this game's stall sells,
-/// in the nine's order (Hajun: "4 of these items should be chosen at
-/// random on each game with no separate anouncement"; one row, the
-/// integrator's), each as [`offer`] makes Bridge Wars' cards.
-pub(crate) fn black_stall(four: &Stock, outfit: &Outfit, held: &Purse) -> Stall {
+/// holding `held`: its title out of the file, and a card to each of its
+/// nine things that `sold` says this game's stall sells, in the nine's
+/// order, each as [`offer`] makes Bridge Wars' cards; in rows of four at
+/// the most ([`BLACK_ROW`], [`rows`]). One row of four until 2026-12-15
+/// (Hajun: "4 of these items should be chosen at random on each game with
+/// no separate anouncement"; one row, the integrator's), and since then,
+/// all eight sold in every game ("ok lets change it so every game all 8
+/// items are sold."), two: the Ground Slam, the RC Bomb, the Sleep Dart
+/// and the EMP over the Graveyard, the Knight, the Giant Potion and the
+/// Lifeline.
+pub(crate) fn black_stall(sold: &Stock, outfit: &Outfit, held: &Purse) -> Stall {
+    let cards = sold.iter().map(|utility| offer(Ware::Utility(*utility), outfit, held)).collect();
     Stall {
         title: ui().words.market.black_market.clone(),
-        shelves: vec![four.iter().map(|utility| offer(Ware::Utility(*utility), outfit, held)).collect()],
+        shelves: rows(cards, BLACK_ROW),
     }
+}
+
+/// `cards` in rows of `most` at the most, in their order, as few rows as
+/// that leaves and as even as they come, any longer row first: eight two
+/// rows of four, four one row, seven a row of four over one of three, and
+/// nine three rows of three. None for none.
+fn rows<T>(mut cards: Vec<T>, most: usize) -> Vec<Vec<T>> {
+    let count = cards.len().div_ceil(most.max(1));
+    (0..count)
+        .map(|row| {
+            let take = cards.len().div_ceil(count - row);
+            cards.drain(..take).collect()
+        })
+        .collect()
 }
 
 /// Bridge Wars' own `shop`, for someone with `outfit` holding `held`: its
@@ -866,7 +898,7 @@ fn shelves(shop: Shop) -> Vec<Vec<Ware>> {
                 .filter(|ware| *ware != Ware::FortifyAnchor || rules::FORTIFY_SOLD)
                 .collect(),
         ],
-        // The Black Market's four are its game's ([`black_stall`]).
+        // What the Black Market sells is its game's ([`black_stall`]).
         Shop::BlackMarket => Vec::new(),
     }
 }
@@ -1053,6 +1085,9 @@ pub(crate) fn offer(ware: Ware, outfit: &Outfit, held: &Purse) -> Offer {
                     &file.black.graveyard.name,
                     fill(&file.black.graveyard.card, &[("count", &black::graveyard::GHOULS.to_string())]),
                 ),
+                // (Guarding your anchor until it is killed since later on
+                // 2026-12-15, `knight::GUARDS`.)
+                Utility::Knight if black::knight::GUARDS => (&file.black.knight.name, file.black.knight.guards.clone()),
                 Utility::Knight => (
                     &file.black.knight.name,
                     fill(&file.black.knight.card, &[("seconds", &whole(black::knight::KNIGHT_SECS))]),
@@ -1166,6 +1201,11 @@ pub(crate) fn offer(ware: Ware, outfit: &Outfit, held: &Purse) -> Offer {
         },
         None => match ware {
             Ware::Sword(_) | Ware::Shield(_) | Ware::StrongerSwords | Ware::HealPool | Ware::Compass => State::Owned,
+            // A Knight that guards of yours alive (since later on
+            // 2026-12-15, Hajun's: "u cannot buy another knight item while
+            // ur knight is still alive"): the most there is, its button or
+            // not.
+            Ware::Utility(Utility::Knight) if black::knight::GUARDS && kit.knight_until != 0 => State::Max,
             // None of it, and not to be had: every button holds another
             // kind (five buttons since 2026-11-13; with the one there was,
             // any other kind on it); or, for a Lucky Box, which takes a
@@ -1390,7 +1430,10 @@ fn card(
                         },
                         Pickable::IGNORE,
                     ));
-                    price.spawn(builder::label(cost.to_string(), PRICE, ink));
+                    // (Skulls in halves, "1" or "2.5", and red when you
+                    // are short: since 2026-12-15.)
+                    let ink = if SKULLS_SHORT_RED && item == Item::Skull && !able { colours.bag.price_cannot_afford } else { ink };
+                    price.spawn(builder::label(item.shown(cost), PRICE, ink));
                 });
             }
             State::Owned => {
@@ -2054,17 +2097,61 @@ mod tests {
     }
 
     #[test]
-    fn the_black_market_shows_this_game_s_four_for_amethyst_one_row_of_them() {
-        use roundtown_net::bridge_wars::black;
+    fn the_black_market_shows_what_its_game_sells_for_skulls_all_eight_in_two_rows_of_four() {
+        use roundtown_net::bridge_wars::black::{self, Stock};
         let bare = Outfit::default();
-        let four = [Utility::Slam, Utility::Dart, Utility::Knight, Utility::LuckyBox];
-        // Its own title, one row of four cards in the order it sells them,
-        // each the thing's own picture, name and line, priced in amethyst.
-        let stall = black_stall(&four, &bare, &[0, 0, 0, 10]);
+        // What it is paid in: skulls since 2026-12-15 (`black::skulls`),
+        // in halves; amethyst with that off. Enough of it for anything.
+        let paid_in = if black::skulls::SKULLS { Item::Skull } else { Item::Amethyst };
+        let mut rich: Purse = [0; 5];
+        rich[paid_in.index()] = 10;
+        // Every game's since 2026-12-15 (`black::ALL_SOLD`): its own
+        // title, and two rows of four cards in the nine's order, what is
+        // thrown at people over what fights for you, makes you big or
+        // carries you.
+        let every = black::every();
+        let stall = black_stall(&every, &bare, &rich);
         assert_eq!(stall.title, ui().words.market.black_market);
         assert_eq!(stall.title, "Black Market");
+        let shown: Vec<Vec<Pick>> = stall.shelves.iter().map(|row| row.iter().map(|card| card.pick).collect()).collect();
+        let picks = |kinds: [Utility; 4]| kinds.map(|kind| Pick::Ware(Ware::Utility(kind))).to_vec();
+        assert_eq!(
+            shown,
+            [
+                picks([Utility::Slam, Utility::RcBomb, Utility::Dart, Utility::Emp]),
+                picks([Utility::Graveyard, Utility::Knight, Utility::Giant, Utility::Grip]),
+            ]
+        );
+        assert!(black::ALL_SOLD, "every game's stall sells all eight");
+        // Two rows each as wide as its one row of four was, and the window
+        // ends a tenth of the screen over where the item shop's three rows
+        // do (the screen's height its short side, a phone held sideways:
+        // the same on 16:9, 19.5:9 and 4:3), clear of the buttons on the
+        // right as the item shop's widest row is.
+        let tall = |top: f32, rows: usize, card: f32| top + 2.0 * PAD + HEADER + rows as f32 * (card + GAP);
+        assert!(tall(TOP_BLACK, 2, CARD_HEIGHT) < tall(TOP_ITEMS, 3, CARD_HEIGHT) - 9.0, "{}", tall(TOP_BLACK, 2, CARD_HEIGHT));
+        assert!(row_width(BLACK_ROW) <= row_width(6) && row_width(BLACK_ROW) < row_width(5) + 0.6 * CARD_WIDTH);
+        let second_button = 1600.0 / 9.0 * (0.5 - 0.06) - 32.5;
+        assert!(row_width(BLACK_ROW) * 0.5 - PAD < second_button);
+        // Rows of four at the most, as few as that leaves, as even as they
+        // come; as many cards as it sells, none twice.
+        let lengths = |count: usize| rows((0..count).collect::<Vec<_>>(), BLACK_ROW).iter().map(Vec::len).collect::<Vec<_>>();
+        assert_eq!(lengths(8), [4, 4]);
+        assert_eq!(lengths(4), [4]);
+        assert_eq!(lengths(7), [4, 3]);
+        assert_eq!(lengths(5), [3, 2]);
+        assert_eq!(lengths(9), [3, 3, 3]);
+        assert_eq!(lengths(1), [1]);
+        assert!(lengths(0).is_empty());
+        assert_eq!(rows((0..8).collect::<Vec<_>>(), BLACK_ROW).concat(), (0..8).collect::<Vec<_>>());
+        // And four, as a game's stall sold until then (and does with
+        // `black::ALL_SOLD` off), one row of them in the nine's order, each
+        // the thing's own picture, name and line, priced in what the stall
+        // is paid in.
+        let four = [Utility::Slam, Utility::Dart, Utility::Knight, Utility::LuckyBox];
+        let stall = black_stall(&Stock::of(&four), &bare, &rich);
         assert_eq!(stall.shelves.len(), 1);
-        assert_eq!(stall.shelves[0].len(), black::STOCK);
+        assert_eq!(stall.shelves[0].len(), black::THROWN);
         for (card, utility) in stall.shelves[0].iter().zip(four) {
             assert_eq!(card.pick, Pick::Ware(Ware::Utility(utility)));
             assert_eq!(card.picture, look_of(utility).0);
@@ -2073,36 +2160,63 @@ mod tests {
             let State::Buy { item, cost, able } = card.state else {
                 panic!("{utility:?}: {:?}", card.state);
             };
-            assert_eq!(item, Item::Amethyst);
+            assert_eq!(item, paid_in);
             assert_eq!(Some((item, cost)), price(Ware::Utility(utility), &bare.kit, &bare.team));
             assert!(able, "{utility:?}");
         }
-        // Red, not to be had, with too little amethyst.
-        let poor = black_stall(&four, &bare, &[99, 99, 99, 0]);
-        assert!(poor.shelves[0].iter().all(|card| matches!(card.state, State::Buy { able: false, .. })));
+        // Red, not to be had, with too little of it: with skulls, all the
+        // amethyst there is buys nothing there, and a half short is short.
+        let mut poor = [99; 5];
+        poor[paid_in.index()] = 0;
+        let poor = black_stall(&every, &bare, &poor);
+        assert!(poor.shelves.iter().flatten().all(|card| matches!(card.state, State::Buy { able: false, .. })));
+        if paid_in == Item::Skull {
+            let one_and_a_half = black_stall(&every, &bare, &[0, 0, 0, 0, 3]);
+            for card in one_and_a_half.shelves.iter().flatten() {
+                let State::Buy { cost, able, .. } = card.state else {
+                    panic!("{card:?}");
+                };
+                assert_eq!(able, cost <= 3, "{card:?}");
+            }
+            assert_eq!(Item::Skull.shown(3), "1.5");
+        }
         // Holding the most of one, its card says so, as the others' do;
         // a Lucky Box, a button each, only once every button is taken.
         let mut outfit = Outfit::default();
         outfit.kit = outfit.kit.holding(Utility::Knight, 1);
-        assert_eq!(offer(Ware::Utility(Utility::Knight), &outfit, &[0, 0, 0, 10]).state, State::Max);
+        assert_eq!(offer(Ware::Utility(Utility::Knight), &outfit, &rich).state, State::Max);
+        // A Knight that guards alive, its button empty (since later on
+        // 2026-12-15): the most there is, greyed, every button free.
+        if black::knight::GUARDS {
+            let guarded = Outfit {
+                kit: roundtown_net::Kit { knight_until: black::knight::GUARDING, ..roundtown_net::Kit::default() },
+                ..Outfit::default()
+            };
+            assert_eq!(offer(Ware::Utility(Utility::Knight), &guarded, &rich).state, State::Max);
+            let card = black_stall(&every, &guarded, &rich);
+            let knight = card.shelves.iter().flatten().find(|card| card.pick == Pick::Ware(Ware::Utility(Utility::Knight))).expect("on the stall");
+            assert_eq!(knight.state, State::Max);
+            assert_eq!(knight.stat, ui().black.knight.guards);
+        }
         outfit.kit = outfit.kit.holding(Utility::LuckyBox, 1);
-        assert!(matches!(offer(Ware::Utility(Utility::LuckyBox), &outfit, &[0, 0, 0, 10]).state, State::Buy { .. }));
+        assert!(matches!(offer(Ware::Utility(Utility::LuckyBox), &outfit, &rich).state, State::Buy { .. }));
         for _ in 0..3 {
             outfit.kit = outfit.kit.holding(Utility::LuckyBox, 1);
         }
-        assert_eq!(offer(Ware::Utility(Utility::LuckyBox), &outfit, &[0, 0, 0, 10]).state, State::Taken);
-        // On Bridge Wars' map, the Black Market's window is this game's
-        // four; with none said, there is nothing to show; and nowhere else
-        // is there one.
+        assert_eq!(offer(Ware::Utility(Utility::LuckyBox), &outfit, &rich).state, State::Taken);
+        // On Bridge Wars' map, the Black Market's window is what this game
+        // sells; with nothing said, or nothing sold, there is nothing to
+        // show; and nowhere else is there one.
         let town = Venue::Arena(ArenaMap::Town);
         let stalls = Stalls::default();
-        assert_eq!(stall_of(town, Shop::BlackMarket, &bare, &[0; 4], &stalls, Some(four)), black_stall(&four, &bare, &[0; 4]));
-        assert!(stall_of(town, Shop::BlackMarket, &bare, &[0; 4], &stalls, None).shelves.iter().all(Vec::is_empty));
-        assert!(stall_of(Venue::LastStand, Shop::BlackMarket, &bare, &[0; 4], &stalls, Some(four)).shelves.is_empty());
+        assert_eq!(stall_of(town, Shop::BlackMarket, &bare, &[0; 5], &stalls, Some(every)), black_stall(&every, &bare, &[0; 5]));
+        assert!(stall_of(town, Shop::BlackMarket, &bare, &[0; 5], &stalls, None).shelves.iter().all(Vec::is_empty));
+        assert!(stall_of(town, Shop::BlackMarket, &bare, &[0; 5], &stalls, Some(Stock::default())).shelves.iter().all(Vec::is_empty));
+        assert!(stall_of(Venue::LastStand, Shop::BlackMarket, &bare, &[0; 5], &stalls, Some(every)).shelves.is_empty());
         // Every one of the nine has its picture, its name and its line,
         // short and plain enough for a card, as the other shops' are.
         for utility in Utility::BLACK {
-            let card = offer(Ware::Utility(utility), &bare, &[0, 0, 0, 10]);
+            let card = offer(Ware::Utility(utility), &bare, &rich);
             let drawn = |words: &str| words.chars().all(roundtown_net::text::allowed);
             assert!(!card.name.is_empty() && !card.stat.is_empty() && drawn(&card.name) && drawn(&card.stat), "{utility:?}");
             assert!(!card.name.contains('{') && !card.stat.contains('{'), "{utility:?}: {} / {}", card.name, card.stat);
@@ -2183,7 +2297,7 @@ mod tests {
         assert!(!rules::FORTIFY_SOLD && !upgrades.iter().flatten().any(|sold| *sold == Ware::FortifyAnchor));
         // Every one of the nine of before on a shelf of the item shop's, and
         // none of the Black Market's (since 2026-12-13), sold at its own
-        // stall alone, four a game ([`black_stall`]).
+        // stall alone, what its game sells ([`black_stall`]).
         for utility in Utility::ALL {
             let shelved = items.iter().flatten().any(|ware| *ware == Ware::Utility(utility));
             assert_eq!(shelved, !utility.black(), "{utility:?}");
@@ -2212,16 +2326,16 @@ mod tests {
         // three to a button, and not to be had with five other kinds on
         // the five buttons.
         assert!(items[2].contains(&Ware::Utility(Utility::Dynamite)));
-        let stick = offer(Ware::Utility(Utility::Dynamite), &bare, &[0, 0, 0, 1]);
+        let stick = offer(Ware::Utility(Utility::Dynamite), &bare, &[0, 0, 0, 1, 0]);
         assert_eq!((stick.name.as_str(), stick.picture), ("Dynamite", Picture::Dynamite));
         assert_eq!(stick.state, State::Buy { item: Item::Amethyst, cost: 1, able: true });
-        let short = offer(Ware::Utility(Utility::Dynamite), &bare, &[0, 0, 0, 0]);
+        let short = offer(Ware::Utility(Utility::Dynamite), &bare, &[0, 0, 0, 0, 0]);
         assert_eq!(short.state, State::Buy { item: Item::Amethyst, cost: 1, able: false });
         let three = Outfit {
             kit: Kit::default().holding(Utility::Dynamite, 3),
             ..bare
         };
-        let full = offer(Ware::Utility(Utility::Dynamite), &three, &[0, 0, 0, 9]);
+        let full = offer(Ware::Utility(Utility::Dynamite), &three, &[0, 0, 0, 9, 0]);
         assert_eq!((full.state, full.held), (State::Max, 3));
         let five = Outfit {
             kit: Kit::default()
@@ -2232,12 +2346,12 @@ mod tests {
                 .holding(Utility::Healing, 1),
             ..bare
         };
-        assert_eq!(offer(Ware::Utility(Utility::Dynamite), &five, &[0, 0, 0, 9]).state, State::Taken);
+        assert_eq!(offer(Ware::Utility(Utility::Dynamite), &five, &[0, 0, 0, 9, 0]).state, State::Taken);
         // With nothing, everything has a price, which you cannot pay; a
         // name and a line that are short and plain; and nothing filled in
         // is left with its braces.
         for ware in items.iter().chain(&upgrades).flatten() {
-            let card = offer(*ware, &bare, &[0; 4]);
+            let card = offer(*ware, &bare, &[0; 5]);
             assert!(matches!(card.state, State::Buy { able: false, .. }), "{ware:?}: {:?}", card.state);
             let drawn = |words: &str| words.chars().all(roundtown_net::text::allowed);
             assert!(!card.name.is_empty() && drawn(&card.name) && drawn(&card.stat));
@@ -2247,50 +2361,50 @@ mod tests {
         }
         // The numbers are the rules': 25 m of bridge for 4 silver, a sword
         // of +5 for 10.
-        let bridge = offer(Ware::Bridge, &bare, &[4, 0, 0, 0]);
+        let bridge = offer(Ware::Bridge, &bare, &[4, 0, 0, 0, 0]);
         assert_eq!((bridge.stat.as_str(), bridge.state), ("+25m", State::Buy { item: Item::Silver, cost: 4, able: true }));
-        assert_eq!(offer(Ware::Sword(1), &bare, &[9, 0, 0, 0]).stat, "+5 dmg");
-        assert_eq!(offer(Ware::Shield(3), &bare, &[0; 4]).stat, "-22% dmg");
-        assert_eq!(offer(Ware::Utility(Utility::Speed), &bare, &[0; 4]).stat, "+40% 45s");
+        assert_eq!(offer(Ware::Sword(1), &bare, &[9, 0, 0, 0, 0]).stat, "+5 dmg");
+        assert_eq!(offer(Ware::Shield(3), &bare, &[0; 5]).stat, "-22% dmg");
+        assert_eq!(offer(Ware::Utility(Utility::Speed), &bare, &[0; 5]).stat, "+40% 45s");
         // The trap, the fifth of that row (Hajun's sheet: "the 5th card of
         // the item shop's second row"): 1 amethyst since 2026-12-06
         // (Hajun: "make the cost 1 amethyst"), three to a button as a stick of
         // dynamite is, and its card says how long it holds whoever steps
         // on it.
         assert_eq!(items[1][4], Ware::Utility(Utility::Snare));
-        let trap = offer(Ware::Utility(Utility::Snare), &bare, &[0, 0, 0, 2]);
+        let trap = offer(Ware::Utility(Utility::Snare), &bare, &[0, 0, 0, 2, 0]);
         assert_eq!((trap.name.as_str(), trap.picture, trap.stat.as_str()), ("Trap", Picture::Snare, "Holds 10s"));
         assert_eq!(trap.state, State::Buy { item: Item::Amethyst, cost: 1, able: true });
-        assert_eq!(offer(Ware::Utility(Utility::Snare), &bare, &[0, 0, 0, 0]).state, State::Buy { item: Item::Amethyst, cost: 1, able: false });
-        assert_eq!(offer(Ware::Utility(Utility::Snare), &bare, &[0, 0, 0, 1]).state, State::Buy { item: Item::Amethyst, cost: 1, able: true });
+        assert_eq!(offer(Ware::Utility(Utility::Snare), &bare, &[0, 0, 0, 0, 0]).state, State::Buy { item: Item::Amethyst, cost: 1, able: false });
+        assert_eq!(offer(Ware::Utility(Utility::Snare), &bare, &[0, 0, 0, 1, 0]).state, State::Buy { item: Item::Amethyst, cost: 1, able: true });
         let laden = Outfit {
             kit: Kit::default().holding(Utility::Snare, 3),
             ..bare
         };
-        assert_eq!(offer(Ware::Utility(Utility::Snare), &laden, &[0, 0, 0, 9]).state, State::Max);
+        assert_eq!(offer(Ware::Utility(Utility::Snare), &laden, &[0, 0, 0, 9, 0]).state, State::Max);
         // The sentry, the last of that row (since 2026-12-12; Hajun:
         // "Sentry: 6 Gold ... every 1.5s, 8 dmg ... can stack up to 3
         // times"): its card says what a shot takes and how often.
         assert_eq!(items[1].last(), Some(&Ware::Utility(Utility::Sentry)));
-        let sentry = offer(Ware::Utility(Utility::Sentry), &bare, &[0, 6, 0, 0]);
+        let sentry = offer(Ware::Utility(Utility::Sentry), &bare, &[0, 6, 0, 0, 0]);
         assert_eq!((sentry.name.as_str(), sentry.picture, sentry.stat.as_str()), ("Sentry", Picture::Sentry, "8 dmg / 1.5s"));
         assert_eq!(sentry.state, State::Buy { item: Item::Gold, cost: 6, able: true });
-        assert_eq!(offer(Ware::Utility(Utility::Sentry), &bare, &[0, 5, 0, 0]).state, State::Buy { item: Item::Gold, cost: 6, able: false });
+        assert_eq!(offer(Ware::Utility(Utility::Sentry), &bare, &[0, 5, 0, 0, 0]).state, State::Buy { item: Item::Gold, cost: 6, able: false });
         let guarded = Outfit {
             kit: Kit::default().holding(Utility::Sentry, 3),
             ..bare
         };
-        assert_eq!(offer(Ware::Utility(Utility::Sentry), &guarded, &[0, 30, 0, 0]).state, State::Max);
+        assert_eq!(offer(Ware::Utility(Utility::Sentry), &guarded, &[0, 30, 0, 0, 0]).state, State::Max);
         // The compass, beside the shields: 2 amethyst, and yours until you
         // die, with nothing more of it to buy.
         assert!(items[1].contains(&Ware::Compass));
-        let compass = offer(Ware::Compass, &bare, &[0, 0, 0, 2]);
+        let compass = offer(Ware::Compass, &bare, &[0, 0, 0, 2, 0]);
         assert_eq!(compass.state, State::Buy { item: Item::Amethyst, cost: 2, able: true });
         let tracking = Outfit {
             kit: Kit { compass: true, ..Kit::default() },
             ..bare
         };
-        assert_eq!(offer(Ware::Compass, &tracking, &[0, 0, 0, 9]).state, State::Owned);
+        assert_eq!(offer(Ware::Compass, &tracking, &[0, 0, 0, 9, 0]).state, State::Owned);
         // With the silver sword, the basic and the silver are yours and
         // the aura is still to buy; with fireballs on a button, a potion
         // is to be had beside them, on the next, and the fireball's card
@@ -2312,7 +2426,7 @@ mod tests {
                 fortify: 1,
             },
         };
-        let rich: Purse = [99; 4];
+        let rich: Purse = [99; 5];
         assert_eq!(offer(Ware::Sword(1), &armed, &rich).state, State::Owned);
         assert_eq!(offer(Ware::Sword(2), &armed, &rich).state, State::Owned);
         assert!(matches!(offer(Ware::Sword(3), &armed, &rich).state, State::Buy { able: true, .. }));
@@ -2363,7 +2477,7 @@ mod tests {
         // the team's building, three steps for 3, 6 and 10 sapphire (4, 8
         // and 16 until 2026-12-11), each card saying how fast the team
         // builds once it has it.
-        let leap = offer(Ware::Utility(Utility::Leap), &bare, &[0, 0, 0, 1]);
+        let leap = offer(Ware::Utility(Utility::Leap), &bare, &[0, 0, 0, 1, 0]);
         assert_eq!((leap.name.as_str(), leap.stat.as_str(), leap.picture), ("Leap", "x5 jump 45s", Picture::Flask));
         assert_eq!(leap.state, State::Buy { item: Item::Amethyst, cost: 1, able: true });
         let first = offer(Ware::BuildSpeed, &bare, &rich);
@@ -2471,7 +2585,7 @@ mod tests {
         assert_eq!(shop_open(&last_stand, false, on(items_at, Venue::LastStand), &shops, &nothing), None);
         // It hands over its item shop's cards: that opens, showing them, and
         // its upgrade shop, with none, does not, until it has some too.
-        let card = offer(Ware::Sword(1), &bare, &[20; 4]);
+        let card = offer(Ware::Sword(1), &bare, &[20; 5]);
         let stalls = Stalls {
             venue: Some(Venue::LastStand),
             items: Stall {
@@ -2482,7 +2596,7 @@ mod tests {
         };
         let open = |fighting: &Fighting, dialog: bool, you, stalls: &Stalls| shop_open(fighting, dialog, you, &shops, stalls);
         assert_eq!(open(&last_stand, false, on(items_at, Venue::LastStand), &stalls), Some((Venue::LastStand, Shop::Items)));
-        assert_eq!(stall_of(Venue::LastStand, Shop::Items, &bare, &[0; 4], &stalls, None), stalls.items);
+        assert_eq!(stall_of(Venue::LastStand, Shop::Items, &bare, &[0; 5], &stalls, None), stalls.items);
         assert_eq!(open(&last_stand, false, on(upgrades_at, Venue::LastStand), &stalls), None);
         let both = Stalls {
             upgrades: stalls.items.clone(),
@@ -2512,7 +2626,7 @@ mod tests {
         let arena = fight(Venue::Arena(roundtown_net::ArenaMap::Town));
         assert_eq!(open(&arena, false, on(items_at, Venue::Arena(roundtown_net::ArenaMap::Town)), &nothing), Some((Venue::Arena(roundtown_net::ArenaMap::Town), Shop::Items)));
         for shop in [Shop::Items, Shop::Upgrades] {
-            let held = [3, 2, 1, 0];
+            let held = [3, 2, 1, 0, 0];
             let own = stall_of(Venue::Arena(roundtown_net::ArenaMap::Town), shop, &bare, &held, &stalls, None);
             assert_eq!(own, bridge_wars_stall(shop, &bare, &held));
             let words = &ui().words.market;
@@ -2592,7 +2706,7 @@ mod tests {
         // Bridge Wars' cards are its wares, every one.
         let bare = Outfit::default();
         for ware in shelves(Shop::Items).into_iter().chain(shelves(Shop::Upgrades)).flatten() {
-            assert_eq!(offer(ware, &bare, &[0; 4]).pick, Pick::Ware(ware));
+            assert_eq!(offer(ware, &bare, &[0; 5]).pick, Pick::Ware(ware));
         }
     }
 }

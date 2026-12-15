@@ -13,8 +13,10 @@
 //! its lane gives it ([`Units::step`]) or put where its driver says
 //! ([`Units::put`]), hurt by everything that hurts a player through one
 //! place ([`Units::hurt`]), laid down as a player is ([`Units::lay`]), aimed
-//! at by sentries and anchors' lasers ([`Units::marks`]), and ended, each end
-//! told once with why and by whom ([`Units::take_ended`]).
+//! at by sentries and anchors' lasers ([`Units::marks`]), ended at a time
+//! its lane gives it, if any ([`Units::lasts_until`], since 2026-12-15: a
+//! Graveyard's zombies), and ended, each end told once with why and by
+//! whom ([`Units::take_ended`]).
 
 use bevy::math::{Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
@@ -75,6 +77,12 @@ pub enum UnitEnd {
 /// it does, and until when by the host's clock; whether its lane has it
 /// unseen (no sentry nor laser aims at it) or a giant; and who last hit it,
 /// by seat, and how long ago, in seconds, for a fall's credit.
+///
+/// And since 2026-12-15 until when by the host's clock it stands, if its
+/// lane has it go then ([`Units::lasts_until`]: a Graveyard's zombie,
+/// `black::graveyard::GHOULS_GO`), which every device is sent to draw it
+/// going by; and how many seconds that is from the frame's beginning, for
+/// a mind that has no clock (the computer's players').
 #[derive(Clone, Copy, Debug)]
 pub struct Unit {
     pub id: u32,
@@ -90,6 +98,8 @@ pub struct Unit {
     pub unseen: bool,
     pub giant: bool,
     pub last_hit: Option<(u8, f32)>,
+    pub ends: Option<f64>,
+    pub lasts: Option<f32>,
 }
 
 impl Unit {
@@ -244,8 +254,23 @@ impl Units {
             unseen: false,
             giant: false,
             last_hit: None,
+            ends: None,
+            lasts: None,
         });
         id
+    }
+
+    /// The unit numbered `id` goes at `ends` by the host's clock, ended by
+    /// nobody as the first frame from then begins ([`Units::tick`],
+    /// [`UnitEnd::Ended`]), unless something ends it sooner; or, with
+    /// none, as nothing else ends it. Since 2026-12-15: a Graveyard's
+    /// zombies, a minute after their throw (`black::graveyard::ghouls_end`).
+    pub fn lasts_until(&mut self, id: u32, ends: Option<f64>) {
+        let now = self.now;
+        if let Some(unit) = self.get_mut(id) {
+            unit.ends = ends;
+            unit.lasts = ends.map(|ends| (ends - now) as f32);
+        }
     }
 
     /// Every unit there is, in the order they were made.
@@ -273,14 +298,16 @@ impl Units {
     /// A frame begun, `dt` seconds on, `now` by the host's clock, first of
     /// anything done to the units in it: where each stands is where it
     /// stood as the frame began; its reel, its lying down and who last hit
-    /// it go on (forgotten after [`CREDIT_SECS`]); and whoever is under
-    /// `void` has fallen out of the world, by whoever hit it last.
+    /// it go on (forgotten after [`CREDIT_SECS`]); whoever is under
+    /// `void` has fallen out of the world, by whoever hit it last; and
+    /// whoever's time has come is gone ([`Units::lasts_until`]), by nobody.
     pub fn tick(&mut self, dt: f32, now: f64, void: f32) {
         self.now = now;
         for unit in &mut self.units {
             unit.was = unit.body.at;
             unit.reel = (unit.reel - dt).max(0.0);
             unit.lying.tick(dt);
+            unit.lasts = unit.ends.map(|ends| (ends - now) as f32);
             if let Some((_, ago)) = &mut unit.last_hit {
                 *ago += dt;
             }
@@ -296,6 +323,10 @@ impl Units {
             .collect();
         for (id, by) in fallen {
             self.end(id, UnitEnd::Fell, by);
+        }
+        let over: Vec<u32> = self.units.iter().filter(|unit| unit.ends.is_some_and(|ends| now >= ends)).map(|unit| unit.id).collect();
+        for id in over {
+            self.end(id, UnitEnd::Ended, None);
         }
     }
 
@@ -373,7 +404,9 @@ impl Units {
     /// own team nor on one still reeling from the last that took
     /// ([`HURT_TIME`]). A walker that was not lying down is knocked as one
     /// of the computer's players is ([`Body::knock_by`]); a car is knocked
-    /// by nothing, and a blow that wakes a sleeper knocks it nowhere.
+    /// by nothing; and a blow that wakes a sleeper knocks it as a sleeping
+    /// player (since 2026-12-15, [`Down::knocked`]: the one rule for both,
+    /// mine; until then, and with the switch off, nowhere).
     pub fn strike(&mut self, id: u32, hitter: usize, from: Vec2, running: bool, damage: f32) -> Option<Hurt> {
         self.strike_hard(id, hitter, from, running, damage, 1.0)
     }
@@ -390,7 +423,7 @@ impl Units {
             return None;
         }
         unit.reel = HURT_TIME;
-        let knocks = unit.kind.walks() && unit.lying.how().is_none();
+        let knocks = unit.kind.walks() && unit.lying.knockable();
         let hurt = self.hurt(id, damage, Some(hitter))?;
         if knocks
             && !hurt.ended
@@ -404,8 +437,9 @@ impl Units {
     /// A blast from `from` across the ground, of someone of `team`'s, by
     /// whoever is in seat `by` if anyone: `damage` off every unit of
     /// another team whose feet it `reaches`, and a walker that was not
-    /// lying down knocked by `knock`, as hard away and upward as a punch's
-    /// so many times, if it knocks. Which it hurt, and how.
+    /// lying down (or lay asleep, since 2026-12-15: [`Down::knocked`])
+    /// knocked by `knock`, as hard away and upward as a punch's so many
+    /// times, if it knocks. Which it hurt, and how.
     pub fn blast(
         &mut self,
         reaches: &dyn Fn(Vec3) -> bool,
@@ -419,7 +453,7 @@ impl Units {
             .units
             .iter()
             .filter(|unit| unit.team() != team && reaches(unit.body.at))
-            .map(|unit| (unit.id, unit.kind.walks() && unit.lying.how().is_none()))
+            .map(|unit| (unit.id, unit.kind.walks() && unit.lying.knockable()))
             .collect();
         let mut hurt = Vec::new();
         for (id, knocks) in reached {
@@ -564,6 +598,7 @@ impl Units {
             down: unit.lying.how().map(|how| (how, unit.until)),
             unseen: unit.unseen,
             giant: unit.giant,
+            ends: unit.ends,
         }
     }
 }
@@ -589,6 +624,32 @@ mod tests {
         let mut units = Units::default();
         units.tick(0.0, 100.0, -50.0);
         units
+    }
+
+    #[test]
+    fn a_unit_given_an_end_goes_then_by_nobody_counting_down_to_it_and_one_with_none_stays() {
+        let mut units = units();
+        let timed = units.make(UnitKind::Ghoul, 2, Vec3::ZERO, 0.0, 60.0);
+        let kept = units.make(UnitKind::Ghoul, 2, Vec3::X, 0.0, 60.0);
+        units.lasts_until(timed, Some(160.0));
+        assert_eq!(units.get(timed).unwrap().lasts, Some(60.0));
+        assert_eq!(units.seen(units.get(timed).unwrap()).ends, Some(160.0));
+        assert_eq!((units.get(kept).unwrap().ends, units.seen(units.get(kept).unwrap()).ends), (None, None));
+        units.tick(1.0, 159.5, -50.0);
+        assert_eq!(units.get(timed).unwrap().lasts, Some(0.5));
+        assert!(units.take_ended().is_empty());
+        // Killed sooner, gone sooner, as ever.
+        let killed = units.make(UnitKind::Ghoul, 2, Vec3::Z, 0.0, 60.0);
+        units.lasts_until(killed, Some(160.0));
+        units.hurt(killed, 60.0, Some(5));
+        assert_eq!(units.take_ended().iter().map(|end| (end.id, end.why, end.by)).collect::<Vec<_>>(), vec![(killed, UnitEnd::Killed, Some(5))]);
+        units.tick(0.5, 160.0, -50.0);
+        let ended = units.take_ended();
+        assert_eq!(ended.len(), 1);
+        assert_eq!((ended[0].id, ended[0].why, ended[0].by, ended[0].owner), (timed, UnitEnd::Ended, None, 2));
+        units.tick(1_000.0, 2_000.0, -50.0);
+        assert!(units.take_ended().is_empty());
+        assert!(units.get(kept).is_some_and(|unit| unit.lasts.is_none()));
     }
 
     #[test]
@@ -679,7 +740,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sleeper_is_woken_before_the_damage_and_not_knocked_by_that_blow() {
+    fn a_sleeper_is_woken_before_the_damage_and_knocked_by_that_blow_as_the_switch_says() {
         let mut units = units();
         let knight = units.make(UnitKind::Knight, 0, Vec3::ZERO, 0.0, 80.0);
         assert!(units.lay(knight, Down::Asleep, 5.0));
@@ -689,7 +750,20 @@ mod tests {
         assert!(hurt.woke);
         assert_eq!(units.down(knight), None);
         let body = units.get(knight).unwrap().body;
-        assert_eq!((body.shove, body.lift), (Vec2::ZERO, 0.0), "the blow that woke knocks nowhere");
+        if crate::bridge_wars::black::dart::SLEEPERS_KNOCKED {
+            // Since 2026-12-15: knocked as a sleeping player is, away from
+            // whoever hit it (mine, the one rule for both).
+            assert!(body.shove.y < 0.0 && body.lift > 0.0, "{body:?}");
+        } else {
+            assert_eq!((body.shove, body.lift), (Vec2::ZERO, 0.0), "the blow that woke knocks nowhere");
+        }
+        // Slammed, a blow knocks it nowhere, the switch on or off.
+        let slammed = units.make(UnitKind::Knight, 0, Vec3::new(4.0, 0.0, 0.0), 0.0, 80.0);
+        assert!(units.lay(slammed, Down::Slammed, 2.0));
+        assert!(!units.strike(slammed, 1, Vec2::new(4.0, 1.0), true, 12.0).unwrap().woke);
+        let body = units.get(slammed).unwrap().body;
+        assert_eq!((body.shove, body.lift), (Vec2::ZERO, 0.0), "groundslam is ok");
+        assert_eq!(units.down(slammed), Some(Down::Slammed));
         // Woken by any hurt, a sentry's shot or a laser's too.
         assert!(units.lay(knight, Down::Asleep, 5.0));
         assert!(units.hurt(knight, 8.0, None).unwrap().woke);
@@ -716,6 +790,18 @@ mod tests {
         assert!(units.get(theirs).unwrap().body.shove.x < 0.0, "knocked away");
         assert_eq!(units.get(car).unwrap().body.shove, Vec2::ZERO, "a car is not knocked");
         assert_eq!(units.get(car).unwrap().health, 20.0);
+        // A walker asleep is woken and knocked as the switch says (since
+        // 2026-12-15); one slammed, never.
+        let mut units = self::units();
+        let asleep = units.make(UnitKind::Ghoul, 2, Vec3::new(-1.0, 0.0, 0.0), 0.0, 60.0);
+        let slammed = units.make(UnitKind::Ghoul, 2, Vec3::new(1.0, 0.0, 0.0), 0.0, 60.0);
+        assert!(units.lay(asleep, Down::Asleep, 5.0) && units.lay(slammed, Down::Slammed, 2.0));
+        units.blast(&|feet| in_reach_of(centre, 4.0, feet), Vec2::ZERO, 1, 20.0, Some(5), Some((1.8, 1.4)));
+        assert_eq!(units.down(asleep), None, "woken");
+        let knocked = units.get(asleep).unwrap().body.shove.x < 0.0;
+        assert_eq!(knocked, crate::bridge_wars::black::dart::SLEEPERS_KNOCKED);
+        assert_eq!(units.get(slammed).unwrap().body.shove, Vec2::ZERO);
+        assert_eq!(units.down(slammed), Some(Down::Slammed));
     }
 
     #[test]

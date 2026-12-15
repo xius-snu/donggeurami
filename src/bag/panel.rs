@@ -269,7 +269,12 @@ impl Kind {
 /// commonest first, and of what you own the rarest (Hajun: "order of shop
 /// items should be order of rarity, with common being first", and of the
 /// inventory "high rarity is first so transcendent is first"); things as
-/// rare as each other in the order of his list.
+/// rare as each other by name, A to Z, whatever its letters' case (since
+/// 2026-12-15, Hajun: "shop and inven should be alphabetically ordered idk
+/// why acafe chair is the first item in the shop. ofc it should be ordered
+/// by rarity, but within each rarity, order by name alphabetical", and
+/// "ofc also ordered by building/vehicle so that they are not mix"; in the
+/// order of his list until then).
 fn shown(tab: Tab, sort: Sort, has: &roundtown_net::bag::Bag) -> Vec<(&'static Thing, u16)> {
     shown_in(tab, sort, has, false)
 }
@@ -289,12 +294,17 @@ fn shown_in(tab: Tab, sort: Sort, has: &roundtown_net::bag::Bag, in_game: bool) 
         })
         .filter(|&(_, free)| tab == Tab::Shop || free > 0)
         .collect();
-    // Stable: the list's order among those alike.
+    // Stable: the list's order among any of one name.
+    let ui = ui();
+    let name = |thing: &Thing| ui.words.bag.name(thing.kind).to_lowercase();
     shown.sort_by(|(a, _), (b, _)| {
-        Kind::of(a).cmp(&Kind::of(b)).then_with(|| match tab {
-            Tab::Shop => a.rarity.cmp(&b.rarity),
-            Tab::Inventory => b.rarity.cmp(&a.rarity),
-        })
+        Kind::of(a)
+            .cmp(&Kind::of(b))
+            .then_with(|| match tab {
+                Tab::Shop => a.rarity.cmp(&b.rarity),
+                Tab::Inventory => b.rarity.cmp(&a.rarity),
+            })
+            .then_with(|| name(a).cmp(&name(b)))
     });
     shown
 }
@@ -1330,7 +1340,7 @@ fn remember_scroll(panel: Res<Panel>, lists: Query<(&List, &ScrollPosition), Cha
 
 #[cfg(test)]
 mod tests {
-    use roundtown_net::bag::{Bag as Rules, CAR, LAMP};
+    use roundtown_net::bag::{Bag as Rules, FIRST_CAR, LAMP};
 
     use super::*;
 
@@ -1449,10 +1459,11 @@ mod tests {
     fn the_inventory_shows_what_is_in_the_bag_and_the_shop_everything() {
         let kinds = |things: Vec<(&'static Thing, u16)>| things.into_iter().map(|(thing, free)| (thing.kind, free)).collect::<Vec<_>>();
         let mut bag = Rules::new();
-        // What everyone begins with: a lamp and a car.
-        assert_eq!(kinds(shown(Tab::Inventory, Sort::All, &bag)), [(LAMP, 1), (CAR, 1)]);
+        // What everyone begins with: a lamp and a car, the Gen since
+        // 2026-12-15.
+        assert_eq!(kinds(shown(Tab::Inventory, Sort::All, &bag)), [(LAMP, 1), (FIRST_CAR, 1)]);
         assert_eq!(kinds(shown(Tab::Inventory, Sort::Of(Group::Buildings), &bag)), [(LAMP, 1)]);
-        assert_eq!(kinds(shown(Tab::Inventory, Sort::Of(Group::Vehicles), &bag)), [(CAR, 1)]);
+        assert_eq!(kinds(shown(Tab::Inventory, Sort::Of(Group::Vehicles), &bag)), [(FIRST_CAR, 1)]);
         assert!(shown(Tab::Inventory, Sort::Of(Group::Cosmetics), &bag).is_empty());
         // The shop: everything there is, 120 things since 2026-12-12 (118
         // from 2026-11-25 until Hajun's bench and planter), but the 21
@@ -1462,19 +1473,19 @@ mod tests {
         assert_eq!(shown(Tab::Shop, Sort::All, &bag).len(), THINGS.len() - houses);
         assert_eq!(shown(Tab::Shop, Sort::Of(Group::Buildings), &bag).len(), 97 - houses);
         assert_eq!(shown(Tab::Shop, Sort::Of(Group::Vehicles), &bag).len(), 23);
-        assert_eq!(kinds(shown(Tab::Shop, Sort::Owned, &bag)), [(LAMP, 1), (CAR, 1)]);
+        assert_eq!(kinds(shown(Tab::Shop, Sort::Owned, &bag)), [(LAMP, 1), (FIRST_CAR, 1)]);
         assert!(shown(Tab::Shop, Sort::Of(Group::Utilities), &bag).is_empty());
         // The lamp stood on the plot is out of the bag: gone from the
         // inventory and from what is owned, and still in the shop.
         let here = roundtown_net::At::Ground { x: 0.0, y: 0.0, z: 0.0, yaw: 0.0 };
         bag.put(1, LAMP, here).unwrap();
-        assert_eq!(kinds(shown(Tab::Inventory, Sort::All, &bag)), [(CAR, 1)]);
-        assert_eq!(kinds(shown(Tab::Shop, Sort::Owned, &bag)), [(CAR, 1)]);
+        assert_eq!(kinds(shown(Tab::Inventory, Sort::All, &bag)), [(FIRST_CAR, 1)]);
+        assert_eq!(kinds(shown(Tab::Shop, Sort::Owned, &bag)), [(FIRST_CAR, 1)]);
         assert!(shown(Tab::Shop, Sort::All, &bag).iter().any(|&(thing, free)| (thing.kind, free) == (LAMP, 0)));
         // Two beds bought: two in the bag.
         bag.buy("singlebed", 1_000).unwrap();
         bag.buy("singlebed", 1_000).unwrap();
-        assert_eq!(kinds(shown(Tab::Inventory, Sort::All, &bag)), [("singlebed", 2), (CAR, 1)]);
+        assert_eq!(kinds(shown(Tab::Inventory, Sort::All, &bag)), [("singlebed", 2), (FIRST_CAR, 1)]);
     }
 
     #[test]
@@ -1485,19 +1496,22 @@ mod tests {
         // together, cars together ... and for "All" furniture should come
         // first. order of inventory items should be same category order
         // (furniture, then house models, then cars), but high rarity is
-        // first so transcendent is first."
+        // first so transcendent is first." And by name among things as rare
+        // as each other since 2026-12-15 (his: "within each rarity, order by
+        // name alphabetical", "ofc also ordered by building/vehicle so that
+        // they are not mix"), the rarities his list's of that day.
         use roundtown_net::bag::Rarity;
         let mut everything = Rules::new();
         for thing in THINGS {
             everything.owned.retain(|(kind, _)| kind != thing.kind);
             everything.owned.push((thing.kind.to_string(), 1));
         }
-        let place = |kind: &str| THINGS.iter().position(|thing| thing.kind == kind).unwrap();
+        let name = |kind: &str| ui().words.bag.name(kind).to_lowercase();
         for (tab, rarer_first) in [(Tab::Shop, false), (Tab::Inventory, true)] {
             for sort in Sort::of(tab) {
                 let things = shown(tab, sort, &everything);
-                // Kind by kind, and of each by rarity, the list's order
-                // among things as rare as each other.
+                // Kind by kind, and of each by rarity, by name among things
+                // as rare as each other.
                 for pair in things.windows(2) {
                     let (a, b) = (pair[0].0, pair[1].0);
                     let (kinds, rarities) = ((Kind::of(a), Kind::of(b)), if rarer_first { (b.rarity, a.rarity) } else { (a.rarity, b.rarity) });
@@ -1505,7 +1519,7 @@ mod tests {
                     if kinds.0 == kinds.1 {
                         assert!(rarities.0 <= rarities.1, "{tab:?} {sort:?}: {} before {}", a.kind, b.kind);
                         if a.rarity == b.rarity {
-                            assert!(place(a.kind) < place(b.kind), "{tab:?} {sort:?}: {} before {}", a.kind, b.kind);
+                            assert!(name(a.kind) < name(b.kind), "{tab:?} {sort:?}: {} before {}", a.kind, b.kind);
                         }
                     }
                 }
@@ -1523,7 +1537,7 @@ mod tests {
         let shop: Vec<&Thing> = shown(Tab::Shop, Sort::All, &everything).into_iter().map(|(thing, _)| thing).collect();
         let kinds: Vec<Kind> = shop.iter().map(|thing| Kind::of(thing)).collect();
         let first = |kind: Kind| kinds.iter().position(|&each| each == kind).unwrap();
-        assert_eq!((shop[0].kind, shop[0].rarity), ("cafechair", Rarity::Common));
+        assert_eq!((shop[0].kind, shop[0].rarity), ("alarm_clock", Rarity::Common));
         assert_eq!(kinds[0], Kind::Furniture);
         assert!(shop.iter().all(|thing| !roundtown_net::bag::is_house(thing.kind)));
         assert!(kinds[..first(Kind::Cars)].iter().all(|&kind| kind == Kind::Furniture));
@@ -1531,9 +1545,9 @@ mod tests {
             let at = shop.iter().position(|thing| thing.kind == opening).unwrap();
             assert!(at < first(Kind::Cars) && shop[at].rarity == Rarity::Common, "{opening}");
         }
-        assert_eq!(shop[first(Kind::Cars) - 1].rarity, Rarity::Legendary, "the chandelier or the street lamp, the rarest furniture");
+        assert_eq!((shop[first(Kind::Cars) - 1].kind, shop[first(Kind::Cars) - 1].rarity), ("treadmill", Rarity::Epic), "the last of the rarest furniture");
         assert_eq!(shop.last().map(|thing| thing.kind), Some("yang"));
-        assert_eq!(shop[first(Kind::Cars)].rarity, Rarity::Rare);
+        assert_eq!((shop[first(Kind::Cars)].kind, shop[first(Kind::Cars)].rarity), ("gen", Rarity::Epic));
         assert!(shop.iter().any(|thing| thing.kind == "painting" && Kind::of(thing) == Kind::Furniture));
         assert_eq!(Kind::of(roundtown_net::bag::thing(LAMP).unwrap()), Kind::Furniture);
         // Everything, in the bag: the same kinds in the same order, each
@@ -1544,16 +1558,16 @@ mod tests {
             sorted.sort();
             sorted
         });
-        assert_eq!(bag[0].rarity, Rarity::Legendary, "the rarest furniture");
+        assert_eq!((bag[0].kind, bag[0].rarity), ("bathtub", Rarity::Epic), "the first of the rarest furniture");
         assert!(bag.iter().all(|thing| !roundtown_net::bag::is_house(thing.kind)));
         let cars = bag.iter().position(|thing| Kind::of(thing) == Kind::Cars).unwrap();
-        assert_eq!(bag[cars].kind, "yang");
-        assert_eq!(bag.last().map(|thing| thing.rarity), Some(Rarity::Rare));
+        assert_eq!(bag[cars].kind, "armor");
+        assert_eq!(bag.last().map(|thing| (thing.kind, thing.rarity)), Some(("gen", Rarity::Epic)));
         // Of the vehicles alone, the same.
         let vehicles = shown(Tab::Shop, Sort::Of(Group::Vehicles), &everything);
         assert_eq!((vehicles[0].0.kind, vehicles.last().unwrap().0.kind), ("gen", "yang"));
         let vehicles = shown(Tab::Inventory, Sort::Of(Group::Vehicles), &everything);
-        assert_eq!((vehicles[0].0.kind, vehicles.last().unwrap().0.kind), ("yang", "suv"));
+        assert_eq!((vehicles[0].0.kind, vehicles.last().unwrap().0.kind), ("armor", "gen"));
     }
 
     #[test]
@@ -1662,7 +1676,9 @@ mod tests {
         // Rarity", and " (gem)" after one sold for gems. Each is the thing
         // whose name, kind or file reads the same once only its letters and
         // figures are kept, the list's "Roof Terrace House" being the
-        // game's `square_house_roofless`; and every thing there is is on it.
+        // game's `square_house_roofless`; and every thing there is is on it,
+        // but the houses, which left it on 2026-12-15, a house being no
+        // longer sold (since 2026-12-06).
         use roundtown_net::bag::Rarity;
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let list = std::fs::read_to_string(root.join("assets/itemrarities.txt")).expect("Hajun's list of rarities");
@@ -1689,10 +1705,29 @@ mod tests {
             assert_eq!((thing.rarity, thing.money == Money::Gems), (as_listed, gems), "{name}");
             seen.push(thing.kind);
         }
-        for thing in THINGS {
+        let sold: Vec<&Thing> = THINGS.iter().filter(|thing| !roundtown_net::bag::is_house(thing.kind)).collect();
+        for thing in &sold {
             assert!(seen.contains(&thing.kind), "{} is not in the list", thing.kind);
         }
-        assert_eq!(seen.len(), THINGS.len());
+        assert_eq!(seen.len(), sold.len());
+        assert!(seen.iter().all(|kind| !roundtown_net::bag::is_house(kind)));
+        // And at its head each rarity's colour and price, "Rare 4169E1
+        // $3000", a price in gems after it until 2026-12-15: the prices
+        // are the rules' (`Rarity::price`).
+        let mut priced = Vec::new();
+        for line in list.lines() {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let [name, _, price] = words[..] else {
+                continue;
+            };
+            let Some(rarity) = Rarity::ALL.into_iter().find(|each| format!("{each:?}") == name) else {
+                continue;
+            };
+            let price: u32 = price.trim_start_matches('$').replace(',', "").parse().unwrap_or_else(|_| panic!("{line:?}"));
+            assert_eq!(price, rarity.price(), "{line}");
+            priced.push(rarity);
+        }
+        assert_eq!(priced, Rarity::ALL.into_iter().rev().collect::<Vec<_>>());
     }
 
     #[test]

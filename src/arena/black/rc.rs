@@ -21,7 +21,7 @@ use roundtown_net::bridge_wars::black::rc::{
     Drive, RC_DAMAGE, RC_HEALTH, RC_PLANKS, RC_RADIUS, RC_SECS, blows, comes_out, reaches_anchor, steer,
 };
 use roundtown_net::bridge_wars::units::{UnitEnd, UnitKind};
-use roundtown_net::chat::{Feed, Weapon};
+use roundtown_net::chat::Weapon;
 use roundtown_net::{ARENA_TEAMS, Use, Utility, arena_team};
 
 use super::super::units::{Blast, Gone};
@@ -280,13 +280,11 @@ fn blast(
         game.outfits.reveal(seat);
         game.anchors[other] = (game.anchors[other] - RC_DAMAGE).max(0.0);
         game.wards.struck(other);
+        game.struck_anchor(other, seat);
         spawn_number(commands, Vec3::new(anchor.x, 1.2, anchor.y), RC_DAMAGE);
         info!("seat {seat}'s car took {RC_DAMAGE} off team {other}'s anchor");
         if game.anchors[other] <= 0.0 {
-            fed.write(Fed(Feed::AnchorBroken {
-                team: other as u8,
-                by: seat as u8,
-            }));
+            fed.write(game.anchor_broken(other, seat));
         }
     }
     blasts.write(Blast {

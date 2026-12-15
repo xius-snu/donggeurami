@@ -10,6 +10,7 @@ the plate after a game), `src/games.rs` (the selector) and
 
 ## Contents
 
+000000000. 2026-12-15: seasons of four weeks from season 4, the one running, which ends 2027-01-12 00:00 in Korea
 00000000. Later still on 2026-12-06: a place in the Top 100 is the board's own; "100" as wide as the badge's ring; the gems a season's end gives seen at once; a server that would close the first season late refuses to start
 0000000. Later on 2026-12-06: seasons of three days; a title for each game played in a season, given at its end ("S1 Top 2 Bridge Wars", "S1 Grandmaster Bridge Wars"), and no title of your rank as it is now; a soft reset
 000000. On 2026-12-06: one size and one place for the number on the Top 100's badge; "110 above Platinum"; "Top 2" and "10 more to Top 1"
@@ -22,6 +23,39 @@ the plate after a game), `src/games.rs` (the selector) and
 1. Later still on 2026-11-30: every row of the board has the Top 100's badge
 2. Later on 2026-11-30: everyone begins at Bronze, and there are no placements
 3. 2026-11-30: ranks, built: SR in every game, the selector and board as Hajun drew them, the computer at every level
+
+## 2026-12-15: seasons of four weeks from season 4, the one running, which ends 2027-01-12 00:00 in Korea
+
+Hajun, in the evening of 2026-12-15: "also increase the season length to 4
+weeks". Seasons 1 to 3 were three days each and stay as they were
+(`Calendar::THREE_DAYS`, `rank::THREE_DAYS`): season 3 ended 2026-12-15
+00:00 in Korea, as the server closed it. **Season 4, the one running, is
+four weeks from its beginning** (mine: rather than ended in two days as it
+was to be and the next made four weeks), ending 2027-01-12 00:00 in Korea,
+2027-01-11 15:00 UTC (`rank::SEASON_4_ENDS`, 1,799,679,600), and every
+season after it is four weeks (`SEASON_LENGTH`, `LONG_FROM`). The game's
+calendar (`Calendar::REAL`) is season 4 on, with the seasons of three days
+before it (`Calendar::before`), so that a moment of an earlier season is
+still in that season (a house's rating, `house_ratings`, by its time) and
+an earlier season still ends when it did. The server closes season 4 at
+its new end; nothing else changes as it starts (its tables are in season
+4, season 3 closed). Deployed with the Black Market's rework, protocol 40:
+an app before it is told to update, so none shows season 4 ending in two
+days.
+
+What goes by a season goes by four weeks now: a season's title and gems
+(`gems_for`, weighed with seasons of two months, then three days: Hajun's
+to weigh again), the soft reset, a Top 100 place's five games
+(`TOP_GAMES`, mine), and a house's first rating of a season paying its
+rater 50 (`house::RATE_REWARD`), once in four weeks for each house.
+
+Checked: the test of the calendar (renamed
+`seasons_end_at_a_midnight_in_korea_three_days_apart_until_season_4_and_four_weeks_from_it`):
+seasons 2 and 3 three days and from 4 four weeks, each ending at a midnight
+in Korea and beginning the second the one before ends, season 4's end four
+weeks after season 3's, and the evening it was written in season 4; and
+roundtown_net's 634 tests, the server's 352, the game's 824. Not checked:
+the selector's words on a phone ("Ends in 27 days").
 
 ## Later still on 2026-12-06: a place in the Top 100 is the board's own; "100" as wide as the badge's ring; the gems a season's end gives seen at once; a server that would close the first season late refuses to start
 

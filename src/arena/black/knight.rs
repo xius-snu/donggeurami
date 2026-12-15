@@ -11,18 +11,31 @@
 //! with `Use::Knight`, once `black::may_use` has allowed it: [`used`] reads
 //! them, and refuses as the server does. The Knight is kept in [`Offline`];
 //! how it walks and fights is `walkers.rs`'s.
+//!
+//! **Since later on 2026-12-15 it guards its owner's anchor**
+//! (`knight::GUARDS`, Hajun's): it comes by their anchor wherever they
+//! press it and lives until it is killed, as on the server; and, online
+//! and off, yours coming says so across your screen, "Knight spawned at
+//! your anchor" (`words.arena.knight_spawned`, [`spawned`]).
 
 use bevy::prelude::*;
 use roundtown_net::bridge_wars::black::giant::GIANT_SCALE;
-use roundtown_net::bridge_wars::black::knight::{KNIGHT_HEALTH, KNIGHT_SECS, KNIGHT_SWORD, Tally, knight_spot, knight_until};
+use roundtown_net::bridge_wars::black::knight::{
+    GUARDING, GUARDS, KNIGHT_HEALTH, KNIGHT_SECS, KNIGHT_SWORD, Tally, guard_spot, knight_spot, knight_until,
+};
 use roundtown_net::bridge_wars::units::UnitKind;
-use roundtown_net::{UnitSeen, Use, Utility};
+use roundtown_net::{UnitSeen, Use, Utility, arena_team};
 
-use super::super::{Bigger, Dead, Game, Wears, place_tags};
+use super::super::{Alert, Bigger, Dead, Game, Line, Used, Wears, alert, place_tags};
 use super::BlackUsed;
 use super::walkers::{Knight, Offline};
 use crate::Squashed;
 use crate::ui::{fill, ui};
+
+/// How long after you press your Knight one of yours that comes is the one
+/// pressed, to say so ([`spawned`]), in seconds: online the server's word
+/// of it comes a moment after the press. Mine.
+const SPAWNED_WITHIN: f32 = 5.0;
 
 /// How long a Knight takes to grow to a giant's size, or back, in seconds
 /// (the integrator's: "Growing and shrinking over a quarter of a second,
@@ -34,7 +47,7 @@ const GROWS_IN: f32 = 0.25;
 const GEAR_OWN: [&str; 2] = ["Sword", "Cut"];
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(Update, (used, (name, dress).before(place_tags), grow));
+    app.add_systems(Update, (used, (name, dress).before(place_tags), grow, spawned));
 }
 
 /// Each Knight used, by whoever is in `seat` with their feet at `at`, in
@@ -42,7 +55,9 @@ pub(super) fn plugin(app: &mut App) {
 /// button, and one spent off it. Refused, and nothing spent, as the server
 /// refuses one (`Game::use_black`, `use_knight`): the fight not on, the one
 /// in `seat` dead or lying down, one of theirs still about, or no ground
-/// under them.
+/// under them. A Knight that guards (since later on 2026-12-15,
+/// `knight::GUARDS`) comes by their team's anchor wherever they are, no
+/// ground under them asked, and lasts until it is killed.
 fn used(
     mut used: MessageReader<BlackUsed>,
     game: Option<ResMut<Game>>,
@@ -67,26 +82,73 @@ fn used(
         let Some(nav) = game.brains.as_deref().map(|brains| &brains.nav) else {
             continue;
         };
-        if nav.ground(at.xz()).is_none() {
-            continue;
-        }
-        let (yaw, ..) = place.rotation.to_euler(EulerRot::YXZ);
-        let spot = knight_spot(nav, at, yaw);
+        let (spot, yaw, ends, until) = if GUARDS {
+            let Some((spot, yaw)) = guard_spot(nav, arena_team(seat)) else {
+                continue;
+            };
+            (spot, yaw, f32::INFINITY, GUARDING)
+        } else {
+            if nav.ground(at.xz()).is_none() {
+                continue;
+            }
+            let (yaw, ..) = place.rotation.to_euler(EulerRot::YXZ);
+            (knight_spot(nav, at, yaw), yaw, game.elapsed + KNIGHT_SECS, knight_until(game.elapsed))
+        };
         if !game.outfits.spend(seat, Utility::Knight) {
             continue;
         }
         let id = game.units.make(UnitKind::Knight, seat, spot, yaw, KNIGHT_HEALTH);
-        let until = knight_until(game.elapsed);
         game.outfits.kits[seat].knight_until = until;
         offline.knights.push(Knight {
             id,
             seat,
-            ends: (game.elapsed + KNIGHT_SECS, until),
+            ends: (ends, until),
             tally: Tally::new(&game.outfits.kit(seat), KNIGHT_HEALTH),
             attacked: false,
         });
-        info!("seat {seat}'s Knight {id} comes at {spot:.1}");
+        info!("seat {seat}'s Knight {id} comes at {spot:.1}, pressed at {at:.1}");
     }
+}
+
+/// Online and off, a Knight that guards of yours come just after you pressed
+/// it (since later on 2026-12-15, Hajun's: "when u tap knight, it should
+/// give u white text notification, Knight spawned at your anchor"): said
+/// across your screen as a trap sprung is, in white
+/// (`words.arena.knight_spawned`), in place of whatever was said there.
+/// Online by the unit the server sends, which comes a moment after the
+/// press ([`SPAWNED_WITHIN`]); nothing said for one that is refused.
+fn spawned(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    mut pressed: MessageReader<Used>,
+    game: Option<Res<Game>>,
+    mut at: Local<Option<f32>>,
+    knights: Query<&UnitSeen, Added<UnitSeen>>,
+    alerts: Query<Entity, With<Alert>>,
+) {
+    let Some(game) = game.filter(|_| GUARDS) else {
+        pressed.clear();
+        *at = None;
+        return;
+    };
+    if pressed.read().any(|used| matches!(used, Used::Black(Use::Knight))) {
+        *at = Some(game.elapsed);
+    }
+    let Some(when) = *at else {
+        return;
+    };
+    if game.elapsed - when > SPAWNED_WITHIN || game.elapsed < when {
+        *at = None;
+        return;
+    }
+    if !knights.iter().any(|seen| seen.kind == UnitKind::Knight && usize::from(seen.owner) == game.me) {
+        return;
+    }
+    *at = None;
+    for old in &alerts {
+        commands.entity(old).try_despawn();
+    }
+    alert(&mut commands, &mut images, &Line::plain(&ui().words.arena.knight_spawned));
 }
 
 /// Online and off, "{name}'s Knight" over every Knight (`black.knight.
@@ -219,6 +281,7 @@ mod tests {
             down: None,
             unseen: false,
             giant: true,
+            ends: None,
         };
         let knight = world.spawn((seen, Transform::default())).id();
         let model = world.spawn((Name::new("playercharacter"), Transform::default(), ChildOf(knight))).id();

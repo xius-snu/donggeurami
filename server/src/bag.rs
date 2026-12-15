@@ -142,8 +142,10 @@ pub(crate) fn kept(bag: &Bag, paints: &Paints) -> String {
 }
 
 /// The bag of an account with `gems` gems that keeps `kept` (`players.bag`),
-/// and the colours on its plot: with nothing kept, what everyone begins
-/// with; and whatever was kept wrongly, or cannot be read, put right
+/// and the colours on its plot: with nothing kept, what everyone began
+/// with until 2026-12-15, the red sports car among it (`Bag::of_an_old_account`:
+/// an account made since has its bag kept as it is made, `login`); and
+/// whatever was kept wrongly, or cannot be read, put right
 /// (`bag::read_kept`, [`Paints::sane`]). **Nothing is paid back here**, where
 /// there is nobody to pay: a house that lay in a bag is paid back as the
 /// server starts ([`settle_houses`]), before any bag is read; and should one
@@ -156,7 +158,7 @@ pub(crate) fn read(gems: u32, kept: Option<&str>) -> (Bag, Paints) {
             warn!("a bag that will not read ({error}): begun afresh");
             (Bag { gems, ..Bag::new() }, Paints::default())
         }
-        None => (Bag { gems, ..Bag::new() }, Paints::default()),
+        None => (Bag { gems, ..Bag::of_an_old_account() }, Paints::default()),
     };
     let paints = paints.sane(&bag.stands);
     (bag, paints)
@@ -1386,7 +1388,7 @@ fn seat_news(
 mod tests {
     use bevy::ecs::system::RunSystemOnce;
     use roundtown_net::At;
-    use roundtown_net::bag::{CAR, LAMP, Shape};
+    use roundtown_net::bag::{CAR, FIRST_CAR, LAMP, Shape};
 
     use super::*;
 
@@ -1415,9 +1417,12 @@ mod tests {
         // The gems are the account's own column, whatever the document was
         // written with.
         assert_eq!(read(3, Some(&document)).0.gems, 3);
-        // An account that has kept nothing has what everyone begins with.
-        assert_eq!(read(10, None), (Bag::new(), Paints::default()));
-        assert_eq!(read(7, None).0, Bag { gems: 7, ..Bag::new() });
+        // An account that has kept nothing has what everyone began with
+        // until 2026-12-15, the red sports car among it: one made since has
+        // its bag kept as it is made (`login::account_of`).
+        assert_eq!(read(10, None), (Bag::of_an_old_account(), Paints::default()));
+        assert_eq!(read(7, None).0, Bag { gems: 7, ..Bag::of_an_old_account() });
+        assert_eq!(read(10, Some(&kept(&Bag::new(), &Paints::default()))).0, Bag::new());
         // One that will not read is begun afresh, and one kept wrongly put
         // right.
         assert_eq!(read(10, Some("{not json")).0, Bag::new());
@@ -1543,7 +1548,7 @@ mod tests {
         assert_eq!((settling.settled.coins, settling.settled.gems, settling.settled.house.clone()), (100_100, 125, None));
         assert_eq!(settling.floors, Floors::default());
         let (bag, _) = read(10, Some(&settling.bag));
-        assert_eq!((bag.owned.clone(), bag.stands.clone(), bag.house()), (Bag::new().owned, lamp.to_vec(), None));
+        assert_eq!((bag.owned.clone(), bag.stands.clone(), bag.house()), (Bag::of_an_old_account().owned, lamp.to_vec(), None));
         assert_eq!(super::settling(&settling.bag, None), Ok(None));
         // A Wide Roof House standing with a bed and a door in it, and
         // another in the bag: 50 for the one in the bag; the one that
@@ -1790,11 +1795,12 @@ mod tests {
     #[test]
     fn buying_and_selling_change_the_coins_and_the_bag_and_are_answered_once_each() {
         let (mut app, bodies, devices) = town(2);
+        // A bed for all of 1,000 (Uncommon, since 2026-12-15).
         ask(&mut app, devices[0], bag::Ask::Buy("singlebed".into()));
-        assert_eq!(app.world().get::<Body>(bodies[0]).unwrap().coins, 850);
+        assert_eq!(app.world().get::<Body>(bodies[0]).unwrap().coins, 0);
         assert_eq!(bag_of(&app, bodies[0]).count("singlebed"), 1);
         let heard = told(&mut app, devices[0]);
-        assert!(matches!(heard[0], Tell::Balance(850)), "{heard:?}");
+        assert!(matches!(heard[0], Tell::Balance(0)), "{heard:?}");
         assert!(matches!(&heard[1], Tell::Bag(bag::Tell::Yours { asked: 2, bag }) if bag.count("singlebed") == 1), "{heard:?}");
         // Nobody else is told of what someone owns.
         assert!(told(&mut app, devices[1]).is_empty());
@@ -1803,13 +1809,14 @@ mod tests {
         let heard = told(&mut app, devices[0]);
         assert_eq!(heard.len(), 1, "{heard:?}");
         assert!(matches!(&heard[0], Tell::Bag(bag::Tell::Yours { asked: 3, bag }) if bag.count(LAMP) == 1), "{heard:?}");
-        assert_eq!(app.world().get::<Body>(bodies[0]).unwrap().coins, 850);
-        // Sold: the car for half of fifteen thousand.
-        ask(&mut app, devices[0], bag::Ask::Sell(CAR.into()));
-        assert_eq!(app.world().get::<Body>(bodies[0]).unwrap().coins, 8_350);
+        assert_eq!(app.world().get::<Body>(bodies[0]).unwrap().coins, 0);
+        // Sold: the car, the Gen everyone begins with since 2026-12-15,
+        // for half of five thousand.
+        ask(&mut app, devices[0], bag::Ask::Sell(FIRST_CAR.into()));
+        assert_eq!(app.world().get::<Body>(bodies[0]).unwrap().coins, 2_500);
         assert!(!bag_of(&app, bodies[0]).has_car());
         let heard = told(&mut app, devices[0]);
-        assert!(matches!(heard[0], Tell::Balance(8_350)), "{heard:?}");
+        assert!(matches!(heard[0], Tell::Balance(2_500)), "{heard:?}");
         assert!(matches!(&heard[1], Tell::Bag(bag::Tell::Yours { asked: 4, .. })), "{heard:?}");
         // With no database the bag is remembered for when they are back.
         assert!(!app.world().resource::<Remembered>().0[&100].0.has_car());
@@ -1820,7 +1827,7 @@ mod tests {
         for house in ["square_house", "square_house_five_floor", bag::WIDE_ROOF] {
             ask(&mut app, devices[0], bag::Ask::Buy(house.into()));
             assert_eq!((bag_of(&app, bodies[0]).count(house), bag_of(&app, bodies[0]).gems), (0, 60));
-            assert_eq!(app.world().get::<Body>(bodies[0]).unwrap().coins, 8_350);
+            assert_eq!(app.world().get::<Body>(bodies[0]).unwrap().coins, 2_500);
             let heard = told(&mut app, devices[0]);
             assert!(matches!(&heard[..], [Tell::Bag(bag::Tell::Yours { bag, .. })] if bag.gems == 60), "{heard:?}");
         }
@@ -2714,7 +2721,7 @@ mod tests {
         assert_eq!((&bag.stands, &paints, bag.floors, bag.gems), (&stood, &painted, Floors { square: 3, flat: 1 }, 60));
         assert!(bag.owned.iter().all(|(kind, _)| !bag::is_house(kind)));
         let (bag, _) = read(0, of(&after, "Dubu").5.as_deref());
-        assert_eq!((bag.house(), bag.stands.as_slice(), bag.owned.clone()), (None, &lamp[..], Bag::new().owned));
+        assert_eq!((bag.house(), bag.stands.as_slice(), bag.owned.clone()), (None, &lamp[..], Bag::of_an_old_account().owned));
         let (bag, _) = read(0, of(&after, "Kong").5.as_deref());
         assert_eq!((bag.stands.as_slice(), bag.count(bag::WIDE_ROOF), bag.floors), (&wide[..], 0, Floors::default()));
         assert_eq!(read(0, of(&after, "Bobby").5.as_deref()), read(0, Some(&plain)));

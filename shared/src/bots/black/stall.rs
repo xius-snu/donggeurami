@@ -90,6 +90,31 @@ pub(super) const PLENTY: (f32, f32) = (4.0, 10.0);
 const STALL_PATIENCE: (f32, f32) = (10.0, 60.0);
 const STALL_URGE: f32 = 0.22;
 
+/// What the stall is paid in: skulls since 2026-12-15 (Hajun's:
+/// `bridge_wars::black::skulls`), amethyst with that off. What follows
+/// goes by it: what the bot holds to spend there, and whether it keeps
+/// anything of it back for the Aura Sword (amethyst alone; skulls buy
+/// nothing at the red stand).
+pub(super) fn paid_in() -> Item {
+    if crate::bridge_wars::black::skulls::SKULLS { Item::Skull } else { Item::Amethyst }
+}
+
+/// How much of what the stall is paid in ([`paid_in`]) the bot holds over
+/// what it keeps back for the Aura Sword ([`keeps_now`]): in halves of a
+/// skull, or in amethyst.
+pub(super) fn spare(bot: &Bot, view: &View) -> u16 {
+    let held = view.purses.get(bot.seat).map_or(0, |purse| purse[paid_in().index()]);
+    held.saturating_sub(keeps_now(bot, view))
+}
+
+/// How much of what the stall is paid in makes the bot rich, out of what
+/// it threw in amethyst ([`RICH`]): as much in amethyst, and in skulls half
+/// as many whole ones (mine: a game pays a person some five skulls,
+/// where the pads give a team dozens of amethyst), counted in halves.
+fn rich_in_its_coin(rich: f32) -> f32 {
+    if paid_in() == Item::Skull { rich * 0.5 * f32::from(crate::bridge_wars::black::skulls::HALVES) } else { rich }
+}
+
 /// What a bot keeps in mind for this part.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub(super) struct State {
@@ -114,7 +139,7 @@ pub(super) struct State {
 
 /// How many buttons a bot that plays as well as `competence` means to keep
 /// for the stall this life, out of `thrown` from 0 to 1, and how likely it
-/// is to mean to buy one of its four it leans to by `leaning`
+/// is to mean to buy one of what it sells it leans to by `leaning`
 /// ([`Squad::wish`]). Since 2026-12-14 (Hajun: "and also make them buy
 /// black market items (right now they rarely do)"): one to three buttons,
 /// none in one life in ten of a middling player's and one in five of the
@@ -129,8 +154,8 @@ pub(super) fn wished_buttons(thrown: f32, competence: f32) -> usize {
     }
 }
 
-/// How likely a bot leaning so to one of the stall's four means to buy it,
-/// once it has come up ([`wished_buttons`]).
+/// How likely a bot leaning so to one of what the stall sells means to buy
+/// it, once it has come up ([`wished_buttons`]).
 pub(super) fn takes_up(leaning: f32) -> f32 {
     if WISHES_MORE { (0.3 + leaning * 1.6).min(0.97) } else { (leaning * 1.6).min(0.95) }
 }
@@ -143,7 +168,9 @@ pub(super) fn takes_up(leaning: f32) -> f32 {
 /// about"), none with [`PLENTY`] over.
 pub(super) fn keeps_now(bot: &Bot, view: &View) -> u16 {
     let kit = view.outfits.kit(bot.seat);
-    if kit.sword >= 3 {
+    // (Nothing with the stall paid in skulls, since 2026-12-15: the
+    // sword and the stall no longer share a purse.)
+    if kit.sword >= 3 || paid_in() != Item::Amethyst {
         return 0;
     }
     let keeps = bot.black.keeps;
@@ -174,10 +201,9 @@ pub(super) fn keeps_a_button(bot: &Bot, view: &View) -> bool {
         return false;
     }
     let kit = view.outfits.kit(bot.seat);
-    let amethyst = view.purses.get(bot.seat).map_or(0, |purse| purse[Item::Amethyst.index()]);
-    let spare = f32::from(amethyst.saturating_sub(keeps_now(bot, view)));
+    let spare = f32::from(spare(bot, view));
     let leanings = &bot.persona.carries[9..];
-    spare >= rich
+    spare >= rich_in_its_coin(rich)
         && stock
             .iter()
             .any(|kind| joined(*kind) && *kind != Utility::LuckyBox && leanings[place(*kind)] > 0.0 && kit.slot_of(*kind).is_none())
@@ -233,6 +259,7 @@ impl Squad {
                 let Some((item, cost)) = price(Ware::Utility(kind), &kit, &team) else {
                     break;
                 };
+                let keeps = if item == Item::Amethyst { keeps } else { 0 };
                 if had >= many || purse[item.index()] < cost.saturating_add(keeps) {
                     break;
                 }
@@ -248,7 +275,7 @@ impl Squad {
     /// it means to buy at the stall thinks again of what the stall sells,
     /// after a while thrown each time ([`AGAIN_AFTER`]), sooner the more it
     /// has to spare, a few times a life at the most ([`AGAIN_MOST`]): one
-    /// more of the four it leans to, the likelier the more it leans, onto a
+    /// more of what it sells it leans to, the likelier the more it leans, onto a
     /// button it has free, or one more of a kind it means to buy already
     /// that stacks. Never one it leans to not at all. The brief's "one with
     /// amethyst to spare and nothing it means to buy thinks again (thrown,
@@ -264,11 +291,10 @@ impl Squad {
         let seat = bot.seat;
         let kit = view.outfits.kit(seat);
         let team = view.outfits.team(seat);
-        let amethyst = view.purses.get(seat).map_or(0, |purse| purse[Item::Amethyst.index()]);
-        let spare = amethyst.saturating_sub(keeps_now(bot, view));
+        let spare = spare(bot, view);
         let leanings = &bot.persona.carries[9..];
-        // What of the four it could take up: leaned to, joined, with room
-        // for one more on its buttons.
+        // What of what it sells it could take up: leaned to, joined, with
+        // room for one more on its buttons.
         let open: Vec<(Utility, f32)> = stock
             .iter()
             .filter(|kind| joined(**kind) && **kind != Utility::LuckyBox)
@@ -349,7 +375,9 @@ impl Squad {
             if !stock.contains(&kind) || had >= many {
                 return None;
             }
-            price(Ware::Utility(kind), &kit, &team).map(|(_, cost)| cost)
+            // (Only what the stall takes in amethyst is kept from the red
+            // stand: with it paid in skulls, since 2026-12-15, nothing.)
+            price(Ware::Utility(kind), &kit, &team).filter(|(item, _)| *item == Item::Amethyst).map(|(_, cost)| cost)
         });
         match first {
             Some(cost) if self.black_stand(view.nav, bot.body.at.xz()).is_some() => {

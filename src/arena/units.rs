@@ -366,6 +366,12 @@ fn step_offline(
     }
     for end in game.units.take_ended() {
         info!("seat {}'s {:?} {} ended, {:?}, by {:?}", end.owner, end.kind, end.id, end.why, end.by);
+        // A Knight killed pays its killer a skull (since 2026-12-15, mine:
+        // `rules::black::skulls::FOR_A_KNIGHT`).
+        if end.why == roundtown_net::bridge_wars::units::UnitEnd::Killed {
+            let paid = game.skulls.unit(end.kind, usize::from(end.owner), end.by.map(usize::from));
+            game.pay_skulls(&paid);
+        }
         gone.write(Gone(end));
     }
 }

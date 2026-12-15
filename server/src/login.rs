@@ -235,7 +235,10 @@ fn login(
 
 /// The account of the device whose secret hashes to `secret`: made now, if
 /// it has none, with a name of the server's making, [`STARTING_BALANCE`]
-/// coins, and a tag after its name that nobody of that name has (`social`;
+/// coins, its bag what everyone begins with (since 2026-12-15, the Gen:
+/// kept as it is made, an account with none kept being one made before,
+/// whose car was the red sports car, `bag::read`), and a tag after its
+/// name that nobody of that name has (`social`;
 /// since 2026-11-13). The tag is thrown, and the row goes in only if nobody
 /// of the name has it; thrown again, with another name, until it does. None
 /// if it never did, which no number of accounts there could be would come
@@ -246,15 +249,16 @@ pub(crate) fn account_of(db: &mut Client, secret: &[u8]) -> Result<Option<i64>, 
     }
     let mut transaction = db.transaction()?;
     let mut made = None;
+    let bag = crate::bag::kept(&roundtown_net::bag::Bag::new(), &roundtown_net::bag::Paints::default());
     for _ in 0..NEW_ACCOUNT_TRIES {
         let name = crate::players::new_name();
         let tag = fastrand::u16(TAG_FIRST..=TAG_LAST) as i16;
         let row = transaction.query_opt(
-            "INSERT INTO players (name, look, coins, tag) \
-             SELECT $1::text, $2::text, $3::bigint, $4::smallint \
+            "INSERT INTO players (name, look, coins, tag, bag) \
+             SELECT $1::text, $2::text, $3::bigint, $4::smallint, $5::text \
              WHERE NOT EXISTS (SELECT 1 FROM players WHERE lower(name) = lower($1::text) AND tag = $4::smallint) \
              RETURNING id",
-            &[&name, &roundtown_net::PLAYER_LOOK, &i64::from(STARTING_BALANCE), &tag],
+            &[&name, &roundtown_net::PLAYER_LOOK, &i64::from(STARTING_BALANCE), &tag, &bag],
         )?;
         if let Some(row) = row {
             made = Some((row.get::<_, i64>(0), name, tag));

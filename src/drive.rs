@@ -1509,11 +1509,11 @@ mod tests {
             assert!(slower.accel < faster.accel && slower.boost_accel < faster.boost_accel, "{pair:?}");
             assert_eq!((slower.brake, slower.tightest), (car.brake, car.tightest));
         }
-        // Each car by its own: the Yang the fastest, the red sports car
-        // Mythic's.
+        // Each car by its own: the Yang and the red sports car
+        // Transcendent's, the Gen Epic's (Hajun's list since 2026-12-15).
         assert_eq!(tuning_of("yang"), car.of(Rarity::Transcendent));
-        assert_eq!(tuning_of(roundtown_net::bag::CAR), car.of(Rarity::Mythic));
-        assert_eq!(tuning_of("gen"), car.of(Rarity::Rare));
+        assert_eq!(tuning_of(roundtown_net::bag::CAR), car.of(Rarity::Transcendent));
+        assert_eq!(tuning_of("gen"), car.of(Rarity::Epic));
     }
 
     #[test]

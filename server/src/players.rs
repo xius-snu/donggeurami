@@ -1376,8 +1376,8 @@ fn admit(
                     Return::Back { seat, metres, compass } => {
                         // (And what its Black Market sells, since
                         // 2026-12-13: a seat given back has its game, and
-                        // the game its four.)
-                        let stock = arenas.stock_of(kept.room).unwrap_or(roundtown_net::Utility::BLACK_FIRST);
+                        // the game its stock.)
+                        let stock = arenas.stock_of(kept.room).unwrap_or_else(roundtown_net::bridge_wars::black::unsaid);
                         tell(&mut tells, client, Tell::Back { seat, metres, compass, map, stock });
                         kept.arrival = kept.arrival.wrapping_add(1);
                         kept.pace = Pace::new(now);

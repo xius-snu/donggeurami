@@ -15,13 +15,22 @@
 //! `arena/black/graveyard.rs`'s, online `server/src/arena/black/
 //! graveyard.rs`'s. Its picture is `hud/black.rs`'s, its words and colours
 //! `ui.ron`'s `black.graveyard`.
+//!
+//! **Since 2026-12-15 its zombies go a minute after the throw**
+//! (`graveyard::GHOULS_GO`), and flicker for their last five seconds on
+//! every device, their bars with them ([`drawn`]: Hajun, offered it
+//! against a timer over each head, "ye just do flicker then"), by each
+//! one's end as the server sends it (`UnitSeen::ends`) against the town's
+//! clock: `island::show_where_i_am` draws a body by it, `arena::place_tags`
+//! its bar.
 
 use std::collections::HashMap;
 
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::prelude::*;
 use bevy_replicon::prelude::Remote;
-use roundtown_net::bridge_wars::black::graveyard::{GRAVEYARD_RADIUS, Graveyards, RING_LASTS, ring_spread, ring_strength};
+use roundtown_net::UnitSeen;
+use roundtown_net::bridge_wars::black::graveyard::{FLICKER_SECS, GRAVEYARD_RADIUS, Graveyards, RING_LASTS, ring_spread, ring_strength};
 
 use crate::Player;
 use crate::clock::TownClock;
@@ -32,6 +41,37 @@ use crate::ui::ui;
 /// How high over the ground under its middle the ring lies, in metres
 /// (mine): clear of the ground's own small bumps, seen from overhead.
 const RING_OVER: f32 = 0.06;
+
+/// How often a zombie flickers in its last [`FLICKER_SECS`], in times a
+/// second, as they begin and as they end, quickening between (mine, as a
+/// thing about to go blinks in many games: slow enough at first to be
+/// seen for a flicker, fast at the last); and how much of each time it is
+/// drawn.
+const FLICKER_FROM: f32 = 2.5;
+const FLICKER_TO: f32 = 8.0;
+const FLICKER_DRAWN: f32 = 0.6;
+
+/// Whether a unit seen as `seen` is drawn at `now` by the town's clock
+/// (the server's online, this device's own offline): always, but in the
+/// last [`FLICKER_SECS`] before its end, if it has one (a Graveyard's
+/// zombie, since 2026-12-15, `UnitSeen::ends`), when it flickers
+/// ([`flickers_on`]).
+pub(crate) fn drawn(seen: &UnitSeen, now: f64) -> bool {
+    seen.ends.is_none_or(|ends| flickers_on((ends - now) as f32))
+}
+
+/// Whether something with `left` seconds before it goes is drawn: always
+/// with more than [`FLICKER_SECS`] left, and then on and off, first
+/// [`FLICKER_FROM`] times a second and last [`FLICKER_TO`], drawn the first
+/// [`FLICKER_DRAWN`] of each time, so that it is drawn as it begins to.
+fn flickers_on(left: f32) -> bool {
+    if left > FLICKER_SECS {
+        return true;
+    }
+    let into = (FLICKER_SECS - left).max(0.0);
+    let times = FLICKER_FROM * into + (FLICKER_TO - FLICKER_FROM) * into * into / (2.0 * FLICKER_SECS);
+    times.fract() < FLICKER_DRAWN
+}
 
 /// The rings of this device's own game, offline: each by its thrower's
 /// seat, its middle, and when it was put down by the town's clock. Kept by
@@ -149,5 +189,47 @@ fn draw(
                     NotShadowReceiver,
                 ));
             });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use roundtown_net::bridge_wars::units::UnitKind;
+
+    use super::*;
+
+    fn ghoul(ends: Option<f64>) -> UnitSeen {
+        UnitSeen {
+            id: 1,
+            kind: UnitKind::Ghoul,
+            owner: 0,
+            health: 60.0,
+            full: 60.0,
+            down: None,
+            unseen: false,
+            giant: false,
+            ends,
+        }
+    }
+
+    #[test]
+    fn a_zombie_is_drawn_till_its_last_five_seconds_and_then_flickers_quicker_and_quicker() {
+        // One with no end, and one with more than five seconds left: drawn.
+        assert!(drawn(&ghoul(None), 1_000.0));
+        assert!(drawn(&ghoul(Some(1_060.0)), 1_000.0));
+        assert!(drawn(&ghoul(Some(1_005.0)), 1_000.0), "drawn as its flicker begins");
+        // In its last five seconds, by the hundredth of a second: hidden
+        // some of the time and drawn some, every one of them, and changing
+        // more often in the last second than in the first.
+        let at = |left: f32| flickers_on(left);
+        let changes = |from: f32, to: f32| {
+            let steps = ((from - to) * 100.0).round() as usize;
+            (0..steps).filter(|step| at(from - *step as f32 / 100.0) != at(from - (*step + 1) as f32 / 100.0)).count()
+        };
+        let hidden = (0..500).filter(|step| !at(5.0 - *step as f32 / 100.0)).count();
+        assert!((120..=260).contains(&hidden), "hidden {hidden} hundredths of the 500");
+        let (first, last) = (changes(5.0, 4.0), changes(1.0, 0.0));
+        assert!(first >= 4 && last > first, "{first} changes in its first second, {last} in its last");
+        assert!(last <= 20, "{last} changes in its last second: a flicker, not a shimmer");
     }
 }

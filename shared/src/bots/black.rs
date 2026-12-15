@@ -249,7 +249,7 @@ struct Wheel {
 /// forgotten as it dies, and thrown afresh in its next life.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub(super) struct Mind {
-    /// What it means to buy at the stall this life, of the four the stall
+    /// What it means to buy at the stall this life, of what the stall
     /// sells this game, each with how many it would hold; and whether that
     /// has been thrown yet ([`Squad::wish`]).
     wished: bool,
@@ -388,6 +388,9 @@ fn black_buys(bot: &Bot, view: &View) -> Option<Ware> {
         // no price for a thing with no button for it already, so this
         // changes nothing but says it here: the checker's, the same day.)
         let button = !stall::THINKS_AGAIN || kit.slot_for(kind).is_some();
+        // (What it keeps back for the sword is amethyst: nothing of a
+        // price in skulls, since 2026-12-15.)
+        let keeps = if item == crate::Item::Amethyst { keeps } else { 0 };
         (stock.contains(&kind) && had < many && button && purse[item.index()] >= cost.saturating_add(keeps)).then_some(ware)
     })
 }
@@ -464,7 +467,8 @@ impl Squad {
 
     /// What the bot means to buy at the stall this life, thrown the first
     /// time it thinks in it, once it is told what the stall sells
-    /// ([`View::stock`]): of this game's four, by its kind's leanings to
+    /// ([`View::stock`]): of what it sells this game (four things until
+    /// 2026-12-15, all eight since), by its kind's leanings to
     /// them ([`super::Persona::carries`]), on no more buttons than it keeps
     /// for them, none for many a life and two for few, more the better it
     /// plays (as its other things are, [`super::more_pockets`]); and how
@@ -487,10 +491,14 @@ impl Squad {
         // "make them buy black market items (right now they rarely do)",
         // `stall::wished_buttons`.)
         let mut buttons = stall::wished_buttons(dice.roll(), bot.competence);
-        let mut odds: Vec<f32> = stock.iter().map(|kind| if joined(*kind) { leanings[place(*kind)] } else { 0.0 }).collect();
+        // (However many it sells: four until 2026-12-15, all eight since,
+        // `black::ALL_SOLD`; how many buttons it keeps for them is thrown
+        // above whatever that is.)
+        let sold: Vec<Utility> = stock.iter().copied().collect();
+        let mut odds: Vec<f32> = sold.iter().map(|kind| if joined(*kind) { leanings[place(*kind)] } else { 0.0 }).collect();
         let mut wish = Vec::new();
         while buttons > 0 && odds.iter().any(|odd| *odd > 0.0) {
-            // One of the four, the likelier the more it leans to it.
+            // One of them, the likelier the more it leans to it.
             let mut left = dice.roll() * odds.iter().sum::<f32>();
             let which = odds
                 .iter()
@@ -505,7 +513,7 @@ impl Squad {
             if dice.roll() >= stall::takes_up(leaning) {
                 continue;
             }
-            let kind = stock[which];
+            let kind = sold[which];
             let many = match kind {
                 Utility::Dart => 1 + (dice.roll() * leaning * 4.0) as u8,
                 Utility::Slam | Utility::Emp | Utility::Grip if dice.roll() < leaning => 2,
@@ -563,6 +571,10 @@ impl Squad {
             .iter()
             .map(|&(kind, many)| match kind {
                 Utility::LuckyBox => usize::from(many.saturating_sub(kit.held(kind) + bot.black.opened)),
+                // (A Knight that guards and lives, since later on
+                // 2026-12-15: none is sold it meanwhile, and none wants a
+                // button.)
+                Utility::Knight if crate::bridge_wars::black::knight::GUARDS && kit.knight_until != 0 => 0,
                 _ => usize::from(kit.slot_of(kind).is_none()),
             })
             .sum();
@@ -743,6 +755,7 @@ impl Squad {
                 Utility::Dart => self.dart(bot, view, &facts, &nerves, dt),
                 Utility::Emp => self.emp(bot, view, &facts, &nerves, dt),
                 Utility::Graveyard => self.graveyard(bot, view, &facts, &nerves, dt),
+                Utility::Knight if crate::bridge_wars::black::knight::GUARDS => self.guard_knight(bot, view, dt),
                 Utility::Knight => self.knight(bot, view, &facts, &nerves, dt),
                 _ => self.rc(bot, view, &facts, &nerves, dt),
             };
@@ -1077,6 +1090,15 @@ impl Squad {
             Some(at) if !summons::lands_by(view.nav, at) => Some(1),
             Some(at) if at.xz().distance(bot.body.at.xz()) < GRIP_NEAR => Some(2),
             Some(_) if kit.held(Utility::Grip) == 0 || order.black.is_some() => Some(3),
+            // (Begun for their raid, and they have left the island raided
+            // since: `summons::LIFELINE_RAID_LEFT`, since 2026-12-15.)
+            Some(at)
+                if summons::LIFELINE_RAID_LEFT
+                    && usize::from(case) == summons::TO_THEIR_RAID
+                    && victim.is_some_and(|victim| !summons::ashore_on(view.nav, at.xz(), victim)) =>
+            {
+                Some(4)
+            }
             Some(_) => None,
         };
         if let Some(why) = let_go {
@@ -1336,6 +1358,22 @@ impl Squad {
                 best = Some((foe, there, keen, case));
             }
         }
+        // (A Knight that guards the anchor it raids for, since later on
+        // 2026-12-15: `fight::DART_THE_GUARD`.)
+        if let Some((id, at, keen)) = self.guard_to_dart(bot, view, nerves).filter(|(.., keen)| best.is_none_or(|(.., other, _)| *keen > other)) {
+            if self.black_dice.roll() >= dt * keen {
+                return None;
+            }
+            let straight = heading(at.xz() - here);
+            let anchors = standing_anchors(&layout.anchors, &view.anchors, Some(nav.grid()), level);
+            let met = Dart::thrown(bot.body.at, straight).fly(DART_RANGE / DART_SPEED + 1.0, Some(nav.grid()), &anchors, &[(id, at)]);
+            if !matches!(met, Some(Stop::Slept(_))) && self.black_dice.roll() >= slip(bot.competence) {
+                return None;
+            }
+            self.fight_used(bot, fight::Why::Guard, view.elapsed, None, None);
+            let off = (0.11 - 0.09 * bot.competence) * self.black_dice.bell() * 0.5;
+            return Some(Use::Dart { heading: straight + off });
+        }
         let (foe, there, keen, case) = best?;
         if self.black_dice.roll() >= dt * keen {
             return None;
@@ -1361,6 +1399,38 @@ impl Squad {
         self.darted(bot, foe, other, case, view.elapsed, to.distance(here) / DART_SPEED);
         let off = (0.11 - 0.09 * bot.competence) * self.black_dice.bell() * 0.5;
         Some(Use::Dart { heading: straight + off })
+    }
+
+    /// A Knight that guards the anchor of the island a bot raids, for its
+    /// Sleep Dart (since later on 2026-12-15, mine; `fight::DART_THE_GUARD`):
+    /// on a raid for that anchor, standing, ashore there for it or on its
+    /// way in near, as a defender of it is darted
+    /// ([`Squad::dart_for_anchor`]), the nearest of theirs within
+    /// [`fight::GUARD_NEAR`] of it, standing, awake and seen, in the dart's
+    /// reach as far as the bot trusts it and about as high as a dart meets;
+    /// its number, where it stands, and how ready the bot is, the better it
+    /// reads a game the readier.
+    fn guard_to_dart(&mut self, bot: &mut Bot, view: &View, nerves: &Nerves) -> Option<(u32, Vec3, f32)> {
+        if !fight::DART_THE_GUARD || !crate::bridge_wars::black::knight::GUARDS {
+            return None;
+        }
+        let Goal::Raid(victim) = bot.goal else {
+            return None;
+        };
+        let theirs = usize::from(victim) % ARENA_TEAMS;
+        if !view.units.iter().any(|unit| unit.kind == UnitKind::Knight && usize::from(unit.team()) == theirs) {
+            return None;
+        }
+        let anchor = self.dart_for_anchor(bot, view)?;
+        let (here, level) = (bot.body.at.xz(), bot.body.at.y);
+        view.units
+            .iter()
+            .filter(|unit| unit.kind == UnitKind::Knight && usize::from(unit.team()) == theirs && !unit.unseen && unit.down().is_none())
+            .filter(|unit| unit.at().xz().distance(anchor) < fight::GUARD_NEAR)
+            .filter(|unit| (1.0..=DART_RANGE * nerves.range).contains(&unit.at().xz().distance(here)))
+            .filter(|unit| (DART_HEIGHT - DART_OVER + 0.15..DART_HEIGHT + DART_UNDER - 0.15).contains(&(unit.at().y - level)))
+            .min_by(|a, b| a.at().xz().distance_squared(here).total_cmp(&b.at().xz().distance_squared(here)))
+            .map(|unit| (unit.id, unit.at(), fight::GUARD_DART * (0.4 + 0.6 * bot.temper.wits)))
     }
 
     /// How much the readier a bot that holds an EMP is to raid `victim`,
@@ -1714,6 +1784,11 @@ impl Squad {
     /// a bridge to lay with nobody to fight (the careful one's Knight far
     /// from home is gone). And once called, it goes looking for the fight
     /// while its Knight lives ([`Squad::summons_offers`]).
+    ///
+    /// **Not played since later on 2026-12-15**, when a Knight came to guard
+    /// its owner's anchor (`bridge_wars::black::knight::GUARDS`): it is
+    /// pressed for what the island wants instead ([`Squad::guard_knight`]),
+    /// and this is kept, with its tests, behind that switch.
     fn knight(&mut self, bot: &mut Bot, view: &View, facts: &Facts, nerves: &Nerves, dt: f32) -> Option<Use> {
         let now = view.elapsed;
         let nav = view.nav;
@@ -2117,7 +2192,10 @@ impl Squad {
     ///   them): left to sleep, mostly, by one with something to do that
     ///   they were in the way of (an anchor, a pad, getting away), and
     ///   about as often as not by one with nothing else to do; hit, by
-    ///   one whose blow would finish them. Whoever it leaves is nobody to
+    ///   one whose blow would finish them, and since 2026-12-15 by one
+    ///   that has just darted them where a punch throws them off the
+    ///   land, the blow that wakes them knocking them as anyone
+    ///   ([`fight::DART_FOLLOW_UP`]). Whoever it leaves is nobody to
     ///   fight until they wake ([`Squad::foe`]).
     /// * **whoever carries an EMP's ring onto its island**: gone for
     ///   before anyone else, by one that is for it, a fighter and one that
@@ -2146,7 +2224,14 @@ impl Squad {
             let nerves = self.nerves(bot);
             let busy = matches!(bot.goal, Goal::Fetch(..) | Goal::Retreat | Goal::Lay(..) | Goal::Shop(_))
                 || (matches!(bot.goal, Goal::Raid(_)) && matches!(bot.aim, Aim::Anchor | Aim::Loot | Aim::Cover));
-            let sense = if seen.health < nerves.finish {
+            // One it has just put to sleep itself where a punch throws them
+            // off the land it follows up on with a punch toward the void,
+            // busy or not, mostly (since 2026-12-15, a sleeper knocked by
+            // the blow that wakes them: `fight::DART_FOLLOW_UP`).
+            let follows = self.follows_up(bot, view, other);
+            let sense = if follows {
+                fight::FOLLOW_UP_SPARES
+            } else if seen.health < nerves.finish {
                 0.08
             } else if busy {
                 0.92
@@ -2157,6 +2242,11 @@ impl Squad {
             let odds = sense + (0.5 - sense) * 1.5 * slip(bot.competence);
             let spares = self.black_dice.roll() < odds;
             bot.black.sleepers.push((other, spares, now + seen.up_in.max(0.5) + 0.3));
+            // (Getting away, it fights only whoever is on top of it, as
+            // ever: `Squad::foe`.)
+            if follows && !spares && bot.goal != Goal::Retreat && bot.prey.is_none() {
+                self.follow_up(bot, other, now);
+            }
         }
         if bot.black.hunts.is_some_and(|(_, _, until)| now >= until) {
             bot.black.hunts = None;
@@ -2209,7 +2299,18 @@ impl Squad {
         let team = arena_team(bot.seat);
         let here = bot.body.at.xz();
         let level = bot.body.at.y;
-        let walker = |unit: &&Unit| unit.kind != UnitKind::Car && unit.team() != team && !unit.unseen && (unit.at().y - level).abs() < UNIT_HIGH;
+        // (A Knight asleep by the anchor it raids for it leaves be, since
+        // later on 2026-12-15: a blow wakes it. `fight::LET_THE_GUARD_SLEEP`.)
+        let raided = match bot.goal {
+            Goal::Raid(victim) if fight::LET_THE_GUARD_SLEEP && bot.raiding_since.is_some() && matches!(bot.aim, Aim::Anchor | Aim::Cover) => {
+                Some(nav.layout().anchors[usize::from(victim) % ARENA_TEAMS])
+            }
+            _ => None,
+        };
+        let sleeps = |unit: &Unit| {
+            unit.kind == UnitKind::Knight && unit.down() == Some(crate::bridge_wars::Down::Asleep) && raided.is_some_and(|anchor| unit.at().xz().distance(anchor) < fight::GUARD_NEAR)
+        };
+        let walker = |unit: &&Unit| unit.kind != UnitKind::Car && unit.team() != team && !unit.unseen && (unit.at().y - level).abs() < UNIT_HIGH && !sleeps(unit);
         if !view.units.iter().any(|unit| walker(&unit)) {
             return None;
         }

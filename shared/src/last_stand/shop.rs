@@ -302,7 +302,7 @@ mod tests {
         assert_eq!(price(Ware::Utility(Utility::Builder), &kit, &team), None);
         assert_eq!(price(Ware::Sword(4), &Kit::default(), &team), None);
         // Three fireballs on a button at the most; five kinds on five.
-        let mut purse: Purse = [999; 4];
+        let mut purse: Purse = [999; 5];
         let mut team = StandUpgrades::default();
         let mut kit = Kit::default();
         for _ in 0..3 {
@@ -315,9 +315,9 @@ mod tests {
         assert!(!buy(Ware::Utility(Utility::Leap), &mut purse, &mut kit, &mut team), "a sixth kind with five buttons full");
         assert_eq!(purse[Item::Silver.index()], 999 - 90);
         // Not without the price.
-        let mut poor: Purse = [11, 0, 0, 0];
+        let mut poor: Purse = [11, 0, 0, 0, 0];
         assert!(!buy(Ware::Sword(1), &mut poor, &mut Kit::default(), &mut StandUpgrades::default()));
-        assert_eq!(poor, [11, 0, 0, 0]);
+        assert_eq!(poor, [11, 0, 0, 0, 0]);
     }
 
     #[test]
@@ -335,7 +335,7 @@ mod tests {
                     assert!(cost.0.index() > last.0.index() || cost.1 > last.1 || cost.1 == u16::MAX, "{ware:?} step {steps}: {cost:?} after {last:?}");
                 }
                 last = Some(cost);
-                let mut purse: Purse = [u16::MAX; 4];
+                let mut purse: Purse = [u16::MAX; 5];
                 assert!(buy(ware, &mut purse, &mut kit, &mut team), "{ware:?} step {steps}");
                 steps += 1;
                 if steps > 60 {
@@ -370,7 +370,7 @@ mod tests {
         assert_eq!(at(Ware::Sharpness), Some((Item::Gold, u16::MAX)));
         assert_eq!(at(Ware::Beam), Some((Item::Sapphire, u16::MAX)));
         assert_eq!(at(Ware::Fortify), Some((Item::Silver, u16::MAX)));
-        let mut purse: Purse = [u16::MAX; 4];
+        let mut purse: Purse = [u16::MAX; 5];
         let mut team = far;
         assert!(buy(Ware::Sharpness, &mut purse, &mut Kit::default(), &mut team));
         assert_eq!(team.sharpness, u16::MAX);

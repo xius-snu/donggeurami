@@ -10,6 +10,7 @@ first.
 
 ## Contents
 
+00000. 2026-12-15: Hajun's new prices and rarities, and no houses in his list; everyone begins with the Gen and 3,000 coins, an account made before keeping its red sports car; the shop and the bag by kind, by rarity and then by name
 0000. 2026-12-12: Hajun's bench and planter in the shop, Rare, and two sit on the bench
 000. 2026-12-08: edit mode begins anywhere within 10 m of your plot, on every side, and goes on to 13 m
 00. Later on 2026-12-06: the whole card of a house pressed to choose it
@@ -30,6 +31,74 @@ first.
 14. 2026-11-22, afternoon: the coins' number the gems' size and the gem the coin's; a price you cannot afford in red; the box on the bag's button; APK 47
 15. 2026-11-22, later: the shop after Hajun had looked at it (both buttons always, over the picture and see-through; the price under the name; All first shown; six categories with no scrolling); APK 46
 16. 2026-11-22: the bag, its window, gems, and buildings on your plot that everyone sees; APK 45
+
+## 2026-12-15: Hajun's new prices and rarities, and no houses in his list; everyone begins with the Gen and 3,000 coins, an account made before keeping its red sports car; the shop and the bag by kind, by rarity and then by name
+
+Hajun, in the evening of 2026-12-15: "i also updated itemrarities.txt a bit,
+changing the rarity of the items and also changing the price of each
+rarity"; then "and remove the red sports car being given to new users. new
+users should spawn with 3000 coins, and a sedan", and "oh not sedan i mean
+Gen"; then "also shop and inven should be alphabetically ordered idk why
+acafe chair is the first item in the shop. ofc it should be ordered by
+rarity, but within each rarity, order by name alphabetical", and "ofc also
+ordered by building/vehicle so that they are not mix". Done with the
+Black Market's rework, protocol 40, which every app before it is told to
+update for, and deployed with it.
+
+- **His list** (`assets/itemrarities.txt`, as he saved it at 21:24 here,
+  three minutes after the first save: the Gen Mythic, then Epic): the
+  prices Common 400, Uncommon 1,000, Rare 3,000, Epic 5,000, Legendary
+  15,000, Mythic 50,000, Transcendent 100,000 (50 to 100,000 until then);
+  no price in gems; 56 of its 99 things at another rarity, 34 of the 76
+  buildings and 22 of the 23 cars (the street lamp, the chandelier, the
+  bathtub and the treadmill Epic; the armchair, the bathroom sink, the
+  toilet, the grandfather's clock and the safe Rare; the bed, the couch,
+  the stove, the cafe chair and their like Uncommon; nine small things
+  Common; every car Mythic or Transcendent but the Gen, Epic, the red
+  sports car Transcendent, the Yang as it was); and the houses out of it.
+  `roundtown_net::bag::THINGS` has his rarities, the order a bag is kept
+  in as it was; `Rarity::price` his prices. The game's test of his list
+  holds every line of it to a thing (99, the houses left out) and now also
+  each rarity's price at its head to `Rarity::price`.
+- **The houses keep what they were sold for** (mine): none has been sold
+  since 2026-12-06, and a house is only paid back now (one that lay in a
+  bag as the server starts, the Wide Roof House changed for a Square or a
+  Flat House), for what it was bought for: `Rarity::was`, the old prices,
+  and `Rarity::gems` for the six sold for gems. A house's worth is what its
+  floors cost to unlock, as since 2026-12-06.
+- **Everyone begins with the Gen** (`bag::FIRST_CAR`), a street lamp and
+  ten gems (`Bag::new`), **and 3,000 coins** (`rules::STARTING_BALANCE`,
+  the device's `lobby::STARTING_BALANCE` the same number since this). The
+  street lamp and the gems stay: he said only the car (mine). **An account
+  made before keeps its red sports car**: an account that never changed
+  its bag kept none, and was given what everyone begins with each time it
+  was read; it is given what everyone began with then
+  (`Bag::of_an_old_account`, the server's `bag::read` of nothing kept), and
+  an account made from now has its bag written as it is made
+  (`login::account_of`, the server's own made-up accounts too,
+  `Record::made_up`). `bag::CAR`, the red sports car, is still what is drawn
+  for someone whose car is not said.
+- **The shop and the bag by kind, by rarity, then by name**
+  (`bag::panel::shown`): furniture before the cars as before, the
+  commonest first in the shop and the rarest in the bag, and among things
+  as rare as each other A to Z by the name shown, whatever its case (in
+  the order of his list until now: the Cafe Chair came first because his
+  list had it first). The shop's first thing is the Alarm Clock, its first
+  car the Gen.
+- **What it does to what is there**: everything owned is worth its new
+  price (net worth on a profile, the land's order as a channel fills), and
+  sold back for half of it: the street lamp everyone has for 2,500, the
+  Gen for 2,500, an old account's red sports car for 50,000 (7,500 until
+  now). House Builder's purse, 100,000 to 150,000, buys a third to an
+  eighth as much as it did (its computer's builders off since 2026-12-06;
+  not raised, his to say). A car's speed goes by its rarity (`car.speed`),
+  so every car but the Gen is as fast as a Mythic or a Transcendent.
+- Checked: roundtown_net's 634 tests, the server's 352, the game's 824
+  (tests of the bag, the land's worth, House Builder's purse, the server's
+  purchases and the starting bag, and the car's tuning moved to the new
+  numbers; the list's test now also reads its prices). Not checked: a
+  phone; an account made on the VM (the INSERT with the bag in it is the
+  server's: see `docs/online.md` for its deploy).
 
 ## 2026-12-12: Hajun's bench and planter in the shop, Rare, and two sit on the bench
 

@@ -12,6 +12,11 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+00000000000000000000000000. Later on 2026-12-15 the Black Market is paid in skulls, a skull for a kill, half one for an assist and two for an anchor broken, kept when you die and shown in a fifth row top left
+0000000000000000000000000. Later on 2026-12-15 whoever a Sleep Dart has put to sleep is knocked nowhere again, as from 2026-12-13, and the computer's players no longer go in to punch someone they have darted into the void
+000000000000000000000000. Later on 2026-12-15 a quick tap on the button of the sentry, the trap, the dynamite, the Ground Slam or the Graveyard puts it down on land or a bridge, never in the void or the lava; dragged, each goes where it is aimed, the void too
+00000000000000000000000. Later on 2026-12-15 the button of anything held and dragged to aim has four small triangles outside its rim, pointing out, in the rim's colour, where it had four short marks on it
+0000000000000000000000. Later on 2026-12-15 whoever a Sleep Dart has put to sleep is knocked by the blow that wakes them as anyone is, and the computer's players punch someone they have darted by an edge into the void
 000000000000000000000. Later on 2026-12-15 the Black Market's Life Grip is the Lifeline: pressed, it is waited for as a potion is drunk, and then carries you to your teammate, where it pulled your teammate to you; the computer's players use it so too
 00000000000000000000. On 2026-12-15 the computer's players, hurt, get away over the jumps on their way home, and with no way home fight whoever is on them rather than stand still, which on the volcano they did for ten seconds and more
 0000000000000000000. In the night of 2026-12-14 to 15 every game is on one of three maps, Hajun's third among them, a volcano, and the computer's players play it by leanings and jumps of its own; its lava kills as the void does; and on every map one that has run from a parked RC car waits it out
@@ -95,6 +100,227 @@ deployed with it, the binary before kept on the VM as
 was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
+
+- **Later on 2026-12-15 the Black Market is paid in skulls, a skull for
+  a kill, half one for an assist and two for an anchor broken, kept when
+  you die and shown in a fifth row top left** (Hajun, the same day: "ok
+  go with the middle skull option, and adjust the black market prices
+  accordingly as well as bot's brains so they know how to buy it with
+  skull"; "ye give skull to assist, and anchor breaks should give 2, and
+  ye only buy at black stall"; "i think assist is a bit too op so maybe
+  assist should give 0.5"). `bridge_wars::black::skulls` (`SKULLS` and
+  five switches beside it), protocol 40 still, the tree's; no APK, no
+  deploy. The whole account, the prices, the switches, my calls and a
+  hundred games of the computer on each map, is
+  `docs/black-market/skulls.md`.
+- **Later on 2026-12-15 whoever a Sleep Dart has put to sleep is knocked
+  nowhere again, as from 2026-12-13 until that morning, and the
+  computer's players no longer go in to punch someone they have darted
+  into the void** (Hajun, the same day, the dart to cost 2 skulls once
+  skulls are built: "sleepdart should be 2 skulls, but it should not allow knockback i guess that makes it more nonop so change it back so it cant be knockback while sleeping"). The switch of the entry below,
+  `bridge_wars::black::dart::SLEEPERS_KNOCKED`, is off: the blow that
+  wakes a sleeper knocks them nowhere, whatever it is, and the bots'
+  follow-up (`bots::black::fight::DART_FOLLOW_UP`) goes by
+  `Down::knocked`, so it is off with it; everything of the knock is kept
+  behind the switch, and its tests go by it. Kept on: the Lifeline's
+  wait let go of once the teammate has left the island raided
+  (`summons::LIFELINE_RAID_LEFT`), a fix the dice of that change showed,
+  not part of it. Protocol 40 in the tree (the Black Market's rework);
+  no APK, no deploy. Checked: the three crates' tests and each map's
+  eight fixed games, run with the switch off by the session that did
+  the taps of the entry below (its report has them).
+- **Later on 2026-12-15 a quick tap on the button of the sentry, the
+  trap, the dynamite, the Ground Slam or the Graveyard puts it down on
+  land or a bridge, never in the void or the lava; dragged, each goes
+  where it is aimed, the void too** (Hajun: "tap on sentry should land
+  the sentry at ground,never at void. but u can aim it and drag it then
+  landing in void is ok. so the goal is easy first press, deeper second
+  one so tap shouldnt punish by landing sentry in void, but drag should
+  permit"; "same for trap"; "ye ground slam and dynamite too"). The game
+  alone: what is sent is as it was, the way a thing is thrown and how
+  far, and the device chooses them (`Use::Dynamite`, `Snare`, `Sentry`,
+  `Slam`, `Graveyard`, `{ heading, far }`), so the server is unchanged
+  and the protocol is 40 still, the tree's (the Black Market's rework,
+  uncommitted); no APK, no deploy.
+  - **What**: a quick tap (let go within 0.3 s, never dragged) or, on
+    desktop, the thing's key, of anything thrown to come down somewhere
+    (`utility::lobbed`) goes where a tap has always thrown it, 4.5 m the
+    way you face, if there is ground there; if not, to the nearest spot
+    that has, within the reach a drag throws it, 2.5 to 10 m off; and
+    with none there, it is not thrown, none of it is spent, and nothing
+    else happens (`utility::grounded_tap`, `landing`, `Hold::thrown`;
+    the switch `utility::TAPS_LAND_ON_GROUND`, on; off, a tap is as it
+    was). **Ground** is land or a bridge's plank as the device has them
+    (`Island::floor`, every bridge laid over the map), no more than 2 m
+    over your feet (so not the glass waiting room over the map, nor a
+    stand's roof, as a stick of dynamite's ground is found), with ground
+    half a metre each way round the spot too (`TAP_FOOTING`: room for a
+    body where a Ground Slam lands, and slack for the server, which
+    throws it from where you last said you were, up to a fifteenth of a
+    second before); **never the void, and never lava**: on the volcano
+    the floor of the pool under the lava's top is no ground, the land
+    standing up out of it is (`utility::firm_ground`, by the map's
+    `Layout::lava`).
+  - **The search, in this order** (mine, as the session that set the
+    task put it: the nearest ground within the thing's own reach,
+    along the way you face first, back toward you first): (1) 4.5 m the
+    way you face; (2) along the way you face, back toward you a quarter
+    of a metre at a time to 2.5 m, then on from 4.5 m out to 10 m; (3)
+    every other way round you, every five degrees, from 2.5 to 10 m a
+    quarter of a metre at a time, the spot nearest to where it would
+    have come down, the least turned of two as near; (4) none: nothing.
+    So at a straight or round rim, facing straight out, it comes down
+    on the rim 2.5 m to one side of you, a little back from its edge,
+    not behind you; at a rim with land across a gap ahead, it goes over
+    the gap; on a bridge facing across it, 2.5 m along it.
+  - **Mine too**: the Graveyard, aimed as the dynamite is (the task's
+    call left to me); the slack half a metre, the steps a quarter of a
+    metre and five degrees; a tap over the void or in the air with no
+    ground within 10 m doing nothing at all, said nowhere on the screen
+    (the log says it); Bridge Race and Last Stand, which have these
+    buttons (their cards off), going by it as well, where the sea round
+    Last Stand's sand is no ground either. The trap, 2.5 m
+    across, can hang over an edge by up to three quarters of a metre:
+    its middle is what has to be on ground, and it holds whoever steps
+    on the half that is.
+  - **The computer's players** aim as they always did, by their own
+    code, which never went through a tap: unchanged.
+  - **Checked**: the game's unit tests, five new (`utility::tests`:
+    `a_tap_at_the_rim_comes_down_on_ground_the_nearest_to_where_it_would_have`,
+    `a_tap_on_ground_is_as_it_was_and_along_the_way_you_face_it_comes_back_toward_you_first`,
+    `with_no_ground_within_reach_a_tap_throws_nothing_and_spends_nothing`,
+    `a_drag_goes_where_it_is_aimed_and_only_what_comes_down_somewhere_is_moved`,
+    `lava_is_no_ground_to_come_down_on_and_the_land_in_it_is`; the tap,
+    the drag and the press with no ground through the hold's own
+    letting go, `Hold::thrown`), 822 passing, and `roundtown_net`'s 609,
+    which this does not touch. The server's, which this does not touch
+    either (none of the game's own code is in it), 337 of 338: the
+    town's eight fixed games trip a bar, seed 2 getting nowhere twice
+    where once is allowed, by the Sleep Dart's knock having been turned
+    off again meanwhile (`dart::SLEEPERS_KNOCKED`, in `shared/`, by the
+    session that set this task): with that switch on in a copy of the
+    tree the eight pass, and over sixty more games of the town's map
+    (seeds 100 to 159) the computer's players got nowhere once with it
+    on and never with it off. The bar is left as it was. And hidden, the
+    desktop build with a scripted driver
+    (never committed; out of the tree, `src/arena.rs` byte for byte as
+    before), offline by day, 1600 by 900, on two maps. **The town's**:
+    stood 0.3 m in from the red island's outer rim, facing straight
+    out over the void (the rim there round, 135.4 m out at its
+    furthest), each of the five tapped came down 2.5 m off, turned 105
+    degrees, on the rim 0.6 m in from its edge: the sentry stood, the
+    trap armed, the Graveyard's four rose there, the Ground Slam landed
+    you there, the stick lay there and blew; a sentry dragged out over
+    the void went 6.7 m straight out and fell; and stood 25 m out over
+    the void, a tap of the sentry did nothing, its count as it was.
+    **The volcano's**: stood on the land round the crater 0.3 m back
+    from the lava's edge, facing the lava, with no land on that line
+    for 10 m, each of the five came down on the top of a pillar
+    standing in the lava, 6.75 m off, turned 15 degrees, which was
+    nearer to where it would have come down than the rim beside you:
+    the sentry stood, the trap armed, the Graveyard's four rose on it
+    and stayed, the Ground Slam landed you on it, the stick lay on it;
+    a sentry dragged into the lava went into it. Looked at enlarged.
+  - **Not checked**: a phone or a finger on a touch screen; online (the
+    server's own ground under where it comes down is its map's, the
+    computer's players', in half-metre squares, where the device goes by
+    the model's own shape; they agree but within half a metre of an
+    edge, which the slack keeps it off); Mars in a run; a tap on a
+    bridge in a run.
+  - **To know**: where the nearest ground to where a tap would have
+    come down is not yours (a pillar in the lava, another island across
+    the void within 10 m), it goes there: on the volcano a tap toward
+    the lava from the rim puts a sentry, a trap or a Graveyard on a
+    pillar a jump away, and a Ground Slam leaps you onto it. That is
+    the rule as the task put it; Hajun may want it otherwise.
+
+- **Later on 2026-12-15 the button of anything held and dragged to aim
+  has four small triangles outside its rim, pointing out, in the rim's
+  colour, where it had four short marks on it** (Hajun, of the marks of
+  2026-12-13, below: "i think its a bit too messy, so im considering it
+  replacing with small white filled wide isocelees triangles (triangle
+  arrows) on the outside of the button North east south west instead";
+  of the first pictures, "instead of white i think it should be same color
+  as the outline of the button. also maybe small but 20x10px, and 4px
+  out?"; and of the second, "yep lets do it like that"). The game alone,
+  protocol 40 in the tree still (the Black Market's rework, uncommitted);
+  no APK, no deploy, nothing sent.
+  - **The pictures first**: mocked up out of the game's own screenshots
+    of 2026-12-13 (the same five buttons, by day and by night, at 1:1):
+    white triangles three ways (20 by 9 px 5 px out; 28 by 12 px 5 px
+    out; 28 by 12 px on the rim), then his: the rim's colour, 20 by
+    10 px, 4 px out. He saw the first sheet's fireball's triangles off
+    its middle, which was the mock-up's own error (the button's middle
+    found by its white pixels, which over the water are not white
+    enough); found by the rim's bright edge, they were even.
+  - **What**: each of the five buttons for things to use has four
+    triangles outside its rim, top, right, bottom and left, each
+    pointing away from it (`hud::aim_arrow`, `UtilityArrow`), shown
+    while what is on it is aimed (`Utility::aimed`: the fireball, the
+    bridge builder, the dynamite, the trap, the sentry, and of the Black
+    Market's the Ground Slam, the Sleep Dart and the Graveyard), held or
+    not, and put away while it is a potion, pressed, or nothing, as the
+    marks were (`utility::ticked`, `show_ticks`, written only as what
+    is on the buttons changes). Each is 20 px wide and 10 tall on a
+    screen 1,080 high and its base 4 px out from the rim's outer edge,
+    kept in shares of the short side (`AIM_ARROW_WIDE`, 20/10.8;
+    `AIM_ARROW_GAP`, 4/10.8), so as big on every screen; and in
+    `colours.arena.slot_arrow`, `#ffffff80`, the rim's own
+    (`slot_rim`), taken again as the file changes on desktop. The marks
+    are behind `hud::AIM_TICKS` (off), the triangles `hud::AIM_ARROWS`
+    (on); the same goes for Bridge Race and Last Stand, which have these
+    buttons.
+  - **Mine**: the triangles a line of their own in `ui.ron`, set to the
+    rim's colour (offered to him, "yep"); a triangle drawn once, 32
+    pixels across, white for the tint and pointing up, its base along
+    the picture's foot and its top half empty (`Picture::Aim`), each
+    turned to point its way (`UiTransform`, clockwise on the screen:
+    90 degrees points right) in a square as wide as it, whose edge
+    nearest the button is the triangle's base; the rim's width named,
+    `SLOT_RIM` (an absolute child is placed from inside its parent's
+    border, which is counted back out); shown whether the button is held
+    or not, as the marks were.
+  - **Checked**: the game's unit tests, one new
+    (`the_aim_triangle_is_twice_as_wide_as_it_is_tall_in_the_half_of_its_picture_toward_its_base`:
+    a quarter of its picture, nothing in its top half, solid along its
+    foot, a mirror image either side), 817 passing; and hidden, the
+    desktop build with a scripted driver (never committed; out of the
+    tree, `src/arena.rs` byte for byte as before), offline on the
+    town's map, by day and by night, 1600 by 900: the fireball, a speed
+    potion, the dynamite, a healing potion and the sentry, the
+    fireball's button held to aim, then the trap, the Ground Slam, the
+    Sleep Dart, the Graveyard and the builder. Each shown triangle's
+    middle stood 74.0 to 75.0 px from its button's, against 74.7 (the
+    button's 63, the gap's 3.3 and half its square's 8.3), within half
+    a pixel of the line through the button's middle, its square 16 to
+    17 px (16.7), each turned its way, `#FFFFFF80`; the potions'
+    buttons had none; and looked at enlarged three times by day and by
+    night beside his picture.
+  - **Not checked**: a phone, an iPhone, or a screen of another shape;
+    anyone pressing one.
+  - **To know**: the time over a button (`UtilityTimer`, standing just
+    over it) would sit on its top triangle. No aimed thing has one today;
+    the Graveyard's 60 s on its button, which is to come, will, and has
+    to be lifted clear of it then.
+
+- **Later on 2026-12-15 (off again the same day: the entry at the top) whoever a Sleep Dart has put to sleep is knocked
+  by the blow that wakes them as anyone is, and the computer's players
+  punch someone they have darted by an edge into the void** (Hajun: "hm i
+  guess someone hit by sleep dart should be able to be knocked back,
+  groundslam is ok."). Protocol 39 still; no APK, no deploy. **The whole
+  account is at the top of `docs/black-market/dart.md`**; in short: a
+  punch, a sword, a fireball, an RC Bomb's blast, a Knight's or a
+  zombie's blow wakes a sleeper and knocks them as it knocks anyone awake
+  (a sentry, a laser or dynamite, knocking nobody, only wakes them), and
+  whoever a Ground Slam or a bus has laid flat is hit where they lie as
+  before (`bridge_wars::black::dart::SLEEPERS_KNOCKED`, on); the
+  computer's players fight a sleeper as anyone they could knock off, and
+  one that has just darted someone where a punch throws them off the
+  land mostly goes in for it (`bots::black::fight::DART_FOLLOW_UP`).
+  Checked by unit tests on all three crates, with the switch on and off,
+  each map's eight fixed games, no bar moved, and a hidden offline run on
+  the town's map (a sleeper punched, up and knocked back); not seen on a
+  phone, nobody has played with it.
 
 - **Later on 2026-12-15 the Black Market's Life Grip is the Lifeline:
   pressed, it is waited for as a potion is drunk, and then carries you

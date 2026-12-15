@@ -99,7 +99,7 @@ fn with_someone_standing(when: f32, seed: u64, who: &str, health: f32, there: Ve
     let mut outfits = Outfits::default();
     outfits.seat(ARENA_SEATS);
     let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
-    let purses = [[0u16; 4]; ARENA_SEATS];
+    let purses = [[0u16; 5]; ARENA_SEATS];
     let mut now = when;
     let (mut turns, mut out, mut punched) = (0usize, false, false);
     let mut going = 0.0f32;
@@ -250,7 +250,7 @@ fn cut_off(seed: u64, who: &str, in_mind: bool, secs: f32) -> Option<f32> {
     let mut outfits = Outfits::default();
     outfits.seat(ARENA_SEATS);
     let mint = Mint::new(ArenaMap::Town, 0.0, &mut || 0.5);
-    let purses = [[0u16; 4]; ARENA_SEATS];
+    let purses = [[0u16; 5]; ARENA_SEATS];
     let mut seen: Vec<Seen> = (0..ARENA_SEATS)
         .map(|other| {
             let home = Layout::TOWN.islands[other % ARENA_TEAMS];

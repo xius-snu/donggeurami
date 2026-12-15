@@ -35,17 +35,84 @@ the computer's players use it the other way round too. `grip.md`, at its top, ha
 it. Wherever this file and the ones beside it say the Life Grip pulls your teammate to
 you, that is how it was until then, and how it is with `grip::LIFELINE` off.
 
+**Since later on 2026-12-15 whoever a Sleep Dart has put to sleep is knocked by the blow
+that wakes them, as anyone awake is** (Hajun: "hm i guess someone hit by sleep dart should
+be able to be knocked back, groundslam is ok."; `bridge_wars::black::dart::SLEEPERS_KNOCKED`;
+protocol 39 still): so a sleeper by an edge can be punched off, and the computer's players
+fight a sleeper so and follow a dart of their own up with a punch toward the void. Whoever
+a Ground Slam or a bus has laid flat is knocked nowhere, as before. `dart.md`, at its top,
+has all of it; wherever this file and the ones beside it say a sleeper is knocked nowhere,
+that is how it was until then, and how it is with the switch off. **And the switch is off again since later
+that day** (Hajun: "sleepdart should be 2 skulls, but it should not allow knockback i guess that makes it more nonop so change it back so it cant be knockback while sleeping"): a sleeper is knocked nowhere, as from 2026-12-13, and the
+computer's players do not follow a dart up.
+
+**And since later on 2026-12-15 the stall sells all eight in every game** (Hajun: "ok lets
+change it so every game all 8 items are sold."; `bridge_wars::black::ALL_SOLD`; protocol
+40, what a game sells being said as a set of the nine, `black::Stock`): its window has two
+rows of four, the Ground Slam, the RC Bomb, the Sleep Dart and the EMP over the Graveyard,
+the Knight, the Giant Potion and the Lifeline, and the computer's players choose what to
+buy out of all eight, as they chose out of four. `bmcore.md`, at its top, has all of it;
+wherever this file and the ones beside it say the stall's four, or four thrown for each
+game, that is how it was until then, and how it is with the switch off.
+
+**And since later on 2026-12-15 a quick tap of the Ground Slam or the Graveyard puts it
+down on ground**, as one of the dynamite, the trap or the sentry does (Hajun, of the
+sentry and the trap: "tap shouldnt punish by landing sentry in void, but drag should
+permit", and "ye ground slam and dynamite too"; the Graveyard mine, being aimed as they
+are; `utility::TAPS_LAND_ON_GROUND`; nothing sent that was not, protocol 40 still):
+where a tap would have come down over the void or in lava, it comes down on the nearest
+land or bridge within its reach, 2.5 to 10 m off, or is not thrown and costs nothing;
+dragged, it goes where it is aimed, the void too. The entry of that day at the top of
+`docs/bridge-wars.md` has all of it, the order the ground is looked for in among it.
+
+**And since later on 2026-12-15 the Knight guards your anchor** (Hajun: "how would u make
+it so knight just defends anchor", "when u tap knight, it should give u white text
+notification, Knight spawned at your anchor, and the knight can just roam around while
+staying in ur island or very near like on bridge and fight defenders who come near",
+"infinite lasting until death", "removed from itemslo right away", "u cannot buy another
+knight item while ur knight is still alive"; `bridge_wars::black::knight::GUARDS`;
+nothing new sent, protocol 40 still, the button's `knight_until` saying
+`knight::GUARDING` while one lives): pressed anywhere it comes beside your team's anchor,
+keeps to your island and a few metres onto its bridges, goes for whoever is at the anchor
+first, and lives until it is killed; the computer's players press it for what their island
+wants and deal with another team's. `minions.md`, at its top, has all of it; wherever this
+file and the ones beside it say a Knight comes beside its owner, follows them and lasts
+60 s, that is how it was until then, and how it is with the switch off.
+
+**And since later on 2026-12-15 a Graveyard's zombies go a minute after it is thrown**
+(Hajun: "lets just do 60s limit with the timer shown both as graveyard itemslot", and of
+a timer over their heads, "ye just do flicker then";
+`bridge_wars::black::graveyard::GHOULS_GO`): all four of a throw go together 60 s after
+it, flickering their last five seconds on every device, and the Graveyard's button stays
+while any of yours stand, the seconds of those that go last over it. Sent: a unit's end
+(`UnitSeen::ends`) and the button's `Kit::graveyard_until`, both new in protocol 40,
+unshipped. `minions.md`, at its top, has all of it; wherever this file and the ones
+beside it say a Graveyard's zombies stand until they are killed, that is how it was until
+then, and how it is with the switch off.
+
+**And since later on 2026-12-15 the stall is paid in skulls, not amethyst** (Hajun: "ok go
+with the middle skull option, and adjust the black market prices accordingly as well as
+bot's brains so they know how to buy it with skull"; `bridge_wars::black::skulls::SKULLS`;
+protocol 40 still, a purse five long): a skull for a kill, half of one for an assist, two
+for breaking an anchor, kept when you die, spent at the stall alone, the Lifeline 1, the
+Sleep Dart, the Ground Slam, the EMP and the RC Bomb 2, the Giant Potion, the Graveyard and
+the Knight 3; counted in halves, in a fifth row top left under the amethyst. `skulls.md`
+has all of it; wherever this file and the ones beside it say the stall's things cost
+amethyst, or what is kept of amethyst for the Aura Sword, that is how it was until then,
+and how it is with the switch off.
+
 This file is the account of the whole of it. Each part has its own file here, written by
 whoever built it and added to by whoever checked it:
 
 | File | What |
 |---|---|
 | `ITEMS.md` | what was to be built: Hajun's words for the nine, and every call the integrator made where he had not said, as the builders were given it |
-| `bmcore.md` | the stall, the four of nine, the buttons, the Lucky Box |
+| `bmcore.md` | the stall, what it sells (four of nine thrown for each game until 2026-12-15, all eight since), the buttons, the Lucky Box |
 | `bmhooks.md` | what the nine share: bodies that are nobody's seat (units), lying down of three kinds, things switched off (jams) |
 | `bmmaps.md` | the two maps' stalls, the town's map as re-exported, buses that stop for nobody, the amethyst's rates and dynamite's falling |
 | `slam.md`, `rc.md`, `dart.md`, `emp.md`, `minions.md` (the Knight and the Graveyard), `giant.md`, `grip.md` | the things |
 | `bots.md` | the computer's players: what they buy, how they use each of the nine, how they answer them |
+| `skulls.md` | what the stall is paid in since later on 2026-12-15: skulls, how they are earned, kept, shown and spent |
 | `1214-centre.md`, `1214-purse.md`, `1214-fight.md`, `1214-car.md`, `1214-summons.md`, `1214-blasts.md`, `1214-wards.md` | the computer's players' round of 2026-12-14, a file to each part: amethyst and the middle of the map; what they spend and buy; the Ground Slam, the Sleep Dart and the Giant Potion; the RC Bomb; the EMP, the Graveyard, the Knight and the Life Grip; dynamite and the fireball; where traps and sentries go |
 
 ## Hajun's words

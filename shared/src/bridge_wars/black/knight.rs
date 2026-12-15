@@ -12,14 +12,29 @@
 //! seconds stand on its button, which is faint and does nothing
 //! ([`crate::Kit::knight_until`], set as it comes and cleared as it dies,
 //! by this lane).
+//!
+//! **Since 2026-12-15 it guards your anchor** ([`GUARDS`]; Hajun: "how
+//! would u make it so knight just defends anchor", "when u tap knight, it
+//! should give u white text notification, Knight spawned at your anchor,
+//! and the knight can just roam around while staying in ur island or very
+//! near like on bridge and fight defenders who come near", "i guess the
+//! knight should have infinite lasting until death", "so item should be
+//! removed from itemslo right away instead of 60s timer", "and u cannot
+//! buy another knight item while ur knight is still alive"): pressed from
+//! anywhere, it comes beside your team's anchor ([`guard_spot`]), keeps to
+//! your island and a little way onto the bridges off it, and goes for
+//! whoever of another team comes there, whoever is at the anchor first
+//! (`walkers::Post`), until it is killed; your button is empty from the
+//! press, and the stall sells you no other while it lives
+//! ([`crate::Kit::knight_until`] is [`GUARDING`] meanwhile).
 
 use bevy::math::{Vec2, Vec3, Vec3Swizzles};
 
 use super::giant::{GIANT_HEALTH, GIANT_KNOCKED, GIANT_KNOCKS, GIANT_PACE};
 use crate::bridge_wars::units::Unit;
 use crate::bridge_wars::{DAMAGE, FAST, HEALING, RUN_SPEED, punch_damage};
-use crate::nav::Nav;
-use crate::{Kit, Upgrades, Utility};
+use crate::nav::{Nav, Region};
+use crate::{ANCHOR_RADIUS, ARENA_TEAMS, Kit, Upgrades, Utility};
 
 /// How long a Knight lives, in seconds, unless it is killed first (Hajun:
 /// "stays alive for 60s").
@@ -37,6 +52,31 @@ pub const KNIGHT_LEASH: f32 = 20.0;
 /// right, or else their left, or else behind them, wherever there is
 /// ground a body walks; at their feet with none.
 pub const KNIGHT_BESIDE: f32 = 1.5;
+
+/// **Whether a Knight guards its team's anchor** (since 2026-12-15,
+/// Hajun's; the module's words): pressed from anywhere, it comes beside
+/// its owner's team's anchor ([`guard_spot`]), keeps to their island and a
+/// little way onto the bridges off it, and goes for whoever of another
+/// team comes there, whoever is at the anchor first
+/// (`walkers::Post`), until it is killed: not 60 s, nor ended by its
+/// owner's death or leaving, and with their anchor broken it keeps the
+/// island still (mine), as it does with their team out of the game, as a
+/// sentry of a team that is out stands and shoots on (mine). Its owner's
+/// button is empty from the press, nothing counted on it
+/// ([`crate::Kit::lasts_until`]), and the stall sells them no other while
+/// it lives (`bridge_wars::price`; Hajun's). What it has of its owner's
+/// potions it has as before ([`Tally`]: a speed potion drunk is a
+/// quicker guard, a healing potion drunk heals it, wherever they are;
+/// mine, his sheet's rule kept). Off, a Knight is as it was until then:
+/// beside its owner, following them, for [`KNIGHT_SECS`].
+pub const GUARDS: bool = true;
+/// What its owner's [`crate::Kit::knight_until`] says while a Knight that
+/// guards lives ([`GUARDS`]): past the end of any fight, so that they are
+/// [`crate::Kit::knighted`] until it is gone. Nothing new is sent for it.
+pub const GUARDING: u16 = u16::MAX;
+/// How far clear of its anchor a Knight that guards comes, in metres,
+/// past the anchor's own width (mine).
+pub const GUARD_BESIDE: f32 = 1.2;
 
 /// How fast a Knight runs, with its owner's `kit` on it `elapsed` seconds
 /// into the fight: a run, as fast as its owner's on the speed potion
@@ -90,6 +130,40 @@ pub fn knight_spot(nav: &Nav, feet: Vec3, yaw: f32) -> Vec3 {
         .map(|way| here + way * KNIGHT_BESIDE)
         .find_map(|at| nav.ground(at).filter(|ground| nav.walkable_at(at) && (ground - feet.y).abs() < 0.6).map(|ground| Vec3::new(at.x, ground, at.y)))
         .unwrap_or(feet)
+}
+
+/// Where a Knight that guards ([`GUARDS`]) comes for `team` on `nav`'s
+/// map, and which way it faces: [`GUARD_BESIDE`] clear of the anchor's
+/// place, on the side toward the island's own middle, or the nearest way
+/// round from that where a body walks on the island's land, facing out
+/// from the anchor; else the place a body walks nearest the anchor. The
+/// same on every device and on the server, nothing thrown, whoever's
+/// anchor it is and wherever its owner stands (Hajun: "Knight spawned at
+/// your anchor"). Nothing with no ground within 6 m of the anchor.
+pub fn guard_spot(nav: &Nav, team: u8) -> Option<(Vec3, f32)> {
+    let layout = nav.layout();
+    let mine = usize::from(team) % ARENA_TEAMS;
+    let anchor = layout.anchors[mine];
+    let inward = (layout.islands[mine] - anchor).normalize_or((-anchor).normalize_or(Vec2::X));
+    let out = ANCHOR_RADIUS + GUARD_BESIDE;
+    let facing = |way: Vec2| (-way.x).atan2(-way.y);
+    // Straight in, then a twelfth of the way round to either side, and so
+    // on round.
+    for step in 0..12i32 {
+        let turn = if step % 2 == 1 { (step + 1) / 2 } else { -(step / 2) };
+        let way = Vec2::from_angle(turn as f32 * std::f32::consts::FRAC_PI_6).rotate(inward);
+        let at = anchor + way * out;
+        if nav.walkable_at(at)
+            && nav.grid().region(at) == Some(Region::Team(team))
+            && !nav.on_plank(at)
+            && let Some(ground) = nav.ground(at)
+        {
+            return Some((Vec3::new(at.x, ground, at.y), facing(way)));
+        }
+    }
+    let at = nav.nearest_walkable_within(anchor, 6.0)?;
+    let ground = nav.ground(at)?;
+    Some((Vec3::new(at.x, ground, at.y), facing((at - anchor).normalize_or(inward))))
 }
 
 /// What a Knight has of its owner from frame to frame (Hajun: "it should
@@ -186,7 +260,6 @@ mod tests {
     use super::*;
     use crate::bridge_wars::units::{UnitKind, Units};
     use crate::ArenaMap;
-    use crate::nav::Region;
 
     #[test]
     fn a_knight_runs_as_its_owner_with_their_potions_and_hits_with_the_silver_sword() {
@@ -217,6 +290,32 @@ mod tests {
         // Over the void: at their feet.
         let void = Vec3::new(400.0, 0.25, 400.0);
         assert_eq!(knight_spot(&nav, void, 0.0), void);
+    }
+
+    #[test]
+    fn a_knight_that_guards_comes_beside_its_team_s_anchor_on_their_island_facing_out_on_every_map() {
+        for map in ArenaMap::ALL {
+            let nav = Nav::arena(map);
+            let layout = nav.layout();
+            for team in 0..ARENA_TEAMS as u8 {
+                let anchor = layout.anchors[usize::from(team)];
+                let (spot, yaw) = guard_spot(&nav, team).unwrap_or_else(|| panic!("{map:?} team {team}: nowhere by its anchor"));
+                let off = spot.xz().distance(anchor);
+                assert!((off - ANCHOR_RADIUS - GUARD_BESIDE).abs() < 1e-3, "{map:?} team {team}: {off} m from its anchor");
+                assert!(nav.walkable_at(spot.xz()) && nav.grid().region(spot.xz()) == Some(Region::Team(team)), "{map:?} team {team}");
+                assert!((spot.y - nav.ground(spot.xz()).unwrap()).abs() < 1e-4);
+                // Facing out from the anchor, nothing thrown.
+                let ahead = Vec2::new(-yaw.sin(), -yaw.cos());
+                assert!(ahead.dot((spot.xz() - anchor).normalize()) > 0.999, "{map:?} team {team}");
+                assert_eq!(guard_spot(&nav, team), Some((spot, yaw)));
+            }
+        }
+        // (`GUARDING` is past the end of any fight.)
+        let kit = Kit {
+            knight_until: GUARDING,
+            ..Kit::default()
+        };
+        assert!(kit.knighted(crate::bridge_wars::PLAY_SECS + 600.0));
     }
 
     #[test]

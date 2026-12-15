@@ -54,14 +54,14 @@ fn one(map: ArenaMap, seed: u64, seat: usize, who: &str, nav: &Nav, at: Vec2) ->
 struct Rest {
     outfits: Outfits,
     mint: Mint,
-    purses: [[u16; 4]; ARENA_SEATS],
+    purses: [[u16; 5]; ARENA_SEATS],
 }
 
 impl Rest {
     fn new(map: ArenaMap) -> Self {
         let mut outfits = Outfits::default();
         outfits.seat(ARENA_SEATS);
-        Self { outfits, mint: Mint::new(map, 0.0, &mut || 0.5), purses: [[0; 4]; ARENA_SEATS] }
+        Self { outfits, mint: Mint::new(map, 0.0, &mut || 0.5), purses: [[0; 5]; ARENA_SEATS] }
     }
 
     fn view<'a>(&'a self, nav: &'a Nav, seats: &'a [Seen], now: f32) -> View<'a> {
