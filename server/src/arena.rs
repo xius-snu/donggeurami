@@ -5492,6 +5492,9 @@ mod tests {
     // Skulls, what the Black Market is paid in (Hajun's, 2026-12-15):
     // each way of earning one, and what came of them in whole games.
     mod skulls;
+    // What the game as it stands had them buy at the stall (later on
+    // 2026-12-15, `bots::black::situations`), in whole games.
+    mod situations;
 
     /// What a purse holds of the four the generators make, without its
     /// skulls (since 2026-12-15, `black::skulls`), which the tests of what
@@ -10140,6 +10143,8 @@ mod tests {
         lane_fight::tell(&games.iter().map(|game| &game.lane_fight).collect::<Vec<_>>());
         lane_purse::tell(&games.iter().map(|game| &game.lane_purse).collect::<Vec<_>>());
         lane_summons::tell(&games.iter().map(|game| &game.lane_summons).collect::<Vec<_>>());
+        // And what the game as it stands had them buy (later on 2026-12-15).
+        situations::tell(&games.iter().map(|game| &game.black).collect::<Vec<_>>());
         lane_wards::tell(&games.iter().map(|game| &game.lane_wards).collect::<Vec<_>>());
         lane_spots::tell(&games.iter().map(|game| &game.lane_spots).collect::<Vec<_>>(), test_map());
         standoff::tell(&games.iter().map(|game| (game.seed, &game.standoff)).collect::<Vec<_>>(), test_map());

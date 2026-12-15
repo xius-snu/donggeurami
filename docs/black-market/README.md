@@ -106,6 +106,13 @@ putting Bridge Wars' chat under the skull row; protocol 40, APK 99; the server d
 13:14:43 UTC: `docs/online.md`, `docs/building.md`). Not seen on a phone; nobody has played
 it but the computer's players.
 
+**And since later still on 2026-12-15, in the tree and not yet shipped, what the computer's
+players buy at the stall, and how keenly they go there, answers the game as it stands as
+well as who they are** (Hajun: "the ai should work with that 8 item version rather than 4
+random"; `bots::black::situations`, seven cases and three ways of buying, each behind a
+switch of its own; nothing sent, protocol 40 still, a server deploy alone):
+`1215-situations.md` has all of it.
+
 This file is the account of the whole of it. Each part has its own file here, written by
 whoever built it and added to by whoever checked it:
 
@@ -118,6 +125,7 @@ whoever built it and added to by whoever checked it:
 | `slam.md`, `rc.md`, `dart.md`, `emp.md`, `minions.md` (the Knight and the Graveyard), `giant.md`, `grip.md` | the things |
 | `bots.md` | the computer's players: what they buy, how they use each of the nine, how they answer them |
 | `skulls.md` | what the stall is paid in since later on 2026-12-15: skulls, how they are earned, kept, shown and spent |
+| `1215-situations.md` | what the computer's players buy at the stall, and how keenly, by the game as it stands as well as by who they are (task 5 of the rework, later on 2026-12-15) |
 | `1214-centre.md`, `1214-purse.md`, `1214-fight.md`, `1214-car.md`, `1214-summons.md`, `1214-blasts.md`, `1214-wards.md` | the computer's players' round of 2026-12-14, a file to each part: amethyst and the middle of the map; what they spend and buy; the Ground Slam, the Sleep Dart and the Giant Potion; the RC Bomb; the EMP, the Graveyard, the Knight and the Life Grip; dynamite and the fireball; where traps and sentries go |
 
 ## Hajun's words

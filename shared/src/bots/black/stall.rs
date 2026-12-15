@@ -321,6 +321,20 @@ impl Squad {
         bot.black.stall.again_at = None;
         bot.black.stall.again += 1;
         self.black_tally.stall.again += 1;
+        // (Its leanings weighed by the game as it stands, its bars thrown
+        // again, and nothing the game rules out: since later on
+        // 2026-12-15, `situations`.)
+        self.throw_bars(bot);
+        let read = self.reading(bot, view);
+        let open: Vec<(Utility, f32)> = open
+            .into_iter()
+            .map(|(kind, leaning)| (kind, leaning * read.weight[place(kind)]))
+            .filter(|(_, odds)| *odds > 0.0)
+            .collect();
+        if open.is_empty() {
+            return;
+        }
+        let dice = &mut self.black_dice;
         let mut left = dice.roll() * open.iter().map(|(_, leaning)| leaning).sum::<f32>();
         let (kind, _) = *open
             .iter()
@@ -333,6 +347,7 @@ impl Squad {
             Some((_, many)) => *many += 1,
             None => bot.black.wish.push((kind, 1)),
         }
+        self.wished(bot, kind, read.why(kind));
     }
 
     /// How much keener the bot is to go to the stall from far off than it

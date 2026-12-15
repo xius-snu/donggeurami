@@ -144,6 +144,9 @@ pub struct Tally {
     pub fight: fight::Counts,
     pub stall: stall::Counts,
     pub summons: summons::Counts,
+    /// And what the game as it stands had them buy (since later on
+    /// 2026-12-15, `situations`).
+    pub situations: situations::Counts,
 }
 
 /// Whether one that has run from another team's RC car waits a little way
@@ -290,6 +293,10 @@ pub(super) struct Mind {
     fight: fight::State,
     stall: stall::State,
     summons: summons::State,
+    /// And what it makes of the game as it stands for what it buys there
+    /// (since later on 2026-12-15, Hajun's "the ai should work with that 8
+    /// item version").
+    situations: situations::State,
 }
 
 impl Mind {
@@ -483,6 +490,13 @@ impl Squad {
             return;
         };
         bot.black.wished = true;
+        // What the game as it stands calls for, and what it does not,
+        // weighing its kind's leanings up and down (since later on
+        // 2026-12-15, `situations`: its bars thrown first; with every case
+        // off, nothing thrown and nothing weighed).
+        self.throw_bars(bot);
+        let read = self.reading(bot, view);
+        self.weighed(&read);
         let dice = &mut self.black_dice;
         let leanings = &bot.persona.carries[9..];
         // (0.3 to 2.2 until 2026-12-14: over 100 games on the town's map
@@ -495,7 +509,7 @@ impl Squad {
         // `black::ALL_SOLD`; how many buttons it keeps for them is thrown
         // above whatever that is.)
         let sold: Vec<Utility> = stock.iter().copied().collect();
-        let mut odds: Vec<f32> = sold.iter().map(|kind| if joined(*kind) { leanings[place(*kind)] } else { 0.0 }).collect();
+        let mut odds: Vec<f32> = sold.iter().map(|kind| if joined(*kind) { leanings[place(*kind)] * read.weight[place(*kind)] } else { 0.0 }).collect();
         let mut wish = Vec::new();
         while buttons > 0 && odds.iter().any(|odd| *odd > 0.0) {
             // One of them, the likelier the more it leans to it.
@@ -514,6 +528,9 @@ impl Squad {
                 continue;
             }
             let kind = sold[which];
+            // (How many, by the leaning as weighed, never more than a
+            // whole one's: since later on 2026-12-15, `situations`.)
+            let leaning = leaning.min(1.0);
             let many = match kind {
                 Utility::Dart => 1 + (dice.roll() * leaning * 4.0) as u8,
                 Utility::Slam | Utility::Emp | Utility::Grip if dice.roll() < leaning => 2,
@@ -525,6 +542,11 @@ impl Squad {
             buttons = buttons.saturating_sub(if kind == Utility::LuckyBox { usize::from(many) } else { 1 });
             wish.push((kind, many));
         }
+        // (Why each was wished, kept in mind and counted.)
+        for &(kind, _) in &wish {
+            self.wished(bot, kind, read.why(kind));
+        }
+        let dice = &mut self.black_dice;
         bot.black.wish = wish;
         // The sword first, the stall first, or a part of the sword's price
         // kept: one that lives to fight keeps more. (-0.6 to 1.6 until
@@ -622,6 +644,9 @@ impl Squad {
     /// ([`Squad::stall_urge`]), never over what is more pressing (0.87, as
     /// its own stands).
     pub(super) fn black_offers(&mut self, bot: &mut Bot, view: &View, out: bool, offers: &mut Vec<(f32, Goal)>) {
+        // (Gone from the stall, it may think again there the next time it
+        // comes: since later on 2026-12-15, `situations`.)
+        Self::leave_the_stall(bot, view);
         let ware = black_buys(bot, view);
         let urge = if view.stock.is_some() { self.stall_urge(bot, view, ware.is_some()) } else { 0.0 };
         let Some(ware) = ware else {
@@ -633,6 +658,9 @@ impl Squad {
             return;
         };
         let away = here.distance(stand);
+        // (Keener for what the game calls for, and as the end comes with
+        // skulls to spend: since later on 2026-12-15, `situations`.)
+        let urge = urge + self.situation_urge(bot, view, ware);
         let told = &mut self.black_tally.stall;
         let dice = &mut self.black_dice;
         let pressing = offers.iter().any(|(_, goal)| matches!(goal, Goal::Defend | Goal::Guard | Goal::Retreat));
@@ -2558,6 +2586,9 @@ mod car;
 mod fight;
 mod stall;
 mod summons;
+// And on 2026-12-15, what they buy at the stall by the game as it stands.
+mod situations;
+pub(super) use situations::Fights;
 
 #[cfg(test)]
 mod tests;

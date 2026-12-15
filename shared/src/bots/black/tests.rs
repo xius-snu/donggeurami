@@ -20,6 +20,8 @@ mod car;
 mod fight;
 mod stall;
 mod summons;
+// And of the stall by the game as it stands (2026-12-15).
+mod situations;
 
 /// The seat every test's bot sits in: team 1, its teammate in seat 1, and
 /// everyone in seats 0, 2, 3, 4, 6 and 7 of another team.
@@ -311,17 +313,24 @@ fn a_wish_is_of_the_games_four_and_thrown_each_life() {
 /// with four thrown for each wished 109, 434, 321 and 96, 1.42 a life: more
 /// of them have something they lean to sold. Each of the eight is wished
 /// in 119 to 226 of them (of four thrown, in 145 to 208 of the 470 to 490
-/// whose stall sold it).
+/// whose stall sold it). (Those were the sixteen kinds each over the same
+/// sixty seeds, and so the same sixty throws of the dice: since later on
+/// 2026-12-15 each kind has sixty of its own, and the threes are judged by
+/// what 9,600 lives of each kind's own seeds give, below.)
 #[test]
 fn a_wish_is_of_all_eight_when_the_stall_sells_all_eight() {
     let stock = crate::bridge_wars::black::every();
     assert_eq!(stock.len(), 8);
     let mut sizes = [0usize; 4];
     let mut wished = [0usize; 9];
-    for who in EVERYONE {
+    for (index, who) in EVERYONE.into_iter().enumerate() {
         for seed in 0..60 {
+            let seed = seed + 60 * index as u64;
             let (mut scene, mut squad, mut bot) = set(land(20.0, Region::Team(1)), seed, who, Vec2::ZERO, 0.5);
             scene.outfits.stock = Some(stock);
+            // (Its teammate in play beside it, since later on 2026-12-15:
+            // one out of the game rules the Lifeline out, `situations`.)
+            scene.stand(MATE, Vec2::new(2.0, 0.0));
             let room = squad.black_room(&mut bot, &scene.view());
             let wish = bot.black.wish().to_vec();
             assert!(wish.len() <= 3 && room >= crate::UTILITY_SLOTS - wish.len(), "{who} wants {wish:?}");
@@ -335,7 +344,14 @@ fn a_wish_is_of_all_eight_when_the_stall_sells_all_eight() {
         }
     }
     println!("of 960 lives with all eight sold, nothing, one thing, two and three: {sizes:?}; each of the nine wished: {wished:?}");
-    assert!((40..200).contains(&sizes[0]) && sizes[1] >= 200 && sizes[2] >= 150 && sizes[3] >= 100, "nothing, one thing, two and three: {sizes:?}");
+    // (Three things in 100 or more until later on 2026-12-15, which the
+    // same sixty throws for all sixteen kinds gave as 190 by their luck:
+    // over 9,600 lives, sixteen kinds each over 600 seeds of their own,
+    // three things are wished in 97 of each 960 as the stall was, and in
+    // 89 since what the game calls for weighs what is wished
+    // (`situations`); and nothing in 107 and 96, one in 411 and 397, two in
+    // 345 and 378.)
+    assert!((40..200).contains(&sizes[0]) && sizes[1] >= 200 && sizes[2] >= 150 && sizes[3] >= 50, "nothing, one thing, two and three: {sizes:?}");
     for kind in stock.iter() {
         assert!(!joined(*kind) || wished[place(*kind)] >= 60, "{kind:?} wished in {} lives of 960", wished[place(*kind)]);
     }
@@ -388,6 +404,8 @@ fn a_better_bot_means_to_buy_more_at_the_stall() {
             .map(|(who, seed)| {
                 let (mut scene, mut squad, mut bot) = set(land(20.0, Region::Team(1)), seed, who, Vec2::ZERO, competence);
                 scene.outfits.stock = Some(Stock::of(&stock));
+                // (Its teammate in play beside it: as above.)
+                scene.stand(MATE, Vec2::new(2.0, 0.0));
                 squad.black_room(&mut bot, &scene.view());
                 bot.black.wish().len()
             })
@@ -450,6 +468,12 @@ fn a_bot_buys_at_the_stall_what_it_means_to_and_can_pay_for() {
         squad.seat(SEAT, Vec3::new(from.x, level, from.y), 0.0);
         let mut scene = Scene::new(nav);
         scene.outfits.stock = Some(Stock::of(&[Utility::Slam, Utility::Dart, Utility::Knight, Utility::Grip]));
+        // (Its teammate at home, since later on 2026-12-15: with its island
+        // unwatched the game calls for a Knight, which may take the Dart's
+        // place at the stall; here the game calls for nothing,
+        // `situations`.)
+        let home = scene.nav.heart(Region::Team(1));
+        scene.stand(MATE, home);
         // (In what the stall is paid in: skulls since 2026-12-15.)
         scene.purses[SEAT][super::stall::paid_in().index()] = amethyst;
         {

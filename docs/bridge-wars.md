@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+000000000000000000000000000. Later still on 2026-12-15 what the computer's players buy at the Black Market, and how keenly they go to buy it, answers the game as it stands as well as who they are
 00000000000000000000000000. Later on 2026-12-15 the Black Market is paid in skulls, a skull for a kill, half one for an assist and two for an anchor broken, kept when you die and shown in a fifth row top left
 0000000000000000000000000. Later on 2026-12-15 whoever a Sleep Dart has put to sleep is knocked nowhere again, as from 2026-12-13, and the computer's players no longer go in to punch someone they have darted into the void
 000000000000000000000000. Later on 2026-12-15 a quick tap on the button of the sentry, the trap, the dynamite, the Ground Slam or the Graveyard puts it down on land or a bridge, never in the void or the lava; dragged, each goes where it is aimed, the void too
@@ -101,6 +102,27 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **Later still on 2026-12-15 what the computer's players buy at the
+  Black Market, and how keenly they go to buy it, answers the game as it
+  stands as well as who they are** (Hajun, the same day, with all eight
+  sold in every game: "the ai should work with that 8 item version rather
+  than 4 random"). Seven cases weigh each kind's leanings up and down:
+  another team's island guarded by sentries, a laser or a blindness trap,
+  the EMP; its own island raided, threatened or its anchor hit, the Knight
+  (never while its own guards); its teammate far off in a fight, the
+  Lifeline (never with them out of the game); many deaths lately, for the
+  kinds keen on a fight, the Sleep Dart, the Ground Slam and the Giant
+  Potion; long bridges of other teams' about or an anchor to drive to, the
+  RC Bomb; a raid without company, the Graveyard; and as the anchors'
+  break comes, the fight's three more and the Knight less. At the stall,
+  once a visit, what the game calls for may take the place of what it came
+  for; and it is keener to go for what is called for, and as the end
+  comes. Every bar is thrown. `bots::black::situations`, each case and
+  each way behind a switch of its own; nothing of the rules and nothing
+  sent, protocol 40 still, a server deploy alone; in the tree,
+  uncommitted, not shipped. Measured by a hundred games of the computer
+  alone a map, the same seeds before and after:
+  `docs/black-market/1215-situations.md`.
 - **Later on 2026-12-15 the Black Market is paid in skulls, a skull for
   a kill, half one for an assist and two for an anchor broken, kept when
   you die and shown in a fifth row top left** (Hajun, the same day: "ok

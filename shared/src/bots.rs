@@ -3545,6 +3545,15 @@ pub struct Squad {
     centre_dice: Dice,
     purse_told: purse::Counts,
     wards_told: wards::Counts,
+    /// How many have died in the game lately, for what they buy at the
+    /// stall in a game of fights (since later on 2026-12-15,
+    /// `black::situations`).
+    black_fights: black::Fights,
+    /// Dice of their own for what the game as it stands calls for at the
+    /// stall (`black::situations`: its bars, and a mind changed there), as
+    /// the Black Market's and the middle's have theirs: so that where the
+    /// game calls for nothing, the stall's dice are thrown as they were.
+    situation_dice: Dice,
     /// Whether they buy nothing at the stall in this game
     /// ([`Squad::shun_the_stall`]).
     shuns_the_stall: bool,
@@ -3590,6 +3599,8 @@ impl Squad {
             centre_dice: Dice::new(seed ^ 0xCE47_2E00_A3E7_0014),
             purse_told: purse::Counts::default(),
             wards_told: wards::Counts::default(),
+            black_fights: black::Fights::default(),
+            situation_dice: Dice::new(seed ^ 0x5174_A710_0E50_0015),
             shuns_the_stall: false,
             dice,
             map,
@@ -3943,6 +3954,9 @@ impl Squad {
         }
         bot.tries = 0;
         bot.think_at = now;
+        // (Counted by why it meant to, for the whole games: since later on
+        // 2026-12-15, `black::situations`.)
+        self.situations_bought(seat, ware);
         self.purse_bought(seat, ware, now);
     }
 
@@ -4199,6 +4213,9 @@ impl Squad {
             return;
         }
         self.watched_at = now;
+        // (Who has died lately, for the stall: since later on 2026-12-15,
+        // `black::situations`. No dice.)
+        self.black_fights.watch(view);
         if self.tracks.len() < view.seats.len() {
             self.tracks.resize(view.seats.len(), Track::default());
         }
@@ -8095,6 +8112,11 @@ impl Squad {
                     return Vec2::ZERO;
                 };
                 if here.distance(shop) <= 1.2 {
+                    // At the Black Market's stall, once a visit, what the
+                    // game calls for may take the place of what it came
+                    // for (since later on 2026-12-15,
+                    // `black::situations::CHANGES_ITS_MIND_AT_THE_STALL`).
+                    let ware = self.at_the_stall(bot, view, ware);
                     // At the stand: a moment over it, as anyone takes,
                     // and a moment of its own for each thing bought.
                     let due = match bot.browsing {

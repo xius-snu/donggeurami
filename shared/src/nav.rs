@@ -1447,6 +1447,25 @@ impl Nav {
             .filter(|(a, b)| a.distance(*b) <= MOST_PLANK)
     }
 
+    /// Every bridge kept, as whose it is (by seat), how many metres of it
+    /// stand, and where its middle rung is: for the computer's players to
+    /// tell what bridges of other teams' are about (since later on
+    /// 2026-12-15, `bots::black::situations`: Hajun's "the ai should work
+    /// with that 8 item version", the RC Bomb wanted for long bridges).
+    pub fn bridges(&self) -> impl Iterator<Item = (u8, f32, Vec2)> + '_ {
+        self.chains.iter().map(|kept| {
+            let metres: f32 = kept
+                .rungs
+                .windows(2)
+                .enumerate()
+                .filter(|(plank, pair)| kept.stands(*plank) && pair[0].distance(pair[1]) <= MOST_PLANK)
+                .map(|(_, pair)| pair[0].distance(pair[1]))
+                .sum();
+            let middle = kept.rungs.get(kept.rungs.len() / 2).copied().unwrap_or(Vec2::ZERO);
+            (kept.seat, metres, middle)
+        })
+    }
+
     /// Every plank that stands, with whether the bridge goes on from each
     /// of its two rungs: whether the plank before it stands, and the one
     /// after it.

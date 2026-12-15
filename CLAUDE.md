@@ -1440,7 +1440,9 @@ and the game is as that file has it. The rules both sides play by are
   by the pads of the ring and the island in the void and raid by the
   middle on the town's map (`bots/centre.rs`), spend what they hold,
   from a kill too, and buy at the black stall (`bots/purse.rs`,
-  `bots/black/stall.rs`), use each of the stall's eight things
+  `bots/black/stall.rs`; what, and how keenly, by the game as it stands
+  too since later on 2026-12-15, `bots/black/situations.rs`,
+  `docs/black-market/1215-situations.md`), use each of the stall's eight things
   (`bots/black/fight.rs`, `car.rs`, `summons.rs`), throw a stick of
   dynamite **only at someone of another team on a long bridge**
   (`bots/blasts.rs`), stand a sentry by their own anchor and lay a trap
