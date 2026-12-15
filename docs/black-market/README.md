@@ -111,7 +111,7 @@ players buy at the stall, and how keenly they go there, answers the game as it s
 well as who they are** (Hajun: "the ai should work with that 8 item version rather than 4
 random"; `bots::black::situations`, seven cases and three ways of buying, each behind a
 switch of its own; nothing sent, protocol 40 still: `c150d88`, deployed at 15:15:12 UTC
-that day, 00:15 on the 16th here, a server deploy alone, and offline from the next APK):
+that day, 00:15 on the 16th here, a server deploy alone, and offline since APK 100):
 `1215-situations.md` has all of it.
 
 This file is the account of the whole of it. Each part has its own file here, written by

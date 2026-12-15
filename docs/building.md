@@ -7,6 +7,50 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 100: the computer's players buying at the stall by the game as it stands, offline too
+
+2026-12-16, 00:38 here (15:38 UTC on 2026-12-15). What is new
+since APK 99: what the computer's players buy at the Black Market's
+stall, and how keenly they go there, answers the game as it stands
+(`c150d88`, `docs/black-market/1215-situations.md`), which the server
+has had since 15:15:12 UTC (`docs/online.md`); in this APK the device's
+own computer's players, offline, buy so too. Hajun, on the night of
+2026-12-15 to 16: "build apk and push. how can i test it without it"
+(told that online it is the server's, and APK 98 and 99 play against
+it there; offline it is this APK's). Protocol 40 still, no deploy.
+
+- **Built from a clean copy of `9fa52e7`** (`versionCode` 100, on
+  `7ca0962`, pushed first), written out through an index of its own,
+  its 923 files checked against the commit by hash; and what of the
+  tree's `assets/` git does not have copied in (179 files: APK 99's,
+  and Blender's backup of Hajun's new town map, which nothing loads and
+  the APK leaves out, `assets-left-out.txt`). The tree's Knock Off work
+  of 2026-12-10, still not committed, is not in it.
+- **Tested in that copy**: the game's 824 unit tests pass in it,
+  cargo compiling both crates from the copy; `roundtown_net`'s 644 and
+  the server's 352 passed in the deploy's copy of `c150d88`
+  (`docs/online.md`).
+- `versionCode` 100, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 4 m 42 s
+  (`release-android`), stripped from 213,467,840 bytes to 115,551,664
+  (73,024 more than APK 99's, what the new brain comes to), `GameActivity_onCreate` in it and all
+  eleven `MainActivity` natives the Java declares; `arena.nav`,
+  `mars.nav` and `volcano.nav` in it (`RTNAV5`); none of the test
+  driver's strings.
+- Gradle 6 s. **146,935,042 bytes** (73,024 more than APK 99, the library's own),
+  1,218 entries; the library equal to the stripped one; 326 of the
+  game's files under `assets/` (and Gradle's two `dexopt` profiles),
+  each equal byte for byte to the one on disk; nothing new, changed or
+  gone since APK 99; no `.blend`; `assets/`, 662 files, hashed
+  the same before Gradle and after.
+- **Not put on a phone**: none was attached. Its computer's players
+  offline have been seen only in the server's whole games of the
+  computer alone (the same brain), and online in one game on the VM.
+- **For whoever builds in the tree next**: the copy's build went into
+  the repository's `target/` under the names the tree's own have;
+  `src/lib.rs`, `shared/src/lib.rs` and `server/src/main.rs` were
+  touched after it, so that cargo builds the tree's own again.
+
 ## APK 99 (and 98): the Black Market reworked, the bag's new prices, seasons of four weeks, the iPhone's scene
 
 2026-12-15, 22:54 here (13:54 UTC). What is in it: Hajun's asks of

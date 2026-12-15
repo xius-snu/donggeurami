@@ -21,9 +21,10 @@ picture's three cards, Blend In's off too.
 
 As of 2026-12-16: `PROTOCOL_VERSION` 40 (since the evening of
 2026-12-15: the Black Market's rework, below; so **APK 97 and older
-are told to update**), **APK 99** (`versionCode`, built 22:54 on
-2026-12-15 here, not put on a phone from here, `docs/building.md`; APK
-98, 48 minutes older, had Bridge Wars' chat over the skulls), and
+are told to update**), **APK 100** (`versionCode`, built 00:38 on
+2026-12-16 here, not put on a phone from here, `docs/building.md`: APK
+99's and the computer's players buying by the game as it stands
+offline too; APK 98 had Bridge Wars' chat over the skulls), and
 the server deployed at 15:15:12 UTC on 2026-12-15 (00:15 on 2026-12-16
 here, nobody connected) with
 everything in `server/` and `shared/`, another session's uncommitted
@@ -54,7 +55,7 @@ on 2026-12-08
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-08-30` and the database dumped before it
 (`/var/backups/roundtown/before-31-2026-12-08.dump`). **All of it
-committed and pushed, up to APK 99**, but
+committed and pushed, up to APK 100**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
@@ -67,7 +68,7 @@ a Graveyard's zombies gone a minute after the throw, a tap of what is
 thrown to land landing on ground, the aim's four ticks four small
 triangles, and the computer's players buying and using it all so, and
 since that night buying by the game as it stands too (deployed, offline
-from the next APK; `docs/black-market/README.md`, `skulls.md`,
+since APK 100; `docs/black-market/README.md`, `skulls.md`,
 `1215-situations.md`); his new prices and
 rarities in the shop, everyone beginning with the Gen and 3,000 coins,
 the shop and the bag A to Z within a rarity (`docs/bag.md`); seasons of
