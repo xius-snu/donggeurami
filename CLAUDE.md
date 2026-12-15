@@ -19,17 +19,19 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-15: `PROTOCOL_VERSION` 40 (since the evening of
+As of 2026-12-16: `PROTOCOL_VERSION` 40 (since the evening of
 2026-12-15: the Black Market's rework, below; so **APK 97 and older
 are told to update**), **APK 99** (`versionCode`, built 22:54 on
 2026-12-15 here, not put on a phone from here, `docs/building.md`; APK
 98, 48 minutes older, had Bridge Wars' chat over the skulls), and
-the server deployed at 13:14:43 UTC on 2026-12-15 (22:14 here, nobody
-connected) with
+the server deployed at 15:15:12 UTC on 2026-12-15 (00:15 on 2026-12-16
+here, nobody connected) with
 everything in `server/` and `shared/`, another session's uncommitted
 Knock Off work of 2026-12-10 among it (`docs/online.md`; the binary
-before kept as `.prev-2026-12-15c-39`, the database dumped to
-`before-40-2026-12-15.dump`); before it at 21:26:11 UTC on 2026-12-14
+before kept as `.prev-2026-12-16-40`, the database dumped to
+`before-situations-2026-12-16.dump`); before it at 13:14:43 UTC on
+2026-12-15 (22:14 here; `.prev-2026-12-15c-39`,
+`before-40-2026-12-15.dump`), at 21:26:11 UTC on 2026-12-14
 (06:26 on 2026-12-15 here; `.prev-2026-12-15b-38`,
 `before-39-2026-12-15.dump`), at 18:32:24 UTC on 2026-12-14
 (03:32 on 2026-12-15 here; `.prev-2026-12-15-38`,
@@ -63,8 +65,10 @@ in skulls** (1 a kill, 0.5 an assist, 2 an anchor broken, kept on death;
 his prices, 1 to 3), the Knight guarding your anchor until it is killed,
 a Graveyard's zombies gone a minute after the throw, a tap of what is
 thrown to land landing on ground, the aim's four ticks four small
-triangles, and the computer's players buying and using it all so
-(`docs/black-market/README.md`, `skulls.md`); his new prices and
+triangles, and the computer's players buying and using it all so, and
+since that night buying by the game as it stands too (deployed, offline
+from the next APK; `docs/black-market/README.md`, `skulls.md`,
+`1215-situations.md`); his new prices and
 rarities in the shop, everyone beginning with the Gen and 3,000 coins,
 the shop and the bag A to Z within a rarity (`docs/bag.md`); seasons of
 four weeks, season 4 ending 2027-01-12 in Korea (`docs/ranks.md`).

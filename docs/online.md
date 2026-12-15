@@ -7,6 +7,60 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server deployed again at protocol 40 (15:15:12 UTC on 2026-12-15, 00:15 on 2026-12-16 here)
+
+Hajun's ask of later on 2026-12-15, the last of the Black Market's
+rework: "the ai should work with that 8 item version rather than 4
+random". What the computer's players buy at the stall, and how keenly
+they go there, answers the game as it stands as well as who they are
+(`docs/black-market/1215-situations.md`). Nothing sent is new: protocol
+40 still, so APK 98 and 99 play on; offline the computer's players buy
+so from the next APK. It was among what was to be done when he asked
+for the ship of that evening ("ok when ur done, push and build apk,
+..."), and he had been told it would go out as a server deploy alone;
+the deploy is by the rule here, one with every change to `shared/`.
+
+- **Built from a copy** of `c150d88` (pushed first), written out
+  through an index of its own, its 923 files checked against the
+  commit by hash, and laid over it the six files of another session's
+  Knock Off work of 2026-12-10, deployed since then and still not
+  committed (each the same, by sha256, as at the seven deploys before).
+  In that copy `roundtown_net`'s 644 pass and the server's 352, each
+  map's eight fixed games among them, cargo compiling both crates from
+  that copy for the tests and for the VM; in release `45abeb88` by
+  sha256 (15,018,552 bytes), the same on the VM.
+- **Before**: nobody connected since this PC's own game after the
+  deploy before (its last `stats:` line at 13:28:43 UTC; looked at
+  15:09, 15:14 and 15:15). The server before had logged one packet it
+  could not read (`renetcode`, "invalid version info", 13:52:25 UTC),
+  with nobody connected: a stranger's at the port, none of ours. The
+  binary before (`d68f1cd7`) kept as
+  `roundtown-server.prev-2026-12-16-40`; the database dumped to
+  `/var/backups/roundtown/before-situations-2026-12-16.dump` (77,259
+  bytes, twelve tables with data); none of the knobs only tests may use
+  in the env (its names read, no value of it).
+- **After**: the usual start-up lines alone, season 4 ending in
+  2,331,888 s; no warning, error or panic.
+- **A game played on it**, from this PC, hidden, its own account, the
+  desktop build of `a9a050c`'s game with the scripted driver in it
+  (never committed): online at once (15:15:28 UTC), Bridge Wars **on
+  the town's map as it was thrown** (in the waiting room at 15:15:46, in
+  seat 1), the stall's eight as the server said them, and eight minutes
+  stood at home while the computer's seven played; the device left at
+  15:23:54, and the server gave the game up a minute later (15:24:54),
+  rating it as any is. **In those nine minutes the computer's players
+  bought five things at the stall with skulls**, as the game's line of
+  them says as it is given up: an RC Bomb at 276 s, a Ground Slam at
+  362, a Sleep Dart at 400, an RC Bomb at 447 and an EMP at 522 (in
+  whole games of the computer alone the first whole skull comes at 245
+  s on the town's map, as the middle game has it). What each was bought
+  for is counted in the server's tests alone, not in its journal. No
+  warning, no error and no panic in the journal from the restart on.
+- **Not done**: a game with a person playing against them; a phone.
+- **To go back**: `roundtown-server.prev-2026-12-16-40` is the same
+  protocol, its computer's players buying by their leanings alone:
+  every app plays on either.
+
 ## The server of protocol 40 deployed (13:14:43 UTC on 2026-12-15, 22:14 here)
 
 Hajun's asks of 2026-12-15: the Black Market reworked after his

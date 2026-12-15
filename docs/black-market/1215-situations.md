@@ -9,13 +9,16 @@ kind's leanings alone (`Persona::carries[9..]`), thought again when rich out of 
 (`stall::think_again`), and went for the first of its wish it could pay for in skulls:
 nothing of that looked at the game as it stood.
 
-Built in the main tree, uncommitted, by the background session given task 5: the brain in
+Built in the main tree by the background session given task 5, committed as `c150d88` and
+deployed at 15:15:12 UTC on 2026-12-15 (00:15 on the 16th here; offline from the next APK;
+`docs/online.md`): the brain in
 `shared/src/bots/black/situations.rs`, joined in `black.rs` (`wish`, `black_offers`),
 `stall.rs` (`think_again`), `bots.rs` (`Squad::watch`, `Squad::bought`, the shop goal at
 the stand) and `nav.rs` (`Nav::bridges`: each bridge's seat, standing metres and middle).
 Nothing of the rules and nothing a device is told: **protocol 40 still; online it is a
 server deploy alone.** **Not seen in a watched game, not on a phone, and nobody has played
-against it.**
+against it.** In a game on the VM after the deploy, on the town's map, the computer's seven
+bought five things at the stall in its first nine minutes (`docs/online.md`).
 
 ## What happens now, case by case
 

@@ -106,11 +106,12 @@ putting Bridge Wars' chat under the skull row; protocol 40, APK 99; the server d
 13:14:43 UTC: `docs/online.md`, `docs/building.md`). Not seen on a phone; nobody has played
 it but the computer's players.
 
-**And since later still on 2026-12-15, in the tree and not yet shipped, what the computer's
+**And since later still on 2026-12-15 what the computer's
 players buy at the stall, and how keenly they go there, answers the game as it stands as
 well as who they are** (Hajun: "the ai should work with that 8 item version rather than 4
 random"; `bots::black::situations`, seven cases and three ways of buying, each behind a
-switch of its own; nothing sent, protocol 40 still, a server deploy alone):
+switch of its own; nothing sent, protocol 40 still: `c150d88`, deployed at 15:15:12 UTC
+that day, 00:15 on the 16th here, a server deploy alone, and offline from the next APK):
 `1215-situations.md` has all of it.
 
 This file is the account of the whole of it. Each part has its own file here, written by
