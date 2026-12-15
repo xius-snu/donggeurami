@@ -188,6 +188,18 @@ const CORNERS: [Vec2; 4] = [Vec2::new(-1.0, -1.0), Vec2::new(1.0, -1.0), Vec2::n
 /// 57.75. So the gap is half a share more than it was when Hajun asked
 /// for more, and not the three it was for a day. Mine.
 const ARENA_TOP: f32 = 39.5;
+/// How much lower than that it begins in a game of Bridge Wars while your
+/// skulls are counted top left, in a fifth row under the amethyst (since
+/// 2026-12-15, `roundtown_net::bridge_wars::black::skulls::SKULLS`): a row
+/// and the gap between rows, so that the box is as far under the skulls as
+/// it was under the amethyst. Mine, later that day: in the first game on
+/// the VM with skulls, its first lines (a knock off the world) ran over the
+/// skull and its count. Its foot is then 55.1 down, over the stick's
+/// 57.75; the box a line is typed into, under it and away since 2026-11-27
+/// (`roundtown_net::chat::TYPED`), would come down over the stick, so with
+/// lines typed it is not moved. Not in the other games at tables, which
+/// count no skulls.
+const UNDER_THE_SKULLS: f32 = if roundtown_net::bridge_wars::black::skulls::SKULLS && !rules::TYPED { 5.5 } else { 0.0 };
 const GAP: f32 = 0.6;
 const INPUT_HEIGHT: f32 = 7.4;
 const TEXT: f32 = 2.5;
@@ -682,8 +694,13 @@ pub(crate) fn shown_on(here: Venue) -> bool {
 /// in the town; in the other three games of 2026-11-18, whose bars are as
 /// Bridge Wars' is, or shorter, as in Bridge Wars.
 fn place(here: Venue) -> (f32, f32) {
-    let as_in_bridge_wars = matches!(here, Venue::Arena(_) | Venue::KnockOff | Venue::BridgeRace | Venue::LastStand);
-    (if as_in_bridge_wars { ARENA_TOP } else { TOP }, LOG_HEIGHT)
+    let top = match here {
+        // (Under the skulls, since 2026-12-15: [`UNDER_THE_SKULLS`].)
+        Venue::Arena(_) => ARENA_TOP + UNDER_THE_SKULLS,
+        Venue::KnockOff | Venue::BridgeRace | Venue::LastStand => ARENA_TOP,
+        _ => TOP,
+    };
+    (top, LOG_HEIGHT)
 }
 
 /// Shows the chat in the town and in Bridge Wars, where each has room for
@@ -1526,11 +1543,16 @@ mod tests {
         // And under what is top left: your name and your balance in the
         // town, which end 20 shares down; your name, your health and the
         // four things you hold in Bridge Wars, which end 38 down (411 of
-        // 1,080 pixels in the desktop build).
-        for (here, top_left_ends) in [(Venue::Town, 20.0), (Venue::Arena(ArenaMap::Town), 38.1)] {
+        // 1,080 pixels in the desktop build), and since 2026-12-15 your
+        // skulls under them, a row further, 5.5 shares (a row 4.1 tall and
+        // the gap of 1.4 between rows).
+        let skulls = if roundtown_net::bridge_wars::black::skulls::SKULLS { 5.5 } else { 0.0 };
+        for (here, top_left_ends) in [(Venue::Town, 20.0), (Venue::Arena(ArenaMap::Town), 38.1 + skulls)] {
             let (top, height) = place(here);
             assert!(top > top_left_ends + 0.5, "{here:?}: {top}");
-            let ends = top + height + GAP + INPUT_HEIGHT;
+            // (The box a line is typed into, under the lines, only while
+            // lines may be typed.)
+            let ends = top + height + if rules::TYPED { GAP + INPUT_HEIGHT } else { 0.0 };
             assert!(ends < stick_top, "{here:?}: {ends} against {stick_top}");
             // Three lines in sight, each of them whole.
             let lines = (height - PAD) / (TEXT * 1.2);
@@ -1541,8 +1563,11 @@ mod tests {
         // game well over a share under the last of the four counts top
         // left, which is more than the one it was when Hajun asked for
         // more.
-        assert!((place(Venue::Town).0 + LOG_HEIGHT - 48.6).abs() < 1e-4 && (place(Venue::Arena(ArenaMap::Town)).0 + LOG_HEIGHT - 49.6).abs() < 1e-4);
-        assert!(place(Venue::Arena(ArenaMap::Town)).0 - 38.1 > 1.3);
+        // (Bridge Wars' a row lower while it counts skulls.)
+        let arena = place(Venue::Arena(ArenaMap::Town)).0 - UNDER_THE_SKULLS;
+        assert!((place(Venue::Town).0 + LOG_HEIGHT - 48.6).abs() < 1e-4 && (arena + LOG_HEIGHT - 49.6).abs() < 1e-4);
+        assert!(arena - 38.1 > 1.3);
+        assert!(place(Venue::Arena(ArenaMap::Town)).0 - (38.1 + skulls) > 1.3);
         // The chat is in the town and in Bridge Wars, and at the four
         // games' tables, and nowhere else: in Blend In, played in the town
         // with the town's buttons, where it is in the town, and in the
@@ -1554,7 +1579,10 @@ mod tests {
             let venue = game.venue();
             assert!(shown_on(venue), "{game:?}");
             let like = if venue == Venue::BlendIn { Venue::Town } else { Venue::Arena(ArenaMap::Town) };
-            assert_eq!(place(venue), place(like), "{game:?}");
+            // (As Bridge Wars was before its skulls: they count none.)
+            let (top, height) = place(like);
+            let under = if like == Venue::Town { 0.0 } else { UNDER_THE_SKULLS };
+            assert_eq!(place(venue), (top - under, height), "{game:?}");
         }
     }
 

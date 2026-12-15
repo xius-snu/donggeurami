@@ -1,5 +1,23 @@
 # Skulls: what the Black Market is paid in (2026-12-15)
 
+## Later on 2026-12-15: Bridge Wars' chat a row lower, under the skulls
+
+Mine. In the first game on the VM after the deploy of protocol 40 (APK 98's build of
+`1a66eee`, hidden, 874 by 402), the chat's first lines, a knock off the world, ran over
+the skull and its count: the fifth row ends 43.6 shares of the short side down, and the
+chat began 39.5 down, as it had under four rows. The pictures of the skulls had been taken
+with nothing yet in the chat. In Bridge Wars it now begins a row lower while skulls are
+counted (`chat::UNDER_THE_SKULLS`, 5.5 shares: a row 4.1 tall and the 1.4 between rows),
+as far under the skulls as it was under the amethyst, its box of three lines 45.0 to 55.1
+down, over the stick's 57.75; not with lines typed (`roundtown_net::chat::TYPED`, off since
+2026-11-27), whose box would come down over the stick; Knock Off, Bridge Race and Last
+Stand, which count no skulls, as they were. APK 99, protocol 40 still, no deploy.
+Checked: the game's 824 tests (the chat's placement test now asks only the lines' box to
+clear the stick while nothing is typed, and Bridge Wars' to begin under the skulls), and
+hidden, offline at 874 by 402, the desktop build with the scripted driver (never
+committed): three lines in the chat, the skull row clear of them, enlarged beside the VM's
+picture of before. Not on a phone.
+
 ## 2026-12-15: the stall is paid in skulls, earned by kills
 
 Hajun, on 2026-12-15, having watched his girlfriend play the Black Market ("she never even
