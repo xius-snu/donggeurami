@@ -9,7 +9,8 @@ Which combos there are, when one is played, how often, and every number here are
 said "sometimes", and both kinds. All of it is in `shared/src/bots/black/combos.rs`, one
 brain for the server and offline, each part behind a switch of its own. Nothing of the
 rules and nothing sent: protocol 40 still, online a server deploy, offline the next APK.
-**Not shipped, not seen on a phone, and nobody has played against it.**
+**Shipped that day: online since the server's deploy at 11:32:07 UTC, offline since APK 101
+(`docs/online.md`, `docs/building.md`). Not seen on a phone, and nobody has played against it.**
 
 ## The six
 

@@ -7,6 +7,64 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server deployed again at protocol 40 (11:32:07 UTC on 2026-12-16, 20:32 here)
+
+Hajun's six asks of 2026-12-16, having played the volcano with a
+computer's player on his team (`6235445`): the computer's players' RC
+car never left standing, their jumps going on through the air, and now
+and then two things played as one, a combo; every game of Bridge Wars on
+Mars or the volcano, the town's map out of the throw for now; the Sleep
+Dart one skull; a potion's drink or the Lifeline's wait put down by a
+blow and no longer by a sentry's shot or an anchor's laser
+(`docs/black-market/1216-combos.md`, the tops of
+`docs/black-market/1214-car.md` and `skulls.md`, `docs/bridge-wars.md`).
+Hajun, told it would be committed and pushed, the server deployed and an
+APK built: "yep". Nothing sent is new: protocol 40 still, so APK 98 to
+100 play on. An app from before APK 101 shows the dart at two skulls
+and greys its card under two, while the server sells it for one (mine:
+nobody sent to update for that); a person's own drink is the device's,
+put down by a shot as before until APK 101.
+
+- **Built from a copy** of `5335c61` (pushed first: `6235445` and the
+  APK's number), written out through an index of its own, its 927 files
+  checked against the commit by hash, and laid over it the six files of
+  another session's Knock Off work of 2026-12-10, deployed since then
+  and still not committed (each the same, by sha256, as at the last
+  deploys). In that copy `roundtown_net`'s 662 pass and the server's
+  352, each map's eight fixed games among them, cargo compiling both
+  crates from that copy for the tests and for the VM; in release
+  `92c5931e` by sha256 (15,057,208 bytes), the same on the VM.
+- **Before**: nobody connected since a person's games of Knock Off
+  that morning (the last `stats:` line at 09:26:12 UTC; looked at 11:27
+  and 11:31). The binary before (`45abeb88`) kept as
+  `roundtown-server.prev-2026-12-16b-40`; the database dumped to
+  `/var/backups/roundtown/before-combos-2026-12-16.dump` (77,846 bytes,
+  twelve tables with data); none of the knobs only tests may use in the
+  env (its names read, no value of it).
+- **After**: the usual start-up lines alone, season 4 ending in
+  2,258,872 s (00:00 on 2027-01-12 here); no warning, error or panic.
+- **The game after**: a game of Bridge Wars on the VM from this PC's
+  own account (its `device.id`, copied, checked by sha1), hidden
+  (`RT_BACKGROUND=1`), the desktop build of `5335c61` with the scripted
+  driver in it (never committed): online at once, on the volcano as the
+  server threw it, the stall's eight as the server said them, eight
+  minutes stood at home while the computer's seven played, the game
+  given up a minute after the device left (11:58:09 UTC) and rated as
+  any is. In it the computer's players bought sixteen things at the
+  stall with skulls, three Sleep Darts among them, each paid one skull;
+  two used the Lifeline, a slam laid two down, a dart put someone to
+  sleep, and one of them bought a Giant Potion and a Ground Slam a
+  second apart, as a combo's pair is bought, and drank twice, but slammed
+  fifty seconds after its second giant had shrunk: no combo in that
+  game. No warning, error or panic in the journal.
+- **Someone else played it meanwhile**: another device was on from
+  11:49 and played a game of Bridge Wars from 11:48:35 to 11:55:15 UTC,
+  given up after its team was out, nothing in the journal but the
+  game's own lines.
+- **Not done**: a game with a person playing against them; a phone.
+- **To go back**: `roundtown-server.prev-2026-12-16b-40` is the same
+  protocol, without the day's asks: every app plays on either.
+
 ## The server deployed again at protocol 40 (15:15:12 UTC on 2026-12-15, 00:15 on 2026-12-16 here)
 
 Hajun's ask of later on 2026-12-15, the last of the Black Market's

@@ -21,16 +21,18 @@ picture's three cards, Blend In's off too.
 
 As of 2026-12-16: `PROTOCOL_VERSION` 40 (since the evening of
 2026-12-15: the Black Market's rework, below; so **APK 97 and older
-are told to update**), **APK 100** (`versionCode`, built 00:38 on
-2026-12-16 here, not put on a phone from here, `docs/building.md`: APK
-99's and the computer's players buying by the game as it stands
-offline too; APK 98 had Bridge Wars' chat over the skulls), and
-the server deployed at 15:15:12 UTC on 2026-12-15 (00:15 on 2026-12-16
-here, nobody connected) with
+are told to update**), **APK 101** (`versionCode`, built 20:43 on
+2026-12-16 here, not put on a phone from here, `docs/building.md`:
+Hajun's six asks of that day; APK 100 had APK 99's and the computer's
+players buying by the game as it stands offline too), and
+the server deployed at 11:32:07 UTC on 2026-12-16 (20:32 here, nobody
+connected) with
 everything in `server/` and `shared/`, another session's uncommitted
 Knock Off work of 2026-12-10 among it (`docs/online.md`; the binary
-before kept as `.prev-2026-12-16-40`, the database dumped to
-`before-situations-2026-12-16.dump`); before it at 13:14:43 UTC on
+before kept as `.prev-2026-12-16b-40`, the database dumped to
+`before-combos-2026-12-16.dump`); before it at 15:15:12 UTC on
+2026-12-15 (00:15 on 2026-12-16 here; `.prev-2026-12-16-40`,
+`before-situations-2026-12-16.dump`), at 13:14:43 UTC on
 2026-12-15 (22:14 here; `.prev-2026-12-15c-39`,
 `before-40-2026-12-15.dump`), at 21:26:11 UTC on 2026-12-14
 (06:26 on 2026-12-15 here; `.prev-2026-12-15b-38`,
@@ -55,12 +57,13 @@ on 2026-12-08
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-08-30` and the database dumped before it
 (`/var/backups/roundtown/before-31-2026-12-08.dump`). **All of it
-committed and pushed, up to APK 100**, but
+committed and pushed, up to APK 101**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
 **Hajun's six asks of 2026-12-16, having played the volcano** (protocol
-40 still, nothing sent changed; **not seen on a phone, nobody has played
+40 still, nothing sent changed, APK 101, deployed; an app before it
+shows the dart at 2 skulls; **not seen on a phone, nobody has played
 them**): Bridge Wars on Mars and the volcano alone, for now; the Sleep
 Dart 1 skull; a potion's drink or the Lifeline's wait no longer put down
 by a sentry's shot or an anchor's laser; and the computer's players'
@@ -1543,7 +1546,7 @@ and the game is as that file has it. The rules both sides play by are
   everyone of another team in its ring lies flat 2 s, 20 off each),
   **RC Bomb** (2, one; a small car you drive with the stick for 20 s, the
   camera on it, blown up by its button, its clock or its 40 health gone:
-  55, a knock one and a half times a fireball's, a 5 m hole in a bridge), **Sleep Dart** (1 since 2026-12-16, Hajun's, 2 until then; three; aimed as the
+  55, a knock one and a half times a fireball's, a 5 m hole in a bridge), **Sleep Dart** (1 since 2026-12-16, Hajun's, 2 until then and in an app before APK 101; three; aimed as the
   fireball, narrower: the first of another team it meets sleeps 5 s, face
   up, "zZZ" and the seconds over them, woken by any damage and knocked
   nowhere: knocked as anyone is for some hours of 2026-12-15, off again,

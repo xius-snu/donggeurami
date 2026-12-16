@@ -115,8 +115,8 @@ that day, 00:15 on the 16th here, a server deploy alone, and offline since APK 1
 `1215-situations.md` has all of it.
 
 **On 2026-12-16, after Hajun played the volcano with a computer's player on his team**
-(nothing sent changed, protocol 40 still; online a server deploy, offline the next APK;
-none of it shipped yet):
+(nothing sent changed, protocol 40 still; online since the server's deploy at 11:32:07 UTC
+that day, offline and on the phone since APK 101):
 - **The Sleep Dart costs one skull** ("also make sleepdart cost 1 skull not 2 skull";
   `skulls.md`, at its top). An app of before still shows two.
 - **An RC car the computer's players drive is never left standing** ("his rc car just stood

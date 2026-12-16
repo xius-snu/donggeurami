@@ -7,6 +7,54 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 101: Hajun's six asks of 2026-12-16
+
+2026-12-16, 20:43 here (11:43 UTC). What is new since APK 100:
+Hajun's six asks of that day (`6235445`). On the phone, the Sleep Dart's
+card at one skull, and a potion's drink or the Lifeline's wait put down
+by a blow and no longer by a sentry's shot or an anchor's laser; offline,
+where the device runs the computer's players, their RC car never left
+standing, their jumps going on through the air and their combos, and
+every game on Mars or the volcano. Online the server has had the
+computer's players' side, the map's throw and the dart's price since
+11:32:07 UTC (`docs/online.md`). Hajun, told it would be committed and
+pushed, the server deployed and an APK built: "yep". Protocol 40 still.
+
+- **Built from a clean copy of `5335c61`** (`versionCode` 101, on
+  `6235445`, pushed first), written out through an index of its own,
+  its 927 files checked against the commit by hash; and what of the
+  tree's `assets/` git does not have copied in (179 files, as for APK
+  100). The tree's Knock Off work of 2026-12-10, still not committed, is
+  not in it.
+- **Tested in that copy**: the game's 825 unit tests pass in it,
+  cargo compiling both crates from the copy; `roundtown_net`'s 662 and
+  the server's 352 passed in the deploy's copy of the same commit
+  (`docs/online.md`).
+- `versionCode` 101, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 5 m 33 s
+  (`release-android`), stripped from 213,397,192 bytes to 115,484,144
+  (67,520 fewer than APK 100's), `GameActivity_onCreate` in it and all
+  eleven `MainActivity` natives the Java declares; `arena.nav`,
+  `mars.nav` and `volcano.nav` in it (`RTNAV5`); none of the test
+  driver's strings. In the library as cargo ndk left it, before the
+  strip, the new code's own symbols (`bots::black::combos`'s,
+  `worth_blowing_now`, `waits_for`, the car's `roam_to`, the drink's
+  `ShotAtYou`), none of them in APK 100's: the library is smaller for
+  what the compiler made of it, not for anything left out.
+- Gradle 23 s. **146,867,522 bytes** (67,520 fewer than APK 100, the
+  library's own difference), 1,218 entries; the library equal to the
+  stripped one; 326 of the game's files under `assets/` (and Gradle's
+  two `dexopt` profiles), each equal byte for byte to the one on disk;
+  nothing new, changed or gone since APK 100; no `.blend`; `assets/`,
+  662 files, hashed the same before Gradle and after.
+- **Not put on a phone**: none was attached. Its computer's players
+  offline have been seen only in the server's whole games of the
+  computer alone (the same brain), and online in one game on the VM.
+- **For whoever builds in the tree next**: the copy's build went into
+  the repository's `target/` under the names the tree's own have;
+  `src/lib.rs`, `shared/src/lib.rs` and `server/src/main.rs` were
+  touched after it, so that cargo builds the tree's own again.
+
 ## APK 100: the computer's players buying at the stall by the game as it stands, offline too
 
 2026-12-16, 00:38 here (15:38 UTC on 2026-12-15). What is new
