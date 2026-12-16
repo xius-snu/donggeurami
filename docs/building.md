@@ -7,6 +7,47 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 102: the Black Market's window the cheapest first
+
+2026-12-16, 21:17 here (12:17 UTC), half an hour after APK 101.
+What is new since APK 101: the Black Market's window shows what it
+sells the cheapest first, things of a price A to Z by name (`965e19d`,
+`docs/black-market/bmcore.md`): the Lifeline, the Sleep Dart, the EMP
+and the Ground Slam over the RC Bomb, the Giant Potion, the Graveyard
+and the Knight. Hajun, as APK 101 was being shipped: "order the
+blackmarket shop stall by increasing price order", and then "and
+repush and rebuild apk". The window's alone: protocol 40 still, no
+deploy; with the rest it is APK 101 (the entry below).
+
+- **Built from a clean copy of `6a423c5`** (`versionCode` 102, on
+  `965e19d`, pushed first), written out through an index of its own,
+  its 927 files checked against the commit by hash; and what of the
+  tree's `assets/` git does not have copied in (179 files: as for APK
+  101 but Hajun's new town map, saved again in Blender at 20:29, which
+  the APK leaves out). The tree's Knock Off work of 2026-12-10, still
+  not committed, is not in it.
+- **Tested in that copy**: the game's 825 unit tests pass in it,
+  the window's written again among them, cargo compiling both crates
+  from the copy.
+- `versionCode` 102, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 5 m 57 s
+  (`release-android`), stripped from 213,446,240 bytes to 115,556,464
+  (72,320 more than APK 101's), `GameActivity_onCreate` in it and all
+  eleven `MainActivity` natives the Java declares; `arena.nav`,
+  `mars.nav` and `volcano.nav` in it (`RTNAV5`); none of the test
+  driver's strings; `market::shown_order` among the symbols of the
+  library as cargo ndk left it, and not in APK 101's.
+- Gradle 9 s. **146,939,842 bytes** (72,320 more than APK 101), 1,218
+  entries; the library equal to the stripped one; 326 of the
+  game's files under `assets/` (and Gradle's two `dexopt` profiles),
+  each equal byte for byte to the one on disk; nothing new, changed or gone since APK 101; no
+  `.blend`; `assets/`, 662 files, hashed the same before Gradle
+  and after.
+- **Not put on a phone** from here.
+- **For whoever builds in the tree next**: as for APK 101, `src/lib.rs`,
+  `shared/src/lib.rs` and `server/src/main.rs` were touched after the
+  copy's build.
+
 ## APK 101: Hajun's six asks of 2026-12-16
 
 2026-12-16, 20:43 here (11:43 UTC). What is new since APK 100:
