@@ -104,6 +104,18 @@ Checked, here:
   walked into the yellow and rode it, the other watched from by its end,
   and saw the rider riding 38 ms after they set off, lying all the way
   down and in the pond, and up 26 ms after they got up, where they did.
+- **The pads climbed**, the troughs climbed no longer and the pads the
+  only way up (after APK 104 was built; a throwaway driver, hidden,
+  offline, in the build of `94fcdaa`): a body walked at each pad and
+  jumped a metre short of its rim, as a person would, from the pond up
+  all nineteen and onto the three platforms, and landed on every one the
+  first time, 21 s from the pond to the top; on the two 1.65 m steps its
+  feet rose 1.64 m and the pad's top was taken under them at the jump's
+  height, by the half metre a body is held up by. Nobody was swept on
+  the way. Read off the model: the pads are 0.3 to 1.6 m apart where a
+  jump reaches 4.6 m; no trough is at a pad's height just past its rim
+  (a body landing half off a pad is never swept); and at a platform's
+  only its own mouth is.
 - Not on a phone.
 
 ## Hajun's second town, and its water slides ridden (2026-12-16)
