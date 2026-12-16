@@ -24,11 +24,13 @@ paint and Blend In's bake all load): Hajun's own, saved from his
 `roundtownmapv2.blend`, the same town as `roundtownmap.glb` but for its
 pond, where the fountain stood: three water slides, each an open trough
 off a round platform (`waterslideplatform`, 8 m across) 11, 21 and 31 m
-up, and round pads of the platforms' material to jump up by, nineteen to
-each, 1.40 m one over the next, the step from a platform onto the next pad
-1.65 m (a jump rises 1.64 m, and a body coming down is held up by a floor
-up to half a metre over its feet: climbable, by the movement code's
-reading, never climbed here). **The fountain is gone with it**: its code
+up, and one climb of round pads of the platforms' material up to them
+from the pond, nineteen, seven to the lowest platform and six on to each
+of the others, each 1.40 m over the last and a short jump from it; the
+step from the lowest and the middle platform onto the next pad is 1.65 m
+(a jump rises 1.64 m, and a body coming down is held up by a floor up to
+half a metre over its feet: climbable, by the movement code's reading,
+never climbed here). **The fountain is gone with it**: its code
 finds no fountain in the model (`fountain::find_fountain`, by its parts'
 names) and draws and throws nothing, kept, and back with the switch. Blend
 In's crowd's grid is baked again from it (`shared/src/town.nav`: 83 squares
