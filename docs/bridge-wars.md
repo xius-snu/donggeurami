@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+0000000000000000000000000000000000. On 2026-12-17 the end of a game no longer says "Someone walked into your blind trap!"
 000000000000000000000000000000000. On 2026-12-16 a potion being drunk, or the Lifeline being waited for, is put down by a blow and no longer by a sentry's shot or an anchor's laser
 00000000000000000000000000000000. On 2026-12-16 the Sleep Dart costs one skull
 0000000000000000000000000000000. On 2026-12-16 the computer's players now and then play two things as one, a combo
@@ -108,6 +109,21 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **On 2026-12-17 the end of a game no longer says "Someone walked
+  into your blind trap!"** (Hajun's bug: "also theres a small bug in
+  bridgewars, where at the end of a game, it always says "someone walked
+  into your blind trap" fix that too"). The line is said when your team's
+  count of blind traps goes down (`arena::trap_alerts`, since 2026-12-06),
+  and as a game ends, or is left, everything your team had is let go of
+  at once (`dress`, `Outfit::default()`), its traps with it: so it was
+  said at the end of every game your team had one set in. Now a fall in
+  the count, and your being blinded, are said only while the game is
+  played (`Game::playing`), the count kept as it goes all the same. A
+  test runs the system: a trap walked into in play is said, and nothing
+  is as the game ends or is left with traps set
+  (`a_blind_trap_is_said_walked_into_while_the_game_is_played_alone`).
+  The line is the device's own, so nothing of the server's changed. Not
+  seen in a whole game here.
 - **On 2026-12-16 a potion being drunk, or the Lifeline being waited
   for, is put down by a blow and no longer by a sentry's shot or an
   anchor's laser** (Hajun, the same day: "also any item like potion

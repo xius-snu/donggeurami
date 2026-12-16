@@ -138,8 +138,11 @@ channel is told who rides which, to lay their body down in it**.
   anywhere else (`players::place`) and with the body. It checks nothing of
   where the body is: to the move check (`Pace::take`) a ride down is as
   a fall is, which goes no faster across than 52 m/s and down as fast as
-  it goes; a ride never goes faster than 16 m/s. House Builder's server
-  lets both asks by.
+  it goes; a ride never goes faster than 16 m/s (24 since 2026-12-17,
+  half as fast again, `slide::FASTER`; `docs/town.md`). House Builder's
+  server lets both asks by. Since 2026-12-17 an app says it is off the
+  slide as its rider gets up in the pond, not as they leave its end, so
+  that everyone sees them lie there (`slide::land`).
 - **An app from before** never says it, so the server never tells it;
   nothing it sends or is sent reads differently. Its town is the old one.
 - **Checked**: the server's test of the channel told

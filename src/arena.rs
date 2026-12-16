@@ -4091,8 +4091,13 @@ fn lost_on_death(stock: &Resources, offline: bool) -> Resources {
 }
 
 /// Says, in the line the timetable's are said in, that one of your team's
-/// traps has blinded someone, and that one has blinded you.
+/// traps has blinded someone, and that one has blinded you: only while the
+/// game is played (Hajun's bug, 2026-12-17: "at the end of a game, it
+/// always says "someone walked into your blind trap""), for as a game ends
+/// or is left everything your team had is let go of at once ([`dress`]),
+/// its traps with it, and none of them walked into.
 fn trap_alerts(
+    game: Option<Res<Game>>,
     outfit: Res<Outfit>,
     mut was: Local<(bool, u8)>,
     alerts: Query<Entity, With<Alert>>,
@@ -4103,16 +4108,19 @@ fn trap_alerts(
     if now == *was {
         return;
     }
+    let before = std::mem::replace(&mut *was, now);
+    if !game.is_some_and(|game| game.playing()) {
+        return;
+    }
     let file = ui();
     let words = &file.words.arena;
-    let said = if now.0 && !was.0 {
+    let said = if now.0 && !before.0 {
         Some(&words.blinded)
-    } else if now.1 < was.1 {
+    } else if now.1 < before.1 {
         Some(&words.trap_sprung)
     } else {
         None
     };
-    *was = now;
     if let Some(said) = said {
         for old in &alerts {
             commands.entity(old).try_despawn();
@@ -7464,6 +7472,47 @@ mod tests {
         // Of a seat nobody is in, nothing.
         assert!(feed_line(&Feed::Fell { seat: 30 }, &seats).is_none());
         assert!(feed_line(&Feed::Knocked { seat: 0, by: 30 }, &seats).is_none());
+    }
+
+    /// Hajun's bug of 2026-12-17: as a game ended, "Someone walked into
+    /// your blind trap!" was said whenever your team had one set, all it
+    /// had being let go of at once ([`dress`]). A trap walked into while
+    /// the game is played is said still.
+    #[test]
+    fn a_blind_trap_is_said_walked_into_while_the_game_is_played_alone() {
+        let mut world = World::new();
+        world.init_resource::<Assets<Image>>();
+        world.insert_resource(a_game());
+        let traps = |traps: u8| Outfit {
+            team: Upgrades { traps, ..default() },
+            ..default()
+        };
+        world.insert_resource(traps(2));
+        let alerts = world.register_system(trap_alerts);
+        // What it said this frame, taken down again.
+        let said = |world: &mut World| {
+            world.run_system(alerts).expect("it runs");
+            let up: Vec<Entity> = world.query_filtered::<Entity, With<Alert>>().iter(world).collect();
+            for &line in &up {
+                world.despawn(line);
+            }
+            up.len()
+        };
+        assert_eq!(said(&mut world), 0, "two set as it begins");
+        world.insert_resource(traps(1));
+        assert_eq!(said(&mut world), 1, "one walked into");
+        assert_eq!(said(&mut world), 0, "nothing new");
+        // The game over: everything let go of, and nothing said of it.
+        world.resource_mut::<Game>().stage = Stage::Over { winner: Some(0), left: 10.0 };
+        world.insert_resource(Outfit::default());
+        assert_eq!(said(&mut world), 0, "let go of as the game ends");
+        // Nor as a game is left.
+        world.resource_mut::<Game>().stage = Stage::Playing { left: 100.0 };
+        world.insert_resource(traps(3));
+        assert_eq!(said(&mut world), 0, "bought");
+        world.remove_resource::<Game>();
+        world.insert_resource(Outfit::default());
+        assert_eq!(said(&mut world), 0, "let go of as the game is left");
     }
 
     #[test]

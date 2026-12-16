@@ -774,8 +774,10 @@ to try again.
   there is sea (`WATER_Y`), but under Bridge Wars' and Bridge Race's,
   which have the void (`island::bottomless`).
 - Export with Apply Modifiers (arrays and mirrors come out as one piece
-  otherwise). A texture in a `.glb` needs Bevy's feature for its format
-  (`jpeg` is on).
+  otherwise), and Limit to Visible Objects: what is hidden in Blender is
+  exported otherwise (the lone tube piece in the town's pond, APK 103;
+  `docs/maps-and-collision.md`). A texture in a `.glb` needs Bevy's
+  feature for its format (`jpeg` is on).
 - After a new export of any of Bridge Wars' three maps: its `Layout` in
   `shared/` has to agree with it (tests read each map), the bots' maps
   have to be baked again (`RT_BAKE_NAV=1 cargo test --lib nav_bake`:
@@ -1203,12 +1205,18 @@ to try again.
   who rides, `Ask::Ride`, `Tell::Passengers` at the ends; online only),
   and **ride the three water slides in the pond** (since 2026-12-16,
   Hajun's; `src/slide.rs`, `docs/town.md`; the fountain's jet threw you
-  until then, the fountain gone with his second town): a bubble at a
-  chute's mouth, then on your back down it, limbs loose, the camera
-  behind, shot into the pond and yours again as you land; the ride read
-  off the model and the same on every device, the water `fountain.wgsl`'s
-  streaks; everyone in your channel sees you lying in it (`Ask::Slide`,
-  `Tell::Sliding` at the ends, protocol 40 still). **There
+  until then, the fountain gone with his second town): walked into from
+  a platform at a chute's mouth (since 2026-12-17, Hajun's; a bubble
+  there until then, `slide::OFFERED`, off), then on your back down it,
+  limbs loose, the camera behind, half as fast again as a body would
+  slide (`slide::FASTER`, since then), shot into the pond, a moment's lie
+  there (`LIES_AFTER`) and yours again; **a trough stood on anywhere
+  sweeps you down it from there** (since then, Hajun's: "the slide tubes
+  shouldnt be able to be climbed", `slide::SWEPT`), so the pads are the
+  only way up; the ride read off the model and the same on every device,
+  the water `fountain.wgsl`'s streaks; everyone in your channel sees you
+  lying in it until you get up (`Ask::Slide`, `Tell::Sliding` at the
+  ends, protocol 40 still). **There
   are 23 cars** (`drive::CARS`, since 2026-11-25): `car1.glb`, the
   `italia` of a pack made 1.25 times as big, and the pack's other 22 in
   `assets/cars/` at that size, each as fast as its rarity (`car.speed`,

@@ -7,6 +7,105 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The slides half as fast again, stepped into and never climbed, a moment's lie at the bottom, and the lone piece out of the pond (2026-12-17)
+
+Hajun, in the small hours, APK 103 shipped, one after another: "make the
+water slide 1.5x stronger(?) so its faster."; "also in the map, there is
+a blue piece that should have been hidden, but it got in the game. the
+lone piece. remove that lone water tube piece."; "also, the slide tubes
+shouldnt be able to be climbed so make it so as soon as u try to stand on
+the water slide tube, u instantly go into the ragdoll mode thing so u
+slide back down. the goal is so the only way to ride the slide is to go up
+on the small circular pad parkour, not go up the slides that would be
+cheating"; "oh also i guess that change would make it so proximity button
+is not even necessary, u just need to go stand on the water tube at the
+top and u automatically go into the ragdoll mode naturally."; "oh and by
+1.5x i dont mean the water animation, i just mean the effect it has on
+player speed during the waterslide"; and "and make it slightttyly longer
+the ending time when the player reach the bottom of the slide, before
+going to upright position".
+
+- **Half as fast again** (`slide::FASTER`, 1.5): the speed a body sliding
+  down the wet trough would have at each point, worked out as before, is
+  ridden one and a half times over, and shot out of the end at that. A
+  ride takes two thirds of the time it did: 6.1, 11.1 and 7.4 s down the
+  yellow, the red and the blue and green (9.1, 16.6 and 11.1 until now),
+  24 m/s at the most (16), well under the 52 m/s the server takes a body
+  to move at. A curve carries a rider further up its outer wall at the
+  speed, as far as it ever did at the most (`MOST_ROLL`). The water's
+  streaks run as they did, 4 m/s (Hajun's second word: I had made them
+  half as fast again too, for a few minutes, in nothing built). Shot out
+  faster, riders come down 22 to 23.5 m from the pond's middle, in the
+  water still, its rim about 25 m out.
+- **Standing on a trough sweeps you down it** (`slide::SWEPT`, on;
+  `Tubes`, `sweep`): what holds your feet up, found as a body's footing is
+  (`crate::support`: a floor at their height, within 0.1 m, under the
+  middle of them, or with none there one under the legs, so that a rim
+  perched on counts too), is of the slides' parts a trough's and not a
+  platform's or a pad's, which win at a height they share with one; then
+  you are on your back at once at the point of that slide nearest you,
+  within 2.5 m of its line, and carried down from there as a ride that
+  had come down to it would be, the server told as for a ride from the
+  top. So nothing of a trough can be walked or jumped up: the pads are
+  the only way to the platforms. In the town, out of your car, sitting
+  on nothing, riding and shot out of nothing already. The numbers are
+  mine.
+- **No bubble** (`slide::OFFERED`, off; Hajun's): a ride begins as you
+  walk off a platform into its chute's mouth (the highest's trough is
+  sunk a metre: you drop into it). The bubble (`bubble::Says::Slide`) and
+  its tap (`board`) are kept behind the switch.
+- **A moment's lie at the bottom** (`slide::LIES_AFTER`, 0.6 s, mine):
+  come down in the pond out of the shot, you lie there on your back,
+  straightening out and drifting with what is left of it, the stick and
+  the jump deaf, and then get up over a fifth of a second as before. You
+  begin to get up 0.8 s or so after leaving the end (0.2 to 0.3 until
+  now, as you came down). Everyone else sees it too: the server is told
+  you are off the slide as you get up, not as you leave its end, and a
+  phone draws someone further than 1.5 m from their slide's line lying
+  flat (`ON_THE_SLIDE`, mine); until now they saw you get up as you left
+  its end. The limbs settle as the body straightens (`Lying::straighten`).
+- **A landing made in the shot's first frame counts** (`land`; found by
+  the hidden run of these): a landing is counted only of a body that began
+  its frame in the air, so one shot out low and fast enough to reach the
+  water in that first frame never had one, and lay in the pond until the
+  3 s a shot may last (3.6 s with the lie), as it could before. From the
+  frame after the shot, standing on anything is being down.
+- **The lone piece** is out of the town (`assets/roundtownmapv2.glb`):
+  `docs/maps-and-collision.md`, at the top.
+
+Checked, here:
+
+- **Unit tests**, the game's (`cargo test --lib`): the rides' times and
+  top speed at 1.5 times; the sweep on the town's model (each slide at
+  seven points down it swept from that point, half a metre over it not,
+  on each platform one to three metres back from its mouth and on all
+  nineteen pads not, in the pond not); the footing on made-up shapes
+  (perched on a trough's edge swept; at a pad's edge over a gap, on a pad
+  over a trough, in the air, not); the lie (stood on the trough's last
+  bit frame after frame not down, off it into the water in one long
+  frame down, up `LIES_AFTER` later, in the air down only by landing).
+  Blend In's grid's test passes against the new town as it was baked
+  (`town.nav`): nothing of `shared/` changed, and the server neither.
+- **Hidden runs offline** (`RT_BACKGROUND=1`, a throwaway driver, taken
+  out again): stood on each platform 2 m back from its mouth, no bubble
+  anywhere, and walked forward: swept in at the mouth (the highest,
+  dropped into, from 0.38 s in), down in 6.07, 11.05 and 7.37 s, shot,
+  down in the pond 0.20 to 0.27 s after leaving the end, and up 0.6 s
+  later; dropped from 0.8 m onto the middle of the red, the yellow's last
+  metres and a third of the way down the blue and green, each swept at
+  once from the point it came down on, and down. Of four runs, one found
+  the first-frame landing above, and one that a body shot out stands on
+  the trough's last bit for a frame (which my first mending of that took
+  for coming down); the last had neither. Pictures: the platform with no
+  bubble, a body swept in the frame it came down on the red, on its back
+  down it, lying in the pond, and the pond from its edge without the
+  piece.
+- **Two copies against a server on this PC** (made-up accounts): one
+  walked into the yellow and rode it, the other watched from by its end,
+  and saw the rider riding 38 ms after they set off, lying all the way
+  down and in the pond, and up 26 ms after they got up, where they did.
+- Not on a phone.
+
 ## Hajun's second town, and its water slides ridden (2026-12-16)
 
 Hajun, that evening, as APK 102 was being shipped: "use the new

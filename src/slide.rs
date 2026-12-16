@@ -17,17 +17,23 @@
 //! its two walls, to where it ends ([`trace`]); and the ride down it is
 //! worked out once, the same on every device ([`Slide`]): how fast a rider
 //! goes at each point, as a body sliding down a wet slope would, with a
-//! little friction and a little drag; how far up the outer wall each curve
-//! carries them at that speed, and lying on the trough's own floor there,
-//! how they are tipped.
+//! little friction and a little drag, and half as fast again, the water
+//! carrying them (since 2026-12-17, Hajun's: [`FASTER`]); how far up the
+//! outer wall each curve carries them at that speed, and lying on the
+//! trough's own floor there, how they are tipped.
 //!
-//! Standing on a platform within reach of its chute's mouth, a bubble hangs
-//! over the mouth (`bubble::Says::Slide`), tapped as any is. Then you are on
-//! your back at the mouth and carried down (`crate::Carried`, your stick and
-//! your jump deaf meanwhile, `crate::Frozen`), the camera coming round
+//! Standing anywhere on a trough, you are swept down it from there at once
+//! (since 2026-12-17, Hajun's: "the slide tubes shouldnt be able to be
+//! climbed", [`SWEPT`], [`sweep`]): you step off a platform into its chute's
+//! mouth to ride it from the top, and nothing of a trough can be climbed,
+//! the pads the only way up. Until then a bubble hung over the mouth to tap
+//! (`bubble::Says::Slide`), off since ([`OFFERED`]). Then you are on your
+//! back and carried down (`crate::Carried`, your stick and your jump deaf
+//! meanwhile, `crate::Frozen`), the camera coming round
 //! behind you as it does behind your car (`crate::ride_the_car`), and shot
 //! out of the end into the pond at the speed you came down at, to fall and
-//! land as a knocked body does; and once down, you are yours again. Like a
+//! land as a knocked body does; and once down, you lie there a moment
+//! (since 2026-12-17, Hajun's: [`LIES_AFTER`]) and are yours again. Like a
 //! ragdoll, cheaply (mine): no physics but a few numbers a rider. The body
 //! is laid along the chute and up its wall, and its limbs swing on springs
 //! of their own, thrown out by the curves and jolted as the slope changes
@@ -37,12 +43,15 @@
 //! the fountain's running water (`fountain::FlowingWater`): see-through,
 //! with white streaks running down it, moved by the frame's time alone, so
 //! that nothing of it is worked out or sent from one frame to the next: a
-//! texture scrolled along the chute, as Waterpark Simulator's slides and
-//! most games' are. A few hundred triangles a slide.
+//! texture scrolled along the chute, as most games' slides are watered (of
+//! how Waterpark Simulator's are, nothing is written that I found). One to
+//! two thousand triangles a slide.
 //!
 //! Online, the server is told which slide you ride (`Ask::Slide`), and tells
 //! everyone in your channel whose app asked (`Ask::Slides`, `Tell::Sliding`),
-//! for theirs to draw you lying in it; where you are comes as anyone's does.
+//! for theirs to draw you lying in it, and lying flat once you are off its
+//! end, until you get up (since 2026-12-17: until then they saw you get up
+//! as you left its end); where you are comes as anyone's does.
 
 use std::collections::HashMap;
 use std::f32::consts::FRAC_PI_2;
@@ -127,6 +136,11 @@ const DRAG: f32 = 0.006;
 const PUSH_OFF: f32 = 2.5;
 const SLOWEST: f32 = 1.5;
 const FASTEST: f32 = 16.0;
+/// How many times as fast as that the water carries a rider, at every
+/// point of the ride and out of its end (Hajun, 2026-12-17: "make the water
+/// slide 1.5x stronger(?) so its faster"): each ride takes two thirds of
+/// the time it did. 1 was the ride of APK 103.
+const FASTER: f32 = 1.5;
 /// How a curve carries a rider up the outer wall (mine): as a ball in a
 /// round trough of this radius would be, in metres, up to this angle, in
 /// radians, and never nearer a wall than this.
@@ -169,6 +183,14 @@ const FLUTTER_RATE: f32 = 15.0;
 
 // ----------------------------------------------------------- the bubble
 
+/// Whether a bubble over a chute's mouth sets you off, as Hajun first asked
+/// ("u press a proximity button when ur near the start of the
+/// waterslide"): off since 2026-12-17, his, once standing on a trough
+/// swept you down it ([`SWEPT`]): "i guess that change would make it so
+/// proximity button is not even necessary, u just need to go stand on the
+/// water tube at the top and u automatically go into the ragdoll mode
+/// naturally". You step off the platform into the chute.
+const OFFERED: bool = false;
 /// How near the mouth of a chute you stand for its bubble, across the
 /// ground, in metres, and how much further it stays once it is up; how
 /// far over or under the platform's top your feet may be; and how high
@@ -181,6 +203,33 @@ const TIP_UP: f32 = 1.5;
 /// Shot out of the end, how long you may be in the air before you are
 /// yours again however it is.
 const LONGEST_SHOT: f32 = 3.0;
+/// Come down out of the air, how long you lie where you came down before
+/// you get up and are yours again, in seconds (Hajun, 2026-12-17: "make it
+/// slightly longer the ending time when the player reach the bottom of the
+/// slide, before going to upright position"; the number mine): until then
+/// you got up as you came down.
+const LIES_AFTER: f32 = 0.6;
+/// Someone else further than this from the nearest point of the slide
+/// they ride, in metres, is off it, shot out of its end or lying where
+/// they came down, and is drawn lying flat (mine).
+const ON_THE_SLIDE: f32 = 1.5;
+
+// ------------------------------------------------------------ swept down
+
+/// Standing on a slide's trough anywhere, you are swept down it from there
+/// (Hajun, 2026-12-17: "the slide tubes shouldnt be able to be climbed so
+/// make it so as soon as u try to stand on the water slide tube, u
+/// instantly go into the ragdoll mode thing so u slide back down. the goal
+/// is so the only way to ride the slide is to go up on the small circular
+/// pad parkour"). Off, a trough is stood on and walked up as any floor.
+const SWEPT: bool = true;
+/// Standing on it (mine): what your feet stand on is a floor within this
+/// of their height, in metres, under the middle of them or, with none
+/// there, under your legs, as a body is held up (`crate::support`); a
+/// trough's, not a platform's nor a pad's; and you are swept down the
+/// slide whose line is within this of you, from its point nearest you.
+const FOOTING: f32 = 0.1;
+const SWEPT_WITHIN: f32 = 2.5;
 
 // ------------------------------------------------------------- the water
 
@@ -516,6 +565,8 @@ impl Slide {
             let squared = was * was + 2.0 * PULL * (from.y - to.y) - 2.0 * FRICTION * PULL * run - 2.0 * DRAG * was * was * run;
             speeds.push(squared.max(0.0).sqrt().clamp(SLOWEST, FASTEST));
         }
+        // The water's push on top of it.
+        let speeds: Vec<f32> = speeds.into_iter().map(|speed| speed * FASTER).collect();
         let mut secs = vec![0.0];
         for (index, pair) in points.windows(2).enumerate() {
             let pace = (speeds[index] + speeds[index + 1]) * 0.5;
@@ -635,6 +686,27 @@ impl Slides {
         Self(slides)
     }
 
+    /// Which slide you are swept down standing at `feet` on a trough
+    /// ([`Tubes::under`]), and from which of its marks: the slide whose line
+    /// is nearest, within [`SWEPT_WITHIN`], and its mark nearest you.
+    fn swept_at(&self, feet: Vec3) -> Option<(u8, usize)> {
+        self.0
+            .iter()
+            .enumerate()
+            .filter_map(|(index, slide)| {
+                let (distance, mark) = slide
+                    .marks
+                    .iter()
+                    .enumerate()
+                    .map(|(mark, at)| (at.at.distance_squared(feet), mark))
+                    .min_by(|a, b| a.0.total_cmp(&b.0))?;
+                Some((distance, u8::try_from(index).ok()?, mark))
+            })
+            .filter(|&(distance, ..)| distance <= SWEPT_WITHIN * SWEPT_WITHIN)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, slide, mark)| (slide, mark))
+    }
+
     /// The water down each, one mesh a slide: a sheet over its floor, its
     /// `uv`'s x across it in streaks, one to each whole number, and its y
     /// down it in metres, as `fountain.wgsl` takes it; the colour's alpha
@@ -646,6 +718,62 @@ impl Slides {
             .collect();
         let floors = Floors::of(&chutes);
         self.0.iter().map(|slide| water(&floors, slide)).collect()
+    }
+}
+
+/// The town's troughs, to know whether you stand on one ([`sweep`]): their
+/// floors, and the tops of the platforms and the pads, which are stood on
+/// whatever trough is under them. None until the town has spawned.
+#[derive(Resource, Default)]
+struct Tubes(Option<(Floors, Floors)>);
+
+impl Tubes {
+    /// The troughs and the platforms of the parts of a town, as
+    /// [`Slides::read`] takes them.
+    fn read<'a>(parts: impl Iterator<Item = (&'a str, &'a [[Vec3; 3]])> + Clone) -> Self {
+        let of = |platforms: bool| {
+            let corners: Vec<[Vec3; 3]> = parts
+                .clone()
+                .filter(|(material, _)| material.starts_with(CHUTE) && island::is_material(material, PLATFORM) == platforms)
+                .flat_map(|(_, corners)| corners.iter().copied())
+                .collect();
+            Floors::of(&corners)
+        };
+        Self(Some((of(false), of(true))))
+    }
+
+    /// Whether `feet` stand on a trough: what holds them up, as a body is
+    /// held up (`crate::support`), is a floor at their height ([`FOOTING`])
+    /// under the middle of them, or with none there one under their legs;
+    /// and of the slides' parts that is a trough's, not a platform's nor a
+    /// pad's, which is stood on whatever trough is at its height by it.
+    fn under(&self, feet: Vec3) -> bool {
+        let Some((troughs, stands)) = &self.0 else {
+            return false;
+        };
+        let at_feet = |floors: &Floors, at: Vec2| floors.heights(at).any(|height| (height - feet.y).abs() <= FOOTING);
+        // A trough's (true), a platform's or a pad's (false), or neither.
+        let footing = |at: Vec2| {
+            if at_feet(stands, at) {
+                Some(false)
+            } else if at_feet(troughs, at) {
+                Some(true)
+            } else {
+                None
+            }
+        };
+        if let Some(trough) = footing(feet.xz()) {
+            return trough;
+        }
+        let (mut trough, mut stand) = (false, false);
+        for &round in &crate::UNDER_THE_LEGS {
+            match footing(feet.xz() + round) {
+                Some(true) => trough = true,
+                Some(false) => stand = true,
+                None => {}
+            }
+        }
+        trough && !stand
     }
 }
 
@@ -716,11 +844,13 @@ pub(crate) struct Ride {
 }
 
 /// You, shot out of the end of a slide: how many times you had come down
-/// out of the air as you were (`PlayerJump::landings`), and how long since.
+/// out of the air as you were (`PlayerJump::landings`), and how long since;
+/// and once you have come down, how long after it that was.
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 struct Shot {
     landings: u32,
     secs: f32,
+    down: Option<f32>,
 }
 
 /// Someone else in your channel riding a slide, as the server says: which,
@@ -778,6 +908,17 @@ impl Lying {
         self.pitch = mark.pitch;
         self.roll = mark.roll;
         self.thrown = mark.thrown;
+    }
+
+    /// Off the slide, `dt` after the last: shot out of its end, and lying
+    /// where you came down, straightening out flat on your back, the limbs
+    /// settling back where they hang.
+    fn straighten(&mut self, dt: f32) {
+        let keep = (-6.0 * dt).exp();
+        self.pitch *= keep;
+        self.roll *= keep;
+        self.thrown *= keep;
+        self.steepening *= keep;
     }
 
     /// How far into lying, quickly at first and settling into it.
@@ -849,6 +990,7 @@ struct Theirs(HashMap<u64, u8>);
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<Slides>()
+        .init_resource::<Tubes>()
         .init_resource::<Theirs>()
         .add_observer(find_slides)
         .add_systems(
@@ -860,7 +1002,9 @@ pub(crate) fn plugin(app: &mut App) {
                 // knock it is shot out with to carry it on that frame.
                 board.after(bubble::Taps),
                 (carry, land).chain().before(crate::move_bodies),
-                offer.after(crate::move_bodies).before(bubble::BubbleSystems),
+                // Swept down a trough stood on once bodies have moved, and
+                // so before a bubble is offered for the frame.
+                (sweep, offer).chain().after(crate::move_bodies).before(bubble::BubbleSystems),
                 (hear, their_rides, lay).chain().after(crate::move_bodies).before(crate::animate_walk),
                 say_so_on_coming_online,
             ),
@@ -905,6 +1049,7 @@ fn find_slides(
     if slides.0.is_empty() {
         return;
     }
+    commands.insert_resource(Tubes::read(parts()));
     if WATER {
         let look = waters.add(FlowingWater::chute());
         for sheet in slides.waters(parts()) {
@@ -941,6 +1086,7 @@ fn offer(
 ) {
     let you = me.single().ok().filter(|&(_, &venue, riding, shot, rests)| {
         RIDDEN
+            && OFFERED
             && venue == Venue::Town
             && !riding
             && !shot
@@ -998,14 +1144,61 @@ fn board(
     let Some(Mouth(slide)) = mouth else {
         return;
     };
-    let (Ok((you, mut body, mut jump, mut walk, mut riding, already)), Some(ride)) = (me.single_mut(), slides.0.get(usize::from(slide)))
-    else {
+    let Ok((you, mut body, mut jump, mut walk, mut riding, already)) = me.single_mut() else {
         return;
     };
     if already {
         return;
     }
-    let start = ride.marks[0];
+    set_off(&slides, (slide, 0), (you, &mut body, &mut jump, &mut walk, &mut riding), online.is(), &mut asks, &mut commands);
+}
+
+/// Standing on a slide's trough ([`SWEPT`], [`Tubes::under`]), you are
+/// swept down that slide from the point of it nearest you, at once, as a
+/// ride that had come down to there would go on: in the town, on your feet
+/// on it, out of your car, sitting on nothing and riding nothing already.
+/// Nothing is written while you stand anywhere else.
+#[allow(clippy::type_complexity)]
+fn sweep(
+    slides: Res<Slides>,
+    tubes: Res<Tubes>,
+    mut me: Query<
+        (Entity, &mut Transform, &Venue, &mut PlayerJump, &mut WalkCycle, &mut Riding, Has<Ride>, Has<Shot>, Has<rest::Resting>),
+        (With<Player>, Without<Dead>),
+    >,
+    (online, driving): (Res<Online>, Res<Driving>),
+    mut asks: MessageWriter<Ask>,
+    mut commands: Commands,
+) {
+    if !(RIDDEN && SWEPT) {
+        return;
+    }
+    let Ok((you, mut body, &venue, mut jump, mut walk, mut riding, rides, shot, rests)) = me.single_mut() else {
+        return;
+    };
+    if venue != Venue::Town || rides || shot || rests || driving.in_a_car() || jump.aloft > 0.0 || !tubes.under(body.translation) {
+        return;
+    }
+    let Some((slide, from)) = slides.swept_at(body.translation) else {
+        return;
+    };
+    set_off(&slides, (slide, from), (you, &mut body, &mut jump, &mut walk, &mut riding), online.is(), &mut asks, &mut commands);
+}
+
+/// Sets you off down `slide` from its mark `from`: on your back there on
+/// its line, carried, your stick and jump deaf; and the server told, for
+/// everyone else in your channel.
+fn set_off(
+    slides: &Slides,
+    (slide, from): (u8, usize),
+    (you, body, jump, walk, riding): (Entity, &mut Transform, &mut PlayerJump, &mut WalkCycle, &mut Mut<Riding>),
+    online: bool,
+    asks: &mut MessageWriter<Ask>,
+    commands: &mut Commands,
+) {
+    let Some(&start) = slides.0.get(usize::from(slide)).and_then(|ride| ride.marks.get(from)) else {
+        return;
+    };
     body.translation = start.at;
     body.rotation = Quat::from_rotation_y(start.yaw);
     jump.velocity_y = 0.0;
@@ -1014,14 +1207,14 @@ fn board(
     commands.entity(you).insert((
         Ride {
             slide,
-            secs: 0.0,
+            secs: start.secs,
             ahead: start.ahead(),
         },
         Lying::begun(),
         Frozen { placed: false },
         Carried,
     ));
-    if online.is() {
+    if online {
         asks.write(Ask::Slide(Some(slide)));
     }
 }
@@ -1082,35 +1275,55 @@ fn carry(
     commands.entity(you).try_remove::<(Ride, Carried)>().insert(Shot {
         landings: jump.landings,
         secs: 0.0,
+        down: None,
     });
-    say_off(&mut asks);
 }
 
-/// Once you are down out of the air you were shot into, you are yours
-/// again, and get up.
+/// Once you are down out of the air you were shot into, you lie where you
+/// came down a little while ([`LIES_AFTER`]), and then you are yours again
+/// and get up; and the server is told you are off the slide, for everyone
+/// else to see you get up then too. Out of the town, or into your car, at
+/// once.
+#[allow(clippy::type_complexity)]
 fn land(
     time: Res<Time>,
-    mut me: Query<(Entity, &mut Shot, &PlayerJump, Option<&mut Lying>, Option<&Frozen>), With<Player>>,
+    tubes: Res<Tubes>,
+    mut me: Query<(Entity, &mut Shot, &Transform, &Venue, &PlayerJump, Option<&mut Lying>, Option<&Frozen>), With<Player>>,
+    (online, driving): (Res<Online>, Res<Driving>),
+    mut asks: MessageWriter<Ask>,
     mut commands: Commands,
 ) {
-    let Ok((you, mut shot, jump, lying, frozen)) = me.single_mut() else {
+    let Ok((you, mut shot, body, &venue, jump, lying, frozen)) = me.single_mut() else {
         return;
     };
-    shot.secs += time.delta_secs();
+    let dt = time.delta_secs();
+    shot.secs += dt;
+    // Come down: once more than you had (`PlayerJump::landings`); or, from
+    // the frame after you were shot, standing on anything but the trough,
+    // with no landing counted (a landing is counted only of a body that
+    // began its frame in the air, and a body shot off the end may be
+    // stood on its last bit for a frame and then step off it into the
+    // water in one long one, never in the air; seen in a hidden run,
+    // 2026-12-17, which then lay 3.6 s); or the longest a shot may be.
+    let landed = jump.landings != shot.landings || (shot.secs > dt && jump.aloft == 0.0 && !tubes.under(body.translation));
+    if shot.down.is_none() && (landed || shot.secs > LONGEST_SHOT) {
+        shot.down = Some(shot.secs);
+    }
+    let up = venue != Venue::Town || driving.in_a_car() || shot.down.is_some_and(|down| shot.secs >= down + LIES_AFTER);
     if let Some(mut lying) = lying {
-        // Straightening out in the air.
-        let keep = (-6.0 * time.delta_secs()).exp();
-        lying.pitch *= keep;
-        lying.roll *= keep;
-        lying.thrown *= keep;
-        if jump.landings != shot.landings || shot.secs > LONGEST_SHOT {
+        // Straightening out in the air, and lying flat where you came down.
+        lying.straighten(dt);
+        if up {
             lying.down = false;
         }
     }
-    if jump.landings != shot.landings || shot.secs > LONGEST_SHOT {
+    if up {
         commands.entity(you).try_remove::<Shot>();
         if frozen.is_some_and(|frozen| !frozen.placed) {
             commands.entity(you).try_remove::<Frozen>();
+        }
+        if online.is() {
+            asks.write(Ask::Slide(None));
         }
     }
 }
@@ -1227,6 +1440,9 @@ fn their_rides(
                 let near = rider.as_ref().filter(|rider| rider.slide == slide).map_or(0, |rider| rider.mark);
                 let ride = &slides.0[usize::from(slide)];
                 let mark = ride.nearest(place.translation, near);
+                // On it, lying as it has them there; off it, out of its end
+                // or where they came down, lying flat.
+                let on = ride.marks[mark].at.distance_squared(place.translation) < ON_THE_SLIDE * ON_THE_SLIDE;
                 match rider {
                     Some(mut rider) => rider.set_if_neq(Rider { slide, mark }),
                     None => {
@@ -1237,11 +1453,17 @@ fn their_rides(
                 match lying {
                     Some(mut lying) => {
                         lying.down = true;
-                        lying.follow(&ride.marks[mark], dt);
+                        if on {
+                            lying.follow(&ride.marks[mark], dt);
+                        } else {
+                            lying.straighten(dt);
+                        }
                     }
                     None => {
                         let mut lying = Lying::begun();
-                        lying.follow(&ride.marks[mark], 0.0);
+                        if on {
+                            lying.follow(&ride.marks[mark], 0.0);
+                        }
                         commands.entity(body).try_insert(lying);
                     }
                 }
@@ -1273,8 +1495,10 @@ mod tests {
         (Slides::read(named()), parts)
     }
 
-    /// Hajun's three, each from its own platform, 10, 20 and 30 m up, round
-    /// and down into the pond, as `roundtownmapv2.glb` has them.
+    /// Hajun's three, each from its own platform, 11, 21 and 31 m up, round
+    /// and down into the pond, as `roundtownmapv2.glb` has them; ridden half
+    /// as fast again as a body would slide down them since 2026-12-17
+    /// ([`FASTER`]).
     #[test]
     fn the_town_has_three_slides_each_from_its_platform_down_into_the_pond() {
         if !island::TOWN_V2 {
@@ -1282,7 +1506,7 @@ mod tests {
         }
         let (slides, _) = town();
         assert_eq!(slides.0.len(), 3);
-        for (slide, (top, metres, secs)) in slides.0.iter().zip([(11.0, 50.0..75.0, 6.0..14.0), (21.0, 115.0..150.0, 11.0..22.0), (31.0, 95.0..130.0, 8.0..16.0)]) {
+        for (slide, (top, metres, secs)) in slides.0.iter().zip([(11.0, 50.0..75.0, 4.0..9.5), (21.0, 115.0..150.0, 7.5..15.0), (31.0, 95.0..130.0, 5.0..11.0)]) {
             let (first, last) = (slide.marks[0], slide.marks[slide.marks.len() - 1]);
             assert!((slide.top - top).abs() < 0.01, "{}", slide.top);
             // From the platform's height, or a metre down into a trough
@@ -1301,7 +1525,7 @@ mod tests {
                 assert!(pair[1].secs > pair[0].secs);
                 assert!(pair[0].at.distance(pair[1].at) / (pair[1].secs - pair[0].secs) < 30.0);
             }
-            assert!(slide.marks.iter().all(|mark| mark.speed <= FASTEST && mark.roll.abs() <= MOST_ROLL));
+            assert!(slide.marks.iter().all(|mark| mark.speed <= FASTEST * FASTER && mark.roll.abs() <= MOST_ROLL));
             // A rider is on the floor, never further from its middle than
             // the trough is wide, and tipped up its wall in the curves.
             assert!(slide.marks.iter().all(|mark| mark.at.xz().distance(mark.middle.xz()) < 0.8 && (mark.at.y - mark.middle.y).abs() < 0.6));
@@ -1310,6 +1534,168 @@ mod tests {
             let shot = slide.shot();
             assert!(shot.xz().length() > 5.0 && shot.y <= 0.0, "{top}: {shot}");
         }
+    }
+
+    /// Since 2026-12-17 (Hajun's): anywhere on a trough's floor you are
+    /// swept down that slide from where you stand; on a platform or a pad,
+    /// in the pond or in the air over a trough, you are not.
+    #[test]
+    fn standing_on_a_trough_sweeps_you_down_it_but_a_platform_or_a_pad_does_not() {
+        if !island::TOWN_V2 {
+            return;
+        }
+        let (slides, parts) = town();
+        let named = || {
+            parts
+                .iter()
+                .filter(|part| !part.skinned)
+                .filter_map(|part| Some((part.material.as_deref()?, part.triangles.as_slice())))
+        };
+        let tubes = Tubes::read(named());
+        for (index, slide) in slides.0.iter().enumerate() {
+            let last = slide.marks.len() - 1;
+            for mark in [3, 40, last / 3, last / 2, 2 * last / 3, last - 6, last] {
+                let at = slide.marks[mark];
+                // Where a rider lies, and on the trough's middle.
+                assert!(tubes.under(at.at), "slide {index} mark {mark}: not on it at {}", at.at);
+                assert!(tubes.under(at.middle + Vec3::Y * 0.02), "slide {index} mark {mark}: not on its middle");
+                assert_eq!(slides.swept_at(at.at), Some((index as u8, mark)), "slide {index} mark {mark}");
+                // Half a metre over it, in the air, nothing.
+                assert!(!tubes.under(at.at + Vec3::Y * 0.5), "slide {index} mark {mark}: in the air");
+            }
+            // On its platform, by its mouth, where its bubble is: not swept.
+            let mouth = slide.marks[0];
+            for back in [1.0, 2.0, 3.0] {
+                let on = mouth.middle.xz() - mouth.ahead() * back;
+                assert!(!tubes.under(Vec3::new(on.x, slide.top, on.y)), "slide {index}: swept {back} m back on its platform");
+            }
+        }
+        // On every pad's top, its middle: not swept.
+        let mut pads = 0;
+        for (material, corners) in named().filter(|(material, _)| island::is_material(material, PLATFORM)) {
+            if Platform::of(corners).is_some() {
+                continue;
+            }
+            let all = || corners.iter().flatten();
+            let middle = all().map(|corner| corner.xz()).sum::<Vec2>() / all().count() as f32;
+            let top = all().map(|corner| corner.y).fold(f32::NEG_INFINITY, f32::max);
+            assert!(!tubes.under(Vec3::new(middle.x, top, middle.y)), "{material}: a pad at {middle} swept");
+            pads += 1;
+        }
+        assert_eq!(pads, 19, "the pads");
+        // In the pond's water, by nothing: not swept.
+        assert!(!tubes.under(Vec3::new(0.0, 0.1, -15.0)));
+        assert_eq!(slides.swept_at(Vec3::new(0.0, 0.1, -60.0)), None);
+    }
+
+    /// What your feet stand on decides, as a body is held up: under the
+    /// middle of them, or with nothing there under the legs; a pad's or a
+    /// platform's top wins over a trough's at its height.
+    #[test]
+    fn you_stand_on_a_trough_by_what_holds_you_up() {
+        // Two triangles facing up: x from `x0` to `x1`, z from 0 to 10, at
+        // `height`.
+        let quad = |x0: f32, x1: f32, height: f32| {
+            let corner = |x: f32, z: f32| Vec3::new(x, height, z);
+            vec![
+                [corner(x0, 0.0), corner(x0, 10.0), corner(x1, 0.0)],
+                [corner(x1, 0.0), corner(x0, 10.0), corner(x1, 10.0)],
+            ]
+        };
+        // A trough's floor from 0 to 2 m at 1 m up, a gap, and a pad from
+        // 2.5 to 4 m at 1.2 m up; and a pad over the trough, from 0.5 to 1
+        // m, at 1.15 m.
+        let (trough, pad, low_pad) = (quad(0.0, 2.0, 1.0), quad(2.5, 4.0, 1.2), quad(0.5, 1.0, 1.15));
+        let parts = [("waterslide_red", trough.as_slice()), ("waterslideplatform", pad.as_slice()), ("waterslideplatform.001", low_pad.as_slice())];
+        let tubes = Tubes::read(parts.iter().copied());
+        let at = |x: f32, y: f32| Vec3::new(x, y, 5.0);
+        // On the trough.
+        assert!(tubes.under(at(1.5, 1.0)));
+        assert!(tubes.under(at(1.5, 1.08)));
+        // In the air over it, or under it.
+        assert!(!tubes.under(at(1.5, 1.5)));
+        assert!(!tubes.under(at(1.5, 0.5)));
+        // On the pad, and at its edge, the middle of you over the gap.
+        assert!(!tubes.under(at(3.0, 1.2)));
+        assert!(!tubes.under(at(2.4, 1.2)));
+        // Perched on the trough's edge, the middle of you over the gap.
+        assert!(tubes.under(at(2.1, 1.0)));
+        // Out over the gap, held up by neither.
+        assert!(!tubes.under(at(2.25, 1.0)));
+        // On the pad over the trough; and on the trough under it.
+        assert!(!tubes.under(at(0.75, 1.15)));
+        assert!(tubes.under(at(0.75, 1.0)));
+        // Nothing read, nothing stood on.
+        assert!(!Tubes::default().under(at(1.5, 1.0)));
+    }
+
+    /// Shot out of the end, you are down once you land, or once you stand
+    /// on anything but the trough with no landing counted; you lie there
+    /// [`LIES_AFTER`], and then get up, yours again.
+    #[test]
+    fn shot_out_you_lie_where_you_came_down_and_then_get_up() {
+        use std::time::Duration;
+        let corner = |x: f32, z: f32| Vec3::new(x, 1.0, z);
+        let trough = [[corner(0.0, 0.0), corner(0.0, 10.0), corner(2.0, 0.0)], [corner(2.0, 0.0), corner(0.0, 10.0), corner(2.0, 10.0)]];
+        let mut world = World::new();
+        world.insert_resource(Tubes::read([("waterslide_red", trough.as_slice())].into_iter()));
+        world.init_resource::<Time>();
+        world.init_resource::<Online>();
+        world.init_resource::<Driving>();
+        world.init_resource::<Messages<Ask>>();
+        let land = world.register_system(land);
+        let frame = |world: &mut World, secs: f32| {
+            world.resource_mut::<Time>().advance_by(Duration::from_secs_f32(secs));
+            world.run_system(land).expect("it runs");
+        };
+        let shot = |at: Vec3, aloft: f32| {
+            (
+                Player,
+                Venue::Town,
+                Transform::from_translation(at),
+                PlayerJump { aloft, ..default() },
+                Lying::begun(),
+                Frozen { placed: false },
+                Shot { landings: 0, secs: 0.0, down: None },
+            )
+        };
+        let down = |world: &World, you: Entity| world.get::<Shot>(you).and_then(|shot| shot.down);
+        // Stood on the trough's last bit as you are shot, frame after
+        // frame: not down.
+        let you = world.spawn(shot(Vec3::new(1.0, 1.0, 5.0), 0.0)).id();
+        for _ in 0..5 {
+            frame(&mut world, 0.02);
+        }
+        assert_eq!(down(&world, you), None);
+        // Off it into the water in one long frame, never in the air: down.
+        world.get_mut::<Transform>(you).expect("a body").translation = Vec3::new(5.0, 0.1, 5.0);
+        frame(&mut world, 0.15);
+        let came = down(&world, you).expect("down");
+        assert!((came - 0.25).abs() < 1e-4, "{came}");
+        // Lying there until LIES_AFTER on, then up and yours again.
+        frame(&mut world, LIES_AFTER - 0.05);
+        assert!(world.get::<Shot>(you).is_some() && world.get::<Frozen>(you).is_some());
+        assert!(world.get::<Lying>(you).expect("lying").down);
+        frame(&mut world, 0.1);
+        assert!(world.get::<Shot>(you).is_none() && world.get::<Frozen>(you).is_none());
+        assert!(!world.get::<Lying>(you).expect("getting up").down);
+        world.despawn(you);
+        // In the air, over anything: down only once you land.
+        let you = world.spawn(shot(Vec3::new(5.0, 3.0, 5.0), 0.1)).id();
+        for _ in 0..5 {
+            frame(&mut world, 0.02);
+        }
+        assert_eq!(down(&world, you), None);
+        world.get_mut::<PlayerJump>(you).expect("a body").landings = 1;
+        frame(&mut world, 0.02);
+        assert!(down(&world, you).is_some());
+        world.despawn(you);
+        // Never down at all: up the longest a shot may be and LIES_AFTER on.
+        let you = world.spawn(shot(Vec3::new(5.0, 3.0, 5.0), 0.1)).id();
+        frame(&mut world, LONGEST_SHOT + 0.05);
+        assert!(down(&world, you).is_some());
+        frame(&mut world, LIES_AFTER + 0.05);
+        assert!(world.get::<Shot>(you).is_none());
     }
 
     #[test]

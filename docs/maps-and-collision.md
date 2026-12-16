@@ -7,6 +7,34 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Hajun's three hidden pieces out of the town's export (2026-12-17)
+
+Hajun: "also in the map, there is a blue piece that should have been
+hidden, but it got in the game. the lone piece. remove that lone water
+tube piece." In his `roundtownmapv2.blend` three objects are hidden,
+`Circle.008`, `Circle.014` and `Circle.018`: pieces of tube one beside the
+other across the pond's middle (in the game x -9 to -2.7 m, 1 to 2 m up),
+of `waterslide_red`, which is the blue of the blue and green slide (its
+green is `waterslidedarkred`). Hidden in Blender is not left out of an
+export unless the exporter is told so (Include, Limit to: Visible
+Objects), and his `roundtownmapv2.glb` had all three: the lone blue piece
+lying in the pond in APK 103.
+
+- **The town's `.glb` exported again** from his `.blend` (a copy of it;
+  his file is as he saved it), by Blender 5.2.2's own glTF exporter, with
+  Visible Objects ticked and otherwise as he exports: with it unticked
+  and Apply Modifiers on, the same exporter makes his file to the byte.
+  The new file is his but for the three pieces: 119 objects to his 122,
+  nothing else different (compared by a script of mine, outside the
+  repository).
+- **When he exports it again**: tick Visible Objects under Include, or put
+  such pieces in the `glTF_not_exported` collection his file already has,
+  which the exporter never takes; or they come back.
+- **Blend In's grid** is as it was: its test passes against the new
+  file as `town.nav` was baked (the pieces, over the pond, were never in
+  it), so nothing of `shared/` changed and the server is as it was. The
+  game's other tests that read the town off its model pass too.
+
 ## The town is Hajun's second, `roundtownmapv2.glb` (2026-12-16)
 
 Hajun: "use the new roundtownmapv2 as the default lobby map". His
