@@ -7,6 +7,69 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 41 deployed (19:23:02 UTC on 2026-12-16, 04:23 on 2026-12-17 here)
+
+Bridge Wars' fourth map, Hajun's atoll, thrown a third of the time with
+Mars and the volcano (`docs/bridge-wars-map.md`, `docs/bridge-wars.md`,
+each at its top; Hajun: "add pvptownmap4 as the new bridgewars map ...
+build apk and push to git when complete"). Deployed by the rule here, a
+deploy with every change to `shared/`.
+
+- **Protocol 41**: a game's map is said in `Tell::Seated` and in where
+  everyone is (`Venue::Arena`), and an app from before cannot read the
+  atoll's, so **APK 104 and older are told to update from now**; APK 105
+  is the one that plays online (`docs/building.md`). Every game of Bridge
+  Wars is thrown from now on Mars, the volcano or the atoll, a third
+  each, by the server (`thrown_map`; its env has no `RT_ARENA_MAP`).
+- **Built from a clean copy** of `c6d14a8` (pushed first, at 03:58:13),
+  written out through an index of its own, its 933 files checked against
+  the commit by hash. In that copy `roundtown_net`'s 665 pass and the
+  server's 354, its whole game on the atoll among them, cargo compiling
+  both crates from that copy for the tests and for the VM; in release
+  `6f325ce9` by sha256 (15,111,024 bytes), the same on the VM, the four
+  maps' navs in it byte for byte (`atoll.nav` 22,053 bytes).
+- **Before**: nobody connected since 16:58:36 UTC (looked at 19:10 and
+  19:22); three packets the server could not read since then
+  (`renetcode`, 17:38, 18:05 and 19:19 UTC), a stranger's at the port.
+  The binary before (`a3669a00`, the Knock Off walk's) kept as
+  `roundtown-server.prev-2026-12-17c-40`; the database dumped to
+  `/var/backups/roundtown/before-41-2026-12-17.dump` (77,996 bytes,
+  twelve tables with data); none of the knobs only tests may use in the
+  env (its names read, no value of it).
+- **After**: the usual start-up lines alone, "the tables are in season
+  4, the clock in season 4"; this PC's own account (its `device.id`,
+  copied, checked by sha1) online from the desktop build of the commit,
+  hidden, at 19:30:48 UTC, the town's clock the server's to within 15 ms,
+  nothing said of an update (the build had in it the two throwaways of
+  the game below, which do nothing without env vars of their own, none
+  set); no warning, error or panic in the journal from the restart on
+  (looked at 19:31).
+- **A game on the atoll, online**: the desktop build of the commit with
+  two throwaways in it (never committed, taken out again: the watched
+  game's own ask let through online, and a driver taking pictures),
+  hidden, against the commit's server run on this PC (no database;
+  `RT_ARENA_MAP=atoll`, the server's knob, never on the VM, for the game
+  to be on the atoll). Asked for at 19:44:19 UTC, the game opened on the
+  atoll at once and was found 10 s after, the computer in the other seven
+  seats; in the waiting room in seat 2 at 19:44:30, and "Fight!" at
+  19:44:35 on both sides within 50 ms. The first 260 s of the fight
+  seen from the seat, which stood at home: fourteen pictures, five of
+  them from 120 and 250 m over the middle. The atoll drawn as offline,
+  the minimap with it, "You are on Team Green", everyone called by their
+  rank; by 200 s the computer's players had bridged from their islands
+  over the sandbars to the smaller islands, from two of those in to the
+  islands with amethyst pads and on to the middle, and one team
+  straight in to the middle; they bought at the shops, laid traps others
+  walked into, killed, and one drove an RC Bomb car out of the middle
+  and blew it up; the generators' tiers came on time. No warning, error
+  or panic on either side.
+- **Not done**: a game on the VM (its map is thrown, and the knob that
+  names one is a test's); a person playing on the atoll; a phone; an
+  iPhone.
+- **To go back**: `roundtown-server.prev-2026-12-17c-40` is protocol 40,
+  without the atoll: APK 98 to 104 play on it, and APK 105 is told to
+  update by it.
+
 ## The server deployed again at protocol 40 (15:34:23 UTC on 2026-12-16, 00:34 on 2026-12-17 here)
 
 Knock Off's computer players go out near the edge before the game and

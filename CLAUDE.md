@@ -19,19 +19,19 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-17: `PROTOCOL_VERSION` 40 (since the evening of
-2026-12-15: the Black Market's rework, below; so **APK 97 and older
-are told to update**), **APK 104** (`versionCode`, built 01:50 on
-2026-12-17 here, not put on a phone from here, `docs/building.md`:
-APK 103's, Hajun's slides faster and never climbed, the lone piece out
-of the pond, Bridge Wars' end without the blind trap's line, and Knock
-Off's computer players of 2026-12-10 and 2026-12-16 offline), and
-the server deployed at 15:34:23 UTC on 2026-12-16 (00:34 on 2026-12-17
-here, nobody connected) with
-everything in `server/` and `shared/`, the Knock Off work of 2026-12-10
-and of the night of 2026-12-16 among it, committed since (`docs/online.md`;
-the binary before kept as `.prev-2026-12-17b-40`, the database dumped to
-`before-ko-spread-2026-12-17.dump`); before it at 15:16:04 UTC on
+As of 2026-12-17: `PROTOCOL_VERSION` 41 (since the small hours of
+2026-12-17: Bridge Wars' fourth map, the atoll, below; so **APK 104 and
+older are told to update**), **APK 105** (`versionCode`, built 04:22 on
+2026-12-17 here, not put on a phone from here, `docs/building.md`: APK
+104's and the atoll), and the
+server deployed at 19:23:02 UTC on 2026-12-16 (04:23 on 2026-12-17
+here, nobody connected) with everything in `server/` and `shared/`
+(`docs/online.md`; the binary before kept as `.prev-2026-12-17c-40`,
+the database dumped to `before-41-2026-12-17.dump`); before it at
+15:34:23 UTC on 2026-12-16 (00:34 on 2026-12-17 here, the Knock Off
+work of 2026-12-10 and of the night of 2026-12-16;
+`.prev-2026-12-17b-40`, `before-ko-spread-2026-12-17.dump`), at
+15:16:04 UTC on
 2026-12-16 (00:16 on 2026-12-17 here; `.prev-2026-12-17-40`,
 `before-slides-2026-12-17.dump`), at 11:32:07 UTC on
 2026-12-16 (20:32 here; `.prev-2026-12-16b-40`,
@@ -67,11 +67,17 @@ of 2026-12-10, below (`.prev-2026-12-10-31`,
 `before-ko-bots-2026-12-10.dump`), and at 13:26:02 UTC on 2026-12-10
 (22:26 here) with their calming off (`.prev-2026-12-10b-31`,
 `before-ko-bold-again-2026-12-10.dump`). **All of it
-committed and pushed, up to APK 104**, those players and those of
+committed and pushed, up to APK 105**, those players and those of
 2026-12-16 among it, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
+**Hajun's ask of the small hours of 2026-12-17, a fourth map** (protocol
+41, APK 105, deployed; **nobody has played on it but the computer**):
+Bridge Wars on his `pvptownmap4.glb`, the atoll, a third of the games
+each with Mars and the volcano, its computer's players playing it by
+leanings of its own ("make it the available map" taken as one of those
+thrown, mine; `docs/bridge-wars-map.md`, `docs/bridge-wars.md`).
 **Hajun's asks about the slides of the small hours of 2026-12-17**
 (APK 104, no deploy: nothing of `shared/` or `server/` changed; **not
 seen on a phone**): ridden half as fast again; walked into from a

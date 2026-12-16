@@ -7,6 +7,47 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 105: Bridge Wars' fourth map, Hajun's atoll
+
+2026-12-17, 04:22 here (19:22 UTC on 2026-12-16), two and a half hours
+after APK 104. What is new since APK 104: Bridge Wars' fourth map, Hajun's
+`pvptownmap4.glb`, the atoll, thrown a third of the time with Mars and the
+volcano, its computer's players playing it by leanings of its own
+(`5695604`; `docs/bridge-wars-map.md`, `docs/bridge-wars.md`, each at its
+top; Hajun: "add pvptownmap4 as the new bridgewars map ... build apk and
+push to git when complete"). **Protocol 41**: an app from before does not
+know the map, so the server deployed with it at 19:23:02 UTC
+(`docs/online.md`) tells APK 104 and older to update.
+
+- **Built from a clean copy of `c6d14a8`** (`versionCode` 105, on
+  `5695604`, both pushed first, at 03:58:13), written out through an
+  index of its own, its 933 files checked against the commit by hash;
+  and what of the tree's `assets/` git does not have copied in (177
+  files: as for APK 104 but his atoll's `.blend`, in git since).
+- **Tested in that copy**: the game's 837 unit tests pass in it (APK
+  104's 836 and the atoll's own), `roundtown_net`'s 665 and the server's
+  354, the server's whole game on the atoll among them, cargo compiling
+  each crate from the copy; and it type-checks for the iPhone
+  (`mobile/ios/check_on_windows.sh`, run in the tree as committed).
+- `versionCode` 105, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 6 m 41 s
+  (`release-android`), stripped from 213,804,384 bytes to 115,715,056
+  (30,880 more than APK 104's), `GameActivity_onCreate` in it and all
+  eleven `MainActivity` natives the Java declares; `arena.nav`,
+  `mars.nav`, `volcano.nav`, the atoll's `atoll.nav` (new, 22,053 bytes)
+  and `town.nav` in it (`RTNAV5`); `pvptownmap4.glb` among its strings;
+  none of the picture driver's (`scratch_atoll`: the `SCRATCH`es in it
+  are Vulkan's own names, as in APK 103).
+- Gradle 5 s. **148,284,976 bytes** (993,056 more than APK 104), 1,219
+  entries; the library equal to the stripped one; 327 of the game's
+  files under `assets/` (and Gradle's two `dexopt` profiles), each equal
+  byte for byte to the one on disk; new since APK 104
+  `assets/pvptownmap4.glb` (his export of 01:52, 2,586,196 bytes, left
+  out until then by `assets-left-out.txt`), nothing changed or gone; no
+  `.blend`; `assets/`, 664 files, hashed the same before Gradle and
+  after.
+- **Not put on a phone** from here.
+
 ## APK 104: the slides faster and never climbed, the lone piece out of the pond, Knock Off's computer players offline
 
 2026-12-17, 01:50 here (16:50 UTC on 2026-12-16), an hour and a half

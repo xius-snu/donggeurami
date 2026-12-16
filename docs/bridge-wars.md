@@ -131,9 +131,9 @@ holds for the arena now.
   available map" taken as one of those thrown: every game on it alone
   is `thrown_among`'s list, one line). **`PROTOCOL_VERSION` 41**: an app
   from before does not know the map, so APK 104 and older are told to
-  update once this is deployed. `versionCode` 105; the APK and the
-  deploy are in `docs/building.md` and `docs/online.md`. **Nobody has
-  played on it but the computer.**
+  update by the server deployed with it, at 19:23:02 UTC (04:23 here).
+  APK 105 (built 04:22 here) and the deploy are in `docs/building.md`
+  and `docs/online.md`. **Nobody has played on it but the computer.**
   **How the computer's players play it** (`bots::Tactics::ATOLL`, and
   the atoll's ways in `Squad::next_span`, `settle` and `scheme`; all of
   it mine, by what his map is, each a leaning thrown for a team or a
@@ -198,7 +198,9 @@ holds for the arena now.
   (`the_computer_s_players_play_whole_games_on_the_atoll_sensibly`:
   every team across, nobody walked off, both kinds of pad taken, side
   doors, schemes, quickened building and jumps). Looked at, hidden, in
-  a game the computer played alone on the desktop (the map's entry).
+  a game the computer played alone on the desktop, and in one played
+  online against the commit's server run on this PC, the device's seat
+  standing at home (the map's entry; `docs/online.md`).
 - **On 2026-12-17 the end of a game no longer says "Someone walked
   into your blind trap!"** (Hajun's bug: "also theres a small bug in
   bridgewars, where at the end of a game, it always says "someone walked

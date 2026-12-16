@@ -124,8 +124,8 @@ it in as the other two are, with the computer's players tuned to it):
 
 **Looked at**, hidden, in the desktop build with a scripted driver
 (taken out again): a game the computer played alone on it, offline,
-fifteen pictures from 1.5 s to 260 s into the fight, the view moving
-from player to player, four of them from 120 m and 250 m over the
+fourteen pictures from 1.5 s to 260 s into the fight, the view moving
+from player to player, five of them from 120 m and 250 m over the
 middle; and the minimap enlarged. Every island, sandbar and islet is
 drawn where the model has it, the palms on their islets, the stands,
 the pads and the anchors on the teams' islands as on the volcano, the
@@ -136,7 +136,13 @@ islands and in to the middle straight. Nothing in the run's log but the
 game's own lines. **The sand shines white where the sun is caught in
 it**, by his material (`sand`: metallic 0.4, roughness 0.18, as Mars's
 and the volcano's ground, whose dark colours show it less): his to
-change in Blender, should he not want it.
+change in Blender, should he not want it. **And online**, after the
+deploy: a game on it against the commit's server run on this PC
+(`RT_ARENA_MAP=atoll`, the server's knob), from the desktop build,
+hidden, its seat standing at home: opened, found and seated on the
+atoll, drawn as offline, the computer's players bridging out over the
+sandbars and in to the islands with amethyst pads and the middle,
+buying, laying traps and fighting on it (`docs/online.md`, at its top).
 
 **Not done, and his to say**: the computer's players have no plan of
 their own for the islets, each being walked as a piece of the land it
