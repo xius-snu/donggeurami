@@ -172,7 +172,9 @@ other claude session will build it with this change", the session
 building APK 104), the game's 832 tests passing first in the tree, and
 its check for the iPhone; until the next APK a table played offline
 walks as APK 103 does (as before 2026-12-10). Nobody has played against
-them yet.
+them yet. **In APK 104** (built at 01:50 on 2026-12-17 here, from
+`cb79dc6`, on `a31c267`, this work's commit; `docs/building.md`):
+offline as online since then.
 
 ## 2026-12-12: every break takes at least a fifth of the ice, whatever its shape; the computer's players judge a move as they mean it too
 

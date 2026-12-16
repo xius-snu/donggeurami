@@ -21,9 +21,11 @@ picture's three cards, Blend In's off too.
 
 As of 2026-12-17: `PROTOCOL_VERSION` 40 (since the evening of
 2026-12-15: the Black Market's rework, below; so **APK 97 and older
-are told to update**), **APK 103** (`versionCode`, built 00:27 on
+are told to update**), **APK 104** (`versionCode`, built 01:50 on
 2026-12-17 here, not put on a phone from here, `docs/building.md`:
-APK 102's, and Hajun's second town with its water slides ridden), and
+APK 103's, Hajun's slides faster and never climbed, the lone piece out
+of the pond, Bridge Wars' end without the blind trap's line, and Knock
+Off's computer players of 2026-12-10 and 2026-12-16 offline), and
 the server deployed at 15:34:23 UTC on 2026-12-16 (00:34 on 2026-12-17
 here, nobody connected) with
 everything in `server/` and `shared/`, the Knock Off work of 2026-12-10
@@ -65,13 +67,22 @@ of 2026-12-10, below (`.prev-2026-12-10-31`,
 `before-ko-bots-2026-12-10.dump`), and at 13:26:02 UTC on 2026-12-10
 (22:26 here) with their calming off (`.prev-2026-12-10b-31`,
 `before-ko-bold-again-2026-12-10.dump`). **All of it
-committed and pushed, up to APK 103**, and those players since, with
-those of 2026-12-16 (in no APK yet: offline the old ones), but
+committed and pushed, up to APK 104**, those players and those of
+2026-12-16 among it, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
+**Hajun's asks about the slides of the small hours of 2026-12-17**
+(APK 104, no deploy: nothing of `shared/` or `server/` changed; **not
+seen on a phone**): ridden half as fast again; walked into from a
+platform, the bubble off; any trough stood on sweeping you down it, so
+that the pads are the only way up; a moment's lie in the pond at the
+bottom, which everyone sees; the lone blue piece, hidden in his
+`.blend`, out of the pond (`docs/town.md`, `docs/maps-and-collision.md`);
+and Bridge Wars' end no longer saying "Someone walked into your blind
+trap!" (`docs/bridge-wars.md`).
 **Hajun's ask about Knock Off of the night of 2026-12-16** (deployed,
-committed and pushed, in no APK yet; **nobody has played it**): its computer
+committed and pushed, APK 104; **nobody has played it**): its computer
 players, who had clumped in the middle before the game, go out near the
 edge and keep apart, as people stand (`loiter::SPREADS`;
 `docs/knock-off.md`).
@@ -189,7 +200,7 @@ bridged to (by the computer's players too), benches and planters about
 the path; Fortify Anchor not sold; the builder's steps 3, 6 and 10
 sapphire (`docs/bridge-wars.md`, `docs/bridge-wars-map.md`).
 **Hajun's ask about Knock Off of 2026-12-10** (deployed, committed on
-2026-12-17, in no APK yet, **not seen on a phone**): its computer
+2026-12-17, APK 104, **not seen on a phone**): its computer
 players hop only before the game, throw a full charge ahead of whoever
 is not right by them, and look for a good spot before the game rather
 than follow a person about; a little calmer that night too, which he

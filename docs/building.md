@@ -7,6 +7,51 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 104: the slides faster and never climbed, the lone piece out of the pond, Knock Off's computer players offline
+
+2026-12-17, 01:50 here (16:50 UTC on 2026-12-16), an hour and a half
+after APK 103. What is new since APK 103: Hajun's asks about the slides
+of that night, ridden half as fast again, walked into from a platform
+with no bubble, any trough stood on sweeping you down it, and a moment's
+lie in the pond at the bottom, which everyone sees; the lone blue tube
+piece, hidden in his `.blend`, out of the pond; Bridge Wars' end no longer
+saying "Someone walked into your blind trap!" (`d0e87d6`; `docs/town.md`,
+`docs/maps-and-collision.md`, `docs/bridge-wars.md`, `docs/online.md`,
+each at its top); and Knock Off's computer players of 2026-12-10 and of
+2026-12-16, offline for the first time (`a31c267`, the other session's;
+`docs/knock-off.md`; Hajun: "just make it so that the other claude
+session will build it with this change"). Protocol 40 still; nothing of
+the server's changed, and it was not deployed.
+
+- **Built from a clean copy of `cb79dc6`** (`versionCode` 104, on
+  `d0e87d6`, both pushed first, at 01:44:29), written out through an
+  index of its own, its 930 files checked against the commit by hash;
+  and what of the tree's `assets/` git does not have copied in (178
+  files, as for APK 103).
+- **Tested in that copy**: the game's 836 unit tests pass in it (APK
+  103's 832, the other session's commit adding none to the game's, the
+  slides' three new and the blind trap's line's one), cargo compiling
+  the game from the copy; and it type-checks for the iPhone
+  (`mobile/ios/check_on_windows.sh`, run from the copy, 52 s).
+- `versionCode` 104, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 5 m 3 s
+  (`release-android`), stripped from 213,733,312 bytes to 115,684,176
+  (76,448 fewer than APK 103's), `GameActivity_onCreate` in it and all
+  eleven `MainActivity` natives the Java declares; `arena.nav`,
+  `mars.nav`, `volcano.nav` and `town.nav` in it (`RTNAV5`), `town.nav`
+  as APK 103's; none of the slide driver's strings.
+- Gradle 6 s. **147,291,920 bytes** (79,372 fewer than APK 103), 1,218
+  entries; the library equal to the stripped one; 326 of the game's
+  files under `assets/` (and Gradle's two `dexopt` profiles), each equal
+  byte for byte to the one on disk; changed since APK 103
+  `assets/roundtownmapv2.glb` alone (the export without the hidden
+  pieces), nothing new or gone; no `.blend`; `assets/`, 663 files, hashed
+  the same before Gradle and after.
+- **Not put on a phone** from here.
+- **For whoever builds in the tree next**: `src/lib.rs`,
+  `shared/src/lib.rs` and `server/src/main.rs` were touched after the
+  copy's build.
+
 ## APK 103: Hajun's second town, and its water slides ridden
 
 2026-12-17, 00:27 here (15:27 UTC on 2026-12-16), three hours after APK
