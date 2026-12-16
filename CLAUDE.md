@@ -19,18 +19,19 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-16: `PROTOCOL_VERSION` 40 (since the evening of
+As of 2026-12-17: `PROTOCOL_VERSION` 40 (since the evening of
 2026-12-15: the Black Market's rework, below; so **APK 97 and older
-are told to update**), **APK 102** (`versionCode`, built 21:17 on
-2026-12-16 here, not put on a phone from here, `docs/building.md`:
-APK 101's, Hajun's six asks of that day, and the Black Market's window
-the cheapest first), and
-the server deployed at 11:32:07 UTC on 2026-12-16 (20:32 here, nobody
-connected) with
+are told to update**), **APK 103** (`versionCode`, built 00:27 on
+2026-12-17 here, not put on a phone from here, `docs/building.md`:
+APK 102's, and Hajun's second town with its water slides ridden), and
+the server deployed at 15:16:04 UTC on 2026-12-16 (00:16 on 2026-12-17
+here, nobody connected) with
 everything in `server/` and `shared/`, another session's uncommitted
 Knock Off work of 2026-12-10 among it (`docs/online.md`; the binary
-before kept as `.prev-2026-12-16b-40`, the database dumped to
-`before-combos-2026-12-16.dump`); before it at 15:15:12 UTC on
+before kept as `.prev-2026-12-17-40`, the database dumped to
+`before-slides-2026-12-17.dump`); before it at 11:32:07 UTC on
+2026-12-16 (20:32 here; `.prev-2026-12-16b-40`,
+`before-combos-2026-12-16.dump`), at 15:15:12 UTC on
 2026-12-15 (00:15 on 2026-12-16 here; `.prev-2026-12-16-40`,
 `before-situations-2026-12-16.dump`), at 13:14:43 UTC on
 2026-12-15 (22:14 here; `.prev-2026-12-15c-39`,
@@ -57,10 +58,16 @@ on 2026-12-08
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-08-30` and the database dumped before it
 (`/var/backups/roundtown/before-31-2026-12-08.dump`). **All of it
-committed and pushed, up to APK 102**, but
+committed and pushed, up to APK 103**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
+**Hajun's second town, asked for on the night of 2026-12-16** (APK 103,
+deployed, protocol 40 still; **not seen on a phone**): the town his
+`roundtownmapv2.glb`, its pond's fountain three water slides, ridden: a
+bubble at a chute's mouth, then on your back down it, limbs loose, shot
+into the pond and yours again as you land, everyone in your channel
+seeing you in it (`docs/town.md`). Before it,
 **Hajun's six asks of 2026-12-16, having played the volcano** (protocol
 40 still, nothing sent changed, APK 101, deployed; an app before it
 shows the dart at 2 skulls; **not seen on a phone, nobody has played

@@ -7,6 +7,55 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server deployed again at protocol 40 (15:16:04 UTC on 2026-12-16, 00:16 on 2026-12-17 here)
+
+Hajun's second town and its water slides (`ffeaec3`; `docs/town.md` at
+the top, and the entry below this one): who rides a slide told to the
+channel's devices that asked (`Ask::Slides`, `Ask::Slide`,
+`Tell::Sliding`, at the ends), and Blend In's crowd's grid baked from his
+second town (`shared/src/town.nav`). Hajun: "use the new roundtownmapv2
+as the default lobby map and rebuild apk and push to git". Nothing an
+app from before sends or is sent changed: protocol 40 still, so APK 98
+to 102 play on, in the old town and seeing no one on a slide.
+
+- **Built from a copy** of `2eb22ff` (pushed first, with `220b14d`, a
+  line of `docs/town.md`), written out through an index of its own, its
+  930 files checked against the commit by hash, and laid over it the six
+  files of another session's Knock Off work of 2026-12-10, deployed since
+  then and still not committed, taken from the last deploy's copy (that
+  session is changing two of them in the tree) and each the same, by
+  sha256, as at the last deploys. In that copy `roundtown_net`'s 663 pass
+  and the server's 353, each map's eight fixed games among them, cargo
+  compiling both crates from that copy for the tests and for the VM; in
+  release `c197a251` by sha256 (15,069,352 bytes), the same on the VM.
+- **Before**: nobody connected since a person's games of Knock Off that
+  evening (the last `stats:` line at 14:59:08 UTC, the device gone at
+  14:59:48; looked at 15:05 and 15:15). The binary before (`92c5931e`)
+  kept as `roundtown-server.prev-2026-12-17-40`; the database dumped to
+  `/var/backups/roundtown/before-slides-2026-12-17.dump` (77,937 bytes,
+  twelve tables with data); none of the knobs only tests may use in the
+  env (its names read, no value of it).
+- **After**: the usual start-up lines alone, season 4 ending in
+  2,245,436 s (00:00 on 2027-01-12 here); no warning, error or panic.
+- **The town after**: this PC's own account on the VM (its `device.id`,
+  copied, checked by sha1), hidden (`RT_BACKGROUND=1`), the desktop build
+  of `2eb22ff` with the slide's driver in it (never committed): online at
+  once, its house there (the driver chose none), carried up to the
+  yellow slide's platform within the move check's limits (no faster than
+  12 m/s across and 6 up), the bubble over the chute's mouth, the tap,
+  9.1 s down on its back with the water running, shot into the pond, and
+  a second after landing nothing holding it (15:21:50 to 15:22:58 UTC).
+  No move of it refused: the server says nothing of one, but puts the
+  body back where it last had it (`Tell::PutBack`), and its place,
+  logged every half second, never jumped back, and stayed in the pond
+  after it landed. The journal had its coming and going and a `stats:`
+  line, and nothing else.
+- **Not done**: a second device watching on the VM (done on this PC
+  against a server of this tree, `docs/town.md`); a phone.
+- **To go back**: `roundtown-server.prev-2026-12-17-40` is the same
+  protocol, without the slides: an app from APK 103 plays on with it,
+  its riders seen standing by the others.
+
 ## Who rides the town's water slides, told to the channel (2026-12-16)
 
 Hajun's water slides (`docs/town.md`, at the top): a rider's body goes
@@ -27,9 +76,10 @@ channel is told who rides which, to lay their body down in it**.
 - **The server keeps no more than which** (`Body::slide`): in the town
   alone, a number under `MOST_SLIDES` (8), dropped as the body goes
   anywhere else (`players::place`) and with the body. It checks nothing of
-  where the body is: the move check takes a ride down as it takes a fall
-  (never faster than 16 m/s; `Pace::take`). House Builder's server lets
-  both asks by.
+  where the body is: to the move check (`Pace::take`) a ride down is as
+  a fall is, which goes no faster across than 52 m/s and down as fast as
+  it goes; a ride never goes faster than 16 m/s. House Builder's server
+  lets both asks by.
 - **An app from before** never says it, so the server never tells it;
   nothing it sends or is sent reads differently. Its town is the old one.
 - **Checked**: the server's test of the channel told

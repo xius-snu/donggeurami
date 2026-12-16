@@ -7,6 +7,49 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 103: Hajun's second town, and its water slides ridden
+
+2026-12-17, 00:27 here (15:27 UTC on 2026-12-16), three hours after APK
+102. What is new since APK 102: the town is Hajun's second,
+`roundtownmapv2.glb`, the fountain in its pond three water slides, and
+they are ridden (`ffeaec3`; `docs/town.md`, `docs/maps-and-collision.md`,
+`docs/rendering-and-frame-rate.md`, `docs/online.md`, each at its top).
+Hajun: "use the new roundtownmapv2 as the default lobby map and rebuild
+apk and push to git", and the slides "actually work". Protocol 40 still;
+the server deployed with it at 15:16:04 UTC (`docs/online.md`).
+
+- **Built from a clean copy of `2eb22ff`** (`versionCode` 103, on
+  `ffeaec3`, pushed first), written out through an index of its own, its
+  930 files checked against the commit by hash; and what of the tree's
+  `assets/` git does not have copied in (178 files: as for APK 102 but
+  Hajun's new town in Blender, in git since). The tree's Knock Off work
+  of 2026-12-10, still not committed, is not in it.
+- **Tested in that copy**: the game's 832 unit tests pass in it (825
+  and the slides' six and the running water's shader's), cargo
+  compiling both crates from the copy; and it type-checks for the
+  iPhone (`mobile/ios/check_on_windows.sh`, run from the copy).
+- `versionCode` 103, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 3 m 39 s
+  (`release-android`), stripped from 214,135,992 bytes to 115,760,624
+  (204,160 more than APK 102's), `GameActivity_onCreate` in it and all
+  eleven `MainActivity` natives the Java declares; `arena.nav`,
+  `mars.nav`, `volcano.nav` and the town's `town.nav`, baked again from
+  the second town, in it (`RTNAV5`); `roundtownmapv2.glb` and
+  `waterslideplatform` among its strings; none of the slide driver's
+  (the two `SCRATCH`es in it are Vulkan's own names, in its graphics
+  libraries).
+- Gradle 21 s. **147,371,292 bytes** (431,450 more than APK 102), 1,218
+  entries; the library equal to the stripped one; 326 of the game's
+  files under `assets/` (and Gradle's two `dexopt` profiles), each equal
+  byte for byte to the one on disk; new since APK 102
+  `assets/roundtownmapv2.glb`, gone `assets/roundtownmap.glb` (left out,
+  `assets-left-out.txt`), nothing else new, changed or gone; no `.blend`;
+  `assets/`, 663 files, hashed the same before Gradle and after.
+- **Not put on a phone** from here.
+- **For whoever builds in the tree next**: as for APK 102, `src/lib.rs`,
+  `shared/src/lib.rs` and `server/src/main.rs` were touched after the
+  copies' builds.
+
 ## APK 102: the Black Market's window the cheapest first
 
 2026-12-16, 21:17 here (12:17 UTC), half an hour after APK 101.
