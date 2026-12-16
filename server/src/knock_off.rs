@@ -44,7 +44,7 @@
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use roundtown_net::knock_off::{self, Event, Floe, Game, Hops, Island, KnockRound, KnockStage, Loiter, STOOD_BACK, may_hop};
+use roundtown_net::knock_off::{self, Event, Floe, Game, Hops, Island, KnockRound, KnockStage, Loiter, STOOD_BACK, computer_may_hop};
 use roundtown_net::{Ask, Tell};
 
 use crate::tables::{Ctx, Rules, Stage, Table, name, yaw_of};
@@ -67,7 +67,8 @@ const UNWATCHED_PLAY_OUT: f32 = 10.0;
 /// A game of Knock Off at its table: the island it is played on, and
 /// whether the room has been sent it; the game, once it has begun; the
 /// computer's players strolling about the ice until then, and hopping now
-/// and then all along (`knock_off::Hops`, since 2026-11-27); the round as
+/// and then meanwhile (`knock_off::Hops`, since 2026-11-27; all along until
+/// 2026-12-10, `knock_off::computer_may_hop`); the round as
 /// the room was last sent it, to send again only when it changes; and the
 /// turn and stage the people's bodies were last stood where the game has
 /// them, as the server keeps them.
@@ -285,14 +286,16 @@ impl Rules for KnockOff {
         // slides: each device plays the slide out itself and places every
         // body (`Frozen`), so where they are as they go would be sent to
         // nobody who looks; they are sent where it left them as the ice
-        // breaks. Hopping now and then, where hops are (`may_hop`): how high
-        // is sent as they are, and every device draws the hop.
+        // breaks. No hop begun once the game is played (since 2026-12-10,
+        // `computer_may_hop`): one begun as the table counted down lands
+        // over where the game has them, how high sent as they are, and
+        // every device draws it.
         let stage = game.stage();
         for seat in 0..table.seats.len() {
             if !table.seats[seat].computer {
                 continue;
             }
-            let lift = self.hops.step(seat, dt, may_hop(stage) && game.in_play_at(seat));
+            let lift = self.hops.step(seat, dt, computer_may_hop(stage) && game.in_play_at(seat));
             if stage != KnockStage::Slide {
                 let (at, yaw) = game.at(seat);
                 table.at[seat] = at + Vec3::Y * if game.in_play_at(seat) { lift } else { 0.0 };
@@ -628,11 +631,16 @@ mod tests {
                 assert_eq!(played.table.at, before_the_slide, "{round:?}");
             } else {
                 before_the_slide.clear();
-                // Where the game has them, a hop now and then over it.
+                // Where the game has them; a hop begun as the table counted
+                // down landing over it, and none begun once it is played
+                // (since 2026-12-10, Hajun: "not jump anymore during game").
                 for seat in (0..4).filter(|&seat| played.table.seats[seat].computer) {
                     let (sent, there) = (played.table.at[seat], game.at(seat).0);
                     assert_eq!(sent.xz(), there.xz(), "seat {seat}");
                     assert!(sent.y >= there.y && sent.y <= there.y + 1.7, "seat {seat}: {sent} over {there}");
+                    if seconds > f64::from(knock_off::hop_secs()) + 0.1 {
+                        assert_eq!(sent.y, there.y, "seat {seat} hops at {seconds} s into the game");
+                    }
                 }
                 // And the person's body as the server keeps it where the
                 // game has them, for a hop on the spot to be a move from

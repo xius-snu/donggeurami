@@ -80,9 +80,9 @@ use bevy::prelude::*;
 use bevy_replicon::prelude::*;
 use serde::{Deserialize, Serialize};
 
-pub use computer::{PERSONAS, Persona, persona_for};
+pub use computer::{PERSONAS, Patch, Persona, Taste, persona_for};
 pub use floe::{AREA_RADIUS, Floe, POINTS, RIM, STOOD_BACK};
-pub use hop::{HOP_FALL_PULL, HOP_RISE_PULL, HOP_SPEED, Hops, hop_height, hop_secs, may_hop};
+pub use hop::{COMPUTER_HOPS_IN_PLAY, HOP_FALL_PULL, HOP_RISE_PULL, HOP_SPEED, Hops, computer_may_hop, hop_height, hop_secs, may_hop};
 pub use loiter::{Loiter, ROOM};
 pub use slide::{Ending, Hit, Slide};
 
@@ -90,6 +90,20 @@ pub use slide::{Ending, Hit, Slide};
 use crate::bots::Dice;
 use crate::table;
 use computer::{Habits, Mind};
+
+/// Whether the computer's players play, and walk about before the game, as
+/// they did until 2026-12-10 ([`computer`], [`Loiter`]): for the stand-ins
+/// to measure that day's changes against, by `RT_KO_BEFORE` in the
+/// environment of a test run. Never in the game, which plays as it does now.
+#[cfg(test)]
+fn as_before() -> bool {
+    std::env::var_os("RT_KO_BEFORE").is_some()
+}
+
+#[cfg(not(test))]
+const fn as_before() -> bool {
+    false
+}
 
 /// How far the ice reached from the middle while the island was a disc
 /// (Hajun's `iceisland.glb`, 24 m across, until 2026-11-27), in metres: the

@@ -1692,9 +1692,11 @@ fn place(
 /// somtimes"): yours from the jump button (`jumped`) where hops are
 /// (`rules::may_hop`), one at a time; everyone else's online as the server
 /// has their body leave the ice ([`HOP_SEEN`]); the computer's offline as
-/// this device has them hop (`Hops`, the server's own online). Each drawn as
-/// a hop is, from when it began (`now`, by the time that passes); none in a
-/// slide.
+/// this device has them hop (`Hops`, the server's own online), none begun
+/// once the game is played since 2026-12-10 (`rules::computer_may_hop`;
+/// Hajun: "not jump anymore during game"), one begun as the table counted
+/// down landing. Each drawn as a hop is, from when it began (`now`, by the
+/// time that passes); none in a slide.
 fn hops(knock: &mut Knock, round: &KnockRound, by_seat: &[Option<Entity>], spots: &Query<&Spot, With<Remote>>, jumped: bool, now: f64, dt: f32) -> Vec<f32> {
     let seats = round.start.len();
     if knock.hop_began.len() != seats {
@@ -1727,9 +1729,10 @@ fn hops(knock: &mut Knock, round: &KnockRound, by_seat: &[Option<Entity>], spots
         }
     } else {
         let hops = knock.bot_hops.get_or_insert_with(|| Hops::new(fastrand::u64(..)));
+        let theirs = rules::computer_may_hop(round.stage) && !sliding;
         for (seat, lift) in lifts.iter_mut().enumerate() {
             if Some(seat as u8) != knock.seat {
-                *lift = hops.step(seat, dt, may && on_ice(seat));
+                *lift = hops.step(seat, dt, theirs && on_ice(seat));
             }
         }
     }
@@ -1978,10 +1981,12 @@ mod tests {
         sliding.launches = vec![(0.0, 0.0); 4];
         world.resource_mut::<Knock>().round = Some(sliding);
         assert_eq!(step(&mut world, false, 40.2), vec![0.0; 4]);
-        // Offline, the computer's hop now and then, and never in a slide.
-        // Their dice thrown from a seed that has one of them keen (each of
-        // the computer's never hops two times in five, so with a seed
-        // thrown afresh, three in a row never did one run in sixteen).
+        // Offline, the computer's hopped now and then while the game was
+        // played until 2026-12-10, and hop no more once it is (Hajun: "not
+        // jump anymore during game"; they hop as the table counts down,
+        // `hop_offline_bots`): their dice thrown from a seed that has one of
+        // them keen (each of the computer's never hops two times in five),
+        // two minutes of aiming, and nobody off the ice.
         let mut knock = Knock::sit(0, false);
         knock.bot_hops = Some(Hops::new(HOPPING_SEED));
         knock.round = Some(round(KnockStage::Aim));
@@ -1990,7 +1995,12 @@ mod tests {
         for frame in 0..(60 * 120) {
             highest = highest.max(step(&mut world, false, 100.0 + f64::from(frame) / 60.0).iter().copied().fold(0.0, f32::max));
         }
-        assert!(highest > 1.0 && highest < 1.7, "{highest}");
+        assert_eq!(highest, 0.0);
+        // The same dice, stepped for the computer's three seats as the
+        // table counts down, do hop.
+        let mut hops = Hops::new(HOPPING_SEED);
+        let hopped = (0..(60 * 120)).any(|_| (1..4).any(|seat| hops.step(seat, 1.0 / 60.0, true) > 1.0));
+        assert!(hopped);
     }
 
     #[test]

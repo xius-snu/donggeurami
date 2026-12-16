@@ -14,7 +14,8 @@
 //! once the aim's time is up, nor while everyone slides). The computer's
 //! players hop too, now and then, each as keen as it is thrown to be
 //! ([`Hops`], mine): one piece for the server's online and the device's
-//! offline.
+//! offline; **only while the table counts down, since 2026-12-10**
+//! ([`computer_may_hop`]).
 
 use crate::bots::Dice;
 use crate::knock_off::KnockStage;
@@ -58,6 +59,24 @@ pub fn hop_height(secs: f32) -> f32 {
 /// lands as it would; it is never drawn in a slide.
 pub fn may_hop(stage: KnockStage) -> bool {
     matches!(stage, KnockStage::Aim | KnockStage::Break | KnockStage::Over)
+}
+
+/// Whether the computer's players hop once the game is played, where a
+/// person may ([`may_hop`]): no, since 2026-12-10 (Hajun: "right now in knock
+/// off, the ai tend to jump after they survive. i think they should only be
+/// jumping around during the initial stage where the intiial position is
+/// decided, but not jump anymore during game"). Their hops were held back
+/// through every slide and let go the moment the ice began to break, so
+/// that they hopped as one who had just come through it. They hop as before
+/// while the table counts down, where they choose where to begin; a hop
+/// under way as the game begins lands as it would.
+pub const COMPUTER_HOPS_IN_PLAY: bool = false;
+
+/// Whether the computer's players may begin a hop at `stage` of a game being
+/// played: never, since 2026-12-10 ([`COMPUTER_HOPS_IN_PLAY`]); where a
+/// person may until then.
+pub fn computer_may_hop(stage: KnockStage) -> bool {
+    COMPUTER_HOPS_IN_PLAY && may_hop(stage)
 }
 
 /// How many of the computer's players never hop at all, as a share (mine);
@@ -167,6 +186,41 @@ mod tests {
         assert!(hop_height(secs - 0.05) > 0.0);
         assert!(!may_hop(KnockStage::Reveal) && !may_hop(KnockStage::Slide));
         assert!(may_hop(KnockStage::Aim) && may_hop(KnockStage::Break) && may_hop(KnockStage::Over));
+    }
+
+    #[test]
+    fn the_computer_s_players_hop_only_before_the_game() {
+        // Hajun (2026-12-10): "they should only be jumping around during
+        // the initial stage where the intiial position is decided, but not
+        // jump anymore during game".
+        for stage in [KnockStage::Aim, KnockStage::Reveal, KnockStage::Slide, KnockStage::Break, KnockStage::Over] {
+            assert!(!computer_may_hop(stage), "{stage:?}");
+        }
+        // Stepped through a game as the server and the device step them:
+        // a hop begun while the table counted down lands, and none begins
+        // after it, however long the game goes on.
+        let mut began_in_play = 0;
+        for seed in 0..40 {
+            let mut hops = Hops::new(seed);
+            for _ in 0..(5 * 60) {
+                hops.step(1, 1.0 / 60.0, true);
+            }
+            let mut was = hops.step(1, 1.0 / 60.0, computer_may_hop(KnockStage::Aim));
+            let mut frames = 0;
+            while was > 0.0 {
+                frames += 1;
+                assert!(frames as f32 <= hop_secs() * 60.0 + 1.0, "seed {seed}: a hop that never lands");
+                was = hops.step(1, 1.0 / 60.0, computer_may_hop(KnockStage::Aim));
+            }
+            for frame in 0..(120 * 60) {
+                let stage = [KnockStage::Aim, KnockStage::Reveal, KnockStage::Slide, KnockStage::Break][(frame / 300) % 4];
+                if hops.step(1, 1.0 / 60.0, computer_may_hop(stage)) > 0.0 {
+                    began_in_play += 1;
+                    break;
+                }
+            }
+        }
+        assert_eq!(began_in_play, 0);
     }
 
     #[test]

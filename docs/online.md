@@ -7,6 +7,66 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server deployed again at protocol 40 (15:34:23 UTC on 2026-12-16, 00:34 on 2026-12-17 here)
+
+Knock Off's computer players go out near the edge before the game and
+keep apart, as people stand (Hajun, that night: "...humans would try to
+maybe position themself near the edges, away from each other a bit
+more. make it more humanlike"; `docs/knock-off.md`, at its top). Nothing
+sent changed: protocol 40 still. Online the server walks every table's
+computer players; offline a device walks its own, as no APK has it yet.
+
+- **Built from a copy** of `f4913e3` (the other session's, pushed: its
+  slides, deployed at 15:16:04, and docs), written out through an index
+  of its own, its 930 files checked against the commit by hash, and laid
+  over it the six files of the Knock Off work, not committed: 2026-12-10's,
+  deployed since then, with that night's in four of them (`loiter.rs`,
+  `computer.rs`, `knock_off.rs`, `stand_ins.rs`; `hop.rs` and the
+  server's `knock_off.rs` the same by sha256 as at the last deploys),
+  taken from the tree and each written down by sha256
+  (`RoundTown-wt/ship-1217ko/overlay.txt`). In that copy `roundtown_net`'s
+  665 pass and the server's 353, cargo compiling both crates from that
+  copy for the tests and for the VM; in release `a3669a00` by sha256
+  (15,077,728 bytes), the same on the VM, the walk's `own_spot` among its
+  symbols.
+- **Before**: another account on from 15:30:51 to 15:33:39 UTC, in the
+  town alone; nobody after it (looked at 15:29, 15:33 and 15:34). The
+  binary before (`c197a251`, the slides') kept as
+  `roundtown-server.prev-2026-12-17b-40`; the database dumped to
+  `/var/backups/roundtown/before-ko-spread-2026-12-17.dump` (77,939
+  bytes, twelve tables with data); none of the knobs only tests may use
+  in the env (its names read, no value of it).
+- **After**: the usual start-up lines alone, season 4 ending in
+  2,244,337 s; no warning, error or panic.
+- **A table after**: this PC's own account on the VM (its `device.id`,
+  copied, checked by sha1), hidden (`RT_BACKGROUND=1`), the desktop build
+  of the deploy's copy with a throwaway module in it, in a copy of its own
+  (never committed): online at once, searching for Knock Off as a press
+  on its card does, found in 10 s, the computer in the other three seats
+  (a dodger, a wildcard and a counter, Gold), at the table at 15:39:57
+  UTC. Where everyone stood, logged every quarter second from there and
+  drawn over the table's ice: the three came on round the person on the
+  island's west lobe; the dodger and the wildcard walked out east, one
+  into the east arm and one to the edge of the ice the first break left
+  by the south arm, 10.2 and 8.4 m from the person and 5.5 m from each
+  other, and stood there by the countdown's end; the counter stood a
+  metre from the middle of the ice, 3.2 m in from the person (the middle
+  or in from a person, 6 and 8% of its kind's choices). The game's own
+  picture at "Starting in 1" shows the same. It ended itself 18 s in,
+  the seat left standing, and the game was played out on the server as
+  any is (the ice broke under it in turn 4). No warning, error or panic
+  in the journal; another account came on at 15:40:24, in the town.
+- **Not done**: a person playing against them; a phone; an APK (offline
+  still the walk of APK 103, which has neither 2026-12-10's players nor
+  these).
+- **Committed and pushed after**, on 2026-12-17 (Hajun: "just make it so
+  that the other claude session will build it with this change"), with
+  2026-12-10's: the six files to the byte as deployed, and the game's
+  `src/knock_off.rs`. A server built from git is this one now, not the
+  players of before 2026-12-10, and no deploy needs them laid over.
+- **To go back**: `roundtown-server.prev-2026-12-17b-40` is the same
+  protocol, with the walk of 2026-12-10: every app plays on either.
+
 ## The server deployed again at protocol 40 (15:16:04 UTC on 2026-12-16, 00:16 on 2026-12-17 here)
 
 Hajun's second town and its water slides (`ffeaec3`; `docs/town.md` at
@@ -773,6 +833,71 @@ Fortify Anchor not sold, the builder's steps for 3, 6 and 10 sapphire.
 - **Rolling back** to `.prev-2026-12-11-31` gives protocol 31 and the map
   before, which APK 88 cannot play: an APK of 31 would have to go back on
   the phones with it.
+
+## Knock Off's computer players as bold as before again, deployed (13:26:02 UTC on 2026-12-10, 22:26 here)
+
+Hajun's of that evening (the entry of later on 2026-12-10 at the top of
+`docs/knock-off.md`): the night's calming of the computer's players off,
+the rest of the night's kept. He asked for no deploy, APK or push; it is
+deployed by the rule that a change to `shared/` goes onto the server with
+it, and he was trying the players online.
+
+- **Protocol 31 still**: nothing sent changed, and every app of 31 plays
+  on; offline a device has the players its APK was built with (APK 87:
+  those before the night).
+- **Built from the tree, not yet committed**: `5f45751` with the night's
+  work and this in `server/` and `shared/`, in release for the VM,
+  `c279df95` on both sides. Rebuilding from git as it stands would put
+  the players of before the night back, hops after a slide and all.
+- **Before**: bunnihihi and helpme were in a game of Bridge Wars from
+  13:05:52 UTC; the deploy waited for it to close (13:25) and for both to
+  go, and nobody was connected. The database dumped to
+  `/var/backups/roundtown/before-ko-bold-again-2026-12-10.dump` (70,352
+  bytes); the binary running (`007d0701`, the night's) kept as
+  `roundtown-server.prev-2026-12-10b-31`.
+- **Deployed** at 13:26:02 UTC: in season 2 on both sides, "which ends in
+  92038 s"; nothing else in its log but its usual lines.
+- **After**: this PC's own account online from the desktop build, hidden
+  ("똥#3690 joined, in Town(0)", the town's clock the server's to within
+  16 ms).
+- **Rolling back**: to `.prev-2026-12-10b-31` gives the night's calmer
+  players, to `.prev-2026-12-10-31` those before the night; nothing else.
+
+## Knock Off's computer players of 2026-12-10 deployed (17:15:37 UTC on 2026-12-09, 02:15 on the 10th here)
+
+Hajun's ask of that night about Knock Off's computer players (the entry
+of 2026-12-10 at the top of `docs/knock-off.md`). He asked for no deploy,
+and for no APK and no push; it is deployed by the rule that a change to
+`shared/` goes onto the server with it, the computer's players being the
+server's online.
+
+- **Protocol 31 still**: nothing sent changed. The server thinks for its
+  computer players, walks them about before the game and says when they
+  hop; a device plays out the launches it is sent by the same slide as
+  before. APK 86 and older apps of 31 play on, and against the new
+  players; a device's own computer players, at a table it hosts offline,
+  stay the old ones until an APK built with this (APK 87, the other
+  session's, of a commit without it, is not).
+- **Built from the tree, not yet committed**: commit `eef911c` with this
+  change alone in `server/` and `shared/` (`server/src/knock_off.rs`,
+  `shared/src/knock_off.rs` and its `computer.rs`, `hop.rs`, `loiter.rs`
+  and `stand_ins.rs`), in release for the VM, `007d0701` on both sides.
+  Rebuilding from git as it stands would put the old players back.
+- **Before**: nobody connected (helpme#3901 was on 14 s at 17:10:51 UTC
+  and left at 17:11:05, nobody since); the database dumped to
+  `/var/backups/roundtown/before-ko-bots-2026-12-10.dump` (70,024 bytes);
+  the binary running (`632e5bda`, protocol 31's of 2026-12-08) kept as
+  `roundtown-server.prev-2026-12-10-31`; `/etc/roundtown/env` read for the
+  knobs only tests may use (`RT_SEASON_SECS`, `RT_LAND_GRACE`,
+  `RT_LATE_SEASON`): none.
+- **Deployed** at 17:15:37 UTC: in season 2 on both sides, "which ends in
+  164663 s", at 15:00 UTC on the 11th (00:00 on the 12th here); nothing
+  else in its log but its usual lines.
+- **After**: this PC's own account online from the desktop build, hidden
+  ("똥#3690 joined, in Town(0)", the town's clock the server's to within 7
+  ms), and gone again.
+- **Rolling back** to `.prev-2026-12-10-31` gives the old computer
+  players, nothing else.
 
 ## The server of protocol 31 deployed (12:15:39 UTC on 2026-12-08)
 

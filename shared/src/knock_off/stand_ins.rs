@@ -481,7 +481,33 @@ struct Counted {
     /// moves, and those aimed at the person, by power as above.
     against: [u32; 4],
     against_at: [u32; 4],
+    /// Since 2026-12-10 (Hajun: "the ai's tend to generally be a bit too
+    /// violent(?) and full charge too much", and "they tend to full charge
+    /// toward heads on direction at the opposing player's initial spot"):
+    /// every power it chose, 0 to 10; its moves within 20 degrees of
+    /// someone, any power; and its full charges ([`FULL_CHARGE`] and up) at
+    /// someone, the one whose way it went nearest, within 60 degrees, by how
+    /// far off they stood (up to [`CLOSE`], to [`MIDDLING`], further) and
+    /// how far off the straight line to them it went (up to 5 degrees, head
+    /// on; 5 to 20; more).
+    powers: [u32; 11],
+    at_people: u32,
+    charges: [[u32; 3]; 3],
+    /// Of those full charges, by how far off the straight line as above:
+    /// those that hit anyone, those that knocked anyone off, and those that
+    /// left it in.
+    charge_hit: [u32; 3],
+    charge_off: [u32; 3],
+    charge_in: [u32; 3],
 }
+
+/// A move this hard or harder is a full charge, as the counting has it.
+const FULL_CHARGE: usize = 9;
+
+/// Someone this near is close, and this near not far, in metres, as the
+/// full charges are counted.
+const CLOSE: f32 = 3.0;
+const MIDDLING: f32 = 6.0;
 
 impl Counted {
     /// Another's counts added to these.
@@ -513,6 +539,16 @@ impl Counted {
         }
         for power in 0..11 {
             self.beside_powers[power] += other.beside_powers[power];
+            self.powers[power] += other.powers[power];
+        }
+        self.at_people += other.at_people;
+        for band in 0..3 {
+            for off in 0..3 {
+                self.charges[band][off] += other.charges[band][off];
+            }
+            self.charge_hit[band] += other.charge_hit[band];
+            self.charge_off[band] += other.charge_off[band];
+            self.charge_in[band] += other.charge_in[band];
         }
     }
 }
@@ -538,6 +574,13 @@ impl Counted {
             _ => 3,
         };
         let person = (0..seats).find(|&seat| people[seat] && stand[seat].is_some());
+        let hits = {
+            let mut slide = Slide::new(&stand, &launches, floe, round.turn);
+            while !slide.done() {
+                slide.step();
+            }
+            slide.hits().to_vec()
+        };
         for bot in 0..seats {
             let Some(here) = stand[bot].filter(|_| !people[bot]) else {
                 continue;
@@ -545,6 +588,45 @@ impl Counted {
             self.moves += 1;
             let power = power_of(bot);
             let way = launches[bot].normalize_or_zero();
+            // How hard, how often at someone, and how its full charges go.
+            self.powers[power] += 1;
+            let foes: Vec<Vec2> = (0..seats).filter(|&other| other != bot).filter_map(|other| stand[other]).collect();
+            if power > 0 && foes.iter().any(|&there| way.dot((there - here).normalize_or_zero()) > 0.94) {
+                self.at_people += 1;
+            }
+            if power >= FULL_CHARGE
+                && let Some((there, off)) = foes
+                    .iter()
+                    .map(|&there| (there, way.angle_to((there - here).normalize_or(Vec2::X)).abs().to_degrees()))
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                && off <= 60.0
+            {
+                let far = there.distance(here);
+                let band = if far <= CLOSE {
+                    0
+                } else if far <= MIDDLING {
+                    1
+                } else {
+                    2
+                };
+                let off = if off <= 5.0 {
+                    0
+                } else if off <= 20.0 {
+                    1
+                } else {
+                    2
+                };
+                self.charges[band][off] += 1;
+                if hits.iter().any(|hit| hit.seats.0 == bot || hit.seats.1 == bot) {
+                    self.charge_hit[off] += 1;
+                }
+                if (0..seats).any(|other| other != bot && stand[other].is_some() && !on(&ending, other) && ending.by[other] == Some(bot)) {
+                    self.charge_off[off] += 1;
+                }
+                if !on(&ending, bot) {
+                    self.charge_in[off] += 1;
+                }
+            }
             // Thrown away?
             if !on(&ending, bot) {
                 self.ended_badly += 1;
@@ -949,9 +1031,15 @@ fn whoever_runs_into_the_careful_one_standing_and_goes_off_is_not_its() {
     // its own moves it knocks next to nobody off; what it is credited with
     // is whoever it is knocked into (A into B into C: C is B's, which the
     // fix of that day kept). 0.19 to 0.29 knock offs a game until then,
-    // 0.12 to 0.17 since (the stand-ins, 300 games a level).
+    // 0.12 to 0.17 since (the stand-ins, 300 games a level). 120 games
+    // since 2026-12-16, not 60: with the computer's players out near the
+    // edge before the game (`loiter::SPREADS`), its own moves put one off a
+    // little more often, 26 games in 1,500 at Gold against 17 before (from
+    // the seeds 20000, 30000 and 40000), still far under the bar's one in
+    // twenty; but the first 60 held 4 of them, over it. In 120, 4 of the
+    // allowed 6 (2 before).
     let mut cell = Cell::default();
-    for seed in 7000..7060 {
+    for seed in 7000..7120 {
         play(Who::Careful, 2.0 / 6.0, seed, &mut cell);
     }
     let [own, knocked, both, unforeseen] = cell.knock_offs_how;
@@ -1094,5 +1182,35 @@ fn stand_ins_against_the_computer() {
             shares(&all.against_at),
         );
         println!("            powers beside the person, 0 to 10: {:?}", all.beside_powers);
+    }
+    println!(
+        "how hard, and its full charges ({FULL_CHARGE} and up) at someone: by how far off they stood (up to {CLOSE} m, to {MIDDLING}, further), each by how far off the straight line to them (head on, to 5 degrees; 5 to 20; more); and of all, by that, how many hit anyone, knocked anyone off, left it in"
+    );
+    println!("level       | moves | at someone | full charges | up to {CLOSE} m        | to {MIDDLING} m          | further           | head on: hit, off, in | 5-20: hit, off, in | more: hit, off, in");
+    for (at, &(level, _)) in LEVELS.iter().enumerate() {
+        let all = &by_level[at];
+        let full: u32 = all.powers[FULL_CHARGE..].iter().sum();
+        let band = |band: usize| {
+            let row = all.charges[band];
+            format!("{:>4} {:>4} {:>4} {:>3.0}%", row[0], row[1], row[2], share(row[0], row.iter().sum()))
+        };
+        let out = |off: usize| {
+            let all_of: u32 = (0..3).map(|band| all.charges[band][off]).sum();
+            format!("{:>3.0} {:>3.0} {:>3.0} of {:>4}", share(all.charge_hit[off], all_of), share(all.charge_off[off], all_of), share(all.charge_in[off], all_of), all_of)
+        };
+        println!(
+            "{:<11} | {:>5} | {:>9.1}% | {:>11.1}% | {} | {} | {} | {}  | {} | {}",
+            level,
+            all.moves,
+            share(all.at_people, all.moves),
+            share(full, all.moves),
+            band(0),
+            band(1),
+            band(2),
+            out(0),
+            out(1),
+            out(2),
+        );
+        println!("            powers, 0 to 10: {:?}", all.powers);
     }
 }

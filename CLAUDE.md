@@ -24,12 +24,14 @@ As of 2026-12-17: `PROTOCOL_VERSION` 40 (since the evening of
 are told to update**), **APK 103** (`versionCode`, built 00:27 on
 2026-12-17 here, not put on a phone from here, `docs/building.md`:
 APK 102's, and Hajun's second town with its water slides ridden), and
-the server deployed at 15:16:04 UTC on 2026-12-16 (00:16 on 2026-12-17
+the server deployed at 15:34:23 UTC on 2026-12-16 (00:34 on 2026-12-17
 here, nobody connected) with
-everything in `server/` and `shared/`, another session's uncommitted
-Knock Off work of 2026-12-10 among it (`docs/online.md`; the binary
-before kept as `.prev-2026-12-17-40`, the database dumped to
-`before-slides-2026-12-17.dump`); before it at 11:32:07 UTC on
+everything in `server/` and `shared/`, the Knock Off work of 2026-12-10
+and of the night of 2026-12-16 among it, committed since (`docs/online.md`;
+the binary before kept as `.prev-2026-12-17b-40`, the database dumped to
+`before-ko-spread-2026-12-17.dump`); before it at 15:16:04 UTC on
+2026-12-16 (00:16 on 2026-12-17 here; `.prev-2026-12-17-40`,
+`before-slides-2026-12-17.dump`), at 11:32:07 UTC on
 2026-12-16 (20:32 here; `.prev-2026-12-16b-40`,
 `before-combos-2026-12-16.dump`), at 15:15:12 UTC on
 2026-12-15 (00:15 on 2026-12-16 here; `.prev-2026-12-16-40`,
@@ -57,11 +59,22 @@ on 2026-12-08
 (21:15 in Korea, before season 1 closed at 15:00 UTC) with
 everything in `server/` and `shared/` (`docs/online.md`), the binary
 before kept as `.prev-2026-12-08-30` and the database dumped before it
-(`/var/backups/roundtown/before-31-2026-12-08.dump`). **All of it
-committed and pushed, up to APK 103**, but
+(`/var/backups/roundtown/before-31-2026-12-08.dump`); and again at
+17:15:37 UTC on 2026-12-09 (02:15 here) with Knock Off's computer players
+of 2026-12-10, below (`.prev-2026-12-10-31`,
+`before-ko-bots-2026-12-10.dump`), and at 13:26:02 UTC on 2026-12-10
+(22:26 here) with their calming off (`.prev-2026-12-10b-31`,
+`before-ko-bold-again-2026-12-10.dump`). **All of it
+committed and pushed, up to APK 103**, and those players since, with
+those of 2026-12-16 (in no APK yet: offline the old ones), but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
+**Hajun's ask about Knock Off of the night of 2026-12-16** (deployed,
+committed and pushed, in no APK yet; **nobody has played it**): its computer
+players, who had clumped in the middle before the game, go out near the
+edge and keep apart, as people stand (`loiter::SPREADS`;
+`docs/knock-off.md`).
 **Hajun's second town, asked for on the night of 2026-12-16** (APK 103,
 deployed, protocol 40 still; **not seen on a phone**): the town his
 `roundtownmapv2.glb`, its pond's fountain three water slides, ridden: a
@@ -175,7 +188,14 @@ a void with an island in it whose amethyst pad is a fifth generator,
 bridged to (by the computer's players too), benches and planters about
 the path; Fortify Anchor not sold; the builder's steps 3, 6 and 10
 sapphire (`docs/bridge-wars.md`, `docs/bridge-wars-map.md`).
-**Hajun's ask of 2026-12-10** (APK 87, no deploy, **not seen on a
+**Hajun's ask about Knock Off of 2026-12-10** (deployed, committed on
+2026-12-17, in no APK yet, **not seen on a phone**): its computer
+players hop only before the game, throw a full charge ahead of whoever
+is not right by them, and look for a good spot before the game rather
+than follow a person about; a little calmer that night too, which he
+had turned off again that evening, finding them too safe
+(`docs/knock-off.md`). **Hajun's ask of 2026-12-10** (APK 87, no
+deploy, **not seen on a
 phone**): everyone's body drawn on his Galaxy Tab S8 Ultra, whose Adreno
 730 drew only their faces, Bevy's skinning shader mended as it loads,
 and the desktop drawn as any phone is when asked (`RT_PREPROCESSING`;
@@ -1687,15 +1707,23 @@ server online and by the device offline.
   into the sea or onto breaking ice for nothing; the aim never ends
   before they have thought, Ready pressed or not (`Mind::through_at`);
   before the game they walk at a person's pace to where their kind would
-  stand (`Loiter`); a level is how well they see. **Its buttons** (since
-  2026-12-06, Hajun's): Ready's check where the town's jump button is,
+  stand (`Loiter`), since 2026-12-10 following nobody about and looking
+  for a good spot, and since 2026-12-16 most out near the edge and apart,
+  as people stand, one walked up to moving off or holding its ground
+  (Hajun's; `loiter::SPREADS`, `computer::Patch`); a full charge at
+  anyone not close mostly thrown ahead of them, at an angle (since
+  2026-12-10, Hajun's; `computer::lead`, `THROWN_AHEAD`), a little
+  calmer that night alone (`A_LITTLE_CALMER`, off since the evening,
+  his); a level is how well they see. **Its buttons** (since 2026-12-06,
+  Hajun's): Ready's check where the town's jump button is,
   the jump just left of it, the chat's bubble over the jump, the jump,
   the check and the two arrows 15 vmin across (since that evening), the
   charge meter a fifth bigger (`KNOCK_OFF_JUMP`). The
   jump (since 2026-11-27, APK 62 and deployed, never seen running): the town's jump while
   the table waits, a hop on the spot once it is played, never from the
   aim's end to the slide's end (`knock_off::may_hop`), seen by everyone,
-  the computer's players now and then (`knock_off::Hops`).
+  the computer's players now and then while the table counts down, never
+  in play since 2026-12-10 (`knock_off::Hops`, `computer_may_hop`).
 - **Bridge Race** (the computer filling; one person is one against one,
   two or more two against two, people on one team first): two islands and
   the golden one. 10 m of bridge each to begin, 8 to 16 m to each team

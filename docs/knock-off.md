@@ -6,7 +6,10 @@
 
 ## Contents
 
+000000000000. The night of 2026-12-16: the computer's players go out near the edge before the game and keep apart, as people do
 00000000000. 2026-12-12: every break takes at least a fifth of the ice, whatever its shape; the computer's players judge a move as they mean it too
+0000000000. Later on 2026-12-10, the evening: the computer's players as bold as before again, the rest of the night's kept
+000000000. 2026-12-10: the computer's players hop only before the game, are a little calmer, throw a full charge ahead of whoever is not right by them, and look for a good spot before the game rather than follow a person about
 00000000. 2026-12-08: first 400, second 200, third 100 and last nothing (`docs/minigames.md`)
 0000000. Later on 2026-12-06, the evening: the jump, the check and the two arrows a little bigger again
 000000. The fix pass of 2026-12-06: the aim waits for the computer's thinking, knock offs go to whoever went into them, and who knocked whom onto breaking ice is said
@@ -24,6 +27,152 @@
 6. Later still on 2026-11-18, after a play-test: the camera comes in as the ice breaks, a hit is felt, nothing stands over the play, the ice breaks into pieces, and whoever wins has a moment
 7. Later on 2026-11-18, after a check of it: the last person to leave is paid for their place online too, where you came is the game's own word for it, a device that comes back is held ready if it was, and every slide begins on every device the moment it begins
 8. Since 2026-11-18 Knock Off is a game people play, online and offline: four on a disc of ice in the sea, everyone aiming at once in secret and sliding at once, the ice breaking a metre a turn
+
+## The night of 2026-12-16: the computer's players go out near the edge before the game and keep apart, as people do
+
+Hajun: "i noticed that in knock off, the ai's tend to choose the starting
+position near the center, usually all clumped up together. but humans
+would try to maybe position themself near the edges, away from each other
+a bit more. make it more humanlike."
+
+**What he saw.** Everyone comes onto the ice on their own diagonal, seven
+twelfths of the way out from its middle (`waiting_spot`), well apart: it
+was the computer's walk through the countdown (`Loiter`) that brought its
+three in together. Every place a kind could mean to stand lay inward: the
+middle; the best spot to its taste, weighed for being deep in the ice and
+deeper than whoever is near; as far from everyone as there is, each metre
+deeper counting as much as one further off; the side the first break
+leaves be, or the middle when no side goes much more than the rest; and
+in from a person, toward the middle. And each chose clear only of where
+the others stood as it chose, by a body and a bit (1.5 m), not of where
+they were going: two that set off for the middle, or for one deep spot,
+stood there side by side. With a person standing where they came on, as
+the game began the three stood 4.05 m deep in the ice the first break
+leaves, 0.69 of the deepest there is, 53% of them within 3 m of its
+middle, 3.20 m from whoever was nearest, and at 37% of tables all three
+within 6 m of one another.
+
+**Now** (`loiter::SPREADS`, on; `Spot::Own`, `computer::Patch`):
+
+- **Most go to a patch of their own near the edge**, 67% of the hunter's
+  choices to 83% of the dodger's (`Persona::stands`): of 48 spots thrown
+  over the ice the first break leaves, and where it stands, one of the
+  best to its kind's liking, by chance, the better likelier. About as far
+  in from that ice's edge as its kind likes, thrown each time between, by
+  kind, 0.9 to 1.8 m and 2.6 to 3.6 m, never nearer it than 0.9 m (on
+  small ice half its depth) nor further in than 0.45 of the deepest, and
+  so never on the ice that goes; the nearest of everyone else as far off
+  as is enough (6.5 to 9 m, thrown), and nobody else within 6 m either;
+  not far to walk, so that each keeps to its own side of the island; and a
+  little more on the side the first break leaves be.
+- **The rest, by chance**: the middle (2 to 7%), in from a person, a
+  charge away (the hunter 18%, the feinter 12%, the others less, the
+  dodger never), the side the first break leaves be (5 to 12%: a patch of
+  its own on that side now), the best spot to its taste (3 to 6%), and as
+  far from everyone as there is (the wildcard alone, 3%).
+- **Clear of where the others are going**: wherever it chooses, it
+  chooses clear of where the others of the computer's are walking to as
+  well as of where everyone stands (`Loiter::claimed`), and by 2.6 to 3.8
+  m, thrown, where it was 1.5.
+- **Someone come up close**: standing, when anyone, a person or another
+  of them, comes within that 2.6 to 3.8 m, 0.35 to 0.9 s later it moves
+  off to another patch, or holds its ground and turns to face them, as
+  its kind is (`Patch::gives_way`: the dodger 85% of the time, the sniper
+  60, the feinter 55, the counter and the wildcard 50, the hunter 25);
+  twice before a game at the most, and not again for 1.2 to 2.5 s. Never
+  one that means to stand by that person.
+- In the last seconds a person come near sends the kinds that seldom go
+  after people to a patch of their own, where it sent them as far from
+  everyone as there is.
+
+Off, every kind chooses as from 2026-12-10 until now, and the
+stand-ins' games come out as the program deployed plays them, to the
+last move (`RT_KO_SPREAD=0` in a test run's environment: all five at all
+four levels, checked).
+
+**Measured where they stand as the game begins**, the same 300 tables as
+from 2026-12-10 and now
+(`they_spread_out_near_the_edges_and_apart_as_people_do`):
+
+| the person | deep in what the first break leaves | of the deepest | within 3 m of its middle | to whoever is nearest | tables with all three within 6 m | walked |
+|---|---|---|---|---|---|---|
+| stays where they came on | 4.05 → 2.48 m | 0.69 → 0.43 | 53 → 15% | 3.20 → 5.87 m | 37 → 3% | 6.07 → 6.17 m |
+| goes out near the edge | 3.99 → 2.43 m | 0.68 → 0.42 | 49 → 13% | 3.32 → 6.01 m | 40 → 4% | 6.14 → 6.11 m |
+| goes to the middle | 3.77 → 2.28 m | 0.64 → 0.39 | 41 → 6% | 2.97 → 5.46 m | 33 → 3% | 6.19 → 6.81 m |
+
+None on the ice that goes, then or now. With a person standing where
+they came on, within a charge of them (4.5 m) as the game begins: the
+hunter 34% of the time where it was 74%, the sniper 16% (65%), the
+dodger 3% (34%), the counter 16% (66%), the feinter 30% (59%), the
+wildcard 22% (56%) (`where_they_stand_differs_game_to_game_and_by_kind`,
+the program deployed for then). A person walking up to 2 m from the
+nearest of them two seconds into the countdown sends it off at 61% of
+227 tables (`someone_walking_up_close_sends_most_of_them_off_and_some_hold_their_ground`):
+the dodger 20 of 20, the feinter 29 of 35, the sniper 26 of 42, the
+counter 26 of 44, the wildcard 19 of 30, the hunter 18 of 56. With a
+person walking round the middle all through the countdown, each walks
+after them 0.11 s of the five (0.19 from 2026-12-10, 0.53 before), and
+stands 2.41 m deep (4.16, 3.86) and within 4.5 m of them as the game
+begins at 24% (60%, 62%).
+
+**Whole games**, the stand-ins (all five, 200 games a level each: 1,000
+games a level), the program deployed and now:
+
+| | Bronze | Gold | Diamond | Grandmaster |
+|---|---|---|---|---|
+| the stand-ins' wins | 20.8 → 18.8% | 15.9 → 13.4% | 14.3 → 9.2% | 12.5 → 8.7% |
+| the one that plays as Hajun describes | 21.9 → 18.8% | 14.0 → 18.8% | 13.5 → 6.2% | 10.0 → 9.8% |
+| the one that charges the nearest at full power, every turn | 15.2 → 8.8% | 9.2 → 2.8% | 8.8 → 1.5% | 9.0 → 0.5% |
+| the stand-ins out by sliding off alone | 13.6 → 20.8% | 17.8 → 26.4% | 17.0 → 31.6% | 19.4 → 31.4% |
+| turns a game | 3.34 → 3.76 | 3.60 → 4.24 | 3.74 → 4.54 | 3.76 → 4.46 |
+| the computer's moves that left it in the sea or on ice that went | 32.8 → 27.9% | 29.5 → 23.6% | 27.5 → 21.4% | 27.0 → 21.1% |
+
+So **the game is harder for whoever goes at them as the stand-ins do**:
+out near the edge and apart, one of them steps aside of a charge that
+would have met someone in the crowd in the middle, and whoever charged
+goes on into the sea, as against people who stand so; and they knock
+each other in less, so games are longer. The one that plays as Hajun
+describes wins about as often as before at Bronze, Gold and Grandmaster,
+and less at Diamond.
+
+Mine: all but what he asked. Reading "near the edges" as a metre to three
+and a half or so in from the edge of the ice the first break leaves (not
+on the cracked ice, which goes, nor on the brink, where any knock puts
+them in), and "away from each other" as from everyone, people too; every
+number (48 spots, 0.35 to 0.98 of the way out, 0.9 m, 0.45 of the
+deepest, each kind's range in from the edge and how much it makes of
+room, depth, the walk and the kept side, 6.5 to 9 m, 6 m, 2.6 to 3.8 m,
+0.35 to 0.9 s, twice, 1.2 to 2.5 s, each kind's chances and how often it
+gives way); a few of every kind still going to the middle, deep in or by
+a person, by chance (his rule: nothing a definite if-then); some holding
+their ground when walked up to, as people do; leaving the game harder for
+a charger, as above, being what standing so does; and the careful
+stand-in's test played over 120 games where it was 60: its bar, one
+knock off by its own move in twenty games, kept, its own moves putting
+one off a little more often with the computer's players out near the
+edge (26 games in 1,500 at Gold, 17 before), and its first 60 holding 4.
+
+Checked: the shared crate's tests, 665 (`cargo test -p roundtown_net`;
+new, the two above, and
+`they_chase_a_person_walking_about_far_less_than_they_did_and_stand_deeper`
+over the three ways); the stand-ins and the walks above, and pictures of
+twelve tables drawn from the walks then and now (not kept); in the
+deploy's copy the shared crate's again and the server's, 353; the game
+built with these files (the look below), its own tests not run, none of
+its Knock Off ones walking a countdown. **Deployed** at 15:34:23 UTC on
+2026-12-16, 00:34 on the 17th here (`docs/online.md`, at its top), with
+nobody connected: online every table has them. A table there after, as
+this PC's own account, standing where it came on, logged every quarter
+second and drawn over its ice: the dodger and the wildcard walked out
+east near the edge, 10.2 and 8.4 m from the person and 5.5 m apart, and
+the counter stood a metre from the middle, 3.2 m in from the person (6
+and 8% of its choices). **Committed and pushed** on 2026-12-17 with
+2026-12-10's, which this is built on (Hajun: "just make it so that the
+other claude session will build it with this change", the session
+building APK 104), the game's 832 tests passing first in the tree, and
+its check for the iPhone; until the next APK a table played offline
+walks as APK 103 does (as before 2026-12-10). Nobody has played against
+them yet.
 
 ## 2026-12-12: every break takes at least a fifth of the ice, whatever its shape; the computer's players judge a move as they mean it too
 
@@ -156,6 +305,223 @@ over 2,000 islands both ways; the old goldens out of
 after and looked at; the games and the stand-ins above. Committed for APK
 90 and its deploy (`docs/building.md`, `docs/online.md`). Seen on no
 phone, and nobody has played on it.
+
+## Later on 2026-12-10, the evening: the computer's players as bold as before again, the rest of the night's kept
+
+Hajun, having played the night's players (16 games at Grandmaster tables
+that day, by the server's log): "actually, now, i feel i dont like the
+bots because they play so safe so now i need to play safe too. i like it
+better when they more aggresive like before. update it kinda back to what
+it was before." And as I set about putting the night's changes back: "the
+bot less chasing change at the start that you chagned is ok, and the no
+jumping thing is fine", and "just change it so its a bit more aggressive
+like before".
+
+So the night's calming alone is off (`computer::A_LITTLE_CALMER`, off;
+`CALMER` and `CALM` kept behind it): how bold each is, thrown every turn,
+is what it was before the night, and nothing leans it away from power 9
+and 10. The rest of the night's stays: a full charge at anyone not close
+mostly thrown ahead of them (`THROWN_AHEAD`, a switch now, on), the walk
+before the game, and the hops only before it. `RT_KO_CALMER` and
+`RT_KO_AHEAD` (1 or 0) in a test run's environment turn either on or off
+for the stand-ins to measure by: with `RT_KO_CALMER=1` the stand-ins'
+games come out as the night's did, to the last move.
+
+**Measured**, the stand-ins (all five, 200 games a level each: 1,000 games
+a level), before the night, the night's, and now:
+
+| | Bronze | Gold | Diamond | Grandmaster |
+|---|---|---|---|---|
+| full charges (power 9 or 10), of all its moves | 9.0, 9.3, 12.6% | 9.4, 8.9, 11.9% | 9.9, 9.1, 11.9% | 9.2, 8.7, 13.8% |
+| of those at someone, head on | 65, 53, 50% | 93, 57, 56% | 99, 60, 59% | 99, 55, 57% |
+| at someone, of all its moves | 55.9, 56.8, 58.3% | 50.2, 48.3, 50.8% | 44.3, 44.1, 44.7% | 42.2, 41.9, 45.1% |
+| its moves that left it in | 31.4, 30.7, 32.8% | 27.1, 26.8, 28.4% | 25.8, 24.2, 26.0% | 23.6, 23.6, 26.1% |
+| the stand-ins' wins | 21.2, 21.7, 23.2% | 14.7, 16.2, 17.7% | 12.9, 13.4, 12.5% | 11.0, 11.9, 11.2% |
+
+Within 4 m of the stand-in that plays as Hajun describes, a full charge
+at it was 11, 13, 15 and 17% of what they did there by level before the
+night, 12, 13, 14 and 13% in the night's, and is 14, 15, 16 and 19%; of
+their moves aimed at it there, power 8 to 10 were 36, 40, 51 and 54%,
+then 34, 38, 42 and 42%, and are 45, 50, 47 and 55%. At Grandmaster it
+went out knocked in 62% of the time, then 56%, and now 64%, and its games
+are 3.9 turns where they were 4.3. So near a person, at his level, they go
+about as hard as before the night, or a little harder; and more full
+charges in all than before, the charges thrown ahead coming beside the
+straight ones, between the computer's own players too, which the calming
+had held to before's number. With the old brain and the new walk
+(`RT_KO_AHEAD=0`) the full charges are 8.5, 8.8, 9.0 and 8.2%: the walk
+alone takes a little off.
+
+His games, by the server's log (his account `bunnihihi`'s): 16 against
+the night's players, all at Grandmaster tables (03:42 to 13:00 UTC), and
+123 at Grandmaster tables against those before (his and others'). The computer's players knocked people in 0.22 times
+a person a turn where those before did 0.17, the first knock off came in a
+game's first turn in 56% where 59%, and games went 4.25 turns where 3.99:
+too few to tell the two apart by what came of them. The stand-ins say
+what changed: the night's went at a person beside them less hard, and the
+one who charges and the one who sits still both did better against them.
+
+Mine: reading "just change it so its a bit more aggressive like before"
+as the calming off and nothing else, the charges thrown ahead kept (he had
+said nothing of them since asking for them); and leaving all the full
+charges where that puts them, 12 to 14% of the moves where before the
+night's 9 to 10% was what he had called "full charge too much", since by
+a person it is about what it was.
+
+Checked: the shared crate's tests, 406, the boldness test's margin a
+twentieth again (`cargo test -p roundtown_net`, its binary run as built);
+the server's, 204; the game's Knock Off ones, 30 (`cargo test --lib
+knock_off`); the stand-ins above, and with `RT_KO_CALMER=1` the night's
+games again, the same to the last move. **Deployed** at 13:26:02 UTC on
+2026-12-10, 22:26 here (`docs/online.md`, at its top), once a game of
+Bridge Wars two people were in had closed and they had gone: online every
+table has them. Not committed, and no APK: a table played offline has the
+players of before the night (APK 87). Seen on no phone, and nobody has
+played against them yet. (Committed on 2026-12-17, with the entry of the
+night of 2026-12-16, above.)
+
+## 2026-12-10: the computer's players hop only before the game, are a little calmer, throw a full charge ahead of whoever is not right by them, and look for a good spot before the game rather than follow a person about
+
+Hajun: "right now in knock off, the ai tend to jump after they survive. i
+think they should only be jumping around during the initial stage where
+the intiial position is decided, but not jump anymore during game. also, i
+think the ai's tend to generally be a bit too violent(?) and full charge
+too much so tone the aggressive probability down very slightly. also, when
+it does decide to be violent and full charge, they tend to full charge
+toward heads on direction at the opposing player's initial spot, but i
+think it should try to more do it at a angle rather than head on, as if
+its like predicting a player to go a certain direction, so that it will
+collide at the mutual angular distance at full charge, rather than
+expecting the opposing player to also go head on at them, especially if
+they are not super close to each other. also in the initial stage, i think
+the ai's, too often, just chase. but make it so they not just chase but
+more try to find a good position in the map too. if that makese sense."
+
+**Hops.** They hopped after surviving because a computer player's wait
+for its next hop went on counting through the aim and the slide, where it
+may not hop, and the hop it had waited for came the moment the slide was
+over, as the ice broke (`Hops`, since 2026-11-27). Now they hop only while
+the table counts down (`knock_off::computer_may_hop`; the hops in play
+kept behind `COMPUTER_HOPS_IN_PLAY`, off), on the server
+(`server/src/knock_off.rs`, `step`) and offline on the device
+(`src/knock_off.rs`, `hops`); the countdown's hops are as they were, and
+so is people's jump.
+
+**A little calmer.** How bold each is, thrown every turn, is 85% of what
+it was (`computer::CALMER`): going in costs it more, and it wants a better
+chance of a knock off before it risks going in for one. And it leans a
+little away from power 9 and 10, by 0.06 to 0.11 of a knock off thrown
+for each decision (`CALM`, `Temper::calm`).
+
+**A full charge thrown ahead of whoever is not right by it.** A full
+charge straight at where someone stands is weighed always when they stand
+within a distance thrown for each of them between 2.4 and 3.8 m, middle
+to middle (`CLOSE_ENOUGH`; bodies touch at 1.2), and further off only a
+quarter of the time (`STRAIGHT_FAR`), more the likelier it reckons they
+stand still by what it has seen of them this game (`Habits::odds`): a
+person who never moves is still gone straight at. So too its other moves
+of power 9 or 10 straight at them (the least that knocks them off if they
+stand, and a step or two more). Beside those it weighs a full charge
+thrown ahead of them (`computer::lead`): of the things it reckons they may
+do but stand still, one is thrown by how likely it reckons each, as if it
+guessed which way they will go, and the charge is aimed at where they will
+be at the first moment it has slid as far as they then are, less the
+reach of the two bodies, the ice slowing the two alike (one within 3
+degrees of straight is the straight one again). It is weighed as every
+move is, played out against its guesses at everyone, and so taken where it
+pays. A test plays four out: each meets its target, and straight each
+would have missed (`a_full_charge_thrown_ahead_of_someone_meets_them_as_they_go`).
+
+**Before the game.** Until now whoever meant to stand beside a person
+kept beside them at every step they took (a metre and a fifth off, and it
+set off again), and half the hunters and nearly half the feinters meant
+to. Now:
+
+- Fewer of every kind mean to stand by a person (the hunter 30% of its
+  choices where it was 50%, the feinter 25% where 45%), and one that does
+  stands in from them, toward the middle of what the first break leaves,
+  about a charge off (2.6 to 4.2 m, thrown), so that it is they who stand
+  nearer the edge. And it stays: only once they have gone 2.5 to 4 m
+  (thrown) from where they stood as it chose does it think again, 0.35 to
+  0.9 s later, and then it goes after them as often as its kind does
+  (`Persona::follows`: the hunter half the time, the counter 30%, the
+  feinter and the wildcard 35%, the sniper a quarter, the dodger never),
+  and otherwise goes somewhere else, not by a person.
+- A spot of its own, the best to its kind's taste of 36 thrown on the ice
+  the first break leaves (`STANDS_GOOD`, `computer::Taste`): deep in it,
+  not crowded (anyone within 4.5 m), deeper than whoever is near it, on
+  the side the first break leaves be, each weighed as its kind does (the
+  hunter most for being deeper than those near it, the dodger for room),
+  one of the best taken by chance; a quarter to two fifths of each kind's
+  choices.
+- As far from everyone as there is is no longer at the edge: further off
+  than 7 m counts no more, and each metre deeper counts as much as one
+  further off.
+
+In the last seconds a person come near draws the kinds that go after
+people and sends the others off as before, by how often each goes after
+someone (`follows`) where it was how often it stood beside one.
+
+Every old way is kept for the tests to measure by, and for nothing else
+(`knock_off::as_before`, by `RT_KO_BEFORE=1` in a test run's environment;
+`Loiter`'s own `before`).
+
+**Measured**, the old against the new on the same seeds. The stand-ins
+(`stand_ins`, all five, 200 games a level each: 1,000 games a level):
+
+| | Bronze | Gold | Diamond | Grandmaster |
+|---|---|---|---|---|
+| full charges (power 9 or 10), of all its moves | 9.0 → 9.3% | 9.4 → 8.9% | 9.9 → 9.1% | 9.2 → 8.7% |
+| of those at someone, head on (within 5°) | 65 → 53% | 93 → 57% | 99 → 60% | 99 → 55% |
+| at someone, of all its moves | 55.9 → 56.8% | 50.2 → 48.3% | 44.3 → 44.1% | 42.2 → 41.9% |
+| its moves that left it in | 31.4 → 30.7% | 27.1 → 26.8% | 25.8 → 24.2% | 23.6 → 23.6% |
+| the stand-ins' wins | 21.2 → 21.7% | 14.7 → 16.2% | 12.9 → 13.4% | 11.0 → 11.9% |
+
+At the stand-in that plays as Hajun describes, standing within 4 m of
+it, a full charge was 11, 13, 15 and 17% of what it did by level, and is
+12, 13, 14 and 13%. A full charge thrown ahead knocks someone off 70 to
+76% of the time, one head on 66 to 72%; head on close by stays (of those
+within 3 m, 47 to 65% are). The corner-sitter, who stands still, gains
+most (at Diamond it wins 18% where it won 11.5%), and the charger at
+Grandmaster (8% where 4%); against the sensible one and the careful one
+little changed. On the way there, each full charge ahead given as an
+extra move without the rest had full charges at 15 to 18% of the moves:
+those weighed straight at anyone further off and the lean away from them
+are what brought them back down.
+
+Before the game (`loiter`'s tests): with a person walking round the middle
+of the ice all through the countdown at 3.6 m/s, each of the computer's
+three walks after them 0.19 s of the five where it walked 0.55, stands
+4.18 m deep in what the first break leaves where it stood 3.87, and is
+within 4.5 m of them as the game begins as often as before (61%, 62%),
+but in from them; with a person standing, the hunter ends within 4.5 m of
+them in 79% of games, the dodger in 38%.
+
+Mine: every number (85%; 0.06 to 0.11; 2.4 to 3.8 m; a quarter; one
+charge ahead for each person, thrown by odds; 3 degrees; 2.6 to 4.2 m; 2.5
+to 4 m; 0.35 to 0.9 s; each kind's chances, `follows` and taste; 36
+spots; 4.5 m; 7 m), and reading "too violent" as full charges too
+often, which is what came down, with how often they go at anyone left
+about as it was.
+
+Checked: the shared crate's tests, 406 (`cargo test -p roundtown_net`;
+new, `the_computer_s_players_hop_only_before_the_game`,
+`a_full_charge_thrown_ahead_of_someone_meets_them_as_they_go` and
+`they_chase_a_person_walking_about_far_less_than_they_did_and_stand_deeper`;
+the boldness test's margin a thirtieth where it was a twentieth, the
+boldest being calmer: they go in 0.19 of the time to the most careful's
+0.14, where it was 0.20 to 0.13); the server's, 204, its Knock Off
+table's computer players on the ice once play has begun; the game's,
+777, by the other session's `cargo test --lib` of the tree at 02:02 (the
+brain's last change after that in tests and the old ways alone), its
+Knock Off ones run again here, offline nobody of the computer's hopping
+in two minutes of aiming; the stand-ins and the walks above. **Deployed**
+at 17:15:37 UTC on 2026-12-09, 02:15 here (`docs/online.md`, at its top):
+online every table has them. Not committed, and no APK: APK 87, the other
+session's, built from a commit of its own, has none of it, so a table
+played offline has the old players until the next. Seen on no phone, and
+nobody has played against them. (Committed on 2026-12-17, with the entry
+of the night of 2026-12-16, above.)
 
 ## 2026-12-08: first 400, second 200, third 100 and last nothing
 

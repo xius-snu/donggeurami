@@ -79,7 +79,7 @@ use std::sync::Arc;
 
 use bevy::math::Vec2;
 
-use super::{AREA_RADIUS, BODY, Floe, ICE, LAST_TURN, METRES_A_POWER, MOST_POWER, launch};
+use super::{AREA_RADIUS, BODY, Floe, ICE, LAST_TURN, METRES_A_POWER, MOST_POWER, as_before, launch, speed};
 use crate::bots::Dice;
 use crate::knock_off::{Ending, Slide};
 
@@ -137,6 +137,82 @@ const HEAT: f32 = 0.5;
 /// anything (each at three powers).
 const RING: usize = 8;
 
+/// A full charge at someone (since 2026-12-10, Hajun: "when it does decide
+/// to be violent and full charge, they tend to full charge toward heads on
+/// direction at the opposing player's initial spot, but i think it should
+/// try to more do it at a angle rather than head on, as if its like
+/// predicting a player to go a certain direction, so that it will collide
+/// at the mutual angular distance at full charge, rather than expecting the
+/// opposing player to also go head on at them, especially if they are not
+/// super close to each other"): straight at where they stand it weighs
+/// always if they stand within a distance thrown between these, in metres
+/// middle to middle, for each of them, and further off only so often, the
+/// more often the likelier it reckons they stand still (by what it has seen
+/// of them this game, as it guesses at them, [`Habits::odds`]), and so too
+/// its other moves of power 9 or 10 straight at them ([`FULL_FROM`]); and
+/// one thrown ahead of them, at where they will be once it has slid as far
+/// as they are then ([`lead`]), for one of the things it reckons they may
+/// do but stand still, thrown by how likely it reckons each. One that comes
+/// within [`LEAD_APART`] of the straight one, in radians, is that one again.
+const CLOSE_ENOUGH: (f32, f32) = (2.4, 3.8);
+const STRAIGHT_FAR: f32 = 0.25;
+const LEAD_APART: f32 = 0.05;
+/// How much less it leans to a move as hard as there is, or a step short of
+/// it ([`FULL_FROM`]), than to the rest, in knock offs: thrown between these
+/// for each decision ([`Temper::calm`], since 2026-12-10, Hajun: "the ai's
+/// tend to generally be a bit too violent(?) and full charge too much so
+/// tone the aggressive probability down very slightly"). Nothing until then,
+/// nor since that evening ([`A_LITTLE_CALMER`]).
+const CALM: (f32, f32) = (0.06, 0.11);
+const FULL_FROM: u8 = MOST_POWER - 1;
+/// How finely in time a charge thrown ahead of someone is worked out, in
+/// seconds.
+const LEAD_STEP: f32 = 0.02;
+/// How bold it is, as so many times what its kind and the dice say (since
+/// 2026-12-10, Hajun: "the ai's tend to generally be a bit too violent(?)
+/// and full charge too much so tone the aggressive probability down very
+/// slightly"): what going in costs it and the chance of a knock off it
+/// wants go by it ([`Temper`]). 1 until then, and since that evening
+/// ([`A_LITTLE_CALMER`]).
+const CALMER: f32 = 0.85;
+/// Whether it is a little calmer ([`CALMER`], [`CALM`]): from Hajun's ask of
+/// the night of 2026-12-10 until that evening, when, having played it, he
+/// wanted it back ("i dont like the bots because they play so safe so now i
+/// need to play safe too. i like it better when they more aggresive like
+/// before", and "just change it so its a bit more aggressive like before"):
+/// off, it is as bold as it was until then, and as drawn to a full charge.
+const A_LITTLE_CALMER: bool = false;
+/// Whether a full charge at anyone not close is mostly thrown ahead of them
+/// ([`CLOSE_ENOUGH`], [`lead`]; since 2026-12-10).
+const THROWN_AHEAD: bool = true;
+
+/// Whether it is a little calmer ([`A_LITTLE_CALMER`]) and whether it throws
+/// a full charge ahead of someone ([`THROWN_AHEAD`]): as the game has them,
+/// or as a test run's `RT_KO_CALMER` and `RT_KO_AHEAD` say (1 or 0), for the
+/// stand-ins to measure by; and neither as it was until 2026-12-10
+/// ([`as_before`]).
+fn calmer() -> bool {
+    !as_before() && switched("RT_KO_CALMER", A_LITTLE_CALMER)
+}
+fn thrown_ahead() -> bool {
+    !as_before() && switched("RT_KO_AHEAD", THROWN_AHEAD)
+}
+
+/// A switch the game has as `game`, or as the test run's environment says
+/// of it (`name`, 1 or 0).
+#[cfg(test)]
+pub(super) fn switched(name: &str, game: bool) -> bool {
+    match std::env::var(name).as_deref() {
+        Ok("1") => true,
+        Ok("0") => false,
+        _ => game,
+    }
+}
+#[cfg(not(test))]
+pub(super) const fn switched(_: &str, game: bool) -> bool {
+    game
+}
+
 /// What anyone is guessed to do before they have been seen to do anything,
 /// as so many times seen: standing still, going at someone, going for the
 /// middle, getting out of the way of whoever is nearest them (aside or
@@ -173,12 +249,61 @@ const OUT_OF_THE_WAY: usize = 3;
 const ANYTHING: usize = 4;
 
 /// Where one of a kind stands before the game, in [`Persona::stands`]: the
-/// middle of the ice, as far from everyone as there is, beside a person,
-/// the side the first break leaves be.
+/// middle of the ice, as far from everyone as there is, by a person (beside
+/// them until 2026-12-10; in from them since, to go at them from), the side
+/// the first break leaves be, (since 2026-12-10) the best spot there is to
+/// its taste ([`Taste`]), and (since 2026-12-16) a patch of its own near the
+/// edge, away from everyone ([`Patch`]).
 pub(super) const STANDS_MIDDLE: usize = 0;
 pub(super) const STANDS_AWAY: usize = 1;
 pub(super) const STANDS_BESIDE: usize = 2;
 pub(super) const STANDS_KEPT_SIDE: usize = 3;
+pub(super) const STANDS_GOOD: usize = 4;
+pub(super) const STANDS_OWN: usize = 5;
+
+/// What makes a spot on the ice a good one to begin the game on, to one of a
+/// kind (since 2026-12-10, Hajun: "in the initial stage, i think the ai's,
+/// too often, just chase. but make it so they not just chase but more try to
+/// find a good position in the map too"), each part as so much of its
+/// score ([`super::Loiter`]): how deep in what the first break leaves it is,
+/// as a share of the deepest there is; how crowded, so much less for each
+/// body close by; how much deeper than whoever is near it is, so that it is
+/// they who are nearer the edge; and how far toward the side the first
+/// break leaves be. How hot its choosing is: near nothing it goes to the
+/// best it finds, the more the more often to one a little worse.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Taste {
+    pub deep: f32,
+    pub room: f32,
+    pub inside: f32,
+    pub kept: f32,
+    pub heat: f32,
+}
+
+/// What one of a kind looks for in a patch of its own before the game
+/// (since 2026-12-16, Hajun: "in knock off, the ai's tend to choose the
+/// starting position near the center, usually all clumped up together. but
+/// humans would try to maybe position themself near the edges, away from
+/// each other a bit more. make it more humanlike"; [`super::Loiter`]): how
+/// far in from the edge of what the first break leaves it likes to stand,
+/// in metres, thrown between these each time it chooses; how much it makes
+/// of room, as so much for the nearest of the others being as far off as
+/// is enough, and of standing as far in as it likes, as so much less for
+/// each two metres off that; how much less it likes a spot for each ten
+/// metres it has to walk to it, so that it keeps to its own side as people
+/// do; how much it makes of the side the first break leaves be; how hot its
+/// choosing is; and how likely it moves off to another patch, standing,
+/// when someone comes up close to it (otherwise it holds its ground).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Patch {
+    pub edge: (f32, f32),
+    pub room: f32,
+    pub fit: f32,
+    pub walk: f32,
+    pub kept: f32,
+    pub heat: f32,
+    pub gives_way: f32,
+}
 
 /// One kind of computer player: how bold it is, what it leans to, how it
 /// chooses, how its hand misses, and where it stands before the game. Every
@@ -222,14 +347,25 @@ pub struct Persona {
     /// latest (once it has thought it all through).
     pub decides: (f32, f32),
     /// Where it stands before the game, as so many chances: the middle,
-    /// away from everyone, beside a person, the side the first break leaves
-    /// be ([`STANDS_MIDDLE`] and on).
-    pub stands: [f32; 4],
+    /// away from everyone, by a person, the side the first break leaves be,
+    /// the best spot to its taste, a patch of its own ([`STANDS_MIDDLE`] and
+    /// on). Since 2026-12-16 mostly a patch of its own; what they were from
+    /// 2026-12-10, when there was none, is `loiter`'s
+    /// `until_spreading::stands`, for the switch.
+    pub stands: [f32; 6],
     /// How likely it thinks again of where it stands in the last seconds
     /// before the game; and, thinking again, how likely it stays where it
     /// meant to stand.
     pub thinks_again: f32,
     pub stays: f32,
+    /// Standing by a person who has since gone well off from there, how
+    /// likely it goes after them again (otherwise it goes somewhere else to
+    /// be): since 2026-12-10, when it went after them at every step.
+    pub follows: f32,
+    /// What makes a spot good to it ([`STANDS_GOOD`]).
+    pub taste: Taste,
+    /// What it looks for in a patch of its own ([`STANDS_OWN`]).
+    pub patch: Patch,
 }
 
 /// Every kind there is (mine: the brief's hunter, edge-dodger,
@@ -254,9 +390,26 @@ pub const PERSONAS: [Persona; 6] = [
         wobble: 0.04,
         misjudges: 0.5,
         decides: (0.08, 0.35),
-        stands: [0.25, 0.1, 0.5, 0.15],
+        stands: [0.06, 0.0, 0.18, 0.05, 0.04, 0.67],
         thinks_again: 0.35,
         stays: 0.6,
+        follows: 0.5,
+        taste: Taste {
+            deep: 0.6,
+            room: 0.3,
+            inside: 1.0,
+            kept: 0.2,
+            heat: 0.15,
+        },
+        patch: Patch {
+            edge: (1.0, 2.6),
+            room: 0.7,
+            fit: 0.6,
+            walk: 0.4,
+            kept: 0.15,
+            heat: 0.15,
+            gives_way: 0.25,
+        },
     },
     // Picks off whoever stands nearest the edge, and seldom misses; takes
     // its time.
@@ -277,9 +430,26 @@ pub const PERSONAS: [Persona; 6] = [
         wobble: 0.02,
         misjudges: 0.3,
         decides: (0.45, 0.9),
-        stands: [0.35, 0.25, 0.1, 0.3],
+        stands: [0.04, 0.0, 0.03, 0.1, 0.04, 0.79],
         thinks_again: 0.4,
         stays: 0.6,
+        follows: 0.25,
+        taste: Taste {
+            deep: 1.0,
+            room: 0.6,
+            inside: 0.7,
+            kept: 0.3,
+            heat: 0.1,
+        },
+        patch: Patch {
+            edge: (1.4, 3.0),
+            room: 1.0,
+            fit: 0.8,
+            walk: 0.45,
+            kept: 0.3,
+            heat: 0.1,
+            gives_way: 0.6,
+        },
     },
     // Keeps well in, and out of everyone's way.
     Persona {
@@ -299,9 +469,26 @@ pub const PERSONAS: [Persona; 6] = [
         wobble: 0.035,
         misjudges: 0.4,
         decides: (0.25, 0.7),
-        stands: [0.2, 0.4, 0.0, 0.4],
+        stands: [0.02, 0.0, 0.0, 0.12, 0.03, 0.83],
         thinks_again: 0.6,
         stays: 0.4,
+        follows: 0.0,
+        taste: Taste {
+            deep: 1.2,
+            room: 1.4,
+            inside: 0.2,
+            kept: 0.5,
+            heat: 0.12,
+        },
+        patch: Patch {
+            edge: (1.8, 3.4),
+            room: 1.4,
+            fit: 0.8,
+            walk: 0.3,
+            kept: 0.4,
+            heat: 0.1,
+            gives_way: 0.85,
+        },
     },
     // Reckons who will come at it, and is not there, or meets them; the
     // last to make up its mind.
@@ -322,9 +509,26 @@ pub const PERSONAS: [Persona; 6] = [
         wobble: 0.03,
         misjudges: 0.35,
         decides: (0.5, 0.95),
-        stands: [0.4, 0.2, 0.25, 0.15],
+        stands: [0.06, 0.0, 0.08, 0.06, 0.06, 0.74],
         thinks_again: 0.5,
         stays: 0.5,
+        follows: 0.3,
+        taste: Taste {
+            deep: 1.0,
+            room: 0.8,
+            inside: 0.5,
+            kept: 0.3,
+            heat: 0.12,
+        },
+        patch: Patch {
+            edge: (1.2, 3.0),
+            room: 1.0,
+            fit: 0.8,
+            walk: 0.45,
+            kept: 0.25,
+            heat: 0.12,
+            gives_way: 0.5,
+        },
     },
     // Does what it has been seen to do least, so that nobody reads it; and
     // before the game is somewhere else at the last moment as often as not.
@@ -345,9 +549,26 @@ pub const PERSONAS: [Persona; 6] = [
         wobble: 0.04,
         misjudges: 0.45,
         decides: (0.05, 0.95),
-        stands: [0.15, 0.2, 0.45, 0.2],
+        stands: [0.04, 0.0, 0.12, 0.08, 0.05, 0.71],
         thinks_again: 0.8,
         stays: 0.15,
+        follows: 0.35,
+        taste: Taste {
+            deep: 0.8,
+            room: 0.6,
+            inside: 0.6,
+            kept: 0.3,
+            heat: 0.3,
+        },
+        patch: Patch {
+            edge: (1.0, 3.2),
+            room: 0.9,
+            fit: 0.7,
+            walk: 0.25,
+            kept: 0.25,
+            heat: 0.25,
+            gives_way: 0.55,
+        },
     },
     // Any of them from one turn to the next: as bold as anyone, and as
     // careful.
@@ -368,9 +589,26 @@ pub const PERSONAS: [Persona; 6] = [
         wobble: 0.06,
         misjudges: 0.6,
         decides: (0.05, 0.95),
-        stands: [0.25, 0.25, 0.25, 0.25],
+        stands: [0.07, 0.03, 0.08, 0.08, 0.06, 0.68],
         thinks_again: 0.5,
         stays: 0.5,
+        follows: 0.35,
+        taste: Taste {
+            deep: 0.9,
+            room: 0.7,
+            inside: 0.6,
+            kept: 0.3,
+            heat: 0.25,
+        },
+        patch: Patch {
+            edge: (0.9, 3.6),
+            room: 1.0,
+            fit: 0.7,
+            walk: 0.35,
+            kept: 0.25,
+            heat: 0.25,
+            gives_way: 0.5,
+        },
     },
 ];
 
@@ -452,6 +690,8 @@ struct Temper {
     /// ([`AIMED`]); in metres.
     small: f32,
     aimed: f32,
+    /// How much less it leans to a full charge this time ([`CALM`]).
+    calm: f32,
 }
 
 /// `of` times a number thrown from `low` to `high`, mostly about the middle.
@@ -463,6 +703,8 @@ impl Temper {
     /// One turn's temper of `kind`, seeing as `sight` does.
     fn throw(kind: &Persona, sight: &Sight, dice: &mut Dice) -> Self {
         let bold = if dice.roll() < ANY_BOLDNESS { dice.roll() } else { dice.between(kind.bold.0, kind.bold.1) };
+        let calmed = calmer();
+        let bold = if calmed { bold * CALMER } else { bold };
         let need = kind.needs.0 + (kind.needs.1 - kind.needs.0) * bold + 0.05 * dice.bell();
         let at_people = kind.at_people + 0.04 * dice.bell();
         let at_exposed = kind.at_exposed + 0.04 * dice.bell();
@@ -481,6 +723,7 @@ impl Temper {
         let overdoes = 0.15 * dice.bell() * sight.hand;
         let small = dice.around(SMALL.0, SMALL.1);
         let aimed = dice.around(AIMED.0, AIMED.1);
+        let calm = if calmed { dice.around(CALM.0, CALM.1) } else { 0.0 };
         Self {
             bold,
             risk: RISK.0 * (RISK.1 / RISK.0).powf(bold),
@@ -503,6 +746,7 @@ impl Temper {
             overdoes,
             small,
             aimed,
+            calm,
         }
     }
 }
@@ -1122,7 +1366,10 @@ impl Mind {
     /// `reckoned` has them: standing put; at each of the others, at the least
     /// power that knocks them off if they stand and a step or two more (as
     /// often as it sees a knock off), as hard as there is, and on ice that is
-    /// not small a shove; at where it guesses each will go; for the middle of
+    /// not small a shove (since 2026-12-10, nothing of power 9 or 10 at
+    /// anyone further off than [`CLOSE_ENOUGH`] but so often), and as hard
+    /// as there is thrown ahead of them ([`lead`]); at where it guesses each
+    /// will go; for the middle of
     /// what will be left; aside either way or back out of the way of the two
     /// nearest; and [`RING`] ways all round at three powers. Each but
     /// standing put thought of
@@ -1150,6 +1397,8 @@ impl Mind {
             .filter_map(|(seat, there)| there.map(|there| (seat, there)))
             .collect();
         others.sort_by(|a, b| a.1.distance_squared(here).total_cmp(&b.1.distance_squared(here)));
+        let in_play = stand.iter().flatten().count();
+        let leads = thrown_ahead();
         let exposed = others
             .iter()
             .map(|&(seat, there)| (seat, floe.depth(there, next)))
@@ -1162,14 +1411,20 @@ impl Mind {
             aimed: false,
         }];
         let spots: Vec<Vec2> = others.iter().map(|&(_, there)| there).collect();
-        let add = |moves: &mut Vec<Move>, way: Vec2, power: u8, leaning: f32| {
+        // A move made, and whether it is at anyone: as far as it would go
+        // alone it passes near enough someone standing to hit them, or (a
+        // charge thrown ahead of someone, since 2026-12-10) it is at where
+        // it reckons they go.
+        let add_at = |moves: &mut Vec<Move>, way: Vec2, power: u8, leaning: f32, ahead: bool| {
             if let Some(way) = way.try_normalize()
                 && !moves.iter().any(|move_| move_.power == power && move_.way.dot(way) > 0.9999)
             {
-                let aimed = aimed_at_anyone(here, way, power, &spots, temper.aimed);
+                let aimed = ahead || aimed_at_anyone(here, way, power, &spots, temper.aimed);
+                let leaning = if power >= FULL_FROM { leaning - temper.calm } else { leaning };
                 moves.push(Move { way, power, leaning, aimed });
             }
         };
+        let add = |moves: &mut Vec<Move>, way: Vec2, power: u8, leaning: f32| add_at(moves, way, power, leaning, false);
         for &(seat, there) in &others {
             let far = there.distance(here);
             if far < 1e-3 {
@@ -1177,14 +1432,25 @@ impl Mind {
             }
             let way = (there - here) / far;
             let lean = temper.at_people + if Some(seat) == exposed { temper.at_exposed } else { 0.0 } + unlike(AT_SOMEONE);
+            // As hard as there is, or a step short of it, straight at where
+            // they stand: always thought of until 2026-12-10; since, at
+            // someone further off than a thrown way only so often
+            // ([`CLOSE_ENOUGH`], [`STRAIGHT_FAR`], [`THROWN_AHEAD`]).
+            let still = {
+                let odds = habits.get(seat).copied().unwrap_or_default().odds(in_play, sight.remembers);
+                odds[STILL] / odds.iter().sum::<f32>().max(1e-3)
+            };
+            let hard_at_them = !leads || far <= dice.around(CLOSE_ENOUGH.0, CLOSE_ENOUGH.1) || dice.roll() < STRAIGHT_FAR + (1.0 - STRAIGHT_FAR) * still;
             if dice.roll() < sight.sees_knock_offs
                 && let Some(least) = least_power(me, way, seat, stand, floe, turn)
             {
                 for power in least..=(least + 2).min(MOST_POWER) {
-                    add(&mut moves, way, power, lean);
+                    if power < FULL_FROM || hard_at_them {
+                        add(&mut moves, way, power, lean);
+                    }
                 }
             }
-            if dice.roll() < sight.sees {
+            if dice.roll() < sight.sees && hard_at_them {
                 add(&mut moves, way, MOST_POWER, lean);
             }
             if !tiny && dice.roll() < sight.sees {
@@ -1201,6 +1467,24 @@ impl Mind {
                     let far = end.distance(here);
                     let power = if tiny { dice.around(6.0, 10.5) } else { touching(far) + dice.around(1.0, 3.0) };
                     add(&mut moves, end - here, steps(power), lean);
+                }
+            }
+            // A full charge thrown ahead of them, at an angle (since
+            // 2026-12-10): at where they will be when it gets there, if they
+            // do one thing it reckons they may, thrown by how likely it
+            // reckons each (as if it guessed which way they will go); where
+            // they stand is the straight one, above.
+            if leads
+                && let Some(likely) = reckoned.get(seat)
+            {
+                let ahead: Vec<(Vec2, f32)> = likely
+                    .iter()
+                    .filter(|likely| likely.launch != Vec2::ZERO)
+                    .filter_map(|likely| lead(here, MOST_POWER, there, likely.launch).filter(|ahead| ahead.dot(way) <= LEAD_APART.cos()).map(|ahead| (ahead, likely.odds)))
+                    .collect();
+                if !ahead.is_empty() && dice.roll() < sight.sees {
+                    let odds: Vec<f32> = ahead.iter().map(|(_, odds)| *odds).collect();
+                    add_at(&mut moves, ahead[pick(dice, &odds)].0, MOST_POWER, lean, true);
                 }
             }
         }
@@ -1338,6 +1622,34 @@ fn least_power(me: usize, way: Vec2, target: usize, stand: &[Option<Vec2>], floe
         }
     }
     Some(low)
+}
+
+/// Which way to set off with `power` from `here` (of length one) to meet
+/// someone standing at `there` who sets off at the same moment at `theirs`
+/// (their launch, [`launch`]): toward where they will be at the first moment
+/// it has slid as far as that, less the reach of the two bodies; none if it
+/// never has (they get away, or it stops short). The ice slows the two
+/// alike ([`ICE`]); nobody else, and no edge, is minded: the slide played
+/// out against its guesses says how a charge so thrown comes out (since
+/// 2026-12-10, [`CLOSE_ENOUGH`]).
+fn lead(here: Vec2, power: u8, there: Vec2, theirs: Vec2) -> Option<Vec2> {
+    let fast = speed(power);
+    let theirs_fast = theirs.length();
+    let their_way = if theirs_fast > 1e-3 { theirs / theirs_fast } else { Vec2::ZERO };
+    // How far a slide that sets off this fast has gone `secs` in.
+    let gone = |fast: f32, secs: f32| {
+        let secs = secs.min(fast / ICE);
+        fast * secs - 0.5 * ICE * secs * secs
+    };
+    let mut secs = 0.0;
+    while secs <= fast / ICE {
+        let then = there + their_way * gone(theirs_fast, secs);
+        if gone(fast, secs) + 2.0 * BODY >= then.distance(here) {
+            return (then - here).try_normalize();
+        }
+        secs += LEAD_STEP;
+    }
+    None
 }
 
 /// Whether a move from `here` along `way` with `power` passes near enough
@@ -1547,6 +1859,36 @@ mod tests {
     }
 
     #[test]
+    fn a_full_charge_thrown_ahead_of_someone_meets_them_as_they_go() {
+        // Hajun, 2026-12-10: "it should try to more do it at a angle rather
+        // than head on, as if its like predicting a player to go a certain
+        // direction, so that it will collide at the mutual angular distance
+        // at full charge". Someone 7 m off: standing, the charge is straight
+        // at them; going across, or partly back toward it, it is thrown
+        // ahead of them, to their side, and the two meet as they slide.
+        let here = Vec2::ZERO;
+        let there = Vec2::new(7.0, 0.0);
+        let floe = Arc::new(Floe::round(30.0));
+        let stand = [Some(here), Some(there)];
+        let straight = lead(here, MOST_POWER, there, Vec2::ZERO).expect("within reach");
+        assert!(straight.dot(Vec2::X) > 0.9999, "{straight}");
+        for (theirs, side) in [(launch(Vec2::Y, 5), 1.0), (launch(-Vec2::Y, 8), -1.0), (launch(Vec2::new(-1.0, 1.0), 6), 1.0), (launch(Vec2::new(1.0, -0.4), 4), -1.0)] {
+            let ahead = lead(here, MOST_POWER, there, theirs).expect("within reach");
+            assert!(ahead.y * side > 0.1, "{ahead} for {theirs}");
+            let ending = Slide::play_out(&stand, &[launch(ahead, MOST_POWER), theirs], &floe, FIRST_TURN);
+            assert_eq!(ending.by[1], Some(0), "{ahead} for {theirs}: they never met");
+            // Thrown straight at where they stood, it would have missed
+            // them, or only brushed them.
+            let straight = Slide::play_out(&stand, &[launch(Vec2::X, MOST_POWER), theirs], &floe, FIRST_TURN);
+            assert_ne!(straight.by[1], Some(0), "for {theirs}: straight met them as well");
+        }
+        // Nothing it can meet: someone going straight away as hard as there
+        // is, or standing further off than it slides.
+        assert_eq!(lead(here, MOST_POWER, there, launch(Vec2::X, MOST_POWER)), None);
+        assert_eq!(lead(here, MOST_POWER, Vec2::new(25.0, 0.0), Vec2::ZERO), None);
+    }
+
+    #[test]
     fn how_bold_is_thrown_for_every_decision_and_the_choices_spread() {
         // Hajun: "it should still be a bit random and probabilities rather
         // than deterministic, especially regarding risk/reward ratio, for
@@ -1640,6 +1982,10 @@ mod tests {
         let mostly = risks[count / 2];
         let (less, more) = (risks.iter().filter(|&&risk| risk <= mostly - 0.05).count(), risks.iter().filter(|&&risk| risk >= mostly + 0.05).count());
         assert!(less * 20 >= count && more * 20 >= count, "{less} less, {more} more of {count}");
+        // The boldest third go in more often than the most careful by a
+        // good deal (a thirtieth of the time while they were a little
+        // calmer on 2026-12-10, [`A_LITTLE_CALMER`]: 0.19 to 0.14), and knock
+        // off more for it.
         assert!(boldest.0 > careful.0 + 0.05 && boldest.1 > careful.1, "careful {careful:?}, boldest {boldest:?}");
         // And the kinds differ: the hunter goes at someone more than the
         // dodger.
