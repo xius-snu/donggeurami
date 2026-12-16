@@ -28,6 +28,12 @@ map.glb
 coin.glb
 circlemap1.glb
 
+# The town from 2026-10-30 until Hajun's second, roundtownmapv2.glb, on
+# 2026-12-16 (island::TOWN_V2): the same town with a fountain in its pond
+# where the second has its water slides. Kept in the repository, to go back
+# to by the switch, and out of the APK.
+roundtownmap.glb
+
 # Hajun's model of a house's size, to model pieces against, in mybuilds/:
 # not sold in the shop.
 housesizereference.glb

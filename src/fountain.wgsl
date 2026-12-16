@@ -6,9 +6,17 @@
 // the way the water runs, in metres; the colour's alpha fades it in where it
 // starts and out where it ends. The streaks move by the frame's time alone,
 // so nothing is sent to the GPU from one frame to the next to keep them
-// going.
+// going. Since 2026-12-16 it runs down the town's water slides too (`slide`).
 //
 // Unlit: water spilling in the sun is mostly the light it throws back.
+//
+// As a phone draws it (`RENDERING.md`; since 2026-12-16, a test,
+// `fountain`'s): nothing is raised to a power, nothing made a length of one
+// with `normalize`, which a phone draws black where there is no length, and
+// a root is taken only of what is kept over nothing. **The frame's time
+// comes round to nothing again every hour** (`globals.time`): it is taken
+// once, as its share of the hour, and a swell passes down a streak a whole
+// number of times in an hour, so that nothing jumps as the hour turns.
 
 #import bevy_pbr::{
     forward_io::VertexOutput,
@@ -31,6 +39,9 @@ struct FlowingWater {
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> water: FlowingWater;
 
+// How many seconds there are in the hour the frame's time comes round in.
+const AN_HOUR: f32 = 3600.0;
+
 // A number from 0 to 1 that looks nothing like `n`, and is the same for it
 // every time.
 fn scatter(n: f32) -> f32 {
@@ -44,14 +55,17 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
 #else
     let uv = vec2<f32>(0.0);
 #endif
+    let hour = globals.time / AN_HOUR;
     let lane = floor(uv.x);
     let one = scatter(lane);
     let two = scatter(lane + 31.0);
     // Each streak's swells are spaced and run at a speed of their own, so that
-    // no two streaks keep step.
+    // no two streaks keep step: so many swells pass a point of it an hour, a
+    // whole number of them.
     let apart = water.flow.y * (0.75 + 0.5 * one);
     let speed = water.flow.x * (0.85 + 0.3 * two);
-    let along = (uv.y - globals.time * speed) / apart + one * 7.0;
+    let passing = fract(floor(speed / apart * AN_HOUR + 0.5) * hour);
+    let along = uv.y / apart - passing + one * 7.0;
     let swell = 0.5 + 0.5 * sin(along * 6.2831853);
     // 0 down the middle of the streak, 1 at either side of it, and softly
     // brighter toward the middle.
@@ -62,8 +76,10 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     var color = mix(water.tint, water.streak, streak);
     // Looked at along it rather than through it, a sheet of water is more
     // solid, which shows its shape.
-    let to_eye = normalize(view.world_position.xyz - in.world_position.xyz);
-    let glance = 1.0 - abs(dot(normalize(in.world_normal), to_eye));
+    let to_eye = view.world_position.xyz - in.world_position.xyz;
+    let facing = in.world_normal;
+    let lengths = sqrt(max(dot(to_eye, to_eye) * dot(facing, facing), 1e-12));
+    let glance = 1.0 - min(abs(dot(facing, to_eye)) / lengths, 1.0);
     color.a = min(color.a * (1.0 + 1.5 * glance * glance), 1.0);
 #ifdef VERTEX_COLORS
     color.a = color.a * in.color.a;

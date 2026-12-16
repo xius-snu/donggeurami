@@ -1,9 +1,10 @@
 //! The islands, and what the players stand on and bump into there.
 //!
 //! Each is a Blender model with the sea drawn round it: the town, Hajun's
-//! `assets/roundtownmap.glb` (since 2026-10-30, `circlemap1.glb` before;
-//! their `pvptownmap.glb` for 2026-11-07), round a pond with a fountain in
-//! it, where everyone is; your home, `assets/testhomemap.glb`, where only
+//! `assets/roundtownmapv2.glb` (since 2026-12-16, [`TOWN_V2`];
+//! `roundtownmap.glb` from 2026-10-30, `circlemap1.glb` before; their
+//! `pvptownmap.glb` for 2026-11-07), round a pond with three water slides
+//! in it (a fountain until then), where everyone is; your home, `assets/testhomemap.glb`, where only
 //! you go, for now with a room and a tall wall in it to try the camera
 //! against; House Builder's lobby, `assets/lobbymap.glb`, where a game's
 //! players wait for it to fill; and Bridge Wars' map, `pvptownmap.glb`
@@ -145,7 +146,20 @@ pub(crate) const LOADED: [Venue; 9] = [
     Venue::LastStand,
 ];
 
-/// The model of `venue`, under `assets/`: the town, `testhomemap.glb` for your
+/// Whether the town is Hajun's second, `roundtownmapv2.glb` (since
+/// 2026-12-16; Hajun: "use the new roundtownmapv2 as the default lobby
+/// map"): the first as it was, its 48 plots where they were to the
+/// millimetre, but for its pond, where three water slides stand in the
+/// fountain's place, each from a platform of its own, 10, 20 and 30 m up,
+/// with small pads to jump up from one to the next (`slide`). Off, the town
+/// is `roundtownmap.glb` as it was until then, its fountain running
+/// (`fountain`), and nothing of `slide`'s finds anything to ride.
+pub(crate) const TOWN_V2: bool = true;
+
+/// The town's model, under `assets/`, as [`TOWN_V2`] says.
+pub(crate) const TOWN_MODEL: &str = if TOWN_V2 { "roundtownmapv2.glb" } else { "roundtownmap.glb" };
+
+/// The model of `venue`, under `assets/`: the town ([`TOWN_MODEL`]), `testhomemap.glb` for your
 /// home — the plain home with a room and a tall wall in it, to try the camera
 /// against — for every plot a copy of the plain home, without the room
 /// yours has, Bridge Wars' maps (`arena`; Hajun's second,
@@ -156,7 +170,7 @@ pub(crate) const LOADED: [Venue; 9] = [
 /// to it.
 pub(crate) fn model(venue: Venue) -> &'static str {
     match venue {
-        Venue::Town | Venue::BlendIn => "roundtownmap.glb",
+        Venue::Town | Venue::BlendIn => TOWN_MODEL,
         Venue::Home => "testhomemap.glb",
         Venue::Plot(_) => "homemap.glb",
         Venue::Lobby => "lobbymap.glb",

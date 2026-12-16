@@ -117,11 +117,24 @@ pub(crate) enum Says {
     /// A pencil: your own plot's sign, to write on (`land`, since
     /// 2026-12-06).
     Edit,
+    /// Someone on their back going down a water slide, an arm up, and a
+    /// splash: a slide to ride (`slide`, since 2026-12-16).
+    Slide,
 }
 
 impl Says {
-    pub(crate) const ALL: [Says; 9] =
-        [Says::Dots, Says::Sit, Says::Lie, Says::Store, Says::Light, Says::Water, Says::Piggy, Says::Ride, Says::Edit];
+    pub(crate) const ALL: [Says; 10] = [
+        Says::Dots,
+        Says::Sit,
+        Says::Lie,
+        Says::Store,
+        Says::Light,
+        Says::Water,
+        Says::Piggy,
+        Says::Ride,
+        Says::Edit,
+        Says::Slide,
+    ];
 }
 
 /// A bubble in the world: the point of the world its tail's point is on,
@@ -476,6 +489,26 @@ fn mark_distance(says: Says, at: Vec2) -> f32 {
             let band = rounded_box(local - v(0.0, 0.36), v(0.2, 0.03), 0.0);
             shaft.min(point).max(-band)
         }
+        // Seen from the side, going down to the right (mine): a slide and
+        // its run-out, someone lying back over it, head first behind and
+        // an arm up, and three drops of the splash ahead of them; drawn as
+        // heavily as the one lying on a bed.
+        Says::Slide => {
+            let drops = [(v(0.44, -0.13), 0.08), (v(0.60, -0.01), 0.065), (v(0.30, 0.0), 0.055)]
+                .into_iter()
+                .map(|(drop, round)| at.distance(drop) - round)
+                .fold(f32::INFINITY, f32::min);
+            nearest(
+                &[
+                    (v(-0.66, 0.30), v(0.10, -0.32), 0.11),
+                    (v(0.10, -0.32), v(0.46, -0.44), 0.11),
+                    (v(-0.255, 0.331), v(0.095, 0.041), 0.24),
+                    (v(-0.19, 0.30), v(-0.08, 0.60), 0.11),
+                ],
+                (v(-0.44, 0.50), 0.16),
+            )
+            .min(drops)
+        }
     }
 }
 
@@ -604,6 +637,7 @@ mod tests {
                 Says::Piggy => Vec2::new(-0.1, -0.12),
                 Says::Ride => Vec2::new(0.0, -0.1),
                 Says::Edit => Vec2::new(0.07, 0.07),
+                Says::Slide => Vec2::new(-0.105, 0.155),
             };
             assert_eq!(at(&data, on_it.x, on_it.y), (0, 255), "{says:?}");
             // Nothing of a mark reaches the outline.

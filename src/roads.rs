@@ -2780,10 +2780,10 @@ pub(crate) mod tests {
         assert!(half.distance(start) > 1.0);
     }
 
-    /// Round Town as `roundtownmap.glb` has it: its land, as the game reads
+    /// Round Town as its model has it (`island::TOWN_MODEL`): its land, as the game reads
     /// it (`island::read_island`), its roads alone, and its paint.
     pub(crate) fn round_town() -> (Island, Island, Vec<Vec<[Vec3; 3]>>) {
-        let parts = crate::island::glb::read("roundtownmap.glb");
+        let parts = crate::island::glb::read(crate::island::TOWN_MODEL);
         let made_of = |material: &str| -> Vec<Vec<[Vec3; 3]>> {
             parts
                 .iter()

@@ -7,6 +7,39 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Who rides the town's water slides, told to the channel (2026-12-16)
+
+Hajun's water slides (`docs/town.md`, at the top): a rider's body goes
+down a slide as anyone's moves go, and **everyone else's app in the
+channel is told who rides which, to lay their body down in it**.
+
+- **What is said** (`roundtown_net`; variants at the ends, **protocol 40
+  still**, as `Ask::Resting` was): `Ask::Slides`, said once by an app that
+  knows the slides as it comes online; `Ask::Slide(Option<u8>)`, the slide
+  ridden from its number (from the lowest platform up) or off it, and
+  said again as an app comes online while riding; `Tell::Sliding(Vec<
+  Slider>)`, everyone in the channel riding one (`Slider { who, slide }`,
+  who by `Member::id`), to every app of the channel that asked, as the
+  channel is told of itself and whenever it changes
+  (`players::tell_channels`, `sliding_in`). A test holds their bytes
+  after everything an app from before knows
+  (`who_slides_goes_over_the_wire_after_everything_an_app_from_before_knows`).
+- **The server keeps no more than which** (`Body::slide`): in the town
+  alone, a number under `MOST_SLIDES` (8), dropped as the body goes
+  anywhere else (`players::place`) and with the body. It checks nothing of
+  where the body is: the move check takes a ride down as it takes a fall
+  (never faster than 16 m/s; `Pace::take`). House Builder's server lets
+  both asks by.
+- **An app from before** never says it, so the server never tells it;
+  nothing it sends or is sent reads differently. Its town is the old one.
+- **Checked**: the server's test of the channel told
+  (`whoever_rides_a_water_slide_is_told_of_to_the_channel_s_devices_that_asked`:
+  the devices that asked told, nobody riding at first, a rider, nothing
+  while nothing changes, nobody again; the app from before never); and two
+  copies against a server of this tree on this PC, hidden: one rode the
+  yellow slide, and the other was told it at once, laid that body down in
+  it all the way down, and stood it up again as it got off.
+
 ## The server deployed again at protocol 40 (11:32:07 UTC on 2026-12-16, 20:32 here)
 
 Hajun's six asks of 2026-12-16, having played the volcano with a

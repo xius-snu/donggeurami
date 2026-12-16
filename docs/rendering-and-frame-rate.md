@@ -7,6 +7,39 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The running water's shader made safe for the phone, and the water slides' water drawn by it (2026-12-16)
+
+The water down the town's new water slides (`slide`, `docs/town.md` at the
+top) is the fountain's running water (`fountain.wgsl`,
+`FlowingWater::chute`, a bluer look): one sheet a slide, three draws, 968,
+2,168 and 1,800 triangles, see-through, its streaks moved by the frame's
+time alone, so that nothing of it is worked out or sent from one frame to
+the next; marked `sky::DrawnFirst` as every sheet of water is, and casting
+no shadow. Hajun asked for the water with "minimal compute resource".
+
+With it the shader was brought to the rules the sky's and the lava's keep
+(Hajun's town having had the fountain's alone, which a phone had drawn
+since 2026-10):
+
+- **Nothing made a length of one**: the glance (how edge on the water is
+  seen) was the dot of two `normalize`d vectors, which a phone makes no
+  number of where one has no length; it is the dot over the root of the
+  product of their lengths, kept over nothing.
+- **The time as its share of the hour**: `globals.time` comes round to
+  nothing every hour, and the streaks, moved by it in seconds, jumped then.
+  The shader takes it once, as its share of the hour, and moves each look's
+  swells a whole number of times an hour (`fract(floor(speed / apart *
+  AN_HOUR + 0.5) * hour)`), so the hour's turn is seamless: as fast as
+  they were to a part in a thousand.
+- A test reads the shader for it, as the sky's and the lava's are read
+  (`fountain::tests::the_running_water_s_shader_keeps_to_what_a_phone_draws`):
+  no `pow`, `normalize` or `inverseSqrt`; the one root of what is kept over
+  nothing; nothing divided but by the swells' spacing, the hour and those
+  lengths; the time taken once; and no name WGSL keeps for itself.
+
+**Checked**: the unit tests; hidden on the desktop by day and by night, the
+water down all three slides. **Not checked**: a phone.
+
 ## The volcano's lava drawn as lava: a shader of its own, its glow on the land by it, lights over it by night (2026-12-15)
 
 Hajun, having played on the volcano: "ok in the volcano map the lava just

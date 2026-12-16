@@ -1107,9 +1107,12 @@ pub(crate) fn hear(
             | Ask::House(_)
             | Ask::Searching
             | Ask::Rank(_)
-            // Who rides in whose car in the town (`players`).
+            // Who rides in whose car in the town, and who rides its water
+            // slides (`players`).
             | Ask::Passengers
-            | Ask::Ride(_) => {}
+            | Ask::Ride(_)
+            | Ask::Slides
+            | Ask::Slide(_) => {}
         }
     }
 }

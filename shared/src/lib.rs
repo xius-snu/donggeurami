@@ -10798,7 +10798,32 @@ pub enum Ask {
     /// game of Bridge Wars those count only as blows of a swing told, and
     /// swings no oftener than seven a second ([`swing`]).
     Swing { spot: Spot, seen: f64 },
+    /// Tell me who in my channel of the town rides one of its water slides
+    /// ([`Tell::Sliding`]), now and whenever that changes. Said once, on
+    /// coming online, by an app that knows the slides (since 2026-12-16,
+    /// the game's `slide`, on Hajun's second town). Last but one, with no
+    /// new protocol, as [`Ask::Resting`] was: an app from before never
+    /// says it, and is never told.
+    Slides,
+    /// I am riding the town's water slide numbered this, from the one off
+    /// the lowest platform up, or am off it again (`None`): for everyone
+    /// else in my channel to see me lying in it, where my body is. Since
+    /// 2026-12-16, as [`Ask::Slides`] is.
+    Slide(Option<u8>),
 }
+
+/// Someone in a channel of the town who rides one of its water slides, as
+/// [`Tell::Sliding`] has them: who, by their [`Member::id`], and which,
+/// numbered from the one off the lowest platform up (since 2026-12-16).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Slider {
+    pub who: u64,
+    pub slide: u8,
+}
+
+/// How many water slides the town may have, at most: a slide numbered
+/// higher is nobody's ([`Ask::Slide`]).
+pub const MOST_SLIDES: u8 = 8;
 
 /// Someone in a channel of the town who rides in a car someone else
 /// drives, as [`Tell::Passengers`] has them: who, and with whom, each by
@@ -11071,6 +11096,12 @@ pub enum Tell {
     /// the top of your screen. What is on your buttons comes as everyone's
     /// kit does ([`Kits`]).
     Lucky { got: Utility },
+    /// Everyone in your channel of the town who rides one of its water
+    /// slides, you among them, and which ([`Slider`]): all of them, as you
+    /// come into the channel and whenever any of it changes. Only to an
+    /// app that asked ([`Ask::Slides`]). Last, since 2026-12-16, with no
+    /// new protocol.
+    Sliding(Vec<Slider>),
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -15157,6 +15188,28 @@ mod tests {
         // A whole channel of sixteen resting is a few bytes each.
         let all: Vec<Posed> = (0..16).map(|n| Posed { who: u64::MAX - n, pose: Pose::Lounge }).collect();
         assert!(postcard::to_allocvec(&Tell::Resting(all)).unwrap().len() < 200);
+    }
+
+    #[test]
+    fn who_slides_goes_over_the_wire_after_everything_an_app_from_before_knows() {
+        // Appended after the swing, the last of what a device asks, and the
+        // Lucky Box's, the last of what it is told (since 2026-12-16): a
+        // variant's number is all postcard writes of which it is, so
+        // nothing an app from before sends or is sent reads as anything
+        // else, and an app from before is never told it.
+        let swing = postcard::to_allocvec(&Ask::Swing { spot: Spot::default(), seen: 0.0 }).unwrap()[0];
+        assert_eq!(postcard::to_allocvec(&Ask::Slides).unwrap(), [swing + 1]);
+        assert_eq!(postcard::to_allocvec(&Ask::Slide(Some(2))).unwrap(), [swing + 2, 1, 2]);
+        assert_eq!(postcard::to_allocvec(&Ask::Slide(None)).unwrap(), [swing + 2, 0]);
+        let lucky = postcard::to_allocvec(&Tell::Lucky { got: Utility::Fireball }).unwrap()[0];
+        let sliding = Tell::Sliding(vec![Slider { who: 7, slide: 0 }, Slider { who: u64::MAX, slide: 2 }]);
+        let bytes = postcard::to_allocvec(&sliding).unwrap();
+        assert_eq!(bytes[0], lucky + 1, "after the Lucky Box's, the last an app from before is told");
+        let Tell::Sliding(back) = postcard::from_bytes(&bytes).unwrap() else {
+            panic!("who slides came back as something else");
+        };
+        assert_eq!(back, [Slider { who: 7, slide: 0 }, Slider { who: u64::MAX, slide: 2 }]);
+        assert!(MOST_SLIDES >= 3);
     }
 
     #[test]

@@ -880,8 +880,10 @@ fn hear(
             | Tell::Grip(_)
             // A laser or a sentry has shot a unit (`arena::units`).
             | Tell::UnitShot { .. }
-            // Who rides in whose car (`passenger`).
+            // Who rides in whose car (`passenger`), and who rides the water
+            // slides (`slide`).
             | Tell::Passengers(_)
+            | Tell::Sliding(_)
             // What came of asking for your sign to say something
             // (`land::sign`).
             | Tell::Land(_)

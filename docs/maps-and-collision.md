@@ -7,6 +7,35 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The town is Hajun's second, `roundtownmapv2.glb` (2026-12-16)
+
+Hajun: "use the new roundtownmapv2 as the default lobby map". His
+`roundtownmapv2.glb`, saved from `roundtownmapv2.blend` (both his, both in
+the repository since), is the town as `roundtownmap.glb` has it but for
+the pond: the fountain gone, and three water slides with their platforms
+and pads in its place (`docs/town.md`, at the top).
+
+- **One switch** (`island::TOWN_V2`, on): `island::TOWN_MODEL` is the file
+  the town and Blend In load (`island::model`), and what reads the town's
+  model outside it does too (`roads::round_town`, the buses' way off the
+  road's paint; `blend_in_bake`). Off, it is the old town again.
+- **Compared with the old one** before the switch, by each material's
+  triangles, the parts' names and the plots' middles (a script of mine,
+  outside the repository): the same but for the pond's parts. The game's
+  tests that read the town off its model pass against it, `land`'s of the
+  plots' middles (`roundtown_net::land::HOMES`) and the roads' among
+  them.
+- **Blend In's crowd's grid baked again** from it (`RT_BAKE_NAV=1 cargo
+  test --lib the_grid_built_in_is_the_town_s_as_it_is`): 83 squares in
+  the pond differ, and the server is deployed with it.
+- **The slides' troughs are land** as any part is: walked on, bumped
+  into, a floor to stand in; the ride itself goes by the slide's own
+  reading of them (`slide`), not by the land. The platforms' and the
+  pads' tops face up, and a body stands on them.
+- **The old town** stays in the repository, out of the APK
+  (`mobile/android/app/assets-left-out.txt`); the iPhone's build takes all
+  of `assets/`, both.
+
 ## Lava is a material: drawn, and nothing to stand on (2026-12-15)
 
 Hajun's third map of Bridge Wars, `pvptownmap3.glb`, has a crater of

@@ -7,6 +7,122 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Hajun's second town, and its water slides ridden (2026-12-16)
+
+Hajun, that evening, as APK 102 was being shipped: "use the new
+roundtownmapv2 as the default lobby map and rebuild apk and push to git";
+and then: "oh also try to make the waterslides actually work with minimal
+compute resource grabbing water effect. look at how waterpark simulator
+game does it. so u press a proximity button when ur near the start of the
+waterslide, and then ur character is like a ragdoll physics and it goes
+down the water slide, until it reaches the bottom, and then u can control
+ur character agian."
+
+**The town is `roundtownmapv2.glb`** (`island::TOWN_V2`, on;
+`island::TOWN_MODEL`, which the town, Blend In, the roads' reading of the
+paint and Blend In's bake all load): Hajun's own, saved from his
+`roundtownmapv2.blend`, the same town as `roundtownmap.glb` but for its
+pond, where the fountain stood: three water slides, each an open trough
+off a round platform (`waterslideplatform`, 8 m across) 11, 21 and 31 m
+up, and round pads of the platforms' material to jump up by, nineteen to
+each, 1.40 m one over the next, the step from a platform onto the next pad
+1.65 m (a jump rises 1.64 m, and a body coming down is held up by a floor
+up to half a metre over its feet: climbable, by the movement code's
+reading, never climbed here). **The fountain is gone with it**: its code
+finds no fountain in the model (`fountain::find_fountain`, by its parts'
+names) and draws and throws nothing, kept, and back with the switch. Blend
+In's crowd's grid is baked again from it (`shared/src/town.nav`: 83 squares
+in the pond changed); the old town stays in the repository, left out of
+the APK (`assets-left-out.txt`).
+
+**The slides** (`src/slide.rs`; all of it mine but his words above):
+
+- **Read off the model** as the town spawns, nothing kept by hand: each
+  trough (a material called `waterslide` and something after it) followed
+  down from its platform's rim a quarter of a metre at a time along the
+  middle between its walls (where the floor rises 0.3 m over its lowest),
+  to where a wall goes missing or the floor rises; numbered from the
+  lowest platform up. The yellow off the 11 m platform is 61 m long, the
+  red off the 21 m one 136 m, and the blue and green off the 31 m one
+  (its material `waterslide_red`; its trough sunk a metre, its walls'
+  tops level with its platform) 113 m; each ends in the pond, about 20 m
+  from its middle.
+- **The ride is worked out once, the same on every device** (`Slide`):
+  how fast at each point as a body sliding down a wet slope (pulled by
+  gravity, 5% of the pull lost to friction, 0.6% of its speed's square a
+  metre to drag, set off at 2.5 m/s, never slower than 1.5 nor faster than
+  16); how far up the outer wall each curve carries the rider at that
+  speed, as a ball in a round trough of 0.8 m would be; and lying on the
+  trough's own floor there, how they are tipped. 9.1, 16.6 and 11.1 s
+  down, leaving the end at 10.4, 11.7 and 15.7 m/s. Each frame a rider is
+  where the ride says at that time: no physics is run.
+- **The proximity button is a bubble** (`bubble::Says::Slide`, a thing
+  in the world, as every bubble since 2026-11-22: someone on their back
+  going down a slide, an arm up, and a splash), 1.5 m over the platform at
+  the chute's mouth, while you stand on its platform within 2.5 m of the
+  mouth (kept to 3.2 m), on your feet, out of your car, out of edit mode
+  and with nothing else up; a tap, or E on desktop.
+- **Then you ride**: on your back at the mouth, feet first, your stick and
+  jump deaf (`Frozen`) and nothing else moving you (`Carried`), the camera
+  coming round behind you as it does behind your car (`ride_the_car`).
+  **"Like a ragdoll", cheaply**: the body laid along the chute about its
+  middle, 0.2 m off the floor, tipped down the slope and up the wall in
+  the curves; its arms out and up, its legs a little apart, its knees a
+  little bent, each limb on a spring of its own, swung out by the curve
+  (0.35 radians a g) and up as the slope steepens, and fluttering a
+  little.
+- **At the bottom** you are shot out of the end at the speed you came
+  down at, as a knock carries a body (`Shove`), into the pond, and as you
+  come down (or after three seconds whatever happens) you get up and are
+  yours again.
+- **The water** (`fountain::FlowingWater::chute`, a bluer look of the
+  fountain's): one sheet down each trough, 4 cm over its floor, as wide as
+  the trough short of its walls (at most 1.24 m), five points across and
+  a row every half metre, fading in over its first metre and out over its
+  last 1.5; four white streaks running down it at 4 m/s, moved by the
+  frame's time in the shader alone. Nothing of it is worked out or sent
+  from frame to frame: three draws, 968, 2,168 and 1,800 triangles. This
+  is how most games' slides are watered; how Waterpark Simulator's are
+  done in particular I found nothing written about.
+  **Where Hajun's pieces of a trough overlap** one floor lies about 0.2 m
+  over the other, hidden under it, and the first sheet laid on the lowest
+  floor had the seen one poking through it, a yellow patch in a picture:
+  the water and the rider lie on the floor as it is seen, the highest
+  within 0.3 m of the lowest (`Floors::seen`). Measured by a probe test
+  (taken out), the yellow and the blue and green have the floor nowhere
+  over the water by more than a centimetre; on two of the red's curves its
+  wall is over the water's very edge by up to 0.1 m.
+- **Online, everyone in your channel sees you lying in it** (`Ask::Slides`
+  said once by an app that knows the slides, `Ask::Slide(Option<u8>)` as
+  you get on and off, `Tell::Sliding(Vec<Slider>)` to every app that
+  asked; variants at the ends, protocol 40 still: `docs/online.md`). Where
+  you are goes as anyone's does; their app lays your body down at the
+  point of the slide nearest it. An app from before APK 103 neither says
+  nor is told it, and has the old town, its fountain and no slides: there
+  a rider is someone standing who glides down through the air over the
+  pond.
+- **No sound**: there is no water's sound among Hajun's files.
+
+**Checked**: the game's unit tests (six of the slides': the three read
+off the model, their lengths, times, ends and speeds; the ride from mark to
+mark; the water on each floor; lying back; the limbs swung; the bubble
+where it is offered); hidden on the desktop, offline, by day and by night:
+on each platform the bubble over the mouth (looked at enlarged), the tap,
+the whole ride down (the body on its back in the trough, up the wall in
+the curves, the water's streaks running), the shot into the pond, landing
+0.18 to 0.26 s after leaving the end, and a second later nothing holding
+you; and two copies against a server on this PC: as one rode the yellow,
+the other was told so at once and had its body lying in it, the point it
+was laid at going on down the slide (marks 5 to 219), and standing again
+as it got off. **Not checked**: a phone; the pads climbed; how a rider
+looks on another device (it was logged, not pictured); the rider's limbs
+on a body of the girl's model.
+
+Mine: everything but his words: the bubble and its picture, feet first on
+the back, the ride's numbers, how far up the wall a curve throws, the
+camera behind, the water's look and how wide it is, no splash, the old
+town left out of the APK.
+
 ## Two sit on Hajun's bench (2026-12-12)
 
 Hajun, with the bench and planter put in the shop (`docs/bag.md`, at the

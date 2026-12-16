@@ -93,6 +93,7 @@ mod sky;
 mod sound;
 mod resident;
 mod rest;
+mod slide;
 mod tags;
 mod talk;
 mod trail;
@@ -1511,7 +1512,8 @@ fn turn_round(off: f32, strength: f32) -> f32 {
 /// still as long (`read_mouse_look`).
 ///
 /// In the car you drive (since 2026-11-29) it rides the car round instead,
-/// on a phone and on desktop alike ([`ride_the_car`]).
+/// on a phone and on desktop alike ([`ride_the_car`]); and so down a water
+/// slide, behind you the way it goes (since 2026-12-16, `slide`).
 #[allow(clippy::too_many_arguments)]
 fn assist_camera(
     time: Res<Time>,
@@ -1519,12 +1521,12 @@ fn assist_camera(
     dialog: Res<hud::DialogUp>,
     cars: Query<(&car::Driven, &car::Hull)>,
     driving: Res<drive::Driving>,
-    me: Query<(&Transform, &Riding), With<Player>>,
+    me: Query<(&Transform, &Riding, Option<&slide::Ride>), With<Player>>,
     mut assist: ResMut<CameraAssist>,
     mut orbit: ResMut<OrbitCamera>,
 ) {
     let dt = time.delta_secs();
-    let Ok((body, riding)) = me.single() else {
+    let Ok((body, riding, sliding)) = me.single() else {
         return;
     };
     let bus = riding.0.and_then(|car| cars.get(car).ok());
@@ -1535,8 +1537,10 @@ fn assist_camera(
     let riding = !dialog.0 && bus.is_some();
     assist.aboard = if riding { assist.aboard + dt } else { 0.0 };
 
-    // Behind the car you drive, it rides the car round.
-    match driving.ahead().filter(|_| orbit.behind_car) {
+    // Behind the car you drive, it rides the car round; and down a water
+    // slide, round behind you the way it goes (`slide`, since 2026-12-16).
+    let ahead = driving.ahead().filter(|_| orbit.behind_car);
+    match ahead.or_else(|| sliding.filter(|_| !orbit.overhead).map(|ride| ride.ahead)) {
         Some(ahead) => {
             ride_the_car(&mut assist, &mut orbit, ahead, dt);
             return;
@@ -1773,6 +1777,7 @@ pub fn main() {
     // Sitting and lying down on what stands on the town's plots; what there
     // works, is switched and is run; and what keeps things, opened.
     rest::plugin(&mut app);
+    slide::plugin(&mut app);
     passenger::plugin(&mut app);
     working::plugin(&mut app);
     storage::plugin(&mut app);
@@ -4210,6 +4215,7 @@ pub(crate) fn animate_walk(
         Option<&Landing>,
         Option<&Squashed>,
         Option<&rest::Resting>,
+        Option<&slide::Lying>,
     )>,
     mut bones: Query<(&WalkBone, &mut Transform)>,
     mut commands: Commands,
@@ -4236,7 +4242,7 @@ pub(crate) fn animate_walk(
     // (Your own steps are heard as your legs come to their furthest, by the
     // stride as it is now: `sound::effects::hear_your_steps`, after this.)
     for (bone, mut transform) in &mut bones {
-        let Ok((_, walk, punch, carrying, drinking, wears, landing, squashed, resting)) = walks.get(bone.owner) else {
+        let Ok((_, walk, punch, carrying, drinking, wears, landing, squashed, resting, sliding)) = walks.get(bone.owner) else {
             continue;
         };
         // Flat on the road where a bus ran it over, every limb is spread
@@ -4256,6 +4262,15 @@ pub(crate) fn animate_walk(
         // landing's (`intro`).
         if let Some(landing) = landing {
             let rotation = bone.turned(landing_offset(bone.kind, bone.stance, landing));
+            if transform.rotation != rotation {
+                transform.rotation = rotation;
+            }
+            continue;
+        }
+        // On their back down a water slide, every limb is loose, swung by
+        // the ride, as far as they are into lying (`slide`).
+        if let Some(sliding) = sliding {
+            let rotation = bone.turned(slide::limb(bone.kind, bone.stance, sliding));
             if transform.rotation != rotation {
                 transform.rotation = rotation;
             }

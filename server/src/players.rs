@@ -48,7 +48,8 @@ use bevy_replicon_renet::netcode::NetcodeServerTransport;
 use roundtown_net::rank::{self, Worn};
 use roundtown_net::search::Search;
 use roundtown_net::{
-    Ask, Driver, Member, Minigame, Moved, Passenger, Posed, Pose, Refusal, Seated, Spot, Tell, Venue, arrival_of_a_person, bag, cars, land,
+    Ask, Driver, MOST_SLIDES, Member, Minigame, Moved, Passenger, Posed, Pose, Refusal, Seated, Slider, Spot, Tell, Venue,
+    arrival_of_a_person, bag, cars, land,
     profile,
 };
 use sha2::{Digest, Sha256};
@@ -156,6 +157,12 @@ pub(crate) struct Watching;
 #[derive(Component)]
 pub(crate) struct Posing;
 
+/// A device that has asked to be told who in its channel of the town rides
+/// one of its water slides ([`Ask::Slides`], since 2026-12-16): one whose
+/// app knows the slides.
+#[derive(Component)]
+pub(crate) struct SeesSlides;
+
 /// A device that has asked to be told which car each of those in its
 /// channel of the town who are in theirs is in ([`Ask::Cars`], since
 /// 2026-11-25): one whose app knows the cars there are.
@@ -253,6 +260,10 @@ pub(crate) struct Body {
     /// ([`Ask::Rest`], since 2026-11-22): for the rest of its channel to
     /// see it so.
     pub pose: Option<Pose>,
+    /// Riding the town's water slide numbered so, as its device last said
+    /// ([`Ask::Slide`], since 2026-12-16): for the rest of its channel to
+    /// see it lying in it.
+    pub slide: Option<u8>,
     /// Seated in this game, the one numbered so, while it is still standing
     /// in the town, the game waiting for people (since 2026-11-30,
     /// `roundtown_net::search`): busy, and not free to go into another.
@@ -299,6 +310,7 @@ impl Body {
             driving: false,
             car: None,
             pose: None,
+            slide: None,
             searching: None,
             wears: Worn::Newcomer,
             rides: None,
@@ -321,6 +333,7 @@ impl Body {
             driving: false,
             car: None,
             pose: None,
+            slide: None,
             searching: None,
             wears: Worn::Newcomer,
             rides: None,
@@ -886,6 +899,34 @@ fn hear(
             (Ask::Searching, _) => {
                 commands.entity(client).insert(SeesSearch);
             }
+            // An app that draws who rides the water slides: told from here
+            // on ([`tell_channels`]), and at once if it is in a channel
+            // already (since 2026-12-16).
+            (Ask::Slides, plays) => {
+                commands.entity(client).insert(SeesSlides);
+                if let Some(&Plays(body)) = plays
+                    && let Ok((body_of, ..)) = bodies.get(body)
+                    && let Room::Town(channel) = body_of.room
+                {
+                    towns.stir(channel);
+                }
+            }
+            // On a water slide, or off it: in the town alone, which has
+            // them, and one of as many as there may be; the rest of its
+            // channel is told. Where it is is where its body is, which its
+            // moves say as they always did.
+            (Ask::Slide(slide), Some(&Plays(body))) => {
+                let Ok((mut body_of, ..)) = bodies.get_mut(body) else {
+                    continue;
+                };
+                let slide = slide.filter(|&slide| slide < MOST_SLIDES);
+                if let Room::Town(channel) = body_of.room
+                    && body_of.slide != slide
+                {
+                    body_of.slide = slide;
+                    towns.stir(channel);
+                }
+            }
             // Which car it is in, or is getting into: a car there is, and
             // the rest of its channel is told if it is in it now. Whether
             // it owns it is asked as it gets in ([`Ask::Drive`]).
@@ -918,7 +959,8 @@ fn hear(
 /// 2026-11-23: all 48, those away in a game and those nobody here has
 /// among them, by the name each account goes by). And each that asked that
 /// too ([`Posing`]), who in it sits or lies on something
-/// ([`Tell::Resting`], [`resting_in`]); and each that asked that
+/// ([`Tell::Resting`], [`resting_in`]), and who rides its water slides
+/// ([`SeesSlides`], [`Tell::Sliding`], [`sliding_in`]); and each that asked that
 /// ([`Garaging`], since 2026-11-25), which car each driver is in
 /// ([`Tell::Cars`], [`cars_in`]). And each that said what its own player
 /// wears (`rank::Ask::Wear`, since 2026-12-03), the title everyone in it
@@ -931,6 +973,7 @@ pub(crate) fn tell_channels(
     accounts: Query<&Account>,
     watching: Query<(), With<Watching>>,
     posing: Query<(), With<Posing>>,
+    sees_slides: Query<(), With<SeesSlides>>,
     garaging: Query<(), With<Garaging>>,
     carpooling: Query<(), With<Carpooling>>,
     ranks: Res<Ranks>,
@@ -945,6 +988,7 @@ pub(crate) fn tell_channels(
         let seated = towns.seated(channel);
         let (everyone, devices) = channel_of(&seated, |body| bodies.get(body).ok());
         let resting = resting_in(&seated, |body| bodies.get(body).ok());
+        let sliding = sliding_in(&seated, |body| bodies.get(body).ok());
         let cars = cars_in(&seated, |body| bodies.get(body).ok());
         let riding = passengers_in(&seated, |body| bodies.get(body).ok());
         let named = |body: Entity| accounts.get(body).ok().map(|account| (account.0.name.clone(), account.0.look.clone()));
@@ -958,6 +1002,9 @@ pub(crate) fn tell_channels(
             }
             if posing.contains(device) {
                 tell(&mut tells, device, Tell::Resting(resting.clone()));
+            }
+            if sees_slides.contains(device) {
+                tell(&mut tells, device, Tell::Sliding(sliding.clone()));
             }
             if garaging.contains(device) {
                 tell(&mut tells, device, Tell::Cars(cars.clone()));
@@ -1070,6 +1117,17 @@ fn resting_in<'a>(seated: &[(u8, Entity)], known: impl Fn(Entity) -> Option<(&'a
         .collect()
 }
 
+/// Everyone seated in a channel who rides a water slide, and which, as they
+/// are told of ([`Slider`]), given each taken seat and the body in it and
+/// what is known of a body. Nobody, most of the time.
+fn sliding_in<'a>(seated: &[(u8, Entity)], known: impl Fn(Entity) -> Option<(&'a Body, &'a Member)>) -> Vec<Slider> {
+    seated
+        .iter()
+        .filter_map(|&(_, body)| known(body))
+        .filter_map(|(body, member)| Some(Slider { who: member.id, slide: body.slide? }))
+        .collect()
+}
+
 /// Everyone seated in a channel, as they are told of ([`Seated`]), and the
 /// devices playing them, given each taken seat and the body in it and what
 /// is known of a body. A body that is gone is left out.
@@ -1139,11 +1197,13 @@ pub(crate) fn place(
         // Out of its own car, which is the town's alone and which its
         // device gets out of as it is sent to any other island; from one
         // channel of the town to another it stays in it. And up from
-        // whatever it sat or lay on, which stayed where it was.
+        // whatever it sat or lay on, which stayed where it was; and off a
+        // water slide, which its device gets off as it leaves the town.
         if !matches!(room, Room::Town(_)) {
             body.driving = false;
         }
         body.pose = None;
+        body.slide = None;
         commands.entity(entity).insert(InRoom(room));
         if let Some(client) = body.client {
             commands.entity(client).insert(ClientRoom(room));
@@ -2417,6 +2477,64 @@ mod tests {
         assert!(rides_near(&at(0.0), &at(cars::RIDE_SLACK - 1.0)));
         assert!(!rides_near(&at(0.0), &at(cars::RIDE_SLACK + 1.0)));
         assert!(rides_near(&at(0.0).aboard(Some(0)), &at(500.0)));
+    }
+
+    /// Since 2026-12-16 (the game's `slide`): whoever rides a water slide is
+    /// told of to the devices of their channel that asked, and nobody else.
+    #[test]
+    fn whoever_rides_a_water_slide_is_told_of_to_the_channel_s_devices_that_asked() {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = town();
+        let (rider, riding) = seated(&mut world, 1, None);
+        let (_, sees) = seated(&mut world, 2, None);
+        let (_, old) = seated(&mut world, 3, None);
+        // Two whose apps draw it, and one from before, which is never told.
+        for device in [riding, sees] {
+            world.entity_mut(device).insert(SeesSlides);
+        }
+        let told = |world: &mut World, device: Entity| {
+            let mut all = world.resource_mut::<Messages<ToClients<Tell>>>();
+            all.drain()
+                .filter(|told| matches!(told.targets, SendTargets::Single(ClientId::Client(to)) if to == device))
+                .filter_map(|told| match told.message {
+                    Tell::Sliding(sliding) => Some(sliding),
+                    _ => None,
+                })
+                .last()
+        };
+        // Nobody rides: the channel is told so as it is told of itself, the
+        // app from before nothing.
+        world.run_system_once(tell_channels).unwrap();
+        assert_eq!(told(&mut world, sees), Some(Vec::new()));
+        world.run_system_once(tell_channels).unwrap();
+        assert_eq!(told(&mut world, old), None);
+        // On the third, and the channel is told; then nothing while nothing
+        // changes.
+        world.get_mut::<Body>(rider).unwrap().slide = Some(2);
+        world.resource_mut::<Towns>().stir(0);
+        world.run_system_once(tell_channels).unwrap();
+        let who = world.get::<Member>(rider).unwrap().id;
+        {
+            let mut all = world.resource_mut::<Messages<ToClients<Tell>>>();
+            let heard: Vec<(Entity, Vec<Slider>)> = all
+                .drain()
+                .filter_map(|told| match (told.targets, told.message) {
+                    (SendTargets::Single(ClientId::Client(to)), Tell::Sliding(sliding)) => Some((to, sliding)),
+                    _ => None,
+                })
+                .collect();
+            let sliding = vec![Slider { who, slide: 2 }];
+            assert_eq!(heard, [(riding, sliding.clone()), (sees, sliding)]);
+        }
+        world.run_system_once(tell_channels).unwrap();
+        assert_eq!(told(&mut world, sees), None);
+        // Off it again, and the channel is told nobody rides.
+        world.get_mut::<Body>(rider).unwrap().slide = None;
+        world.resource_mut::<Towns>().stir(0);
+        world.run_system_once(tell_channels).unwrap();
+        assert_eq!(told(&mut world, sees), Some(Vec::new()));
+        // Someone the server puts anywhere is on their feet, on no slide.
+        assert_eq!(Body::person(rider, Who(7), Room::Town(0), 0, Some(0), 0, 0.0).slide, None);
     }
 
     #[test]

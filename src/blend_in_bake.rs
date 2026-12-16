@@ -87,7 +87,7 @@ fn map(parts: &[glb::Part]) -> Map {
 
 /// The grid of the town as the game's own file has it now.
 fn bake() -> Grid {
-    bake_parts(&glb::read("roundtownmap.glb"))
+    bake_parts(&glb::read(crate::island::TOWN_MODEL))
 }
 
 /// The grid of the town made of `parts`.
@@ -232,8 +232,9 @@ fn the_grid_built_in_is_the_town_s_as_it_is() {
     }
     assert!(
         *blend_in::grid() == fresh,
-        "roundtownmap.glb is not the town shared/src/town.nav was baked from: bake it again with \
-         `RT_BAKE_NAV=1 cargo test --lib blend_in_bake`, build, and deploy the server with it"
+        "{} is not the town shared/src/town.nav was baked from: bake it again with \
+         `RT_BAKE_NAV=1 cargo test --lib blend_in_bake`, build, and deploy the server with it",
+        crate::island::TOWN_MODEL
     );
 }
 
@@ -339,7 +340,7 @@ fn nothing_past_the_ring_changes_the_grid() {
     // 0.27 m, from 76 m out, and whatever else may come out there, a box
     // as tall as a house a tenth of a metre past the ring's edge, which the
     // squares at the edge looked into before the check of 2026-11-18.
-    let mut parts = glb::read("roundtownmap.glb");
+    let mut parts = glb::read(crate::island::TOWN_MODEL);
     let mut extra: Vec<[Vec3; 3]> = Vec::new();
     for at in [
         Vec2::new(-25.0, 90.0),
@@ -394,7 +395,7 @@ fn another_export_of_the_town_bakes_the_same_grid() {
         .map(|(column, row)| ours.centre_of(column, row))
         .filter(|&at| (ours.clear(at), ours.height(at)) != (theirs.clear(at), theirs.height(at)))
         .count();
-    println!("{other}: {differ} squares differ from the grid of assets/roundtownmap.glb");
+    println!("{other}: {differ} squares differ from the grid of assets/{}", crate::island::TOWN_MODEL);
     assert!(theirs == ours, "{other} bakes another grid: {differ} squares differ");
 }
 
@@ -502,7 +503,7 @@ fn the_crowd_walks_as_the_town_s_own_ais_do_a_little_less_regularly() {
 
     // As many of the town's own AIs, by their own mind (`ai`), spread as
     // the crowd is, on the town's own shape.
-    let parts = glb::read("roundtownmap.glb");
+    let parts = glb::read(crate::island::TOWN_MODEL);
     let corners: Vec<[Vec3; 3]> = parts
         .iter()
         .filter(|part| !part.skinned && !part.material.as_deref().is_some_and(|material| is_material(material, WATER_MATERIAL)))

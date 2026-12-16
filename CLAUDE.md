@@ -375,7 +375,7 @@ heading in one of these:
 | a map's model, collision | `docs/maps-and-collision.md` | "The islands are Blender models" |
 | the town's 48 plots, whose each is and what fills the rest (`land`, `roundtown_net::land`, `premade`, `server/src/rooms.rs`), the signs | `docs/land.md` | |
 | the bag: what you own, the shop, gems, buildings put down on your plot, a list flicked, edit mode and paint (`bag`, `build::stand`, `build::paint`, `customize`, `flick`, `server/src/bag.rs`) | `docs/bag.md` | |
-| fountain, music, town houses, town objects and their editor, the plots' residents (`resident`), talking, the bubble in the world (`bubble`), sitting and lying down (`rest`), what works and what keeps things (`working`, `storage`) | `docs/town.md` | "The fountain runs", "The town has music", "The town's houses", "The town is data", "The town holds 32 players", "You can talk to anyone" |
+| fountain, the water slides (`slide`), music, town houses, town objects and their editor, the plots' residents (`resident`), talking, the bubble in the world (`bubble`), sitting and lying down (`rest`), what works and what keeps things (`working`, `storage`) | `docs/town.md` | "The fountain runs", "The town has music", "The town's houses", "The town is data", "The town holds 32 players", "You can talk to anyone" |
 | the buses, the car you drive | `docs/vehicles.md` | "The town's buses", "The car you drive" |
 | the camera | `docs/camera.md` | "The camera stands where you zoomed it" |
 | House Builder, the shop's pieces, `assets/mybuilds/` | `docs/house-builder.md`, `homebuildersgameevent.md` | "House Builder", "Building your house" |
@@ -533,7 +533,8 @@ to try again.
   has its own material back the frame after. What is in the way is looked
   for again only as you or the camera move, and five times a second
   (`Looked`): every frame, it was a tenth of the world's thread.
-- The custom shaders are the fountain's water (`fountain.wgsl`), the
+- The custom shaders are the running water's (`fountain.wgsl`: the
+  fountain's, and since 2026-12-16 the water slides'), the
   sky's three (`src/sky/*.wgsl`) and the lava's (`lava.wgsl`), all built
   in. **In a shader, nothing is
   raised to a power that may be nothing or less, and nothing
@@ -712,7 +713,10 @@ to try again.
 ## Maps and models
 
 - Maps are Blender models (`assets/*.glb`, `island::Venue` names them):
-  `roundtownmap.glb` the town, `pvptownmap.glb`, `pvptownmap2.glb` and
+  `roundtownmapv2.glb` the town (since 2026-12-16, Hajun's second, its
+  pond's fountain three water slides, `island::TOWN_V2`;
+  `roundtownmap.glb` until then, kept, out of the APK), `pvptownmap.glb`,
+  `pvptownmap2.glb` and
   `pvptownmap3.glb` Bridge Wars' three (`Venue::Arena(ArenaMap)`),
   `lobbymap.glb`
   and `homemap.glb` House Builder's, `testhomemap.glb` home, `iceisland.glb`
@@ -1170,7 +1174,14 @@ to try again.
   3.5 m of its side since 2026-12-06 (2.5 until then); three
   passengers; the door or the jump button gets you out; the server says
   who rides, `Ask::Ride`, `Tell::Passengers` at the ends; online only),
-  and be thrown by the fountain's jet. **There
+  and **ride the three water slides in the pond** (since 2026-12-16,
+  Hajun's; `src/slide.rs`, `docs/town.md`; the fountain's jet threw you
+  until then, the fountain gone with his second town): a bubble at a
+  chute's mouth, then on your back down it, limbs loose, the camera
+  behind, shot into the pond and yours again as you land; the ride read
+  off the model and the same on every device, the water `fountain.wgsl`'s
+  streaks; everyone in your channel sees you lying in it (`Ask::Slide`,
+  `Tell::Sliding` at the ends, protocol 40 still). **There
   are 23 cars** (`drive::CARS`, since 2026-11-25): `car1.glb`, the
   `italia` of a pack made 1.25 times as big, and the pack's other 22 in
   `assets/cars/` at that size, each as fast as its rarity (`car.speed`,

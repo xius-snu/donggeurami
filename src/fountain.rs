@@ -661,6 +661,18 @@ impl FlowingWater {
         )
     }
 
+    /// Running down a water slide's trough (`slide`, since 2026-12-16;
+    /// mine): bluer than the fountain's and more solid, so that it reads
+    /// as water over the plastic's own colour, its streaks quick and
+    /// broad.
+    pub(crate) fn chute() -> Self {
+        Self::new(
+            Color::srgba(0.55, 0.86, 1.0, 0.42),
+            Color::srgba(1.0, 1.0, 1.0, 0.75),
+            [4.0, 1.4, 0.6, 0.0],
+        )
+    }
+
     /// `flow` as [`Look::flow`] has it.
     fn new(tint: Color, streak: Color, flow: [f32; 4]) -> Self {
         // As bright as [`WATER_GAIN`] makes it, and as solid as it says.
@@ -783,6 +795,46 @@ mod tests {
 
     fn close(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-3
+    }
+
+    /// `RENDERING.md`: a power of what may be nothing or less, and the
+    /// length-one of what may have no length, are no number at all on a
+    /// phone, and drawn black; and the frame's time comes round to nothing
+    /// every hour. Since 2026-12-16, when the water slides came to be drawn
+    /// by it (`slide`): until then it made a length of one of the way to
+    /// the eye, and moved its swells by the time in seconds.
+    #[test]
+    fn the_running_water_s_shader_keeps_to_what_a_phone_draws() {
+        let source = include_str!("fountain.wgsl");
+        let code: String = source.lines().filter(|line| !line.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
+        assert!(!code.contains("pow(") && !code.contains("normalize(") && !code.contains("inverseSqrt("));
+        // A root only of what is kept over nothing.
+        assert_eq!(code.matches("sqrt(").count(), 1);
+        assert!(code.contains("let lengths = sqrt(max(dot(to_eye, to_eye) * dot(facing, facing), 1e-12));"));
+        // The time taken once, as its share of the hour, and a swell
+        // passing a whole number of times in one.
+        assert_eq!(code.matches("globals.time").count(), 1);
+        assert!(code.contains("let hour = globals.time / AN_HOUR;") && code.contains("const AN_HOUR: f32 = 3600.0;"));
+        assert!(code.contains("let passing = fract(floor(speed / apart * AN_HOUR + 0.5) * hour);"));
+        // Divided only by what is never nothing: the swells' spacing, the
+        // hour, and the lengths kept over nothing above.
+        for divided in code.split(" / ").skip(1) {
+            let by = divided.split([';', ')', ',', ' ']).next().unwrap_or("");
+            assert!(["apart", "AN_HOUR", "lengths"].contains(&by), "/ {by}");
+        }
+        // Every look's swells apart, and its streaks wide: their spacing
+        // divided by, and `smoothstep` taken between nothing and the width.
+        for water in [FlowingWater::falls(), FlowingWater::foam(), FlowingWater::jet(), FlowingWater::chute()] {
+            assert!(water.look.flow.y > 0.1 && water.look.flow.z > 0.1, "{:?}", water.look.flow);
+            assert!(water.look.flow.x / water.look.flow.y * 3600.0 * 0.85 / 1.25 >= 1.0, "a swell passes at least once an hour");
+        }
+        // No word WGSL keeps for itself as a name (`sky::dome`'s test has
+        // the list).
+        for word in ["from", "filter", "target", "final", "pass", "smooth", "common", "active", "of", "where", "with", "mod", "set", "get", "type", "ref", "move", "static", "layout", "match", "new", "use", "self", "super", "this", "step", "next", "open", "out"] {
+            for kind in ["let", "var"] {
+                assert!(!code.contains(&format!("{kind} {word}:")) && !code.contains(&format!("{kind} {word} =")), "{word}");
+            }
+        }
     }
 
     #[test]
