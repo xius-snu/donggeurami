@@ -76,12 +76,14 @@ const SIZE: u32 = 256;
 /// Mars, the smaller islands' 77.1 and the teams' 76.6 (since Hajun's
 /// export of 2026-12-12, 67.1 and 66.6 until then, and 72 m drawn), and
 /// each picture has as much room round them as the town's had (mine); on
-/// the volcano (since later on 2026-12-14), the teams' islands' 104.4.
+/// the volcano (since later on 2026-12-14), the teams' islands' 104.4; on
+/// the atoll (since 2026-12-17), the teams' islands' 104.1 and the islets
+/// past the sandbars' 105.8, drawn as the volcano is.
 fn half(map: ArenaMap) -> f32 {
     match map {
         ArenaMap::Town => 145.0,
         ArenaMap::Mars => 82.0,
-        ArenaMap::Volcano => 112.0,
+        ArenaMap::Volcano | ArenaMap::Atoll => 112.0,
     }
 }
 /// How high over the ground a triangle may be and still be drawn as land,
@@ -106,11 +108,15 @@ const MARK: f32 = 5.5;
 /// inside its island with the island showing round it (Hajun, of a mark
 /// that covered the town's island in the void, 2026-12-11: "it seems
 /// like its floating in the air but there is an isalnd"). Mine: the
-/// islands are drawn as big as they are, and the marks smaller.
+/// islands are drawn as big as they are, and the marks smaller. On the
+/// atoll (since 2026-12-17), whose islands with an amethyst pad are 16 m
+/// across, 7 of its picture's 100, and its smaller islands 19, a mark
+/// of 4.5 (mine, as the volcano's).
 fn mark(map: ArenaMap) -> f32 {
     match map {
         ArenaMap::Town | ArenaMap::Mars => MARK,
         ArenaMap::Volcano => 3.5,
+        ArenaMap::Atoll => 4.5,
     }
 }
 /// How low a triangle may reach and still be drawn as land on `map`, in
@@ -124,11 +130,13 @@ fn mark(map: ArenaMap) -> f32 {
 /// From their tops alone they show as they are, the lava between them
 /// clear as the void is, which is what it is to whoever goes into it
 /// (the lava itself is no land and is not among what is drawn:
-/// `island::LAVA_MATERIAL`). The other two maps are drawn as they were,
-/// from everything low that faces up.
+/// `island::LAVA_MATERIAL`). The other maps are drawn as they were,
+/// from everything low that faces up: the atoll's islands (since
+/// 2026-12-17) are as wide at the foot as at the top, and drawn so they
+/// show as they are (looked at in a picture drawn as this draws them).
 fn land_from(map: ArenaMap) -> f32 {
     match map {
-        ArenaMap::Town | ArenaMap::Mars => f32::NEG_INFINITY,
+        ArenaMap::Town | ArenaMap::Mars | ArenaMap::Atoll => f32::NEG_INFINITY,
         ArenaMap::Volcano => -0.75,
     }
 }

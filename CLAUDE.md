@@ -754,13 +754,13 @@ to try again.
   `roundtownmapv2.glb` the town (since 2026-12-16, Hajun's second, its
   pond's fountain three water slides, `island::TOWN_V2`;
   `roundtownmap.glb` until then, kept, out of the APK), `pvptownmap.glb`,
-  `pvptownmap2.glb` and
-  `pvptownmap3.glb` Bridge Wars' three (`Venue::Arena(ArenaMap)`),
+  `pvptownmap2.glb`, `pvptownmap3.glb` and `pvptownmap4.glb` Bridge
+  Wars' four (`Venue::Arena(ArenaMap)`),
   `lobbymap.glb`
   and `homemap.glb` House Builder's, `testhomemap.glb` home, `iceisland.glb`
   Knock Off, `bridgeracemap.glb` Bridge Race, `laststandmap.glb` Last Stand
-  (these two, Mars and the volcano stood 0.25 m up as they load, to
-  Bridge Wars' heights: `island::lift`); Blend In is played on the town's
+  (these two, Mars, the volcano and the atoll stood 0.25 m up as they
+  load, to Bridge Wars' heights: `island::lift`); Blend In is played on the town's
   (`island::Scenery`).
   `src/island.rs`
   reads every triangle of each; nothing is kept by hand. All are loaded at
@@ -789,10 +789,10 @@ to try again.
   exported otherwise (the lone tube piece in the town's pond, APK 103;
   `docs/maps-and-collision.md`). A texture in a `.glb` needs Bevy's
   feature for its format (`jpeg` is on).
-- After a new export of any of Bridge Wars' three maps: its `Layout` in
+- After a new export of any of Bridge Wars' four maps: its `Layout` in
   `shared/` has to agree with it (tests read each map), the bots' maps
   have to be baked again (`RT_BAKE_NAV=1 cargo test --lib nav_bake`:
-  `arena.nav`, `mars.nav` and `volcano.nav`), and the server deployed. So too Bridge
+  `arena.nav`, `mars.nav`, `volcano.nav` and `atoll.nav`), and the server deployed. So too Bridge
   Race's (`race_bake`) and the town's, whose grid is Blend In's crowd's
   (`blend_in_bake`), and the middles of whose plots
   are written for the server (`roundtown_net::land::HOMES`; a test of
@@ -1360,6 +1360,24 @@ and the game is as that file has it. The rules both sides play by are
   `Plan::middle_by_chain`); zombies, a Knight, a Graveyard's zombies and
   an RC car do not cross lava. Hajun has been on it since (2026-12-15);
   not seen on a phone from here.
+- **Since 2026-12-17 the atoll is thrown with them, a third of the games
+  each with Mars and the volcano** (Hajun: "add pvptownmap4 as the new
+  bridgewars map ... so it needs tailored ai strategies for this map
+  specifically"; `RT_ARENA_MAP=atoll`, or `4`; "make it the available
+  map" taken as one of those thrown, mine): **the atoll** (his
+  `pvptownmap4.glb`, after his sketch `mapideas/Atoll@1x.png`;
+  `ArenaMap::Atoll`, `Layout::ATOLL`, said nowhere on the screen): the
+  teams' islands the volcano's, two sandbars off each (`Layout::bars`,
+  `Region::Bar`), a smaller island with its sapphire on each diagonal
+  between two teams' sandbars, an island with an amethyst pad in from
+  each, the middle an island with the fifth pad and the black stall,
+  four stepping stones a jump off it, and 72 islets about it all, each a
+  jump off what it lies by; no buses. The computer's players go out over
+  a sandbar to a smaller island first, most of them, bridge in to the
+  island with an amethyst pad, reach
+  the next team over the sandbar on the far side of a smaller island,
+  and rush that way (`Tactics::ATOLL`; `docs/bridge-wars.md`,
+  `docs/bridge-wars-map.md`). Not seen on a phone.
 - **Winning**: each island has its team's anchor. With it standing, the dead
   come back in 4 s; with it broken, they are out. Left alone 10 s it mends
   to whole over 5 s (`bridge_wars::Wards`, since later on 2026-11-30). The last team with anyone
@@ -1586,7 +1604,8 @@ and the game is as that file has it. The rules both sides play by are
   `docs/black-market/README.md` and the files beside it; **not seen on a
   phone, nobody has played it**): a third stand, black, near the middle
   of each map (on the island in the void; on Mars under the dome; on
-  the volcano on the island in the lava;
+  the volcano on the island in the lava; on the atoll on the island in
+  its middle;
   `Layout::black_market`), opened as the other two are, selling **all eight
   of its things in every game** (since 2026-12-15, Hajun's: "ok lets
   change it so every game all 8 items are sold."; `black::ALL_SOLD`,

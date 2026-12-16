@@ -13,6 +13,136 @@
 object was taken out of `pvptownmap.blend`, and every bridge is built by
 walking, "Games" above. What follows describes the bridges as they were.)
 
+**Hajun's fourth map, the atoll, is thrown with Mars and the volcano**
+(Hajun, 2026-12-17: "add pvptownmap4 as the new bridgewars map. i want
+everything setup and ready just like pvptownmap3, and pvptownmap2. so it
+needs tailored ai strategies for this map specifically, correct
+minimaps, generators, stalls, etc, so that its playable along with the
+other maps and make it the available map for the bridgewars game map
+seletion. build apk and push to git when complete."). His export of
+01:52:27 that night (`pvptownmap4.glb`, 2,586,196 bytes, sha256
+612d79f1...; the `.blend` saved 4 s before it, 859,118 bytes; both in
+git from this commit, his own as the other maps are), laid out as his
+sketch `mapideas/Atoll@1x.png` of 2026-12-15 is (out of git): 159
+objects, 72,552 triangles, 13 materials, no water and no lava, and one
+picture, the palms' (`Atlas_Pirate`, byte for byte the one in `pvptownmap.glb`,
+`bridgeracemap.glb` and `laststandmap.glb`, in git since 2026-11-18).
+Read part by part in the game's coordinates and stood 0.25 m up as it
+loads, as Mars and the volcano are (`island::lift`), so that every top
+is at 0.25 but two dozen islets' (below):
+
+- **A team's island on each axis**, the volcano's to the centimetre:
+  its middle 94.1 m out, 20 m across, red's at (-94.1, 0) and blue,
+  green and yellow a quarter turn on each; the anchor 6 m from its
+  middle toward the middle of the map, the pad 6 m the other way, the
+  red stand's outline and the blue's 5.3 m to either side.
+- **Two sandbars off each team's island**, 30 m by 14, their middles 88
+  m out and 22 to 23 degrees either side of its axis, red's at (-81.0,
+  34.3) and (-81.6, -33.0) (`Layout::bars`, `nav::Region::Bar`): 11.8
+  and 10.4 m of void from home.
+- **A smaller island with a sapphire pad on each diagonal**, 92 m out at
+  (±65, ±65), 19 to 20 m across, **between two teams' islands**: a
+  sandbar of each of the two reaches out to it, one 9.8 m of void from
+  it and the other 11.5. So each team has two smaller islands, each
+  shared with the team beside it, two bridges of 10 to 12 m away, and
+  none of its own.
+- **An island with an amethyst pad in from each smaller island**, 60 m
+  out on the diagonals at (±42.5, ±42.5), 16 m across, 14 m of void
+  from the smaller island, 21 from the nearest sandbar and 40 from the
+  middle (`Layout::stones`, `nav::Region::Stone`, the name Mars's
+  landings with a rock on them have in the code).
+- **The middle**, an island 23 m across, with the fifth amethyst pad in
+  its very middle, **the black stall** 4.4 m off it (its outline at
+  (3.1, -3.2)) and a palm; and **four stepping stones** 3.9 m across
+  off it on the axes, 15 m out, each 1.5 m of void from the middle (a
+  jump) and 67 m from the team's island out on its axis
+  (`Layout::halfway`, `nav::Region::Landing`): the way straight in is
+  67 m of bridge and a jump.
+- **72 islets**, 3.6 to 6 m across: three each side of every sandbar,
+  the bigger one of each three with a palm on it; four round the outer
+  side of every smaller island and two on the inner sides of every
+  island with an amethyst pad, those 24 with their tops 0.28 m lower
+  than the rest (a step). Each is 2.4 to 5 m off the land beside it and
+  2.8 to 4.1 m from the next, but the islets with a palm on the inner
+  side of a sandbar, 5.3 and 5.5 m off it, which are two jumps by the
+  islet beside them. None of them is on a way from one land to
+  another.
+- A glass waiting room 200 m over the map, as the others have. No roads
+  and no buses.
+
+**What the game makes of it** (all of these mine, he having said to put
+it in as the other two are, with the computer's players tuned to it):
+
+- **It is `ArenaMap::Atoll`**, after his sketch: a name for the code and
+  the test knob (`RT_ARENA_MAP=atoll`, or `4`), said nowhere on the
+  screen. **Each game is on one of three, a third each**, Mars, the
+  volcano and the atoll (`ArenaMap::thrown_among`; the town's still out,
+  `TOWN_THROWN` off). "make it the available map" I took as one of the
+  maps thrown, as the other two are: to have every game on it alone,
+  `thrown_among`'s list is one line. An app from before does not know
+  the map, so **`PROTOCOL_VERSION` is 41**, and APK 104 and older are
+  told to update.
+- **The sandbars are lands of their own** (`Region::Bar`, eight of them,
+  codes 40 to 47 in the baked map): a team's island and a smaller island
+  beside it are joined over the sandbar between them
+  (`bots::lands_between`), and a sandbar of a team's own counts as home
+  to its computer's players.
+- **The gaps between the middle and its stepping stones, and between an
+  islet and what it is beside, are jumps the map has of its own**
+  (`Layout::leaps`, 5 m at the most, as the volcano's; `Nav::hops`,
+  found as the map is baked: 107 of them, 4 from the middle to a
+  stepping stone and the rest onto the islets and back, none from one
+  land to another). An islet is somewhere to jump to and stand: the
+  baking seeds each, as nothing else reaches it
+  (`nav_bake::islets`).
+- **`Layout::ATOLL`** has every place read off the model, and the
+  game's tests read the model against it (the anchors, the pads, the
+  shops' outlines and their roofs, the black stall, the waiting room,
+  where everyone arrives, where the zombies rise; at the black stall
+  without its roof nobody was left on the counter in 264 scenes, as on
+  the volcano); and a test of its own,
+  `the_atoll_is_twenty_five_lands_round_a_void_with_its_islets_a_jump_off`,
+  the 25 lands' sizes, the 72 islets each stood on and a jump back, the
+  jumps, where the zombies rise, and the bridges the computer's players
+  lay over it, a team walking home to the middle's pad over them.
+  `atoll.nav` (22,053 bytes) is baked by `RT_BAKE_NAV=1 cargo test
+  --lib nav_bake`; the other three, baked again with it, came out byte
+  for byte as they were.
+- **The zombies of sudden death** rise on the middle 8 m out, round it
+  by turns clear of the pad and the stall (`ATOLL_ZOMBIE_RING`,
+  `ATOLL_ARC_SPOTS`), on the smaller islands 4 m from the pad, and on
+  the teams' islands, as ever.
+- **The minimap** draws 112 m each way, as the volcano's
+  (`minimap::half`: the outer islets reach 106 m out), its picture from
+  everything low that faces up, as the town's and Mars's, the islands
+  going straight down (`minimap::land_from`), and its marks 4.5 of the
+  picture's 100 (`minimap::mark`: the islands with an amethyst pad are
+  7 of it).
+- **The computer's players** play it by leanings of its own
+  (`bots::Tactics::ATOLL`, and the atoll's ways in `Squad::next_span`
+  and `scheme`): `docs/bridge-wars.md`, its entry of 2026-12-17.
+
+**Looked at**, hidden, in the desktop build with a scripted driver
+(taken out again): a game the computer played alone on it, offline,
+fifteen pictures from 1.5 s to 260 s into the fight, the view moving
+from player to player, four of them from 120 m and 250 m over the
+middle; and the minimap enlarged. Every island, sandbar and islet is
+drawn where the model has it, the palms on their islets, the stands,
+the pads and the anchors on the teams' islands as on the volcano, the
+stall on the middle; the minimap has every island, sandbar and islet,
+the teams' islands ringed in their colours and the pads marked; by 90 s
+the computer's players had bridged out over the sandbars to the smaller
+islands and in to the middle straight. Nothing in the run's log but the
+game's own lines. **The sand shines white where the sun is caught in
+it**, by his material (`sand`: metallic 0.4, roughness 0.18, as Mars's
+and the volcano's ground, whose dark colours show it less): his to
+change in Blender, should he not want it.
+
+**Not done, and his to say**: the computer's players have no plan of
+their own for the islets, each being walked as a piece of the land it
+lies by, and one knocked onto an islet jumps back; nothing on the screen
+names the map. **Not seen on a phone.**
+
 **Since 2026-12-16 the town's map is out of the throw, for now** (Hajun:
 "also for now, disable the pvptownmap from the bridgewars map list, only
 pvptownmap2 and 3 (mars & volcano maps)"): every game is on Mars or the

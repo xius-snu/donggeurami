@@ -43,6 +43,17 @@
 //! pillars round that ([`Region::Step`]) and three small islands in a row
 //! from each smaller island in to the ring ([`Region::Chain`]). The lava
 //! is no ground: it is the void there, and nearer.
+//!
+//! Since 2026-12-17 there is a fourth, the atoll (`atoll.nav`, Hajun's
+//! `pvptownmap4.glb`), of twenty-five lands: a team's island, a smaller
+//! island on each diagonal between two teams, two sandbars between each
+//! team's island and those beside it ([`Region::Bar`]), an island with an
+//! amethyst pad in from each smaller island ([`Region::Stone`], as Mars's
+//! landings with a rock on each lie between its smaller islands and its
+//! middle), the island in the middle ([`Region::Middle`], as Mars's is)
+//! and a stepping stone off it toward each team, a jump across
+//! ([`Region::Landing`], as the volcano's islands half way are). Its
+//! islets are each a piece of the land beside it, a jump off.
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -169,6 +180,14 @@ pub enum Region {
     /// from the next: a bridge of a few metres, four of them from the
     /// smaller island to the ring. Mine, the name.
     Chain(u8),
+    /// One of the atoll's eight sandbars (since 2026-12-17,
+    /// [`Layout::bars`]), between a team's island and a smaller island
+    /// beside it, by the team and then the side ([`Layout::bar_between`]):
+    /// 30 m long, 10.4 to 11.8 m of void from the one and 9.8 to 11.5 from
+    /// the other. The islets about it, each a jump off, are pieces of it.
+    /// Its middle is kept where a grid keeps a small island of the
+    /// volcano's rows ([`Region::slot`]): no map has both. Mine, the name.
+    Bar(u8),
 }
 
 impl Region {
@@ -256,12 +275,48 @@ impl Region {
         Region::Chain(11),
     ];
 
+    /// Every piece of land a body can walk about on, on the atoll: its
+    /// island in the middle is [`Region::Middle`], as Mars's is, with no
+    /// [`Region::Core`]; the stepping stone off it toward each team a
+    /// [`Region::Landing`], as the volcano's islands half way are; the
+    /// island with an amethyst pad in from each smaller island a
+    /// [`Region::Stone`], as Mars's landings with a rock on each are; and
+    /// its sandbars [`Region::Bar`]s.
+    pub const ATOLL_LANDS: [Region; 25] = [
+        Region::Team(0),
+        Region::Team(1),
+        Region::Team(2),
+        Region::Team(3),
+        Region::Sapphire(0),
+        Region::Sapphire(1),
+        Region::Sapphire(2),
+        Region::Sapphire(3),
+        Region::Middle,
+        Region::Landing(0),
+        Region::Landing(1),
+        Region::Landing(2),
+        Region::Landing(3),
+        Region::Stone(0),
+        Region::Stone(1),
+        Region::Stone(2),
+        Region::Stone(3),
+        Region::Bar(0),
+        Region::Bar(1),
+        Region::Bar(2),
+        Region::Bar(3),
+        Region::Bar(4),
+        Region::Bar(5),
+        Region::Bar(6),
+        Region::Bar(7),
+    ];
+
     /// Every piece of land on `map`.
     pub fn lands(map: ArenaMap) -> &'static [Region] {
         match map {
             ArenaMap::Town => &Self::LANDS,
             ArenaMap::Mars => &Self::MARS_LANDS,
             ArenaMap::Volcano => &Self::VOLCANO_LANDS,
+            ArenaMap::Atoll => &Self::ATOLL_LANDS,
         }
     }
 
@@ -270,8 +325,8 @@ impl Region {
     /// into the two bits of the lower half that nothing else uses
     /// ([`Grid::set`], [`region_of`]; since 2026-12-12, every number under
     /// 16 being taken); and [`Region::Step`]'s from 20 (since 2026-12-13),
-    /// eight of them since later on 2026-12-14, and [`Region::Chain`]'s
-    /// from 28.
+    /// eight of them since later on 2026-12-14, [`Region::Chain`]'s
+    /// from 28, and since 2026-12-17 [`Region::Bar`]'s from 40.
     pub fn code(self) -> u8 {
         match self {
             Region::Team(team) => 1 + team % 4,
@@ -283,6 +338,7 @@ impl Region {
             Region::Stone(island) => 16 + island % 4,
             Region::Step(island) => 20 + island % 8,
             Region::Chain(island) => 28 + island % 12,
+            Region::Bar(bar) => 40 + bar % 8,
         }
     }
 
@@ -291,7 +347,9 @@ impl Region {
     /// stones are, no map having both (since 2026-12-14; so that no grid
     /// needs room for more, and Mars's is as it was baked); the
     /// volcano's four further steps and its twelve small islands after
-    /// them (since later on 2026-12-14).
+    /// them (since later on 2026-12-14); and the atoll's sandbars where
+    /// the volcano's small islands are (since 2026-12-17), no map having
+    /// both.
     fn slot(self) -> Option<usize> {
         match self {
             Region::Team(team) => Some(usize::from(team) % 4),
@@ -302,6 +360,7 @@ impl Region {
             Region::Step(island) if island % 8 >= 4 => Some(14 + usize::from(island) % 8),
             Region::Stone(island) | Region::Step(island) => Some(14 + usize::from(island) % 4),
             Region::Chain(island) => Some(22 + usize::from(island) % 12),
+            Region::Bar(bar) => Some(22 + usize::from(bar) % 8),
             Region::Pocket => None,
         }
     }
@@ -317,6 +376,7 @@ impl Region {
             16..=19 => Some(Region::Stone(code - 16)),
             20..=27 => Some(Region::Step(code - 20)),
             28..=39 => Some(Region::Chain(code - 28)),
+            40..=47 => Some(Region::Bar(code - 40)),
             _ => None,
         }
     }
@@ -333,6 +393,7 @@ impl Region {
             Region::Stone(island) => layout.stones.get(usize::from(island) % 4).copied().unwrap_or(Vec2::ZERO),
             Region::Step(island) => layout.steps.get(usize::from(island) % 8).copied().unwrap_or(Vec2::ZERO),
             Region::Chain(island) => layout.chains.get(usize::from(island) % 12).copied().unwrap_or(Vec2::ZERO),
+            Region::Bar(bar) => layout.bars.get(usize::from(bar) % 8).copied().unwrap_or(Vec2::ZERO),
             Region::Middle | Region::Pocket | Region::Core => Vec2::ZERO,
         }
     }
@@ -417,15 +478,19 @@ static MARS: LazyLock<Arc<Grid>> = LazyLock::new(|| {
 static VOLCANO: LazyLock<Arc<Grid>> = LazyLock::new(|| {
     Arc::new(Grid::decode(include_bytes!("volcano.nav")).expect("volcano.nav is a baked grid: bake it again (RT_BAKE_NAV=1)"))
 });
+static ATOLL: LazyLock<Arc<Grid>> = LazyLock::new(|| {
+    Arc::new(Grid::decode(include_bytes!("atoll.nav")).expect("atoll.nav is a baked grid: bake it again (RT_BAKE_NAV=1)"))
+});
 
 impl Grid {
     /// The grid of `map`, as last baked: Hajun's `pvptownmap.glb`,
-    /// `pvptownmap2.glb` or `pvptownmap3.glb`.
+    /// `pvptownmap2.glb`, `pvptownmap3.glb` or `pvptownmap4.glb`.
     pub fn arena(map: ArenaMap) -> Arc<Grid> {
         match map {
             ArenaMap::Town => ARENA.clone(),
             ArenaMap::Mars => MARS.clone(),
             ArenaMap::Volcano => VOLCANO.clone(),
+            ArenaMap::Atoll => ATOLL.clone(),
         }
     }
 
@@ -509,6 +574,7 @@ impl Grid {
             ArenaMap::Town => 0,
             ArenaMap::Mars => 1,
             ArenaMap::Volcano => 2,
+            ArenaMap::Atoll => 3,
         });
         for land in self.lands {
             bytes.extend(land.x.to_le_bytes());
@@ -551,6 +617,7 @@ impl Grid {
                 0 => ArenaMap::Town,
                 1 => ArenaMap::Mars,
                 2 => ArenaMap::Volcano,
+                3 => ArenaMap::Atoll,
                 _ => return None,
             };
             (map, rest)

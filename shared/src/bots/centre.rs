@@ -100,9 +100,10 @@ const RING_WAIT: (f32, f32) = (18.0, 60.0);
 /// anchor's laser among them; with it, as much as before.)
 pub(super) const SAPPHIRE_KEEPS_UP: bool = true;
 /// How far off sapphire lying on a pad is worth nothing more to a bot, in
-/// metres, on the town's map, on Mars (300 on both until that day) and on
-/// the volcano (since later that day; Mars's, mine).
-const SAPPHIRE_FAR: (f32, f32, f32) = (350.0, 340.0, 340.0);
+/// metres, on the town's map, on Mars (300 on both until that day), on
+/// the volcano (since later that day; Mars's, mine) and on the atoll
+/// (since 2026-12-17; Mars's, mine).
+const SAPPHIRE_FAR: (f32, f32, f32, f32) = (350.0, 340.0, 340.0, 340.0);
 
 /// What going for what lies on a sapphire pad `far` metres off is worth to
 /// a bot, `stock` of it lying there: as it was before 2026-12-14 with
@@ -114,6 +115,7 @@ pub(super) fn sapphire_score(map: ArenaMap, stock: usize, far: f32) -> f32 {
             ArenaMap::Town => SAPPHIRE_FAR.0,
             ArenaMap::Mars => SAPPHIRE_FAR.1,
             ArenaMap::Volcano => SAPPHIRE_FAR.2,
+            ArenaMap::Atoll => SAPPHIRE_FAR.3,
         }
     } else {
         300.0
@@ -644,12 +646,14 @@ pub(super) fn in_a_lane(layout: &Layout, at: Vec2) -> bool {
 /// the void, or on Mars on the island under the dome or a landing beside
 /// it: "around center in the ring and the middle island". On the volcano
 /// (since later on 2026-12-14), on the ring round its crater, the island
-/// in its lava or a pillar; not on an island half way out, 50 m off.
+/// in its lava or a pillar; not on an island half way out, 50 m off. On
+/// the atoll (since 2026-12-17), on the island in its middle, a stepping
+/// stone off it or an island with an amethyst pad.
 pub(super) fn about_the_ring(nav: &Nav, at: Vec2) -> bool {
     let layout = nav.layout();
     match nav.grid().region(at) {
         Some(Region::Core | Region::Step(_) | Region::Stone(_)) => true,
-        Some(Region::Landing(_)) => layout.landings.is_some(),
+        Some(Region::Landing(_)) => layout.landings.is_some() || !layout.bars.is_empty(),
         Some(Region::Middle) => layout.landings.is_some() || at.length() < ROAD_IN,
         _ => false,
     }

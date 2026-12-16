@@ -40,6 +40,8 @@ Since later on 2026-12-11 each game is played on one of two maps, thrown for eac
 
 Since 2026-12-15 there are three maps, each thrown for a third of the games: pvptownmap3 (the volcano) too. Since 2026-12-16 pvptownmap is out of the throw for now (Hajun: "for now, disable the pvptownmap from the bridgewars map list, only pvptownmap2 and 3"): each game is on Mars or the volcano, half and half. On the volcano, silver and gold spawn on each team's own pad as above; sapphire on the smaller island beside each team's island, one to a team; amethyst on the 4 pieces of the land round the crater that lie between the teams' ways in, and in a 5th on the island in the lava, where the Black Market is. The lava kills whoever falls into it, as the void does. The volcano has no buses.
 
+Since 2026-12-17 there are three maps in the throw again, each for a third of the games: Mars, the volcano and pvptownmap4 (the atoll; pvptownmap still out). On the atoll, silver and gold spawn on each team's own pad as above; sapphire on the 4 smaller islands on the diagonals, each between two teams' islands with a sandbar off each of the two reaching out to it; amethyst on the island in from each smaller island, and in a 5th on the island in the middle, where the Black Market is. The sandbars, the four stepping stones a jump off the middle and the small islets about it all have none. The atoll has no buses.
+
 
 
 ###### Item Shop (Red) (all items are lost upon death):

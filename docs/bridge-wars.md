@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+00000000000000000000000000000000000. On 2026-12-17 every game is on one of three maps, Hajun's fourth, the atoll, with Mars and the volcano, and the computer's players play it by leanings of its own
 0000000000000000000000000000000000. On 2026-12-17 the end of a game no longer says "Someone walked into your blind trap!"
 000000000000000000000000000000000. On 2026-12-16 a potion being drunk, or the Lifeline being waited for, is put down by a blow and no longer by a sentry's shot or an anchor's laser
 00000000000000000000000000000000. On 2026-12-16 the Sleep Dart costs one skull
@@ -109,6 +110,95 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **On 2026-12-17 every game is on one of three maps, Hajun's fourth,
+  the atoll, with Mars and the volcano, and the computer's players play
+  it by leanings of its own** (Hajun: "add pvptownmap4 as the new
+  bridgewars map. i want everything setup and ready just like
+  pvptownmap3, and pvptownmap2. so it needs tailored ai strategies for
+  this map specifically, correct minimaps, generators, stalls, etc, so
+  that its playable along with the other maps and make it the available
+  map for the bridgewars game map seletion. build apk and push to git
+  when complete.").
+  **The map** is in `docs/bridge-wars-map.md`, at its top: his export of
+  01:52 that night, after his sketch `mapideas/Atoll@1x.png`: a team's
+  island on each axis, two sandbars off each, a smaller island with a
+  sapphire pad on each diagonal between two teams' sandbars, an island
+  with an amethyst pad in from each, and the middle an island with the
+  fifth pad and the black stall, four stepping stones a jump off it;
+  72 islets about it all, a jump off. It is `ArenaMap::Atoll` (the name
+  his sketch's, said nowhere on the screen), **thrown a third of the
+  time with Mars and the volcano** (the even odds mine; "make it the
+  available map" taken as one of those thrown: every game on it alone
+  is `thrown_among`'s list, one line). **`PROTOCOL_VERSION` 41**: an app
+  from before does not know the map, so APK 104 and older are told to
+  update once this is deployed. `versionCode` 105; the APK and the
+  deploy are in `docs/building.md` and `docs/online.md`. **Nobody has
+  played on it but the computer.**
+  **How the computer's players play it** (`bots::Tactics::ATOLL`, and
+  the atoll's ways in `Squad::next_span`, `settle` and `scheme`; all of
+  it mine, by what his map is, each a leaning thrown for a team or a
+  bot, as his rule for them has it; every change of the code is behind
+  what only the atoll's layout has, its sandbars, `Layout::bars`, so the
+  other maps play as they did):
+  - **Most go out to a smaller island first**, always from home, over
+    the sandbar between (two bridges of 10 to 12 m, laid one after the
+    other: `lands_between`), where the middle is 67 m of bridge straight
+    in; and **55 teams in a hundred make their way to the middle from
+    their smaller island** (`by_the_chain`), over the island with an
+    amethyst pad in from it and 40 m on, the rest straight in to a
+    stepping stone and over its jump.
+  - **The island with an amethyst pad in from a smaller island it has is
+    bridged to** from a time thrown for each team (`core_from`, as the
+    town's island in the void is), its own smaller island's if it has
+    that: without it, those four pads gave 2 to 8 amethyst a game each,
+    where the middle's gave 18 and the volcano's and Mars's 16 each.
+  - **A smaller island lies between two teams, so the next team is over
+    the sandbar on the far side of it**: a side door, likelier than on
+    Mars (`schemes`), laid a bridge at a time; no second way in (their
+    way comes ashore on a stepping stone 3.9 m across) and nothing
+    straight across (it would run over an island with an amethyst
+    pad). **A rush goes the same way**, by the smaller island the two
+    teams have between them, and a team that would rush the one across
+    the map rushes the one beside it on the side it goes out to
+    (`Squad::settle`). Another team's amethyst pad is fair later than on
+    the volcano (`others_from`, 150 to 360 s), each being 69 m of void
+    from the next.
+  - **Its sandbars count** as the way between home and a smaller island
+    for a stick of dynamite at someone on a long bridge
+    (`blasts::Kind::of`), and its islands with an amethyst pad as about
+    the middle (`centre::about_the_ring`); an RC car hides behind a rock
+    on Mars alone, the atoll's islands with an amethyst pad having the
+    name in the code that Mars's landings with a rock on them have, and
+    no rock (`car::rocks`).
+  **Measured**, by whole games of the computer alone
+  (`many_games_of_bots`, `RT_MAP=atoll`), eighty on the atoll with all
+  of it in (seeds 100 to 139 and 200 to 239): over at 832 and 831 s on
+  average, none drawn, won by island 24, 20, 18 and 18; the first team
+  across to the middle at 41 s on average and every team by 296 s;
+  nobody got nowhere, nobody held fast, nobody walked off an edge;
+  amethyst off the pads 63.8 a game (61.5 and 66.1), 18.7 off the
+  middle's and 9.7 to 12.7 off each of the other four; sapphire off the
+  pads 103.5 a game (99.7 and 107.3), each smaller island shared; a
+  game, 3.1 bridges straight in, 10.1 out over the sandbars (a bridge
+  each to and from a sandbar), 4.9 in to the islands with an amethyst
+  pad and 0.8 onto another team's island; something bought at the
+  black stall in every game, the first at 162 s at the middling, 23.7
+  things a game by 6.0 of the eight; 31.9 raids a game, 8.9 of them
+  landed; 1.1 rushes a game, 72 of 89 landing; 0.87 anchors broken by
+  punches before ten minutes; before the anchors break, 36.9 falls a
+  game and 30.9 killed (the volcano's 45.3 and 23.4, Mars's 30.8 and
+  37.1); sentries 94% on their own island 2 to 14 m from their anchor,
+  traps 87 to 93% on the way in and none of 311 where one held could
+  hit the anchor; 21 sticks of dynamite in the eighty, every one at
+  someone on a bridge of 38 m and more. Before the leg in to the
+  islands with an amethyst pad (the first forty, seeds 100 to 139), 38.8
+  amethyst a game off the pads, 2.0 to 7.9 off each of those four, and
+  one of the computer's players got nowhere once. **The other three maps play as they did**:
+  the server's eight-game tests of each pass, and its own on the atoll
+  (`the_computer_s_players_play_whole_games_on_the_atoll_sensibly`:
+  every team across, nobody walked off, both kinds of pad taken, side
+  doors, schemes, quickened building and jumps). Looked at, hidden, in
+  a game the computer played alone on the desktop (the map's entry).
 - **On 2026-12-17 the end of a game no longer says "Someone walked
   into your blind trap!"** (Hajun's bug: "also theres a small bug in
   bridgewars, where at the end of a game, it always says "someone walked

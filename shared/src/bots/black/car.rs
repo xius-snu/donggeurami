@@ -314,6 +314,14 @@ impl Run {
     }
 }
 
+/// Whether the map's lands between its middle and its smaller islands
+/// ([`Region::Stone`]) each have a rock on them to send a car from behind:
+/// Mars's; not the atoll's islands with an amethyst pad (since
+/// 2026-12-17), which are the same kind of land on the way and bare.
+fn rocks(nav: &Nav) -> bool {
+    nav.layout().map == ArenaMap::Mars
+}
+
 /// Where a bot of `team` standing at `here` would send a car from, by the
 /// counting's kinds: its own island (0); behind cover (1: on Mars a landing
 /// with a rock on it, or anywhere the nearest of another team it sees has
@@ -326,7 +334,7 @@ pub(super) fn sent_from(nav: &Nav, team: u8, here: Vec2, foes: &[(usize, Vec3)])
         return 0;
     }
     let nearest = foes.iter().map(|(_, at)| at.xz()).min_by(|a, b| a.distance_squared(here).total_cmp(&b.distance_squared(here)));
-    let covered = matches!(region, Some(Region::Stone(_))) || nearest.is_some_and(|foe| !nav.connected(foe, here));
+    let covered = (matches!(region, Some(Region::Stone(_))) && rocks(nav)) || nearest.is_some_and(|foe| !nav.connected(foe, here));
     if covered {
         1
     } else if nearest.is_none_or(|foe| foe.distance(here) > QUIET) {
@@ -381,7 +389,7 @@ pub(super) fn shelters(nav: &Nav, team: u8, here: Vec2, foes: &[(usize, Vec3)]) 
     if let Some(way) = nav.path(here, home) {
         places.push((home, 0, long(here, &way)));
     }
-    for (which, &stone) in nav.layout().stones.iter().enumerate().filter(|_| BEHIND_THE_ROCK) {
+    for (which, &stone) in nav.layout().stones.iter().enumerate().filter(|_| BEHIND_THE_ROCK && rocks(nav)) {
         let from = foes
             .iter()
             .map(|(_, at)| at.xz())

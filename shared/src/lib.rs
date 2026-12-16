@@ -423,7 +423,13 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// two bytes), where it was four of them in a row (`Tell::Seated`,
 /// `Tell::Back`). An app from before would read eight said as four
 /// things that are not, or not read it at all.
-pub const PROTOCOL_VERSION: u32 = 40;
+///
+/// 41 since 2026-12-17 (Hajun: "add pvptownmap4 as the new bridgewars
+/// map ... so that its playable along with the other maps"): a fourth
+/// map a game of Bridge Wars may be thrown onto ([`ArenaMap::Atoll`]),
+/// which an app from before has no word for, nor the model of, as the
+/// volcano was for one before 38.
+pub const PROTOCOL_VERSION: u32 = 41;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -1163,7 +1169,9 @@ const TOWN_UPGRADE_SHOPS: [Vec2; ARENA_TEAMS] = [
 /// of the throw since 2026-12-16** (Hajun: "also for now, disable the
 /// pvptownmap from the bridgewars map list, only pvptownmap2 and 3 (mars
 /// & volcano maps)"; [`ArenaMap::TOWN_THROWN`], off), Mars and the volcano
-/// half and half. Everything of a
+/// half and half; and since 2026-12-17 his fourth too, the atoll (Hajun:
+/// "add pvptownmap4 as the new bridgewars map ... so that its playable
+/// along with the other maps"), a third each. Everything of a
 /// map that the rules go by is its [`Layout`]; the venue a game is played
 /// on says which ([`Venue::Arena`]).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -1203,11 +1211,29 @@ pub enum ArenaMap {
     /// into the lava is dead as in the void ([`Layout::lava`]). Made at
     /// 0, as Mars is, and stood as much higher as it loads.
     Volcano,
+    /// `pvptownmap4.glb`, Hajun's fourth (2026-12-17), his sketch called
+    /// Atoll (`mapideas/Atoll@1x.png`) made in Blender, whence its name
+    /// here, mine: a ring of land round a void. Four islands 94 m out on
+    /// the axes, each the volcano's; either side of each a long sandbar
+    /// 10 to 12 m of void off ([`Layout::bars`]), and beyond each sandbar,
+    /// 10 to 11.5 m on, a smaller island with a sapphire pad on a
+    /// diagonal, between two teams, so that a team's way to either
+    /// neighbour is four short bridges, by the smaller island they
+    /// share; 14 m in from each smaller island an island with an amethyst
+    /// pad ([`Layout::stones`]); and in the middle, 40 m of void in from
+    /// those, a round island with the fifth pad and the black stall, a
+    /// stepping stone off it toward each team, a jump across
+    /// ([`Layout::halfway`], [`Layout::leaps`]), 67 m of void from the
+    /// team's island. Small islets lie about the sandbars, the smaller
+    /// islands and the amethyst ones, a jump from each, as nowhere to go
+    /// (Hajun's palms on some). No roads and no buses. Made at 0, as Mars
+    /// is, and stood as much higher as it loads.
+    Atoll,
 }
 
 impl ArenaMap {
     /// Every map, in the order they were made.
-    pub const ALL: [ArenaMap; 3] = [ArenaMap::Town, ArenaMap::Mars, ArenaMap::Volcano];
+    pub const ALL: [ArenaMap; 4] = [ArenaMap::Town, ArenaMap::Mars, ArenaMap::Volcano, ArenaMap::Atoll];
 
     /// Where everything of it is.
     pub fn layout(self) -> &'static Layout {
@@ -1215,6 +1241,7 @@ impl ArenaMap {
             ArenaMap::Town => &Layout::TOWN,
             ArenaMap::Mars => &Layout::MARS,
             ArenaMap::Volcano => &Layout::VOLCANO,
+            ArenaMap::Atoll => &Layout::ATOLL,
         }
     }
 
@@ -1222,21 +1249,23 @@ impl ArenaMap {
     /// thrown on ([`ArenaMap::thrown`]): off since 2026-12-16 (Hajun: "also
     /// for now, disable the pvptownmap from the bridgewars map list, only
     /// pvptownmap2 and 3 (mars & volcano maps)"), every game on Mars or the
-    /// volcano. Everything of the town's map is kept as it was, and
-    /// `RT_ARENA_MAP=town` still plays it; on, a third each again.
+    /// volcano, and since 2026-12-17 the atoll. Everything of the town's
+    /// map is kept as it was, and `RT_ARENA_MAP=town` still plays it; on,
+    /// a quarter each.
     pub const TOWN_THROWN: bool = false;
 
     /// The maps a game is thrown on: every one ([`ArenaMap::ALL`]), but the
     /// town's while [`ArenaMap::TOWN_THROWN`] is off.
     pub fn thrown_among() -> &'static [ArenaMap] {
-        const ALL: [ArenaMap; 3] = ArenaMap::ALL;
-        const BUT_THE_TOWN: [ArenaMap; 2] = [ArenaMap::Mars, ArenaMap::Volcano];
+        const ALL: [ArenaMap; 4] = ArenaMap::ALL;
+        const BUT_THE_TOWN: [ArenaMap; 3] = [ArenaMap::Mars, ArenaMap::Volcano, ArenaMap::Atoll];
         if Self::TOWN_THROWN { &ALL } else { &BUT_THE_TOWN }
     }
 
     /// The map of a game a throw of `roll` (0 to 1) gives: any of those
     /// thrown on ([`ArenaMap::thrown_among`]), each as likely as another
-    /// (half and half, Mars and the volcano, since 2026-12-16; a third each
+    /// (a third each, Mars, the volcano and the atoll, since 2026-12-17;
+    /// half and half, Mars and the volcano, from 2026-12-16; a third each
     /// from 2026-12-14, Hajun's third map; half and half, the town and
     /// Mars, until then). Mine, the even odds.
     pub fn thrown(roll: f32) -> ArenaMap {
@@ -1245,14 +1274,15 @@ impl ArenaMap {
         maps[which.min(maps.len() - 1)]
     }
 
-    /// The map named `name` (`town`, `mars`, `volcano`; or `1`, `2`, `3`,
-    /// as Hajun's files are numbered), for trying one out
+    /// The map named `name` (`town`, `mars`, `volcano`, `atoll`; or `1`
+    /// to `4`, as Hajun's files are numbered), for trying one out
     /// (`RT_ARENA_MAP`).
     pub fn named(name: &str) -> Option<ArenaMap> {
         match name.trim().to_ascii_lowercase().as_str() {
             "town" | "1" | "pvptownmap" => Some(ArenaMap::Town),
             "mars" | "2" | "pvptownmap2" => Some(ArenaMap::Mars),
             "volcano" | "3" | "pvptownmap3" => Some(ArenaMap::Volcano),
+            "atoll" | "4" | "pvptownmap4" => Some(ArenaMap::Atoll),
             _ => None,
         }
     }
@@ -1263,6 +1293,7 @@ impl ArenaMap {
             ArenaMap::Town => "town",
             ArenaMap::Mars => "mars",
             ArenaMap::Volcano => "volcano",
+            ArenaMap::Atoll => "atoll",
         }
     }
 
@@ -1272,6 +1303,7 @@ impl ArenaMap {
             ArenaMap::Town => 0,
             ArenaMap::Mars => 1,
             ArenaMap::Volcano => 2,
+            ArenaMap::Atoll => 3,
         }
     }
 
@@ -1279,11 +1311,12 @@ impl ArenaMap {
     /// Mars's land at 0 where the town's is at [`PAD_TOP`] less a pad's
     /// height, 0.25, and every rule goes by the town's heights (a plank's
     /// top, a pad's, the waiting room's floor), as Bridge Race's and Last
-    /// Stand's maps are lifted to them. So too the volcano's.
+    /// Stand's maps are lifted to them. So too the volcano's and the
+    /// atoll's.
     pub fn lift(self) -> f32 {
         match self {
             ArenaMap::Town => 0.0,
-            ArenaMap::Mars | ArenaMap::Volcano => 0.25,
+            ArenaMap::Mars | ArenaMap::Volcano | ArenaMap::Atoll => 0.25,
         }
     }
 }
@@ -1347,6 +1380,24 @@ const VOLCANO_CHAINS: [Vec2; 12] = [
     Vec2::new(38.786, 21.029),
 ];
 
+/// The atoll's eight sandbars (`Circle.007`, `.008`, `.011`, `.012`,
+/// `.015`, `.016`, `.019`, `.020`), the middles of their tops by area,
+/// level with the islands': each 30 m long and 14 across, 88 m out and
+/// 22.5 degrees round from a team's island, two to each, toward the
+/// smaller island on that side ([`Layout::bars`]: by team, the one toward
+/// the smaller island of the team's own number first). 10.4 to 11.8 m of
+/// void from the team's island and 9.8 to 11.5 from the smaller island.
+const ATOLL_BARS: [Vec2; 8] = [
+    Vec2::new(-81.004, 34.325),
+    Vec2::new(-81.55, -33.007),
+    Vec2::new(-34.325, -81.004),
+    Vec2::new(33.007, -81.55),
+    Vec2::new(81.004, -34.325),
+    Vec2::new(81.55, 33.007),
+    Vec2::new(34.325, 81.004),
+    Vec2::new(-33.007, 81.55),
+];
+
 /// Where everything on a map of Bridge Wars is that the rules go by, in
 /// metres from the middle of the map across the ground, as Hajun's model
 /// has it (tests in the game read each off the model): what was one map's
@@ -1377,12 +1428,16 @@ pub struct Layout {
     pub sapphire_pads: [Vec2; 4],
     pub sapphire_radius: f32,
     /// The amethyst pads: the first four by the team whose island each is
-    /// toward, the fifth ([`MIDDLE_PAD`]) in the very middle.
+    /// toward (on the atoll, since 2026-12-17, by the smaller island each
+    /// is in from, as Mars's are), the fifth ([`MIDDLE_PAD`]) in the very
+    /// middle.
     pub amethyst_pads: [Vec2; 5],
     /// How far across the ground the island each of the first four
     /// amethyst pads is on reaches from it, where each has one of its own
     /// (Mars's landings); none where they are on the middle of the map,
-    /// as the town's are on the ring round its void.
+    /// as the town's are on the ring round its void, nor where they are on
+    /// islands of their own as the rest of the way is ([`Layout::stones`],
+    /// the atoll's).
     pub landings: Option<f32>,
     /// Where each team's item shop and upgrade shop are, by team: the
     /// middle of the outline in front of the red-roofed stand and of the
@@ -1405,7 +1460,10 @@ pub struct Layout {
     /// the smaller island's number ([`Layout::sapphire_pads`]): Mars's
     /// since Hajun's export of 2026-12-12, each 2.5 to 3.4 m of void from
     /// the island under the dome and 25 from its smaller island
-    /// (`nav::Region::Stone`). None on the town's map.
+    /// (`nav::Region::Stone`); and since 2026-12-17 the atoll's islands
+    /// with an amethyst pad, bare, 14 m of void in from each smaller
+    /// island and 40 from the middle. None on the town's map nor the
+    /// volcano.
     pub stones: &'static [Vec2],
     /// The middles of the stone steps round the island in the void, by the
     /// smaller island out along each, where a map has them
@@ -1423,7 +1481,9 @@ pub struct Layout {
     /// ([`Layout::landings`], [`Layout::landing`]; `nav::Region::Landing`
     /// either way): the volcano's four, 50 m out on the axes, about 9 m
     /// across, 29.7 m of void from the team's island and 15.7 from the
-    /// ring. None on the other two.
+    /// ring; and since 2026-12-17 the atoll's stepping stones, 15 m out
+    /// on the axes, 3.9 m across, a jump off the island in its middle and
+    /// 67 m of void from the team's island. None on the other two.
     pub halfway: &'static [Vec2],
     /// The middles of the small islands that lie in a row between each
     /// smaller island and the middle of the map, three to a row, by the
@@ -1431,6 +1491,14 @@ pub struct Layout {
     /// it inward (`nav::Region::Chain`): the volcano's twelve
     /// ([`VOLCANO_CHAINS`]). None on the other two.
     pub chains: &'static [Vec2],
+    /// The middles of the sandbars that lie between each team's island and
+    /// the smaller islands beside it, by area, two to a team
+    /// (`nav::Region::Bar`): the one toward the smaller island of the
+    /// team's own number (on the side away from the team after it) and
+    /// then the one toward the next smaller island, the team after it's
+    /// own ([`Layout::bar_between`]). The atoll's eight ([`ATOLL_BARS`]),
+    /// since 2026-12-17; none on the other three.
+    pub bars: &'static [Vec2],
     /// The lava in the middle of the map, where a map has it
     /// ([`Lava`], [`bridge_wars::lava_under`]): the volcano's.
     pub lava: Option<Lava>,
@@ -1440,21 +1508,26 @@ pub struct Layout {
     /// two pieces: the volcano's, 5 m, whose middle is eight pieces of
     /// land with channels of lava 2.4 to 3.9 m wide between them, and
     /// whose pillars are 2 to 4.7 m from those, from each other and from
-    /// the island in the lava. None on the town's map, whose only jumps
-    /// are from its stone steps in to the island in the void, nor on
-    /// Mars, whose lands a jump apart are bridged.
+    /// the island in the lava; and the atoll's, 5 m, since 2026-12-17,
+    /// whose stepping stones are 1.5 m off its middle and whose islets are
+    /// 2.4 to 5 m off their lands and each other. None on the town's map,
+    /// whose only jumps are from its stone steps in to the island in the
+    /// void, nor on Mars, whose lands a jump apart are bridged.
     pub leaps: Option<f32>,
     /// How far round from each team's side each round of the middle's
     /// zombies comes up, in radians, where they come up on a ring
     /// ([`Layout::middle_ring`], [`bridge_wars::zombie_spot`]): the
-    /// town's ([`bridge_wars::ARC_SPOTS`]) and the volcano's
-    /// ([`bridge_wars::VOLCANO_ARC_SPOTS`]).
+    /// town's ([`bridge_wars::ARC_SPOTS`]), the volcano's
+    /// ([`bridge_wars::VOLCANO_ARC_SPOTS`]) and the atoll's
+    /// ([`bridge_wars::ATOLL_ARC_SPOTS`]).
     pub middle_arcs: &'static [f32],
     /// How far from the middle of the map the zombies of the middle come
     /// up, where they come up there: the path round the void, on the
     /// town's, between its rim and its inner ring of benches since its
     /// arcs of 2026-12-13 ([`bridge_wars::TOWN_ZOMBIE_RING`]); on Mars,
-    /// none, which has them on its landings.
+    /// none, which has them on its landings; on the volcano round its
+    /// crater; on the atoll on the island in its middle
+    /// ([`bridge_wars::ATOLL_ZOMBIE_RING`]).
     pub middle_ring: Option<f32>,
     /// Whether the town's buses drive round it: the town's alone, which
     /// has its ring of roads.
@@ -1496,6 +1569,7 @@ impl Layout {
         steps: &TOWN_STEPS,
         halfway: &[],
         chains: &[],
+        bars: &[],
         lava: None,
         leaps: None,
         middle_arcs: &bridge_wars::ARC_SPOTS,
@@ -1583,6 +1657,7 @@ impl Layout {
         steps: &[],
         halfway: &[],
         chains: &[],
+        bars: &[],
         lava: None,
         leaps: None,
         middle_arcs: &[],
@@ -1676,10 +1751,115 @@ impl Layout {
             Vec2::new(0.0, 50.0),
         ],
         chains: &VOLCANO_CHAINS,
+        bars: &[],
         lava: Some(Lava { radius: 29.32, top: -5.27 }),
         leaps: Some(5.0),
         middle_arcs: &bridge_wars::VOLCANO_ARC_SPOTS,
         middle_ring: Some(bridge_wars::VOLCANO_ZOMBIE_RING),
+        buses: false,
+        reach: 110.0,
+    };
+
+    /// `pvptownmap4.glb`'s (since 2026-12-17), as Hajun's export of 01:52
+    /// that day has them, stood 0.25 m up. Its teams go round as the
+    /// volcano's do, on the axes, 94.1 m out, each island the volcano's to
+    /// the centimetre, its anchor, its pad and its two shops where that
+    /// one's are. **Its smaller islands are on the diagonals, 92 m out,
+    /// each between two teams** and shared by them, numbered as Mars's
+    /// are, a quarter turn back from the second team (the first, the one of
+    /// team 0's number, on its side away from team 1's), and between each
+    /// and the two teams' islands a sandbar 30 m long ([`Layout::bars`]):
+    /// 10.4 to 11.8 m of void from a team's island and 9.8 to 11.5 from the
+    /// smaller island, a buy of bridge to the sapphire where the middle is
+    /// three. 14 m in from each smaller island is an island 16 m across
+    /// with an amethyst pad in its middle, numbered as the smaller island
+    /// out from it is ([`Layout::stones`]: on the way from that island to
+    /// the middle, as Mars's landings with a rock on each are), 40 m of
+    /// void from the middle; the middle is an island 24 m across with the
+    /// fifth pad in its very middle, a palm and the black stall, and 1.5
+    /// m off it toward each team a stepping stone 3.9 m across
+    /// ([`Layout::halfway`], `nav::Region::Landing`), 67 m of void from
+    /// the team's island: the middle is a jump from it ([`Layout::leaps`]).
+    /// No lava, no roads, no buses.
+    pub const ATOLL: Layout = Layout {
+        map: ArenaMap::Atoll,
+        islands: [
+            Vec2::new(-94.142, 0.0),
+            Vec2::new(0.0, -94.142),
+            Vec2::new(94.142, 0.0),
+            Vec2::new(0.0, 94.142),
+        ],
+        island_radius: 10.0,
+        anchors: [
+            Vec2::new(-88.14, 0.162),
+            Vec2::new(-0.162, -88.14),
+            Vec2::new(88.14, -0.162),
+            Vec2::new(0.162, 88.14),
+        ],
+        pads: [
+            Vec2::new(-100.06, 0.162),
+            Vec2::new(-0.162, -100.06),
+            Vec2::new(100.06, -0.162),
+            Vec2::new(0.162, 100.06),
+        ],
+        pad_turn: Vec2::X,
+        sapphire_pads: [
+            Vec2::new(-65.0, 65.0),
+            Vec2::new(-65.0, -65.0),
+            Vec2::new(65.0, -65.0),
+            Vec2::new(65.0, 65.0),
+        ],
+        // (The smaller islands are 19 by 20 m, the pad in the middle.)
+        sapphire_radius: 9.5,
+        amethyst_pads: [
+            Vec2::new(-42.5, 42.5),
+            Vec2::new(-42.5, -42.5),
+            Vec2::new(42.5, -42.5),
+            Vec2::new(42.5, 42.5),
+            Vec2::ZERO,
+        ],
+        landings: None,
+        shops: [
+            Vec2::new(-94.276, 4.995),
+            Vec2::new(-4.995, -94.276),
+            Vec2::new(94.276, -4.995),
+            Vec2::new(4.995, 94.276),
+        ],
+        upgrade_shops: [
+            Vec2::new(-94.276, -4.995),
+            Vec2::new(4.995, -94.276),
+            Vec2::new(94.276, 4.995),
+            Vec2::new(-4.995, 94.276),
+        ],
+        // On the island in the middle, beside its amethyst pad (a test in
+        // the game reads it).
+        black_market: Vec2::new(3.081, -3.164),
+        middle_radius: 11.5,
+        stones: &[
+            Vec2::new(-42.5, 42.5),
+            Vec2::new(-42.5, -42.5),
+            Vec2::new(42.5, -42.5),
+            Vec2::new(42.5, 42.5),
+        ],
+        steps: &[],
+        halfway: &[
+            Vec2::new(-15.0, 0.0),
+            Vec2::new(0.0, -15.0),
+            Vec2::new(15.0, 0.0),
+            Vec2::new(0.0, 15.0),
+        ],
+        chains: &[],
+        bars: &ATOLL_BARS,
+        lava: None,
+        // (The stepping stones are 1.5 m off the middle; the islets 2.4
+        // to 5 m off their sandbars, smaller islands and islands with an
+        // amethyst pad, and 2.8 to 4.1 from each other, but the two with a
+        // palm on them by each sandbar's inner side, 5.3 and 5.5 m off it,
+        // which are two jumps from it by the islet beside them, as the
+        // volcano's limit has it; nothing else is under 9.8.)
+        leaps: Some(5.0),
+        middle_arcs: &bridge_wars::ATOLL_ARC_SPOTS,
+        middle_ring: Some(bridge_wars::ATOLL_ZOMBIE_RING),
         buses: false,
         reach: 110.0,
     };
@@ -1693,6 +1873,32 @@ impl Layout {
             Some(_) => Some(self.amethyst_pads[team % ARENA_TEAMS]),
             None => self.halfway.get(team % ARENA_TEAMS).copied(),
         }
+    }
+
+    /// The sandbar between `team`'s island and the smaller island
+    /// numbered `island`, by its number ([`Layout::bars`]), where the map
+    /// has one between them: the atoll's, the team's first toward the
+    /// smaller island of its own number and its second toward the next.
+    pub fn bar_between(&self, team: usize, island: usize) -> Option<u8> {
+        if self.bars.len() < 2 * ARENA_TEAMS {
+            return None;
+        }
+        let team = team % ARENA_TEAMS;
+        let island = island % 4;
+        if island == team {
+            Some((2 * team) as u8)
+        } else if island == (team + 1) % 4 {
+            Some((2 * team + 1) as u8)
+        } else {
+            None
+        }
+    }
+
+    /// Which team's island and which smaller island the sandbar numbered
+    /// `bar` lies between ([`Layout::bar_between`]).
+    pub fn bar_ends(&self, bar: u8) -> (usize, usize) {
+        let team = usize::from(bar / 2) % ARENA_TEAMS;
+        (team, (team + usize::from(bar % 2)) % 4)
     }
 
     /// Which team's island `at` is on, across the ground, if any.
@@ -5595,6 +5801,17 @@ pub mod bridge_wars {
     /// either side of the pad, 4.4 m from it and 2.8 m or more from the
     /// channels of lava. No two within 3.7 m. Mine.
     pub const VOLCANO_ARC_SPOTS: [f32; 5] = [0.0, 0.6, -0.16, 0.16, 0.97];
+
+    /// How far from the middle of the atoll's map its zombies of the
+    /// middle come up ([`Layout::middle_ring`]): on the island in the
+    /// middle, which reaches 12 m out, 8 m out, clear of its pad, its palm
+    /// and the black stall, 4 m in from its edge. Mine.
+    pub const ATOLL_ZOMBIE_RING: f32 = 8.0;
+    /// How far round from each team's side each round of the atoll's
+    /// zombies of the middle comes up, in radians ([`zombie_spot`]): toward
+    /// the stepping stone on that side, and 14 and 29 degrees either side
+    /// of it, every one 3 m or more from the palm and the stall. Mine.
+    pub const ATOLL_ARC_SPOTS: [f32; 5] = [0.0, 0.5, -0.5, 0.25, -0.25];
 
     /// How far round from the middle of the arc of the town's path it
     /// comes up on each round of the middle's zombies does ([`zombie_spot`]),
@@ -13928,22 +14145,32 @@ mod tests {
 
     /// Since 2026-12-16 (Hajun: "for now, disable the pvptownmap from the
     /// bridgewars map list, only pvptownmap2 and 3"): every game is thrown
-    /// on Mars or the volcano, half and half, and never on the town's map,
-    /// which is still there to be named.
+    /// on Mars or the volcano, and never on the town's map, which is still
+    /// there to be named; and since 2026-12-17 on the atoll too (Hajun:
+    /// "add pvptownmap4 as the new bridgewars map ... so that its playable
+    /// along with the other maps"), a third each.
     #[test]
-    fn a_game_is_thrown_on_mars_or_the_volcano_half_and_half_and_never_the_town_s_map() {
+    fn a_game_is_thrown_on_mars_the_volcano_or_the_atoll_a_third_each_and_never_the_town_s_map() {
         assert!(!ArenaMap::TOWN_THROWN);
-        assert_eq!(ArenaMap::thrown_among(), &[ArenaMap::Mars, ArenaMap::Volcano]);
-        let mut count = [0u32; 3];
+        assert_eq!(ArenaMap::thrown_among(), &[ArenaMap::Mars, ArenaMap::Volcano, ArenaMap::Atoll]);
+        let mut count = [0u32; 4];
         for roll in 0..1000 {
             count[ArenaMap::thrown(roll as f32 / 1000.0).index()] += 1;
         }
-        assert_eq!(count, [0, 500, 500]);
+        assert_eq!(count, [0, 334, 333, 333]);
         for roll in [-1.0, 0.0, 0.4999, 0.5, 0.9999, 1.0, 2.0, f32::NAN] {
             assert_ne!(ArenaMap::thrown(roll), ArenaMap::Town, "{roll}");
         }
+        assert_eq!((ArenaMap::thrown(0.0), ArenaMap::thrown(0.5), ArenaMap::thrown(1.0)), (ArenaMap::Mars, ArenaMap::Volcano, ArenaMap::Atoll));
         assert_eq!(ArenaMap::named("town"), Some(ArenaMap::Town));
         assert_eq!(ArenaMap::named("pvptownmap"), Some(ArenaMap::Town));
+        assert_eq!(ArenaMap::named("pvptownmap4"), Some(ArenaMap::Atoll));
+        assert_eq!(ArenaMap::named("Atoll"), Some(ArenaMap::Atoll));
+        for map in ArenaMap::ALL {
+            assert_eq!(ArenaMap::named(map.name()), Some(map));
+            assert_eq!(ArenaMap::ALL[map.index()], map);
+            assert_eq!(map.layout().map, map);
+        }
     }
 
     #[test]
@@ -14715,6 +14942,9 @@ mod tests {
         // 2026-12-11: its own number as it was, and the map's after it.)
         assert_eq!(sent(&Venue::Arena(ArenaMap::Town)), [4, 0]);
         assert_eq!(sent(&Venue::Arena(ArenaMap::Mars)), [4, 1]);
+        // (The volcano's since protocol 38, the atoll's since 41.)
+        assert_eq!(sent(&Venue::Arena(ArenaMap::Volcano)), [4, 2]);
+        assert_eq!(sent(&Venue::Arena(ArenaMap::Atoll)), [4, 3]);
         assert_eq!(sent(&Venue::Plot(2)), [3, 2]);
         assert_eq!(sent(&Venue::BlendIn), [5]);
         assert_eq!(sent(&Venue::LastStand), [8]);

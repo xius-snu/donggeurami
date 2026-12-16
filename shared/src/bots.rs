@@ -1533,6 +1533,42 @@ impl Tactics {
         core_from: (60.0, 180.0),
         by_the_chain: 0.4,
     };
+    /// The atoll's ([`ArenaMap::Atoll`]; since 2026-12-17, Hajun: "it needs
+    /// tailored ai strategies for this map specifically"). Mine, all of
+    /// them, by what his map is: either smaller island beside a team's is
+    /// two short bridges off, 10 m to a sandbar and 10 on to the island,
+    /// where the middle is 67 m straight in to the stepping stone a jump
+    /// off it, so most teams go to a smaller island first, and always
+    /// from home; from a smaller island an island with an amethyst pad is
+    /// 14 m in and the middle 40 on from that, by which most make their
+    /// way to the middle with their sapphire and amethyst on the way, the
+    /// rest straight in ([`Plan::middle_by_chain`]); each smaller island
+    /// lies between two teams, so the side door, over the sandbar on the
+    /// far side of it, is the way to the next team, likelier than on
+    /// Mars, and a rush goes that way ([`Squad::settle`]); no second way
+    /// in, their way to the middle coming ashore on a stepping stone 3.9 m
+    /// across, and nothing straight across, which would run over an
+    /// island with an amethyst pad; the middle is an island itself, with
+    /// the fifth pad and the stall, as Mars's is; the islands with an
+    /// amethyst pad are 40 m of void from the middle and 69 from each
+    /// other, so another team's is fair later than on the volcano and
+    /// waiting by one less likely; and nothing passes by the middle on
+    /// the way anywhere, so that no raid is sent by it.
+    pub const ATOLL: Tactics = Tactics {
+        openings: [0.7, 1.8, 0.7],
+        sapphire_from_home: 1.0,
+        schemes: [1.8, 0.0, 0.0],
+        flank: (4.0, 5.5),
+        core_by_step: 0.0,
+        amethyst_each: 0.1,
+        amethyst_far: 420.0,
+        others_from: (150.0, 360.0),
+        keeper_errands: 0.4,
+        ring_waits: 0.8,
+        by_the_centre: 0.0,
+        core_from: CORE_FROM,
+        by_the_chain: 0.55,
+    };
 
     /// How they play `map`.
     pub fn of(map: ArenaMap) -> Tactics {
@@ -1540,6 +1576,7 @@ impl Tactics {
             ArenaMap::Town => Self::TOWN,
             ArenaMap::Mars => Self::MARS,
             ArenaMap::Volcano => Self::VOLCANO,
+            ArenaMap::Atoll => Self::ATOLL,
         }
     }
 }
@@ -3709,7 +3746,19 @@ impl Squad {
             .filter_map(|seat| self.bots.get(seat).and_then(Option::as_ref).map(|bot| (bot.persona, seat)))
             .max_by(|a, b| a.0.drive.total_cmp(&b.0.drive).then(a.1.cmp(&b.1)));
         if let Some((persona, _)) = lead {
-            self.plans[team % ARENA_TEAMS] = persona.plan(&mut self.dice, team % ARENA_TEAMS, Tactics::of(self.map));
+            let mut plan = persona.plan(&mut self.dice, team % ARENA_TEAMS, Tactics::of(self.map));
+            // On the atoll (since 2026-12-17), a team that would rush the
+            // team across the map from it, 67 m of bridge to the middle
+            // and 67 more from it, rushes the one on the far side of the
+            // smaller island it goes for (mine; [`Squad::next_span`]).
+            let layout = self.map.layout();
+            if !layout.bars.is_empty() && usize::from(plan.target) % ARENA_TEAMS == (team + 2) % ARENA_TEAMS {
+                let own = beside(layout, (team % ARENA_TEAMS) as u8)[usize::from(plan.side) % 2];
+                if let Some(other) = (0..ARENA_TEAMS as u8).find(|&other| usize::from(other) != team % ARENA_TEAMS && beside(layout, other).contains(&own)) {
+                    plan.target = other;
+                }
+            }
+            self.plans[team % ARENA_TEAMS] = plan;
         }
     }
 
@@ -6379,11 +6428,15 @@ impl Squad {
         // With none it has to build, one its team could do without, for
         // one that is given to them ([`Squad::scheme`]): not beside a
         // person, whose base it keeps, and not before it is armed.
+        let needed = span.is_some();
         let span = match span {
             Some(span) => Some(span),
             None => self.scheme(bot, view, runner && !with_person && kit.sword > 0 && me.health >= 0.6),
         };
-        let scheming = span.is_some_and(|(from, to, _)| bot.scheme.is_some_and(|scheme| (scheme.0, scheme.1) == (from, to)));
+        // (On the atoll a scheme is laid a bridge at a time, the one of it
+        // to lay never the scheme's own two ends: since 2026-12-17.)
+        let scheming = span.is_some_and(|(from, to, _)| bot.scheme.is_some_and(|scheme| (scheme.0, scheme.1) == (from, to)))
+            || (!needed && span.is_some() && bot.scheme.is_some() && !nav.layout().bars.is_empty());
         // With none it has to build, one worth a Bridge Builder, for one
         // that carries them: bought for it when it has the amethyst, and
         // laid by the builder alone. Not beside a person, whose base it
@@ -7325,7 +7378,10 @@ impl Squad {
             && !nav.joined(land, Region::Middle)
             && !nav.joined(land, home)
         {
-            return self.span_for(bot, view, (land, Region::Middle));
+            // (On the atoll, since 2026-12-17, from a sandbar of its own
+            // team's, home, 10 m or so: the middle is three bridges off.)
+            let ours = matches!(land, Region::Bar(bar) if nav.layout().bar_ends(bar).0 == usize::from(team) % ARENA_TEAMS);
+            return self.span_for(bot, view, (land, if ours { home } else { Region::Middle }));
         }
         let plan = self.plans[usize::from(team) % ARENA_TEAMS];
         let layout = nav.layout();
@@ -7333,6 +7389,19 @@ impl Squad {
         let own = Region::Sapphire(beside[usize::from(plan.side) % 2]);
         let to_middle = nav.joined(home, Region::Middle);
         let to_sapphire = beside.iter().any(|&island| nav.joined(home, Region::Sapphire(island)));
+        // **On the atoll** (since 2026-12-17; [`Layout::bars`]), whose
+        // smaller islands each lie between two teams, a sandbar between
+        // each and either team's island: the smaller island its way to
+        // the middle leaves from is the one it has, its own if it has
+        // that; a rush and a team with no way to it go by the smaller
+        // island the two have between them; and beside a person, the
+        // smaller island first.
+        let atoll = !layout.bars.is_empty();
+        let reached = if atoll && !nav.joined(home, own) {
+            beside.iter().map(|&island| Region::Sapphire(island)).find(|&island| nav.joined(home, island)).unwrap_or(own)
+        } else {
+            own
+        };
         // (On Mars, from its own island whatever it opened with, as its
         // plan has it: from the middle over a landing with a rock on it
         // otherwise, since 2026-12-12, [`way_on`].)
@@ -7362,7 +7431,26 @@ impl Squad {
         } else {
             nav.joined(Region::Middle, Region::Core)
         };
-        let core = (layout.landings.is_none() && to_middle && to_sapphire && now >= plan.core_from && !in_already).then_some(way_in);
+        // (On the atoll, since 2026-12-17, which has no island in its
+        // void: the island with an amethyst pad in from a smaller island
+        // it has, its own pad's if it has the smaller island that is in
+        // from, from the same time thrown for each team, with a way to the
+        // middle or none. Mine: its four pads of the ring went all but
+        // untaken without it, 2 to 8 amethyst a game off each where the
+        // volcano's and Mars's give 16, the teams' ways in straight over
+        // the stepping stones.)
+        let core = if atoll {
+            let island = |region: Region| match region {
+                Region::Sapphire(island) => Some(island),
+                _ => None,
+            };
+            let from = if nav.joined(home, Region::Sapphire(team % 4)) { Region::Sapphire(team % 4) } else { reached };
+            island(from)
+                .map(|island| (from, Region::Stone(island)))
+                .filter(|&(from, stone)| nav.joined(home, from) && !nav.joined(home, stone) && now >= plan.core_from)
+        } else {
+            (has_core(layout) && to_middle && to_sapphire && now >= plan.core_from && !in_already).then_some(way_in)
+        };
         // A hole blown in its team's way to the middle is either of the
         // team's to mend, whichever of them goes out and whoever is
         // beside it, from whichever side of it they stand on: a few
@@ -7379,7 +7467,18 @@ impl Squad {
             // more: "bridging or raiding an island more".)
             let mate = view.seats.get(mate_of(bot.seat)).copied().unwrap_or_default();
             let theirs = mate.alive && out_over_the_void(nav, mate.at.xz());
-            if !to_middle && now > 30.0 && !theirs {
+            if atoll {
+                // (On the atoll a smaller island is two short bridges
+                // off, where the middle is 67 m: that first, and the
+                // middle on from it later.)
+                if !to_sapphire && now > 30.0 && !theirs {
+                    (home, own)
+                } else if to_sapphire && !to_middle && now > 75.0 && !theirs {
+                    (reached, Region::Middle)
+                } else {
+                    return None;
+                }
+            } else if !to_middle && now > 30.0 && !theirs {
                 (home, Region::Middle)
             } else if to_middle && !to_sapphire && now > 75.0 {
                 (sapphire_from, own)
@@ -7396,31 +7495,52 @@ impl Squad {
             // islands from its smaller island, on the volcano since later
             // on 2026-12-14: to that island first, whatever it opened
             // with, and on from it, [`way_on`].)
-            let by_chain = plan.middle_by_chain && !layout.chains.is_empty();
+            // (And on the atoll, since 2026-12-17, by its smaller island
+            // and the island with an amethyst pad in from that.)
+            let by_chain = plan.middle_by_chain && (!layout.chains.is_empty() || atoll);
             let direct = ((plan.opening == Opening::Sapphire || by_chain) && !to_sapphire && !to_middle).then_some((home, own));
             let middle =
-                (!to_middle && now >= plan.middle_from).then_some(if by_chain && to_sapphire { (own, Region::Middle) } else { (home, Region::Middle) });
+                (!to_middle && now >= plan.middle_from).then_some(if by_chain && to_sapphire { (reached, Region::Middle) } else { (home, Region::Middle) });
             // On a rush, from the middle straight on to the island of the
             // team it means to rush, unless a way of theirs is there to
             // walk over already.
             let rushed = Region::Team(plan.target % ARENA_TEAMS as u8);
             let in_play = |other: u8| (0..ARENA_SEATS).any(|seat| arena_team(seat) == other && view.seats.get(seat).is_some_and(|seen| seen.in_play));
-            let rush = (plan.opening == Opening::Rush && bot.rushing && to_middle && !nav.joined(rushed, Region::Middle) && in_play(plan.target % ARENA_TEAMS as u8))
-                .then_some((Region::Middle, rushed));
+            let rush = if atoll {
+                // (On the atoll, by the smaller island between the two,
+                // over the sandbar on either side of it: [`Squad::settle`]
+                // has no team rush the one across the map.)
+                let between = shared_island(layout, team, plan.target % ARENA_TEAMS as u8).map(Region::Sapphire);
+                (plan.opening == Opening::Rush && bot.rushing && !nav.joined(rushed, home) && in_play(plan.target % ARENA_TEAMS as u8))
+                    .then_some(between)
+                    .flatten()
+                    .map(|between| if nav.joined(home, between) { (between, rushed) } else { (home, between) })
+            } else {
+                (plan.opening == Opening::Rush && bot.rushing && to_middle && !nav.joined(rushed, Region::Middle) && in_play(plan.target % ARENA_TEAMS as u8))
+                    .then_some((Region::Middle, rushed))
+            };
             let sapphire = (to_middle && !to_sapphire).then_some((sapphire_from, own));
             // Or, once the raids are on, to the island of a team that has
             // built no way to it: nobody sits a game out behind the void.
-            let stranger = (to_middle && now >= bot.skill.raid_from + 90.0)
+            // (On the atoll, a team with no way to the middle nor to its
+            // own: by the smaller island the two have between them, or
+            // from the middle for the team across the map.)
+            let stranger = ((to_middle || atoll) && now >= bot.skill.raid_from + 90.0)
                 .then(|| {
                     (0..ARENA_TEAMS as u8).find(|&other| {
                         other != team
                             && !nav.joined(Region::Team(other), Region::Middle)
+                            && !(atoll && nav.joined(Region::Team(other), home))
                             && (0..ARENA_SEATS)
                                 .any(|seat| arena_team(seat) == other && view.seats.get(seat).is_some_and(|seen| seen.in_play))
                     })
                 })
                 .flatten()
-                .map(|other| (Region::Middle, Region::Team(other)));
+                .and_then(|other| match shared_island(layout, team, other).map(Region::Sapphire) {
+                    Some(between) if nav.joined(home, between) => Some((between, Region::Team(other))),
+                    Some(between) => Some((home, between)),
+                    None => to_middle.then_some((Region::Middle, Region::Team(other))),
+                });
             direct.or(middle).or(rush).or(sapphire).or(core).or(stranger)?
         };
         self.span_for(bot, view, wanted)
@@ -7507,11 +7627,19 @@ impl Squad {
     ///   for the keenest only.
     ///
     /// None over water where one has been begun already.
+    ///
+    /// On the atoll (since 2026-12-17) a side door is from the smaller
+    /// island its team has reached over the sandbar on the far side of it
+    /// onto the other team's island: two bridges, laid one after the other
+    /// ([`way_on`]), and the scheme done once the two are joined; and there
+    /// is no second way in, their way to the middle coming ashore on a
+    /// stepping stone 3.9 m across, where one would land beside it (mine).
     fn scheme(&mut self, bot: &mut Bot, view: &View, free: bool) -> Option<(Region, Region, Span)> {
         let (nav, now) = (view.nav, view.elapsed);
         let here = bot.body.at.xz();
         let team = arena_team(bot.seat);
         let home = Region::Team(team);
+        let atoll = !nav.layout().bars.is_empty();
         let in_play = |other: u8| {
             (0..ARENA_SEATS).any(|seat| arena_team(seat) == other && view.seats.get(seat).is_some_and(|seen| seen.in_play))
         };
@@ -7520,8 +7648,28 @@ impl Squad {
         // it and anyone on that island to lay it for.
         if let Some((from, to, span)) = bot.scheme {
             let lives = matches!(to, Region::Team(other) if in_play(other));
-            if lives && free && !claimed((from, to)) && Self::reachable(nav, here, span.from) {
-                return Some((from, to, span));
+            // (On the atoll, the bridge of it not laid yet: done with,
+            // once there is none.)
+            let leg = if !atoll {
+                Some((from, to, span))
+            } else if nav.joined(from, to) {
+                bot.schemed = bot.schemed.saturating_add(1);
+                None
+            } else {
+                let (a, b) = way_on(nav, (from, to));
+                span_between(nav.grid(), team, a, b, 0.0).map(|span| (a, b, span))
+            };
+            if let Some((a, b, span)) = leg
+                && lives
+                && free
+                && !claimed((a, b))
+                && Self::reachable(nav, here, span.from)
+            {
+                // (Not one a Bridge Builder of its own is laying.)
+                if atoll && bot.sent.is_some_and(|sent| (sent.from, sent.to) == (a, b)) {
+                    return None;
+                }
+                return Some((a, b, span));
             }
             bot.scheme = None;
         }
@@ -7557,12 +7705,19 @@ impl Squad {
                 continue;
             }
             for other in (0..ARENA_TEAMS as u8).filter(|&other| other != team && in_play(other) && beside(layout, other).contains(&island)) {
-                if begun(from, Region::Team(other)) == 0 {
-                    plans.push((tactics.schemes[0], from, Region::Team(other), 0.0));
+                let theirs = Region::Team(other);
+                let open = if atoll {
+                    let (a, b) = way_on(nav, (from, theirs));
+                    !nav.joined(from, theirs) && begun(a, b) == 0
+                } else {
+                    begun(from, theirs) == 0
+                };
+                if open {
+                    plans.push((tactics.schemes[0], from, theirs, 0.0));
                 }
             }
         }
-        if nav.joined(home, Region::Middle) {
+        if nav.joined(home, Region::Middle) && !atoll {
             for other in (0..ARENA_TEAMS as u8).filter(|&other| other != team && in_play(other)) {
                 let theirs = Region::Team(other);
                 let from = if layout.landing(usize::from(other)).is_some() { Region::Landing(other) } else { Region::Middle };
@@ -7591,11 +7746,17 @@ impl Squad {
         }
         let odds: Vec<f32> = plans.iter().map(|plan| plan.0).collect();
         let (_, from, to, aside) = plans[pick(&mut self.dice, &odds)];
+        // (On the atoll, the first of its two bridges.)
+        let (a, b) = if atoll { way_on(nav, (from, to)) } else { (from, to) };
         // A second way in lands well to one side of the first, or is not
         // one; the rest a little to one side of the line or the other.
         let span = if aside == 0.0 {
             let aside = self.dice.between(-1.2, 1.2);
-            nav.grid().span(from, to, aside).or_else(|| nav.grid().span(from, to, 0.0))?
+            if atoll {
+                span_between(nav.grid(), team, a, b, aside).or_else(|| span_between(nav.grid(), team, a, b, 0.0))?
+            } else {
+                nav.grid().span(from, to, aside).or_else(|| nav.grid().span(from, to, 0.0))?
+            }
         } else {
             nav.grid().span(from, to, aside).or_else(|| nav.grid().span(from, to, aside * 0.8))?
         };
@@ -7603,7 +7764,7 @@ impl Squad {
             return None;
         }
         bot.scheme = Some((from, to, span));
-        bot.scheme
+        Some((a, b, span))
     }
 
     /// A bridge worth a Bridge Builder, to a bot with none it has to
@@ -7643,6 +7804,10 @@ impl Squad {
                                 && in_play(other)
                                 && beside(layout, other).contains(&island)
                                 && !self.begun.iter().any(|begun| (begun.0, begun.1) == (from, Region::Team(other)))
+                                // (On the atoll, since 2026-12-17, over a
+                                // sandbar, and none where the two are
+                                // joined already.)
+                                && !(!layout.bars.is_empty() && nav.joined(from, Region::Team(other)))
                         })
                         .map(|other| (from, Region::Team(other)))
                 })
@@ -9842,6 +10007,18 @@ fn beside(layout: &Layout, team: u8) -> [u8; 2] {
     if far(nearest[1]) > far(nearest[0]) * 2.25 { [nearest[0], nearest[0]] } else { [nearest[0], nearest[1]] }
 }
 
+/// The smaller island the teams `a` and `b` both have beside their own, by
+/// its pad's number, on a map whose smaller islands each lie between two
+/// teams' islands with a sandbar to each (the atoll, since 2026-12-17,
+/// [`Layout::bars`]): one for two teams side by side, none for two across
+/// the map from each other, and none on any other map.
+fn shared_island(layout: &Layout, a: u8, b: u8) -> Option<u8> {
+    if layout.bars.is_empty() || a % ARENA_TEAMS as u8 == b % ARENA_TEAMS as u8 {
+        return None;
+    }
+    beside(layout, a).into_iter().find(|island| beside(layout, b).contains(island))
+}
+
 /// The water to bridge next on a way between the two lands of `wanted`
 /// ([`Squad::span_for`], [`Squad::mend_for`]): on a map whose teams'
 /// islands each look at the middle over a landing of their own (Mars,
@@ -9861,6 +10038,15 @@ fn beside(layout: &Layout, team: u8) -> [u8; 2] {
 /// ([`Region::Chain`]), one after another; from one of those small
 /// islands, over the rest of its row: the first two lands on the way
 /// that nothing joins yet ([`lands_between`]).
+///
+/// On the atoll (since 2026-12-17) a team's island and a smaller island
+/// beside it are joined over the sandbar between them ([`Region::Bar`]),
+/// whichever way, and a smaller island and the middle over the island
+/// with an amethyst pad in from it ([`Region::Stone`], as on Mars); a team's
+/// island and the middle over the stepping stone off the middle toward
+/// it ([`Region::Landing`], as the volcano's islands half way), a jump
+/// from the middle as the map stands; and from a sandbar, the middle
+/// over the smaller island it reaches out to.
 fn way_on(nav: &Nav, wanted: (Region, Region)) -> (Region, Region) {
     let layout = nav.layout();
     let Some(mut way) = lands_between(layout, wanted.0, wanted.1) else {
@@ -9892,6 +10078,13 @@ fn first_gap_on(nav: &Nav, way: &[Region], wanted: (Region, Region)) -> (Region,
 /// any between the two ([`way_on`]); none for any other two, nor from
 /// the middle outward, which is the same way back.
 fn lands_between(layout: &Layout, from: Region, to: Region) -> Option<Vec<Region>> {
+    // (The atoll's: a team's island to a smaller island beside it over
+    // the sandbar between, since 2026-12-17.)
+    if let (Region::Team(team), Region::Sapphire(island)) = (from, to)
+        && let Some(bar) = layout.bar_between(usize::from(team), usize::from(island))
+    {
+        return Some(vec![from, Region::Bar(bar), to]);
+    }
     if to != Region::Middle {
         return None;
     }
@@ -9914,6 +10107,11 @@ fn lands_between(layout: &Layout, from: Region, to: Region) -> Option<Vec<Region
             let each = (layout.chains.len() / 4).max(1) as u8;
             way.extend(row(place / each).into_iter().filter(|land| matches!(land, Region::Chain(other) if *other > place)));
         }
+        Region::Bar(bar) if !layout.bars.is_empty() => {
+            let (_, island) = layout.bar_ends(bar);
+            way.push(Region::Sapphire(island as u8));
+            way.extend(row(island as u8));
+        }
         _ => return None,
     }
     way.push(to);
@@ -9922,12 +10120,17 @@ fn lands_between(layout: &Layout, from: Region, to: Region) -> Option<Vec<Region
 
 /// The land the amethyst pad in the very middle of the map stands on: the
 /// island in the void, on the town's; the middle itself, under its dome,
-/// on Mars.
+/// on Mars; and on the atoll (since 2026-12-17) the island in its middle,
+/// which is the middle there.
 fn core_land(layout: &Layout) -> Region {
-    match layout.landings {
-        Some(_) => Region::Middle,
-        None => Region::Core,
-    }
+    if has_core(layout) { Region::Core } else { Region::Middle }
+}
+
+/// Whether the map `layout` is has an island in its middle that is a land
+/// of its own, off the middle ([`Region::Core`]): the town's and the
+/// volcano's; not Mars, whose middle is an island itself, nor the atoll.
+fn has_core(layout: &Layout) -> bool {
+    Region::lands(layout.map).contains(&Region::Core)
 }
 
 /// The straight bridge a bot of `team` would lay from the land `from` to
@@ -9954,6 +10157,9 @@ fn span_between(grid: &Grid, team: u8, from: Region, to: Region, aside: f32) -> 
     let side = layout.islands[usize::from(team) % ARENA_TEAMS];
     let small = |land: Region| match land {
         Region::Chain(_) => Some(SMALL_LAND_ASIDE),
+        // (The atoll's stepping stones off its middle, since 2026-12-17:
+        // 3.9 m across, where a body walks 2.6 of it.)
+        Region::Landing(_) if !layout.bars.is_empty() => Some(STEPPING_STONE_ASIDE),
         Region::Landing(_) if layout.landings.is_none() => Some(HALFWAY_ASIDE),
         _ => None,
     };
@@ -9976,6 +10182,11 @@ fn span_between(grid: &Grid, team: u8, from: Region, to: Region, aside: f32) -> 
 /// half way. Mine.
 const SMALL_LAND_ASIDE: f32 = 1.1;
 const HALFWAY_ASIDE: f32 = 2.2;
+/// How far to one side of the line a bridge to or from one of the atoll's
+/// stepping stones off its middle is laid at the most, in metres (since
+/// 2026-12-17; mine): 3.9 m across, its edge where a body stands
+/// 1.3 m from its middle.
+const STEPPING_STONE_ASIDE: f32 = 0.7;
 
 /// Where on the ring round the void a bridge to the stone step `step` goes
 /// out from, for `team` ([`span_between`]): on the arc toward its island

@@ -782,10 +782,10 @@ fn thrown_order() -> [usize; ARENA_SEATS] {
 /// "make it so that each bridgewar game, it will choose random between
 /// pvptownmap or pvptownmap2"): any as likely as another of those thrown
 /// on ([`ArenaMap::thrown`]: Mars and the volcano since 2026-12-16, the
-/// town's left out for now, Hajun's), apart from the game's own dice.
-/// `RT_ARENA_MAP` in the server's env (`town`, `mars` or `volcano`) has
-/// every game on the one, for trying a map out, the town's too; never on
-/// the VM.
+/// town's left out for now, Hajun's, and the atoll with them since
+/// 2026-12-17), apart from the game's own dice. `RT_ARENA_MAP` in the
+/// server's env (`town`, `mars`, `volcano` or `atoll`) has every game on
+/// the one, for trying a map out, the town's too; never on the VM.
 fn thrown_map() -> ArenaMap {
     match std::env::var("RT_ARENA_MAP").ok().and_then(|name| ArenaMap::named(&name)) {
         Some(map) => map,
@@ -9176,6 +9176,12 @@ mod tests {
                 // the middle by the map's own jumps from the first: a
                 // way to it that is walked.)
                 ArenaMap::Volcano => game.nav.walked_between(Region::Core, Region::Middle),
+                // (On the atoll, its middle, joined to an island with an
+                // amethyst pad or a team's: its stepping stones are joined
+                // to it from the first, by the map's own jumps.)
+                ArenaMap::Atoll => (0..4).any(|island| {
+                    game.nav.joined(Region::Stone(island), Region::Middle) || game.nav.joined(Region::Team(island), Region::Middle)
+                }),
             };
             if told.core.is_none() && cored {
                 told.core = Some(now);
@@ -9410,11 +9416,15 @@ mod tests {
                     // each, are what the ring round the void is on the
                     // town's, and its middle, under the dome, the island
                     // in the void.)
-                    let mars = game.map == ArenaMap::Mars;
+                    // (And on the atoll, its middle, an island with the
+                    // fifth pad, as Mars's is, and its sandbars on the way
+                    // to its smaller islands, since 2026-12-17.)
+                    let mars = matches!(game.map, ArenaMap::Mars | ArenaMap::Atoll);
                     match land {
                         Some(region) if region == own => habits.home[role] += dt,
                         Some(Region::Team(_)) => habits.enemy[role] += dt,
                         Some(Region::Middle) if mars => habits.core[role] += dt,
+                        Some(Region::Bar(_)) => habits.sapphire[role] += dt,
                         // (And the town's stones and steps on the way
                         // to its island in the void, since 2026-12-13.)
                         // (And the volcano's small islands, since
@@ -9587,11 +9597,17 @@ mod tests {
                 // landing, and a way onto another's from theirs; and from
                 // the middle to a smaller island over the landing with a
                 // rock on it before that, since 2026-12-12.)
+                // (On the atoll, since 2026-12-17, a team's way to a
+                // smaller island over a sandbar, and on over the sandbar on
+                // its far side to the next team's; and on in from it to an
+                // island with an amethyst pad.)
                 (Region::Team(_), Region::Middle | Region::Landing(_)) => 0,
                 (Region::Team(_), Region::Sapphire(_)) => 1,
-                (Region::Middle | Region::Stone(_), Region::Sapphire(_)) | (Region::Middle, Region::Stone(_)) => 2,
+                (Region::Team(own), Region::Bar(bar)) | (Region::Bar(bar), Region::Team(own)) if Layout::ATOLL.bar_ends(bar).0 == usize::from(own) => 1,
+                (Region::Bar(_), Region::Sapphire(_)) => 1,
+                (Region::Middle | Region::Stone(_), Region::Sapphire(_)) | (Region::Middle | Region::Sapphire(_), Region::Stone(_)) => 2,
                 (Region::Middle | Region::Landing(_), Region::Team(_)) => 3,
-                (Region::Sapphire(_), Region::Team(_)) => 4,
+                (Region::Sapphire(_), Region::Team(_) | Region::Bar(_)) | (Region::Bar(_), Region::Team(_)) => 4,
                 (Region::Team(_), Region::Team(_)) => 5,
                 // (And on the town's, since Hajun's export of 00:19 on
                 // 2026-12-14, the ring to a stone step by the island in
@@ -10009,6 +10025,108 @@ mod tests {
         assert!(games.iter().all(|game| game.squashes[0] == 0), "run over on a map with no buses");
         // The same dice, the same game.
         let (one, other) = (chronicle_on(5, ArenaMap::Volcano), chronicle_on(5, ArenaMap::Volcano));
+        assert_eq!((one.over, one.winner, one.killed, one.fell), (other.over, other.winner, other.killed, other.fell));
+    }
+
+    #[test]
+    fn the_computer_s_players_play_whole_games_on_the_atoll_sensibly() {
+        // Hajun's fourth map (since 2026-12-17: "add pvptownmap4 as the new
+        // bridgewars map ... so it needs tailored ai strategies for this map
+        // specifically"), held as the other three are, to its own numbers
+        // ([`roundtown_net::bots::Tactics::ATOLL`]). Over 80 games (seeds
+        // 100 to 139 and 200 to 239) as this was written: over at 832 s on
+        // average, none drawn, won by island 24, 20, 18 and 18; the first
+        // team across to the middle at 41 s on average, and every team
+        // across by 296 s; nobody walked off an edge and nobody got
+        // nowhere; 64 amethyst a game off the five pads, 18.7 of them off
+        // the middle's and 11 off each of the other four; a game, 3.1
+        // bridges straight in over a stepping stone, 10.1 out to the
+        // smaller islands over the sandbars, 4.9 in from those to the
+        // islands with an amethyst pad, and 0.8 onto another team's
+        // island. In these eight: across by 218 s at the latest; 148
+        // amethyst off the middle's pad and 313 off the other four; 26
+        // bridges straight in, 75 out, 34 in, 9 onto other teams'
+        // islands; won by island 4, 1, 2 and 1.
+        let games = told_on(1..9, ArenaMap::Atoll);
+        tell_habits(&games);
+        let mut winners = [0u32; ARENA_TEAMS];
+        for game in &games {
+            let seed = game.seed;
+            // Every team's island is joined to the middle before long,
+            // straight in over a stepping stone or by a smaller island and
+            // the island with an amethyst pad in from it, by its own
+            // bridges or someone else's; a smaller island is reached, arms
+            // bought and the teams' upgrades begun.
+            for team in 0..ARENA_TEAMS {
+                assert!(game.joined[team].is_some_and(|at| at < 360.0), "seed {seed}: team {team} joined at {:?}", game.joined[team]);
+            }
+            assert!(game.joined.iter().flatten().any(|at| *at < 90.0), "seed {seed}: nobody across in the first minute and a half");
+            assert!(game.sapphire.is_some_and(|at| at < 300.0), "seed {seed}: a smaller island at {:?}", game.sapphire);
+            assert!(game.sword.is_some_and(|at| at < 120.0), "seed {seed}: a sword at {:?}", game.sword);
+            assert!(game.upgrade.is_some_and(|at| at < 300.0), "seed {seed}: an upgrade at {:?}", game.upgrade);
+            // Nobody walks off an edge, and nothing holds anybody fast: the
+            // sandbars and their islets, the stepping stones, the palms.
+            assert_eq!(game.walked_off, 0, "seed {seed}");
+            assert_eq!(game.pinned, 0, "seed {seed}: one of them was held fast");
+            assert!(game.stalls <= 1, "seed {seed}: they got nowhere {} times", game.stalls);
+            for team in 0..ARENA_TEAMS {
+                assert!(game.anchor[team].is_none_or(|at| at >= 60.0), "seed {seed}: team {team}'s anchor at {:?}", game.anchor[team]);
+                assert!(game.out[team].is_none_or(|at| at >= 60.0), "seed {seed}: team {team} out at {:?}", game.out[team]);
+            }
+            assert!(game.over < 1200.0, "seed {seed}: over at {}", game.over);
+            if let Some(winner) = game.winner {
+                winners[usize::from(winner)] += 1;
+            }
+        }
+        // The middle is joined to more than its stepping stones in every
+        // game, and its amethyst taken; and the islands with an amethyst
+        // pad are bridged to from the smaller islands, and theirs taken
+        // too.
+        let cored = games.iter().filter(|game| game.core.is_some_and(|at| at < 600.0)).count();
+        let taken: u32 = games.iter().map(|game| game.core_taken).sum();
+        let all: u32 = games.iter().map(|game| game.amethyst_taken).sum();
+        println!("the middle joined in {cored} games of eight, {taken} amethyst off its pad, {} off the other four", all - taken);
+        assert!(cored >= 7 && taken >= 64, "the middle joined to more than its stepping stones in {cored} games of eight, {taken} amethyst taken off its pad");
+        assert!(all - taken >= 160, "{} amethyst taken off the four islands with an amethyst pad", all - taken);
+        println!("wins by team: {winners:?}");
+        assert!(winners.iter().filter(|wins| **wins > 0).count() >= 3, "{winners:?}");
+        // Out and about, as on the other three.
+        let sum = |pick: &dyn Fn(&Habits) -> [f32; 2]| games.iter().map(|game| pick(&game.habits)).fold(0.0, |sum, spent| sum + spent[0] + spent[1]);
+        let alive = sum(&|habits| habits.alive);
+        let pair = games.iter().map(|game| game.habits.pair).sum::<f32>();
+        let pair_pad = games.iter().map(|game| game.habits.pair_pad).sum::<f32>();
+        assert!(sum(&|habits| habits.pad) < 0.12 * alive, "by their pads {:.0}% of the time", 100.0 * sum(&|habits| habits.pad) / alive);
+        assert!(pair_pad < 0.03 * pair, "a team's two both by their pad {:.0}% of the time", 100.0 * pair_pad / pair);
+        let (home, bridged) = (sum(&|habits| habits.bridged_home), sum(&|habits| habits.bridged));
+        assert!(home < 0.6 * bridged, "on their islands {:.0}% of the time, with a way off them", 100.0 * home / bridged);
+        assert!(sum(&|habits| habits.browsing) > 0.06 * alive, "at their stands {:.0}% of the time", 100.0 * sum(&|habits| habits.browsing) / alive);
+        println!("out looking about {:.1}% of the time", 100.0 * sum(&|habits| habits.scouting) / alive);
+        assert!(sum(&|habits| habits.scouting) > 0.008 * alive, "out looking about {:.1}% of the time", 100.0 * sum(&|habits| habits.scouting) / alive);
+        // What one goes for on an island it raids varies.
+        let count = |pick: &dyn Fn(&Habits) -> u32| games.iter().map(|game| pick(&game.habits)).sum::<u32>();
+        let landings = count(&|habits| habits.landings);
+        let [hit, anchor, pad, _] = [0, 1, 2, 3].map(|which| count(&|habits| habits.first[which]));
+        assert!(landings >= 60, "{landings} islands stepped onto");
+        assert!(5 * hit >= landings && 20 * anchor >= landings, "of {landings}: someone hit {hit}, the anchor {anchor}, on the pad {pad}");
+        let broken = games.iter().map(|game| game.anchor.iter().filter(|at| at.is_some_and(|at| at < ANCHORS_BREAK - 1.0)).count()).sum::<usize>();
+        assert!((4..=26).contains(&broken), "{broken} anchors broken by punches in eight games");
+        // Their ways as the atoll has them: to a smaller island over a
+        // sandbar, two bridges; in from it to the island with an amethyst
+        // pad; side doors over the sandbar on the far side of a smaller
+        // island, and never straight across from home, which is 133 m of
+        // nothing and runs over the middle.
+        let [straight, out, inward, _, doors, across, _, _] = std::array::from_fn(|kind| count(&|habits| habits.bridges[kind]));
+        println!("bridges begun: straight in {straight}, out to a smaller island {out}, in to an island with an amethyst pad {inward}, side doors {doors}");
+        assert_eq!(across, 0, "bridges straight across from one team's island to another's");
+        assert!(out >= 40 && inward >= 16, "{out} bridges out to the smaller islands and {inward} in from them");
+        let schemes = count(&|habits| habits.bridges[3] + habits.bridges[4]);
+        assert!(schemes >= 4, "{schemes} bridges onto other teams' islands begun");
+        assert!(count(&|habits| habits.build_speed) >= 2, "their building quickened {} steps", count(&|habits| habits.build_speed));
+        assert!(count(&|habits| habits.leaps.1) >= 4, "{} leap potions drunk", count(&|habits| habits.leaps.1));
+        // No buses on the atoll, and nobody run over.
+        assert!(games.iter().all(|game| game.squashes[0] == 0), "run over on a map with no buses");
+        // The same dice, the same game.
+        let (one, other) = (chronicle_on(5, ArenaMap::Atoll), chronicle_on(5, ArenaMap::Atoll));
         assert_eq!((one.over, one.winner, one.killed, one.fell), (other.over, other.winner, other.killed, other.fell));
     }
 

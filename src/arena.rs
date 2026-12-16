@@ -2955,9 +2955,10 @@ fn thrown_seat() -> usize {
 /// its own (since later on 2026-12-11, Hajun: "make it so that each
 /// bridgewar game, it will choose random between pvptownmap or
 /// pvptownmap2"; Mars or the volcano since 2026-12-16, the town's left
-/// out for now, [`ArenaMap::thrown`]). For trying one out on desktop,
-/// `RT_ARENA_MAP=town`, `mars` or `volcano` (or 1, 2, 3) makes it that
-/// one, the town's too (the server has the same).
+/// out for now, and the atoll with them since 2026-12-17,
+/// [`ArenaMap::thrown`]). For trying one out on desktop,
+/// `RT_ARENA_MAP=town`, `mars`, `volcano` or `atoll` (or 1, 2, 3, 4)
+/// makes it that one, the town's too (the server has the same).
 fn thrown_map() -> ArenaMap {
     std::env::var("RT_ARENA_MAP")
         .ok()

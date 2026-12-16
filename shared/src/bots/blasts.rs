@@ -245,8 +245,10 @@ impl Kind {
         let middle = any(|land| matches!(land, Region::Middle | Region::Landing(_)));
         // (The volcano's rows of small islands, from a smaller island in
         // to the ring, are of the way between the two, every bridge of
-        // them; since later on 2026-12-14.)
-        let sapphire = any(|land| matches!(land, Region::Sapphire(_) | Region::Chain(_)));
+        // them; since later on 2026-12-14. And the atoll's sandbars, on
+        // the way from a team's island to a smaller island; since
+        // 2026-12-17.)
+        let sapphire = any(|land| matches!(land, Region::Sapphire(_) | Region::Chain(_) | Region::Bar(_)));
         if theirs && middle {
             Kind::TheirsToMiddle
         } else if theirs && sapphire {
