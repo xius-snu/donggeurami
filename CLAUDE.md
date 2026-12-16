@@ -1532,7 +1532,8 @@ and the game is as that file has it. The rules both sides play by are
   `Layout::black_market`), opened as the other two are, selling **all eight
   of its things in every game** (since 2026-12-15, Hajun's: "ok lets
   change it so every game all 8 items are sold."; `black::ALL_SOLD`,
-  protocol 40, its window two rows of four; until then four of the eight
+  protocol 40, its window two rows of four, the cheapest first since
+  2026-12-16, Hajun's, `market::PRICE_ORDER`; until then four of the eight
   thrown for each game from its seed, and of nine until 2026-12-14,
   when Hajun had the Lucky Box taken out, "i think that doesnt add much
   content": `black::LUCKY_SOLD`, off), the same for

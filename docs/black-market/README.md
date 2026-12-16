@@ -119,6 +119,10 @@ that day, 00:15 on the 16th here, a server deploy alone, and offline since APK 1
 that day, offline and on the phone since APK 101):
 - **The Sleep Dart costs one skull** ("also make sleepdart cost 1 skull not 2 skull";
   `skulls.md`, at its top). An app of before still shows two.
+- **The stall's window shows the cheapest first** ("order the blackmarket shop stall by
+  increasing price order"; `market::PRICE_ORDER`; `bmcore.md`, at its top): the Lifeline,
+  the Sleep Dart, the EMP and the Ground Slam over the RC Bomb, the Giant Potion, the
+  Graveyard and the Knight, A to Z within a price (mine). The device's alone, from APK 102.
 - **An RC car the computer's players drive is never left standing** ("his rc car just stood
   still on our own bridge without moving until it exploded"; `car::ROAMS`, `car::DRIVES_ON`;
   `1214-car.md`, at its top). With nobody to chase it goes about whatever it can get to,

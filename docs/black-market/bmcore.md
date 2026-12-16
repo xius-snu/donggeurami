@@ -1,5 +1,23 @@
 # The Black Market's frame (lane `bmcore`)
 
+## 2026-12-16: the cheapest first
+
+Hajun, 2026-12-16, as APK 101 was being shipped: "order the blackmarket shop stall by
+increasing price order." The window's cards are the cheapest first (`market::PRICE_ORDER`,
+on; `market::shown_order`): by what someone holding none of a thing pays (`rules::price`:
+skulls, or amethyst with skulls off), and things of a price A to Z by the names on their
+cards (mine, as he has the bag's shop within a rarity since 2026-12-15). Two rows of four:
+the Lifeline, the Sleep Dart, the EMP and the Ground Slam over the RC Bomb, the Giant
+Potion, the Graveyard and the Knight, at 1, 1, 2 and 2 over 2, 3, 3 and 3 skulls. The order
+is the things' own: it does not move as you buy, nor as a card says you hold the most there
+is or cannot pay. Off, the nine's order, as until then (the entry below).
+
+The window's alone: what the stall sells, what is sent and the computer's players are as
+they were. So it is a device's, from APK 102, no deploy. Checked: the window's test (the
+eight in their two rows at the skulls' prices, and pair by pair whatever the stall is paid
+in; four, as sold with `black::ALL_SOLD` off; the same order held poor and with a Knight
+guarding) and the game's whole suite, its 825, in the tree. Not checked: a game played with it.
+
 ## 2026-12-15: all eight sold in every game, two rows of four
 
 **What.** Hajun, on 2026-12-15, after games in which nobody he played with bought

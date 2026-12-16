@@ -74,7 +74,8 @@
 //! things this game's stall sells (`arena::BlackStock`, said nowhere
 //! else), each its picture, its name, its line and its price in amethyst
 //! ([`black_stall`]); since 2026-12-15, when it began to sell all eight in
-//! every game, two rows of four, where it was one row of four.
+//! every game, two rows of four, where it was one row of four; and since
+//! 2026-12-16 the cheapest first ([`PRICE_ORDER`]).
 
 use bevy::gltf::GltfMaterialName;
 use bevy::mesh::VertexAttributeValues;
@@ -143,6 +144,11 @@ const TOP_BLACK: f32 = 24.0;
 /// (since 2026-12-15, when it began to sell all eight: two rows of four,
 /// each as wide as its one row of four was; mine).
 const BLACK_ROW: usize = 4;
+/// Whether the Black Market's window shows what it sells the cheapest
+/// first (since 2026-12-16, Hajun: "order the blackmarket shop stall by
+/// increasing price order"; [`shown_order`]). Off, in the nine's order, as
+/// until then.
+const PRICE_ORDER: bool = true;
 /// Whether a price in skulls (the Black Market's, since 2026-12-15) you
 /// cannot pay is written red, the bag's shop's red, on its card faded as
 /// any card you cannot afford is (mine, by how the skulls were asked for:
@@ -800,21 +806,43 @@ impl Stalls {
 
 /// The Black Market's window (since 2026-12-13), for someone with `outfit`
 /// holding `held`: its title out of the file, and a card to each of its
-/// nine things that `sold` says this game's stall sells, in the nine's
-/// order, each as [`offer`] makes Bridge Wars' cards; in rows of four at
-/// the most ([`BLACK_ROW`], [`rows`]). One row of four until 2026-12-15
-/// (Hajun: "4 of these items should be chosen at random on each game with
-/// no separate anouncement"; one row, the integrator's), and since then,
-/// all eight sold in every game ("ok lets change it so every game all 8
-/// items are sold."), two: the Ground Slam, the RC Bomb, the Sleep Dart
-/// and the EMP over the Graveyard, the Knight, the Giant Potion and the
-/// Lifeline.
+/// nine things that `sold` says this game's stall sells, the cheapest
+/// first ([`shown_order`]), each as [`offer`] makes Bridge Wars' cards; in
+/// rows of four at the most ([`BLACK_ROW`], [`rows`]). One row of four
+/// until 2026-12-15 (Hajun: "4 of these items should be chosen at random
+/// on each game with no separate anouncement"; one row, the
+/// integrator's), and since then, all eight sold in every game ("ok lets
+/// change it so every game all 8 items are sold."), two: since 2026-12-16
+/// the Lifeline, the Sleep Dart, the EMP and the Ground Slam over the RC
+/// Bomb, the Giant Potion, the Graveyard and the Knight (until then in the
+/// nine's order, the Ground Slam, the RC Bomb, the Sleep Dart and the EMP
+/// over the Graveyard, the Knight, the Giant Potion and the Lifeline).
 pub(crate) fn black_stall(sold: &Stock, outfit: &Outfit, held: &Purse) -> Stall {
-    let cards = sold.iter().map(|utility| offer(Ware::Utility(*utility), outfit, held)).collect();
+    let cards = shown_order(sold).into_iter().map(|utility| offer(Ware::Utility(utility), outfit, held)).collect();
     Stall {
         title: ui().words.market.black_market.clone(),
         shelves: rows(cards, BLACK_ROW),
     }
+}
+
+/// What `sold` sells, in the order the Black Market's window shows it:
+/// since 2026-12-16 the cheapest first (Hajun: "order the blackmarket shop
+/// stall by increasing price order"; [`PRICE_ORDER`]), by what someone
+/// holding none of it pays ([`price`]: skulls, or amethyst with skulls
+/// off), and of a price A to Z by the name its card shows ([`black_name`];
+/// mine, as Hajun has the bag's shop within a rarity since 2026-12-15).
+/// The window's own order alone: what the stall sells, and whatever goes
+/// by it, are as they were. Off, the nine's order.
+fn shown_order(sold: &Stock) -> Vec<Utility> {
+    let mut kinds: Vec<Utility> = sold.iter().copied().collect();
+    if PRICE_ORDER {
+        let bare = Outfit::default();
+        kinds.sort_by_cached_key(|&kind| {
+            let cost = price(Ware::Utility(kind), &bare.kit, &bare.team).map_or(u16::MAX, |(_, cost)| cost);
+            (cost, black_name(kind).to_lowercase())
+        });
+    }
+    kinds
 }
 
 /// `cards` in rows of `most` at the most, in their order, as few rows as
@@ -2106,22 +2134,47 @@ mod tests {
         let mut rich: Purse = [0; 5];
         rich[paid_in.index()] = 10;
         // Every game's since 2026-12-15 (`black::ALL_SOLD`): its own
-        // title, and two rows of four cards in the nine's order, what is
-        // thrown at people over what fights for you, makes you big or
-        // carries you.
+        // title, and two rows of four cards, since 2026-12-16 the cheapest
+        // first, and of a price A to Z by name (`PRICE_ORDER`): the
+        // Lifeline and the Sleep Dart at one skull, the EMP, the Ground
+        // Slam and the RC Bomb at two, the Giant Potion, the Graveyard and
+        // the Knight at three.
         let every = black::every();
         let stall = black_stall(&every, &bare, &rich);
         assert_eq!(stall.title, ui().words.market.black_market);
         assert_eq!(stall.title, "Black Market");
         let shown: Vec<Vec<Pick>> = stall.shelves.iter().map(|row| row.iter().map(|card| card.pick).collect()).collect();
         let picks = |kinds: [Utility; 4]| kinds.map(|kind| Pick::Ware(Ware::Utility(kind))).to_vec();
-        assert_eq!(
-            shown,
-            [
-                picks([Utility::Slam, Utility::RcBomb, Utility::Dart, Utility::Emp]),
-                picks([Utility::Graveyard, Utility::Knight, Utility::Giant, Utility::Grip]),
-            ]
-        );
+        if black::skulls::SKULLS {
+            assert_eq!(
+                shown,
+                [
+                    picks([Utility::Grip, Utility::Dart, Utility::Emp, Utility::Slam]),
+                    picks([Utility::RcBomb, Utility::Giant, Utility::Graveyard, Utility::Knight]),
+                ]
+            );
+        }
+        // So whatever the stall is paid in: no card dearer than the one
+        // after it, nor of its price later by name.
+        let kind_of = |pick: Pick| match pick {
+            Pick::Ware(Ware::Utility(kind)) => kind,
+            other => panic!("not one of the stall's: {other:?}"),
+        };
+        let order: Vec<Utility> = shown.concat().into_iter().map(kind_of).collect();
+        assert_eq!(order.len(), every.len());
+        let cost = |kind: Utility| price(Ware::Utility(kind), &bare.kit, &bare.team).map(|(_, cost)| cost);
+        for pair in order.windows(2) {
+            let (first, then) = (pair[0], pair[1]);
+            let named = |kind: Utility| black_name(kind).to_lowercase();
+            assert!(cost(first).is_some() && cost(then).is_some(), "{first:?}, {then:?}");
+            assert!(
+                cost(first) < cost(then) || (cost(first) == cost(then) && named(first) < named(then)),
+                "{first:?} ({:?}) before {then:?} ({:?})",
+                cost(first),
+                cost(then)
+            );
+        }
+        assert!(PRICE_ORDER, "the cheapest first");
         assert!(black::ALL_SOLD, "every game's stall sells all eight");
         // Two rows each as wide as its one row of four was, and the window
         // ends a tenth of the screen over where the item shop's three rows
@@ -2145,14 +2198,19 @@ mod tests {
         assert!(lengths(0).is_empty());
         assert_eq!(rows((0..8).collect::<Vec<_>>(), BLACK_ROW).concat(), (0..8).collect::<Vec<_>>());
         // And four, as a game's stall sold until then (and does with
-        // `black::ALL_SOLD` off), one row of them in the nine's order, each
-        // the thing's own picture, name and line, priced in what the stall
-        // is paid in.
-        let four = [Utility::Slam, Utility::Dart, Utility::Knight, Utility::LuckyBox];
+        // `black::ALL_SOLD` off), one row of them, the cheapest first (at
+        // the skulls' prices the Sleep Dart, the Ground Slam and the Lucky
+        // Box, the Knight), each the thing's own picture, name and line,
+        // priced in what the stall is paid in.
+        let four = [Utility::Dart, Utility::Slam, Utility::LuckyBox, Utility::Knight];
         let stall = black_stall(&Stock::of(&four), &bare, &rich);
         assert_eq!(stall.shelves.len(), 1);
         assert_eq!(stall.shelves[0].len(), black::THROWN);
-        for (card, utility) in stall.shelves[0].iter().zip(four) {
+        let shown: Vec<Utility> = stall.shelves[0].iter().map(|card| kind_of(card.pick)).collect();
+        if black::skulls::SKULLS {
+            assert_eq!(shown, four);
+        }
+        for (card, utility) in stall.shelves[0].iter().zip(shown) {
             assert_eq!(card.pick, Pick::Ware(Ware::Utility(utility)));
             assert_eq!(card.picture, look_of(utility).0);
             assert_eq!(card.name, black_name(utility));
@@ -2170,6 +2228,9 @@ mod tests {
         poor[paid_in.index()] = 0;
         let poor = black_stall(&every, &bare, &poor);
         assert!(poor.shelves.iter().flatten().all(|card| matches!(card.state, State::Buy { able: false, .. })));
+        // The order is the things' own, whatever is held or can be paid.
+        let order_of = |stall: &Stall| stall.shelves.iter().flatten().map(|card| kind_of(card.pick)).collect::<Vec<_>>();
+        assert_eq!(order_of(&poor), order);
         if paid_in == Item::Skull {
             let one_and_a_half = black_stall(&every, &bare, &[0, 0, 0, 0, 3]);
             for card in one_and_a_half.shelves.iter().flatten() {
@@ -2196,6 +2257,7 @@ mod tests {
             let card = black_stall(&every, &guarded, &rich);
             let knight = card.shelves.iter().flatten().find(|card| card.pick == Pick::Ware(Ware::Utility(Utility::Knight))).expect("on the stall");
             assert_eq!(knight.state, State::Max);
+            assert_eq!(order_of(&card), order, "the Knight's card where it was, its price not shown");
             assert_eq!(knight.stat, ui().black.knight.guards);
         }
         outfit.kit = outfit.kit.holding(Utility::LuckyBox, 1);
