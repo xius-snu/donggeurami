@@ -13,6 +13,22 @@
 object was taken out of `pvptownmap.blend`, and every bridge is built by
 walking, "Games" above. What follows describes the bridges as they were.)
 
+**Since 2026-12-16 the town's map is out of the throw, for now** (Hajun:
+"also for now, disable the pvptownmap from the bridgewars map list, only
+pvptownmap2 and 3 (mars & volcano maps)"): every game is on Mars or the
+volcano, half and half (`ArenaMap::TOWN_THROWN`, off; `ArenaMap::
+thrown_among`, `ArenaMap::thrown`, which the server's `thrown_map` and
+offline's alike go by). Nothing of the town's map is gone: its model, its
+`Layout::TOWN`, `arena.nav` and its tactics are as they were,
+`RT_ARENA_MAP=town` still plays it, so does the whole-games test with
+`RT_MAP=town`, and the switch on throws a third each again. Nothing sent
+is new: which map a game is on was always the server's to say
+(`Tell::Seated`), so online it is a server deploy alone, and offline the
+next APK. The even odds are mine. Checked: roundtown_net's test of the
+throw (never the town's map, Mars and the volcano 500 each of a thousand
+rolls, the town's still named), its whole suite and the server's. Not
+checked: a game on the VM, a phone.
+
 **Hajun's third map, the volcano, is thrown with the other two** (Hajun,
 on the evening of 2026-12-14, while the round of that afternoon was
 still building: "after ur done building apk and pushing to git and

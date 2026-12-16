@@ -147,6 +147,8 @@ pub struct Tally {
     /// And what the game as it stands had them buy (since later on
     /// 2026-12-15, `situations`).
     pub situations: situations::Counts,
+    /// And the combos they played (since 2026-12-16, `combos`).
+    pub combos: combos::Counts,
 }
 
 /// Whether one that has run from another team's RC car waits a little way
@@ -246,6 +248,35 @@ struct Wheel {
     /// near it was then: a car that gets nowhere is given something else
     /// to go for, or blown up where it is with someone in its blast.
     stuck: (f32, f32),
+    /// With `car::DRIVES_ON` (since 2026-12-16): when it last thought what
+    /// to do about being pressed at the stick, and when it may think so
+    /// again for anything but a fresh blow.
+    decided: f32,
+    again: f32,
+    /// With `car::ROAMS` (since 2026-12-16): since when the car has not
+    /// moved, and where it stood then (a car held short of where it goes
+    /// is jumped, and then sent somewhere else); and when it was last
+    /// jumped.
+    moved: (f32, Vec2),
+    jumped: f32,
+}
+
+impl Wheel {
+    /// A car's wheel as it is sent off at `now`, driven at `mark`.
+    fn new(now: f32, mark: Option<Mark>) -> Self {
+        Wheel {
+            since: now,
+            mark,
+            path: Vec::new(),
+            looked_at: f32::NEG_INFINITY,
+            hit: None,
+            stuck: (now, f32::INFINITY),
+            decided: now,
+            again: f32::NEG_INFINITY,
+            moved: (now, Vec2::splat(f32::INFINITY)),
+            jumped: f32::NEG_INFINITY,
+        }
+    }
 }
 
 /// Everything a bot has in mind of the Black Market's (since 2026-12-13):
@@ -297,6 +328,9 @@ pub(super) struct Mind {
     /// (since later on 2026-12-15, Hajun's "the ai should work with that 8
     /// item version").
     situations: situations::State,
+    /// And the combo it is in the middle of (since 2026-12-16, Hajun's
+    /// "some combo plays").
+    combos: combos::State,
 }
 
 impl Mind {
@@ -374,6 +408,14 @@ impl Facts {
     }
 }
 
+impl Mind {
+    /// A new life's: nothing of the last's, but what of its mind for
+    /// combos lasts (since 2026-12-16, `combos::SAVES_FOR_A_PAIR`).
+    pub(super) fn reborn(&self) -> Mind {
+        Mind { combos: self.combos.reborn(), ..Mind::default() }
+    }
+}
+
 /// What the bot would buy at the stall this moment, if anything: the first
 /// thing of what it means to hold that the stall sells this game, that it
 /// holds fewer of than it means to, has a button for, and can pay for with
@@ -398,7 +440,10 @@ fn black_buys(bot: &Bot, view: &View) -> Option<Ware> {
         // (What it keeps back for the sword is amethyst: nothing of a
         // price in skulls, since 2026-12-15.)
         let keeps = if item == crate::Item::Amethyst { keeps } else { 0 };
-        (stock.contains(&kind) && had < many && button && purse[item.index()] >= cost.saturating_add(keeps)).then_some(ware)
+        // (And of a pair it means to buy together, the other's price too,
+        // holding neither: since 2026-12-16, `combos::BUYS_TOGETHER`.)
+        let together = combos::held_back_for(bot, view, kind);
+        (stock.contains(&kind) && had < many && button && purse[item.index()] >= cost.saturating_add(keeps).saturating_add(together)).then_some(ware)
     })
 }
 
@@ -546,8 +591,12 @@ impl Squad {
         for &(kind, _) in &wish {
             self.wished(bot, kind, read.why(kind));
         }
-        let dice = &mut self.black_dice;
         bot.black.wish = wish;
+        // (And now and then the other half of a combo it means to hold one
+        // half of: since 2026-12-16, `combos::BUYS_BOTH`, on dice of their
+        // own.)
+        self.pair_up(bot, &sold, &read.weight);
+        let dice = &mut self.black_dice;
         // The sword first, the stall first, or a part of the sword's price
         // kept: one that lives to fight keeps more. (-0.6 to 1.6 until
         // 2026-12-14: a third of lives kept the whole price, and what the
@@ -661,6 +710,9 @@ impl Squad {
         // (Keener for what the game calls for, and as the end comes with
         // skulls to spend: since later on 2026-12-15, `situations`.)
         let urge = urge + self.situation_urge(bot, view, ware);
+        // (And for a pair it saves for, both paid for: since 2026-12-16,
+        // `combos::SAVES_FOR_A_PAIR`.)
+        let urge = urge + self.combo_urge(bot, ware);
         let told = &mut self.black_tally.stall;
         let dice = &mut self.black_dice;
         let pressing = offers.iter().any(|(_, goal)| matches!(goal, Goal::Defend | Goal::Guard | Goal::Retreat));
@@ -692,6 +744,8 @@ impl Squad {
     /// is, and it goes on with what it was about.
     pub(super) fn mind_black(&mut self, bot: &mut Bot, view: &View, dt: f32, order: &mut Order) -> Option<Vec2> {
         let (now, seat) = (view.elapsed, bot.seat);
+        // (The combo it is in the middle of, since 2026-12-16: `combos`.)
+        self.mind_combo(bot, view, dt);
         if let Some(walk) = self.drive(bot, view, dt, order) {
             return Some(walk);
         }
@@ -744,6 +798,8 @@ impl Squad {
                     GIANT_SECS
                 };
             self.black_tally.asked[place(Utility::Giant)] += 1;
+            // (A Ground Slam after it, as it is thrown: `combos`.)
+            self.combo_after(bot, view, Utility::Giant);
             return None;
         }
         // The rest, the most pressing first: a teammate to save before
@@ -800,6 +856,8 @@ impl Squad {
                 bot.black.asked = Some((kind, kit.held(kind), now));
                 bot.black.again[place(kind)] = now + self.black_dice.around(AGAIN.0, AGAIN.1);
                 self.black_tally.asked[place(kind)] += 1;
+                // (Something after it, as it is thrown: `combos`.)
+                self.combo_after(bot, view, kind);
                 break;
             }
         }
@@ -1137,6 +1195,8 @@ impl Squad {
         bot.black.asked = Some((Utility::Grip, kit.held(Utility::Grip), now));
         self.black_tally.asked[place(Utility::Grip)] += 1;
         self.noted(bot, summons::GRIP, usize::from(case), now);
+        // (A Ground Slam as it comes down, as it is thrown: `combos`.)
+        self.combo_after(bot, view, Utility::Grip);
         if summons::LIFELINE_STAYS {
             let until = now + self.black_dice.around(summons::LIFELINE_STAYS_FOR.0, summons::LIFELINE_STAYS_FOR.1);
             bot.black.summons.joined = match usize::from(case) {
@@ -1238,7 +1298,16 @@ impl Squad {
                     fight::Why::Crowd,
                 ),
             };
+            // (Caught, with a combo of the slam's under way, whatever its
+            // own cases say: since later on 2026-12-16, `combos::SLAMS_AFTER`.)
+            let keen = if caught > 0 { keen.max(self.slam_after(bot, view, at.xz())) } else { keen };
             let keen = keen * self.slam_sure(bot, foe, slam_secs(away)) * self.slam_not_theirs(bot, view, facts, nerves, foe, at);
+            // (The readier for the combo it is in the middle of, onto
+            // anyone it goes at, and the less ready while its Giant Potion
+            // waits to be drunk for it: since 2026-12-16,
+            // `combos::slam_boost`, `combos::slam_waits`.)
+            let home = matches!(bot.goal, Goal::Defend | Goal::Guard);
+            let keen = if matches!(why, fight::Why::Aloft) { keen } else { keen * self.slam_boost(bot, view, at.xz()) * self.waits_for(bot, view, Utility::Slam, home) };
             better(&mut best, to, keen, why, Some(foe));
         }
         for car in view.units.iter().filter(|unit| unit.kind == UnitKind::Car && unit.team() != team && !unit.unseen) {
@@ -1278,6 +1347,7 @@ impl Squad {
             return None;
         }
         self.fight_used(bot, why, view.elapsed, on, None);
+        self.combo_used(bot, Utility::Slam, on, view.elapsed);
         let off = to - here;
         // Turned on whoever was after it: in the fight with them now.
         if let (fight::Why::Bait, Some(on)) = (why, on) {
@@ -1369,6 +1439,10 @@ impl Squad {
                 (0.6 * (0.4 + 0.6 * bot.temper.wits), fight::Why::Mate)
             } else if matches!(bot.goal, Goal::Defend | Goal::Guard) && there.distance(layout.anchors[team]) < 6.0 {
                 (0.6 * (0.4 + 0.6 * bot.temper.wits), fight::Why::Home)
+            } else if let Some(keen) = Some(self.dart_for_fire(bot, view, foe)).filter(|keen| *keen > 0.0) {
+                // (Out on a bridge, for the fireball after it, since
+                // 2026-12-16: `combos::DART_THEN_FIRE`.)
+                (keen, fight::Why::Strand)
             } else if bot.foe == Some(foe) {
                 (0.12 + 0.5 * bot.persona.sneaks, fight::Why::Duel)
             } else {
@@ -1406,12 +1480,32 @@ impl Squad {
         if self.black_dice.roll() >= dt * keen {
             return None;
         }
+        // (For the fireball after it: only where the ball would take the
+        // planks from under them, which takes a copy of the map to work
+        // out, `combos::fire_takes`.)
+        if case == fight::Why::Strand && !self.fire_takes(bot, view, foe) {
+            return None;
+        }
+        let other = pair.filter(|_| case == fight::Why::Pair).map(|(_, other)| other);
+        self.dart_at(bot, view, foe, there, case, other)
+    }
+
+    /// A Sleep Dart thrown at whoever is in `foe`, standing at `there`, for
+    /// `case` (and of one of two, `other`): at where they will be by the
+    /// time it comes; one that land or a standing anchor would stop, or
+    /// that would not come to them, is a dart thrown away, and only a poor
+    /// player throws it ([`slip`]). Told as used, and whoever it is at left
+    /// asleep where the case has it ([`Squad::darted`]).
+    fn dart_at(&mut self, bot: &mut Bot, view: &View, foe: usize, there: Vec2, case: fight::Why, other: Option<usize>) -> Option<Use> {
+        let nav = view.nav;
+        let here = bot.body.at.xz();
+        let layout = nav.layout();
         let to = self.foresee(nav, foe, there, there.distance(here) / DART_SPEED);
         let straight = heading(to - here);
         // The dart flown out as its own rule flies it, at them where they
         // will be: one that land or a standing anchor would stop, or that
         // would not come to them, is a dart thrown away.
-        let anchors = standing_anchors(&layout.anchors, &view.anchors, Some(nav.grid()), level);
+        let anchors = standing_anchors(&layout.anchors, &view.anchors, Some(nav.grid()), bot.body.at.y);
         let met = Dart::thrown(bot.body.at, straight).fly(
             DART_RANGE / DART_SPEED + 1.0,
             Some(nav.grid()),
@@ -1421,7 +1515,6 @@ impl Squad {
         if !matches!(met, Some(Stop::Slept(_))) && self.black_dice.roll() >= slip(bot.competence) {
             return None;
         }
-        let other = pair.filter(|_| case == fight::Why::Pair).map(|(_, other)| other);
         self.fight_used(bot, case, view.elapsed, Some(foe), other);
         // A defender, or one of two, it leaves asleep ([`Squad::darted`]).
         self.darted(bot, foe, other, case, view.elapsed, to.distance(here) / DART_SPEED);
@@ -1782,10 +1875,17 @@ impl Squad {
         }
         let watched = facts.about(at, GHOUL_SIGHT) > 0;
         let keen = keen * if watched { 1.0 } else { 0.3 * slip(bot.competence) };
+        // (At what it raids for, the readier for the EMP's combo under way:
+        // since 2026-12-16, `combos::EMP_THEN_GRAVEYARD`.)
+        let keen = if case == 2 { keen * self.graveyard_boost(bot, view.elapsed) } else { keen };
+        // (And the less ready for the EMP it holds, but at home: since
+        // later on 2026-12-16, `combos::SECONDS_WAIT`.)
+        let keen = keen * self.waits_for(bot, view, Utility::Graveyard, case < 2);
         if self.black_dice.roll() >= dt * keen {
             return None;
         }
         self.noted(bot, summons::GRAVEYARD, if watched { case } else { 4 }, view.elapsed);
+        self.combo_used(bot, Utility::Graveyard, None, view.elapsed);
         let off = at - here;
         Some(Use::Graveyard {
             heading: heading(off),
@@ -1952,6 +2052,11 @@ impl Squad {
         } else {
             (0.0, fight::Why::Alone)
         };
+        // (For the slam it holds, at least as readily, and drunk for it:
+        // since 2026-12-16, `combos::GIANT_FOR_THE_SLAM`. Nobody within the
+        // slam's nearest and a little more, to drink first.)
+        let for_the_slam = if facts.nearest > SLAM_NEAREST + 1.5 { self.giant_for_the_slam(bot, view, facts) } else { 0.0 };
+        let (keen, why) = if for_the_slam > 0.0 { (keen.max(for_the_slam), fight::Why::ForTheSlam) } else { (keen, why) };
         let drinks = self.black_dice.roll() < dt * keen;
         if drinks {
             self.fight_used(bot, why, view.elapsed, bot.foe, None);
@@ -2067,14 +2172,7 @@ impl Squad {
         }
         self.black_tally.car.sent[car::sent_from(nav, arena_team(bot.seat), here, &facts.foes)] += 1;
         self.black_tally.car.set_out[car::mark_kind(view, Some(mark))] += 1;
-        bot.black.wheel = Some(Wheel {
-            since: now,
-            mark: Some(mark),
-            path: Vec::new(),
-            looked_at: f32::NEG_INFINITY,
-            hit: None,
-            stuck: (now, f32::INFINITY),
-        });
+        bot.black.wheel = Some(Wheel::new(now, Some(mark)));
         Some(Use::Rc)
     }
 
@@ -2088,8 +2186,9 @@ impl Squad {
     /// own team in the blast**. Hit with the stick in its hand, it blows
     /// the car up where it is or lets it go, as it is thrown the first
     /// time, the better players oftener the first; and it has let go from
-    /// then on. Nothing, and the way it walks left to the rest, with no
-    /// car out or the stick let go.
+    /// then on (with `car::DRIVES_TO_THE_MIDDLE` off; on, `drive_car`, which
+    /// since 2026-12-16 drives it on rather than let go). Nothing, and the
+    /// way it walks left to the rest, with no car out or the stick let go.
     fn drive(&mut self, bot: &mut Bot, view: &View, dt: f32, order: &mut Order) -> Option<Vec2> {
         // (Toward the middle, at anyone it sees, as Hajun asked on
         // 2026-12-14: `black/car.rs`.)
@@ -2108,14 +2207,7 @@ impl Squad {
         let facts = Facts::of(bot, view);
         let here = bot.body.at.xz();
         let at = car.at().xz();
-        let mut wheel = bot.black.wheel.take().unwrap_or(Wheel {
-            since: now,
-            mark: None,
-            path: Vec::new(),
-            looked_at: f32::NEG_INFINITY,
-            hit: None,
-            stuck: (now, f32::INFINITY),
-        });
+        let mut wheel = bot.black.wheel.take().unwrap_or(Wheel::new(now, None));
         let own = at.distance(here) < RC_RADIUS + 0.4 || facts.mate.is_some_and(|(_, mate)| mate.xz().distance(at) < RC_RADIUS + 0.4);
         // Hit, or someone right on it (it cannot fight with the stick in
         // its hand): the car blown up where it is, or stood there and let
@@ -2589,6 +2681,8 @@ mod summons;
 // And on 2026-12-15, what they buy at the stall by the game as it stands.
 mod situations;
 pub(super) use situations::Fights;
+// And on 2026-12-16, one thing used for another after it.
+mod combos;
 
 #[cfg(test)]
 mod tests;

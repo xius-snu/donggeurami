@@ -132,13 +132,13 @@ use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::picking::pointer::PointerId;
 use bevy::prelude::*;
 use roundtown_net::bridge_wars::black::{dart, graveyard, slam};
-use roundtown_net::bridge_wars::{
+use roundtown_net::bridge_wars::{self as rules,
     DRINK_SECS, DYNAMITE_FURTHEST, DYNAMITE_HAND, DYNAMITE_NEAREST, DYNAMITE_RADIUS, DYNAMITE_TAP, FIREBALL_AHEAD, FIREBALL_REACH,
     FIREBALL_RANGE, Lob, SENTRY_RADIUS, SNARE_REACH, lob_track,
 };
 use roundtown_net::{Handling, Layout, Stack, UTILITY_SLOTS, Use, Utility};
 
-use crate::arena::{ArenaSystems, FightTime, Fighting, Health, InArena, Outfit, Used};
+use crate::arena::{ArenaSystems, FightTime, Fighting, Health, InArena, Outfit, ShotAtYou, Used};
 use crate::black::grip::Reach;
 use crate::bridge;
 use crate::hud::{
@@ -201,6 +201,19 @@ const DRINK_OVER: f32 = 0.25;
 /// How faint the picture on the button is with none of it left, its
 /// effect still lasting: this share of its alpha.
 const NONE_LEFT: f32 = 0.38;
+/// **A shot puts no drink down** (since 2026-12-16; Hajun: "also any item
+/// like potion drinking kind of thing should not be canceled by a sentry
+/// attack or anchor laser attack"): health a sentry's shot or an anchor's
+/// laser's took ([`ShotAtYou`]) stops neither a drink nor the Lifeline's
+/// wait; any other blow does, as before. Off, any loss of health stops it,
+/// as it did.
+const SHOTS_PUT_NOTHING_DOWN: bool = true;
+/// How long a shot at you may yet explain a loss of health, and how long a
+/// loss no shot has explained yet waits for one before it stops the drink,
+/// in seconds: online the server's word of a shot and the health it took
+/// may come a frame or two apart, either first ([`drink`]). Mine.
+const SHOT_KEPT: f32 = 0.5;
+const SHOT_AWAITED: f32 = 0.2;
 /// The ring round you while you drink ([`show_ring`]): how far out from
 /// your middle it begins, and how near it has shrunk as the drink is
 /// done, in metres, a little outside your own width; how far across the
@@ -254,6 +267,14 @@ struct Hand {
     /// looked at: any less, and you were hit.
     potion: Option<Utility>,
     health: f32,
+    /// What shots at you have just taken, as a share of your health, that
+    /// a loss of it may be put down to, until when; and how much you have
+    /// lost that no shot has explained yet, since when
+    /// ([`SHOTS_PUT_NOTHING_DOWN`], [`drink`]).
+    shot: f32,
+    shot_until: f32,
+    owed: f32,
+    owed_since: f32,
     /// Every press on a button this frame, which button and by what
     /// ([`buttons`]): a finger put down on the button of the potion at
     /// your mouth is the one press that does not stop the drink
@@ -822,6 +843,8 @@ fn buttons(
             commands.entity(you).insert(Drinking { left: DRINK_SECS });
             hand.potion = Some(utility);
             hand.health = health.map_or(1.0, Health::share);
+            hand.shot = 0.0;
+            hand.owed = 0.0;
             info!("drinking {utility:?}");
         }
         return;
@@ -1064,7 +1087,11 @@ fn pressed_elsewhere(fingers: &[u64], mouse: bool, on_buttons: &[(usize, Pointer
 /// potion is drunk. **The Lifeline's wait is this too** (since
 /// 2026-12-15, `Handling::Waited`): stopped by the same and by there
 /// being nobody to be carried to any more ([`Reach`]), and run out, it is
-/// used (`Used::Black`), not drunk.
+/// used (`Used::Black`), not drunk. **Not by a sentry's shot nor an
+/// anchor's laser's** (since 2026-12-16, [`SHOTS_PUT_NOTHING_DOWN`]): as
+/// much health as shots at you have just taken ([`ShotAtYou`]) is
+/// forgiven, a loss no shot explains waits [`SHOT_AWAITED`] for one, and
+/// nothing is drunk while one waits.
 #[allow(clippy::too_many_arguments)]
 fn drink(
     time: Res<Time>,
@@ -1075,16 +1102,23 @@ fn drink(
     reach: Res<Reach>,
     mut me: Query<(Entity, &Venue, Has<Dead>, &mut Drinking, Option<&Health>, Has<crate::Squashed>, Has<crate::Frozen>), With<Player>>,
     mut hand: ResMut<Hand>,
+    mut shots: MessageReader<ShotAtYou>,
     mut used: MessageWriter<Used>,
     mut commands: Commands,
 ) {
+    // (Every shot at you heard, drinking or not, that none is left over
+    // for a drink begun later.)
+    let heard: f32 = shots.read().map(|shot| shot.most).sum();
     let Ok((you, &venue, dead, mut drinking, health, squashed, held)) = me.single_mut() else {
         return;
     };
     // (Run over by a bus, the potion is out of your hand.)
     let dead = dead || squashed;
     let share = health.map_or(1.0, Health::share);
-    let hit = share < hand.health - 1e-4;
+    let lost = hand.health - share;
+    let now = time.elapsed_secs();
+    let heard = heard / health.map_or(rules::HEALTH, |health| health.room().max(health.full()));
+    let (waiting, hit) = hurt(&mut hand, lost, heard, now);
     // What is waited for is not held on to once there is nobody to be
     // carried to, nor while a game holds you where you stand (carried
     // already by your other one).
@@ -1112,7 +1146,8 @@ fn drink(
     }
     hand.health = share;
     drinking.left -= time.delta_secs();
-    if drinking.left <= 0.0 {
+    // (Run out with a loss waiting on a shot to explain it, it waits too.)
+    if drinking.left <= 0.0 && !waiting {
         commands.entity(you).remove::<Drinking>();
         if let Some(potion) = hand.potion.take() {
             match pressed_use(potion, own.unwrap_or(0)).filter(|_| potion.waited()) {
@@ -1127,6 +1162,36 @@ fn drink(
             }
         }
     }
+}
+
+/// What the health you have just lost, `lost`, and the shots at you just
+/// heard, `heard`, each a share of your health, come to for the drink at
+/// your mouth at `now` ([`SHOTS_PUT_NOTHING_DOWN`]): whether a loss no shot
+/// has explained yet waits for one, and whether one has waited long enough
+/// to stop the drink. A shot explains a loss for [`SHOT_KEPT`] seconds
+/// after it is heard, and a loss waits [`SHOT_AWAITED`] for a shot heard
+/// after it: online the server's word of a shot and the health it took may
+/// come a frame or two apart, either first.
+fn hurt(hand: &mut Hand, lost: f32, heard: f32, now: f32) -> (bool, bool) {
+    if now > hand.shot_until {
+        hand.shot = 0.0;
+    }
+    if heard > 0.0 {
+        hand.shot += heard;
+        hand.shot_until = now + SHOT_KEPT;
+    }
+    if lost > 1e-4 {
+        if hand.owed <= 1e-4 {
+            hand.owed_since = now;
+        }
+        hand.owed += lost;
+    }
+    let paid = hand.owed.min(hand.shot);
+    hand.owed -= paid;
+    hand.shot -= paid;
+    let waiting = SHOTS_PUT_NOTHING_DOWN && hand.owed > 1e-4;
+    let hit = if SHOTS_PUT_NOTHING_DOWN { waiting && now - hand.owed_since > SHOT_AWAITED } else { lost > 1e-4 };
+    (waiting, hit)
 }
 
 /// Shows on each button what is on it: its picture, how many, and the
@@ -1628,6 +1693,50 @@ mod tests {
     use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
     use super::*;
+
+    /// Since 2026-12-16 (Hajun: "also any item like potion drinking kind
+    /// of thing should not be canceled by a sentry attack or anchor laser
+    /// attack"): health a shot took, heard before the loss or a moment
+    /// after it, stops no drink; a loss nothing explains stops it a moment
+    /// later, and nothing is drunk while it waits; so does what a loss
+    /// comes to over a shot heard with it, and a shot heard long before
+    /// explains nothing.
+    #[test]
+    fn a_shot_puts_no_drink_down_and_a_blow_does() {
+        let frame = 1.0 / 60.0;
+        // The shot heard first, the health it took a frame after.
+        let mut hand = Hand::default();
+        assert_eq!(hurt(&mut hand, 0.0, 0.09, 1.0), (false, false));
+        assert_eq!(hurt(&mut hand, 0.08, 0.0, 1.0 + frame), (false, false));
+        // The health first, the shot two frames after: waited for.
+        let mut hand = Hand::default();
+        assert_eq!(hurt(&mut hand, 0.08, 0.0, 1.0), (true, false));
+        assert_eq!(hurt(&mut hand, 0.0, 0.0, 1.0 + frame), (true, false));
+        assert_eq!(hurt(&mut hand, 0.0, 0.09, 1.0 + 2.0 * frame), (false, false));
+        // A blow nothing explains: waited on a moment, then the drink stops.
+        let blow = |lost: f32, heard: f32| {
+            let mut hand = Hand::default();
+            let mut now = 1.0;
+            assert_eq!(hurt(&mut hand, lost, heard, now), (true, false));
+            while now < 2.0 {
+                now += frame;
+                let (waiting, hit) = hurt(&mut hand, 0.0, 0.0, now);
+                assert!(waiting, "let go of unexplained");
+                if hit {
+                    return Some(now - 1.0);
+                }
+            }
+            None
+        };
+        let stopped = blow(0.1, 0.0).expect("a blow stops the drink");
+        assert!(stopped > SHOT_AWAITED && stopped < SHOT_AWAITED + 2.0 * frame, "stopped after {stopped} s");
+        // A blow and a shot at once: what is over the shot stops it.
+        assert!(blow(0.2, 0.09).is_some());
+        // A shot heard long before explains nothing.
+        let mut hand = Hand::default();
+        hurt(&mut hand, 0.0, 0.09, 1.0);
+        assert_eq!(hurt(&mut hand, 0.08, 0.0, 1.0 + SHOT_KEPT + 0.1), (true, false));
+    }
 
     /// Which way across the ground a heading goes, as a plank heads.
     fn way(heading: f32) -> Vec3 {

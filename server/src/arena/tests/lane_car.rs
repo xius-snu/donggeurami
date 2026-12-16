@@ -109,6 +109,22 @@ pub(super) struct Told {
     /// Drivers hit while their car was out, and drivers killed so.
     drivers_hit: u32,
     drivers_killed: u32,
+    /// How long the cars stood still, all together, in seconds (moving
+    /// slower than [`STILL`]); how many stood [`LONG_STAND`] seconds or
+    /// more at a stretch, and of those how many where they stood then: on
+    /// their own team's island, on a bridge, anywhere else; and how many
+    /// were still standing as their clock blew them up (since 2026-12-16,
+    /// Hajun's car that stood on his team's bridge on the volcano until
+    /// its clock blew it up).
+    still: f32,
+    /// Of the time they stood still, how much by what their drivers' minds
+    /// had last said of them (the computer's alone): with their driver
+    /// lying flat or asleep; told to stand; at the point they were sent to;
+    /// sent on and held there, against something.
+    still_by: [f32; 4],
+    stood_long: u32,
+    stood_where: [u32; 3],
+    stood_to_the_end: u32,
     /// The brain's own counts, as the game ended
     /// (`Squad::car_tally`): cars sent by where from, what each was driven
     /// at as it set out and as its driver blew it, and the changes of mind.
@@ -122,7 +138,20 @@ struct Brain {
     set_out: [u32; 6],
     blew_at: [u32; 6],
     changed: u32,
+    stood: [u32; 2],
+    drove_on: u32,
+    roamed: u32,
+    jumped: u32,
+    held: u32,
 }
+
+/// How slowly a car goes that is counted as standing still, in metres a
+/// second (a person's car or a computer's that is driven goes 12).
+const STILL: f32 = 0.6;
+
+/// How long a car stands still at a stretch that is counted as a long
+/// stand, in seconds.
+const LONG_STAND: f32 = 5.0;
 
 /// One car while it is out.
 struct Car {
@@ -133,6 +162,11 @@ struct Car {
     middle: bool,
     island: bool,
     driver_hit: bool,
+    /// How long it has stood still at this stretch, and where it began to;
+    /// whether it has stood [`LONG_STAND`] at any stretch yet.
+    standing: f32,
+    stood_at: Vec3,
+    stood_long: bool,
 }
 
 /// What is kept from frame to frame of one game to tell it.
@@ -165,7 +199,7 @@ impl Watch {
     }
 
     /// After every step of the game, `dt` seconds on.
-    pub(super) fn frame(&mut self, game: &Game, told: &mut Told, _dt: f32) {
+    pub(super) fn frame(&mut self, game: &Game, told: &mut Told, dt: f32) {
         let now = game.elapsed;
         let nav = &game.nav;
         let mars = game.layout().map == ArenaMap::Mars;
@@ -209,11 +243,44 @@ impl Watch {
                     middle: false,
                     island: false,
                     driver_hit: false,
+                    standing: 0.0,
+                    stood_at: unit.at(),
+                    stood_long: false,
                 }
             });
             let moved = unit.at().xz().distance(car.at.xz());
             if moved < 3.0 {
                 car.metres += moved;
+            }
+            // Standing still, and for how long at a stretch.
+            if moved < STILL * dt && now > car.since + 0.05 {
+                if car.standing == 0.0 {
+                    car.stood_at = unit.at();
+                }
+                car.standing += dt;
+                told.still += dt;
+                let why = match game.rc_drive_of(car.owner).and_then(|drive| drive.to) {
+                    _ if game.flat.get(car.owner).is_some_and(|flat| *flat > 0.0) => 0,
+                    None => 1,
+                    Some(to) if to.distance(unit.at().xz()) < 0.35 => 2,
+                    Some(_) => 3,
+                };
+                told.still_by[why] += dt;
+                if car.standing >= LONG_STAND && !car.stood_long {
+                    car.stood_long = true;
+                    told.stood_long += 1;
+                    let at = car.stood_at.xz();
+                    let place = if nav.grid().region(at) == Some(Region::Team(arena_team(car.owner))) {
+                        0
+                    } else if nav.on_plank(at) {
+                        1
+                    } else {
+                        2
+                    };
+                    told.stood_where[place] += 1;
+                }
+            } else {
+                car.standing = 0.0;
             }
             car.at = unit.at();
             match nav.grid().region(unit.at().xz()) {
@@ -259,6 +326,7 @@ impl Watch {
                 UnitEnd::Ended => 0,
             };
             told.ends[why] += 1;
+            told.stood_to_the_end += u32::from(why == 1 && car.standing >= 1.0);
             told.drivers_hit += u32::from(car.driver_hit);
             told.drivers_killed += u32::from(dead);
             if end.why == UnitEnd::Fell {
@@ -342,6 +410,11 @@ impl Watch {
             set_out: brain.set_out,
             blew_at: brain.blew_at,
             changed: brain.changed,
+            stood: brain.stood,
+            drove_on: brain.drove_on,
+            roamed: brain.roamed,
+            jumped: brain.jumped,
+            held: brain.held,
         };
     }
 }
@@ -415,6 +488,34 @@ pub(super) fn tell(games: &[&Told]) {
         sum(&|game| game.caught.holed as f32),
         sum(&|game| game.kills as f32),
         sum(&|game| game.fell as f32),
+    );
+    println!(
+        "car: stood still {:.0} s of {:.0} s out ({:.0}%); told to stand {:.0} s let go of, {:.0} s with nowhere to drive; {:.0} cars stood {LONG_STAND:.0} s or more at a stretch ({:.0}%: on their own island {:.0}, on a bridge {:.0}, elsewhere {:.0}), {:.0} standing still as their clock ran out",
+        sum(&|game| game.still),
+        sum(&|game| game.secs),
+        share(sum(&|game| game.still), sum(&|game| game.secs)),
+        sum(&|game| game.brain.stood[0] as f32) / 30.0,
+        sum(&|game| game.brain.stood[1] as f32) / 30.0,
+        sum(&|game| game.stood_long as f32),
+        share(sum(&|game| game.stood_long as f32), cars),
+        sum(&|game| game.stood_where[0] as f32),
+        sum(&|game| game.stood_where[1] as f32),
+        sum(&|game| game.stood_where[2] as f32),
+        sum(&|game| game.stood_to_the_end as f32),
+    );
+    println!(
+        "car: of the time they stood still, their driver down {:.0} s, told to stand {:.0} s, at the point they were sent to {:.0} s, held short of it {:.0} s",
+        sum(&|game| game.still_by[0]),
+        sum(&|game| game.still_by[1]),
+        sum(&|game| game.still_by[2]),
+        sum(&|game| game.still_by[3]),
+    );
+    println!(
+        "car: pressed at the stick, drove on {:.0} times; sent about {:.0} times; jumped when held {:.0} times, sent elsewhere {:.0} times",
+        sum(&|game| game.brain.drove_on as f32),
+        sum(&|game| game.brain.roamed as f32),
+        sum(&|game| game.brain.jumped as f32),
+        sum(&|game| game.brain.held as f32),
     );
     println!(
         "car: drivers hit while their car was out {:.0} ({:.0}% of the cars), killed so {:.0} ({:.0}%)",

@@ -281,3 +281,53 @@ fn it_waits_for_the_better_blast_by_a_throw_and_never_blows_up_its_own() {
         assert!(!run(seed, true).1, "seed {seed}: blown up on its own teammate");
     }
 }
+
+/// Since 2026-12-16 (Hajun, of his teammate's car on the volcano: "it
+/// should always be moving around trying to find a person or road not just
+/// stay still like that"): a car with nobody to chase on a land of its own
+/// with no way off it, as a piece of the volcano's middle cut off by its
+/// lava is, nowhere 6 m off to go to, driven as the host drives it, is
+/// never told to stand: it goes about the ground round it, here and there,
+/// each car its own way.
+#[test]
+fn a_car_cut_off_on_a_small_land_goes_about_it() {
+    let mut everywhere = Vec::new();
+    for seed in 0..20 {
+        let (mut scene, mut squad, mut bot) = set(land(6.0, Region::Middle), seed, "INTP", Vec2::new(-4.5, 0.0), 0.5);
+        let car = scene.unit(UnitKind::Car, SEAT, Vec2::new(1.0, 0.0));
+        let (mut frames, mut told, mut standing, mut longest) = (0, 0, 0, 0);
+        let mut spots: Vec<Vec2> = Vec::new();
+        for _ in 0..360 {
+            scene.now += FRAME;
+            let mut order = Order::default();
+            squad.mind_black(&mut bot, &scene.view(), FRAME, &mut order);
+            let Some(drive) = order.rc else {
+                continue;
+            };
+            assert!(!drive.blow, "seed {seed}: blown up with its driver in the blast");
+            frames += 1;
+            let unit = scene.units.iter_mut().find(|unit| unit.id == car).expect("the car");
+            let at = unit.body.at.xz();
+            standing = if drive.to.is_some() { 0 } else { standing + 1 };
+            longest = longest.max(standing);
+            if let Some(to) = drive.to {
+                told += 1;
+                assert!(scene.nav.ground(to).is_some(), "seed {seed}: driven off the land to {to}");
+                if spots.iter().all(|spot| spot.distance(to) > 1.0) {
+                    spots.push(to);
+                }
+                let step = (to - at).clamp_length_max(RC_SPEED * FRAME);
+                unit.was = unit.body.at;
+                let ground = scene.nav.ground(at + step).unwrap_or(unit.body.at.y);
+                unit.body.at = Vec3::new(at.x + step.x, ground, at.y + step.y);
+            }
+        }
+        assert!(frames >= 300, "seed {seed}: the stick let go of, {frames} frames");
+        assert!(told * 20 >= frames * 19, "seed {seed}: told to stand {} frames of {frames}", frames - told);
+        assert!(longest <= 2, "seed {seed}: told to stand {longest} frames on end");
+        assert!(spots.len() >= 3, "seed {seed}: driven to few places, {spots:?}");
+        everywhere.extend(spots);
+    }
+    let first = everywhere[0];
+    assert!(everywhere.iter().any(|spot| spot.distance(first) > 3.0), "every car to the same places");
+}

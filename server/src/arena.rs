@@ -780,10 +780,12 @@ fn thrown_order() -> [usize; ARENA_SEATS] {
 
 /// The map of a game being opened (since later on 2026-12-11; Hajun:
 /// "make it so that each bridgewar game, it will choose random between
-/// pvptownmap or pvptownmap2"): either as likely as the other
-/// ([`ArenaMap::thrown`]), apart from the game's own dice. `RT_ARENA_MAP`
-/// in the server's env (`town` or `mars`) has every game on the one, for
-/// trying a map out; never on the VM.
+/// pvptownmap or pvptownmap2"): any as likely as another of those thrown
+/// on ([`ArenaMap::thrown`]: Mars and the volcano since 2026-12-16, the
+/// town's left out for now, Hajun's), apart from the game's own dice.
+/// `RT_ARENA_MAP` in the server's env (`town`, `mars` or `volcano`) has
+/// every game on the one, for trying a map out, the town's too; never on
+/// the VM.
 fn thrown_map() -> ArenaMap {
     match std::env::var("RT_ARENA_MAP").ok().and_then(|name| ArenaMap::named(&name)) {
         Some(map) => map,
@@ -2597,7 +2599,10 @@ impl Game {
         }
         self.wake(victim);
         let damage = self.outfits.through(victim, zap.damage);
+        let before = self.health[victim];
         self.health[victim] = (self.health[victim] - damage).max(0.0);
+        // (Not a blow that spills a drink: since 2026-12-16, Hajun's.)
+        self.squad.shot(victim, (before - self.health[victim]) / HEALTH, self.elapsed);
         self.since_hit[victim] = 0.0;
         self.zaps[0] += 1;
         self.events.push(Event::Zap {
@@ -3243,9 +3248,12 @@ impl Game {
             self.sentried[6] += 1;
             self.events.push(Event::SentryShot { from: shot.from, by, seat: victim });
             let damage = self.outfits.through(victim, shot.damage);
+            let before = self.health[victim];
             if !self.hurt_by(victim, by, damage, Weapon::Sentry) {
                 self.sentried[7] += 1;
             }
+            // (Not a blow that spills a drink: since 2026-12-16, Hajun's.)
+            self.squad.shot(victim, (before - self.health[victim]).max(0.0) / HEALTH, self.elapsed);
         }
         // And at a unit (since 2026-12-13): its thrower's doing.
         for shot in volley.at_units {
@@ -5495,6 +5503,9 @@ mod tests {
     // What the game as it stands had them buy at the stall (later on
     // 2026-12-15, `bots::black::situations`), in whole games.
     mod situations;
+    // And the combos they played (2026-12-16, `bots::black::combos`), in
+    // whole games.
+    mod combos;
 
     /// What a purse holds of the four the generators make, without its
     /// skulls (since 2026-12-15, `black::skulls`), which the tests of what
@@ -9846,7 +9857,13 @@ mod tests {
         assert!(landings >= 60, "{landings} islands stepped onto");
         assert!(5 * hit >= landings && 20 * anchor >= landings, "of {landings}: someone hit {hit}, the anchor {anchor}, on the pad {pad}");
         let broken = games.iter().map(|game| game.anchor.iter().filter(|at| at.is_some_and(|at| at < ANCHORS_BREAK - 1.0)).count()).sum::<usize>();
-        assert!((6..=26).contains(&broken), "{broken} anchors broken by punches in eight games");
+        // (6 at the least until 2026-12-16, when their RC car going about,
+        // their jumps going on in the air and their combos moved these
+        // eight games' dice: 4 in them. Over a hundred games, seeds 100 to
+        // 199, 1.3 anchors a game were broken before they all break before
+        // that day's work and 1.2 after it, and 1.1 to 1.6 in every run
+        // between: as many, and these eight a low throw.)
+        assert!((4..=26).contains(&broken), "{broken} anchors broken by punches in eight games");
         // Their schemes as Mars has them: side doors off the smaller
         // islands and second ways in off the landings, never straight
         // across, which runs over a smaller island there (2.9 a game
@@ -10145,6 +10162,8 @@ mod tests {
         lane_summons::tell(&games.iter().map(|game| &game.lane_summons).collect::<Vec<_>>());
         // And what the game as it stands had them buy (later on 2026-12-15).
         situations::tell(&games.iter().map(|game| &game.black).collect::<Vec<_>>());
+        // And the combos they played (2026-12-16).
+        combos::tell(&games.iter().map(|game| &game.black).collect::<Vec<_>>());
         lane_wards::tell(&games.iter().map(|game| &game.lane_wards).collect::<Vec<_>>());
         lane_spots::tell(&games.iter().map(|game| &game.lane_spots).collect::<Vec<_>>(), test_map());
         standoff::tell(&games.iter().map(|game| (game.seed, &game.standoff)).collect::<Vec<_>>(), test_map());

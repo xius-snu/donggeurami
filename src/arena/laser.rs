@@ -13,12 +13,12 @@
 //! says where the sentry stands and whom it shot ([`Tell::Sentried`]).
 
 use bevy::prelude::*;
-use roundtown_net::bridge_wars::SENTRY_MUZZLE;
+use roundtown_net::bridge_wars::{SENTRY_DAMAGE, SENTRY_MUZZLE, laser_damage};
 use roundtown_net::{ARENA_SEATS, ARENA_TEAMS, ArenaMap, Member, Tell, Venue};
 
 use bevy_replicon::prelude::Remote;
 
-use super::{Game, InArena};
+use super::{Game, InArena, ShotAtYou};
 use crate::Player;
 use crate::lobby::Seat;
 use crate::ui::ui;
@@ -78,13 +78,17 @@ fn make(mut meshes: ResMut<Assets<Mesh>>, mut commands: Commands) {
 }
 
 /// Online: whoever the server says an anchor or a sentry shot, where their
-/// body is here: yours, or whoever else's has their seat's id.
+/// body is here: yours, or whoever else's has their seat's id. And, you
+/// shot, the most it can have taken off you, a point over for the whole
+/// points health comes in (since 2026-12-16, [`ShotAtYou`]: no blow to put
+/// down a drink).
 fn hear(
     mut tells: MessageReader<Tell>,
     game: Option<Res<Game>>,
     me: Query<(&Transform, &Seat), With<Player>>,
     others: Query<(&Member, &Transform), (With<Remote>, Without<Player>)>,
     mut shots: MessageWriter<Shot>,
+    mut at_you: MessageWriter<ShotAtYou>,
 ) {
     for tell in tells.read() {
         let (team, seat, from) = match *tell {
@@ -98,6 +102,13 @@ fn hear(
         let seat = usize::from(seat);
         if seat >= ARENA_SEATS {
             continue;
+        }
+        if seat == game.me {
+            let damage = match from {
+                Some(_) => SENTRY_DAMAGE,
+                None => laser_damage(&game.outfits.teams[usize::from(team) % ARENA_TEAMS]),
+            };
+            at_you.write(ShotAtYou { most: game.outfits.through(seat, damage) + 1.0 });
         }
         let at = if seat == game.me {
             me.single().ok().map(|(at, _)| at.translation)

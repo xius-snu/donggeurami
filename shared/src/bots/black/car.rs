@@ -64,6 +64,73 @@ pub(super) const DRIVES_TO_THE_MIDDLE: bool = true;
 /// off if that is seen in real games.
 pub(super) const BEHIND_THE_ROCK: bool = true;
 
+/// **Never left standing** (since 2026-12-16; Hajun, having played with
+/// the computer's player of his team on the volcano: "he used an rc car,
+/// but his rc car just stood still on our own bridge without moving until
+/// it exploded. it should always be moving around trying to find a person
+/// or road not just stay still like that."): with nobody to chase and
+/// nowhere it meant to go that it can get to (the middle, an island, round
+/// the middle), the car goes about whatever it can get to: the ends of
+/// the bridges, the ground round it and the lands, toward the other teams'
+/// people and anchors first and somewhere new each time ([`roam_to`]);
+/// and held short of where it goes, it is jumped, and then sent somewhere
+/// else. Come to the end of a way, or given one shorter than
+/// [`ROAM_THERE`] (round the middle of a land small enough to be about
+/// where it is), it goes somewhere else the next frame, and somewhere
+/// else counts as new for how long it has got no nearer. Off, it stood
+/// where it was (in whole games with a car on every button, 78% of a
+/// car's time on the volcano, a quarter on the others).
+pub(super) const ROAMS: bool = true;
+
+/// **Driven on when pressed** (since 2026-12-16, with [`ROAMS`], Hajun's
+/// ask the same): hit at the stick, someone of another team come near, or
+/// stood at it as long as it dares, the driver blows the car up there, or
+/// drives it on, its body standing at the stick as a person's does, and
+/// thinks again at the next blow or in a moment ([`PRESSED_AGAIN`]); never
+/// letting go of the stick for the car to stand until its clock blows it
+/// up. Off, it blew the car up or let go of it as it was thrown the first
+/// time, its body its own again from then on and the car left standing.
+pub(super) const DRIVES_ON: bool = true;
+
+/// How likely a driver pressed at the stick is to blow its car up where it
+/// is with nothing in the blast ([`DRIVES_ON`]): hit, and with someone
+/// come near or stood there as long as it dares, each more for the better
+/// player (by its wits). Mine: hit, about as likely as the old blow or let
+/// go (0.3 and 0.45 of its wits).
+const BLOWS_HIT: (f32, f32) = (0.35, 0.45);
+const BLOWS_PRESSED: (f32, f32) = (0.2, 0.35);
+
+/// How long a driver that drove on goes before it thinks again of someone
+/// near or of having stood there long enough, in seconds, thrown (a fresh
+/// blow, at once). Mine.
+const PRESSED_AGAIN: (f32, f32) = (1.0, 2.5);
+
+/// Where a car goes about to ([`ROAMS`], [`roam_to`]), all mine: how far
+/// round it the ground is looked at, in metres; how near a place may be
+/// and still be gone to, and how far one counts as further still; how near
+/// a place it has been one counts as that; how long it keeps to a place,
+/// in seconds, thrown; and how near it is there.
+const ROAM_RINGS: [f32; 2] = [14.0, 28.0];
+const ROAM_NEAREST: f32 = 6.0;
+/// And with nowhere as far as that it can get to (a piece of the volcano's
+/// middle cut off by its lava, an island with no bridge): the ground nearer
+/// round it, and how near a place there may be, that it goes about where it
+/// is all the same. Mine.
+const ROAM_CLOSE_RINGS: [f32; 2] = [3.5, 7.0];
+const ROAM_CLOSEST: f32 = 2.5;
+const ROAM_FAR: f32 = 50.0;
+const ROAM_BEEN: f32 = 9.0;
+const ROAM_KEPT: (f32, f32) = (5.0, 9.0);
+const ROAM_THERE: f32 = 2.0;
+
+/// A car held short of where it goes ([`ROAMS`]): how far it must have
+/// moved to have moved, in metres; how long it is held before it is jumped,
+/// and again, and before it is sent somewhere else, in seconds. Mine.
+const HELD_MOVED: f32 = 0.6;
+const HELD_JUMP: f32 = 0.5;
+const HELD_JUMP_AGAIN: f32 = 1.2;
+const HELD_GIVE_UP: f32 = 1.4;
+
 /// How far off the nearest of another team must be for a place that is
 /// neither home nor behind cover to count as one with nobody near, in
 /// metres: for the counting, and for sending from such a place (mine).
@@ -152,6 +219,21 @@ pub struct Counts {
     /// How many times a car's driver changed what it drove it at, from one
     /// thing to another.
     pub changed: u32,
+    /// How many frames a car out was told to stand where it was, by why:
+    /// its driver had let go of the stick ([`Run`]'s alarm, hit, or as
+    /// long as it dares), or it had found nowhere to drive it (no way to
+    /// anything, the middle, an island, nor round the middle). For the
+    /// counting (since 2026-12-16, Hajun's car that stood on his team's
+    /// bridge on the volcano until its clock blew it up).
+    pub stood: [u32; 2],
+    /// Since then ([`ROAMS`], [`DRIVES_ON`]): how many times a driver
+    /// pressed at the stick drove on; how many places cars were sent about
+    /// to; how many times a car held short was jumped, and given up on
+    /// where it went.
+    pub drove_on: u32,
+    pub roamed: u32,
+    pub jumped: u32,
+    pub held: u32,
 }
 
 /// What a bot keeps in mind for this part.
@@ -196,6 +278,11 @@ pub(super) struct Run {
     round: f32,
     /// Whether what it was driven at as it set out has been counted.
     counted: bool,
+    /// Where it goes about to with nothing to chase and nowhere else to
+    /// go ([`ROAMS`]), and until when it keeps to that; and where it has
+    /// gone about, the last few.
+    roam: Option<(Vec2, f32)>,
+    been: [Option<Vec2>; 4],
 }
 
 impl Run {
@@ -221,6 +308,8 @@ impl Run {
             island_looked: f32::NEG_INFINITY,
             round: if dice.roll() < 0.5 { 1.0 } else { -1.0 },
             counted: false,
+            roam: None,
+            been: [None; 4],
         }
     }
 }
@@ -364,6 +453,87 @@ pub(super) fn blast_worth(view: &View, team: u8, at: Vec3, people: f32, things: 
     worth
 }
 
+/// Somewhere for a car at `from` with nothing to chase and nowhere it
+/// meant to go to go about to ([`ROAMS`]): of the ends of the bridges (where
+/// each run of planks stops, at a hole or at its far end), the ground round
+/// it ([`ROAM_RINGS`]) and the middle of each land, whatever it can get to
+/// over land and planks that stays and is at least [`ROAM_NEAREST`] off;
+/// the further (to [`ROAM_FAR`]) and the nearer to the nearest of `toward`
+/// (the other teams' people and anchors) the likelier, and a place it has
+/// `been` seldom, thrown; with nowhere as far as that, the ground nearer
+/// round it ([`ROAM_CLOSE_RINGS`], [`ROAM_CLOSEST`]). None with nowhere at
+/// all.
+fn roam_to(nav: &Nav, dice: &mut Dice, from: Vec2, toward: &[Vec2], been: &[Option<Vec2>]) -> Option<Vec2> {
+    roam_among(nav, dice, from, toward, been, &ROAM_RINGS, ROAM_NEAREST, true).or_else(|| roam_among(nav, dice, from, toward, been, &ROAM_CLOSE_RINGS, ROAM_CLOSEST, false))
+}
+
+/// [`roam_to`]'s look about: the places on `rings` round `from` (and, if
+/// `whole`, the bridges' ends and the lands' middles) at least `nearest`
+/// off that it can get to, the likeliest as thrown.
+#[allow(clippy::too_many_arguments)]
+fn roam_among(nav: &Nav, dice: &mut Dice, from: Vec2, toward: &[Vec2], been: &[Option<Vec2>], rings: &[f32], nearest: f32, whole: bool) -> Option<Vec2> {
+    let mut places: Vec<Vec2> = Vec::new();
+    if whole {
+        let planks: Vec<(Vec2, Vec2)> = nav.planks().collect();
+        for (index, &(a, b)) in planks.iter().enumerate() {
+            if index == 0 || planks[index - 1].1 != a {
+                places.push(a);
+            }
+            if planks.get(index + 1).is_none_or(|next| next.0 != b) {
+                places.push(b);
+            }
+        }
+    }
+    for &ring in rings {
+        for step in 0..8 {
+            let way = Vec2::from_angle(step as f32 * std::f32::consts::TAU / 8.0);
+            if let Some(there) = nav.nearest_walkable_within(from + way * ring, (ring * 0.4).min(3.0)) {
+                places.push(there);
+            }
+        }
+    }
+    if whole {
+        places.extend(Region::lands(nav.grid().map()).iter().map(|&region| nav.heart(region)));
+    }
+    places
+        .into_iter()
+        .filter(|there| there.distance(from) >= nearest && nav.stays_at(*there) && nav.connected(from, *there))
+        .map(|there| {
+            let far = there.distance(from).min(ROAM_FAR) / ROAM_FAR;
+            let nearest = toward.iter().map(|them| them.distance(there)).fold(f32::INFINITY, f32::min);
+            let them = if nearest.is_finite() { 1.0 / (1.0 + nearest / 25.0) } else { 0.0 };
+            let new = if been.iter().flatten().any(|was| was.distance(there) < ROAM_BEEN) { 0.2 } else { 1.0 };
+            ((0.3 + far) * (0.3 + them) * new * dice.around(0.75, 1.3), there)
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, there)| there)
+}
+
+/// `at` kept as the latest of the places a car has `been`, the oldest let
+/// go of.
+fn remember(been: &mut [Option<Vec2>; 4], at: Vec2) {
+    been.rotate_right(1);
+    been[0] = Some(at);
+}
+
+/// Where the other teams than `team`'s are, as a car goes about looking
+/// for them ([`ROAMS`]): their people it can see, and their anchors that
+/// stand.
+fn whereabouts(view: &View, team: u8) -> Vec<Vec2> {
+    let nav = view.nav;
+    let people = view
+        .seats
+        .iter()
+        .enumerate()
+        .take(ARENA_SEATS)
+        .filter(|(other, seen)| arena_team(*other) != team && seen.alive && seen.in_play && !seen.unseen)
+        .map(|(_, seen)| seen.at.xz());
+    let anchors = (0..ARENA_TEAMS)
+        .filter(|&other| other != usize::from(team) % ARENA_TEAMS && view.anchors.get(other).is_some_and(|&stands| stands > 0.0))
+        .map(|other| nav.layout().anchors[other]);
+    people.chain(anchors).collect()
+}
+
 impl Squad {
     /// What they have done in this part so far ([`Counts`]).
     pub fn car_tally(&self) -> Counts {
@@ -442,9 +612,14 @@ impl Squad {
         {
             return None;
         }
+        // (Whoever it has darted for its car, asleep where the car can get
+        // to: since 2026-12-16, `combos::DART_THEN_CAR`. They get at
+        // nobody meanwhile.)
+        let sleeper = self.car_for_a_sleeper(bot, view).filter(|(_, at, _)| nav.connected(front, *at));
         let near = facts
             .foes
             .iter()
+            .filter(|(seat, _)| sleeper.is_none_or(|(on, ..)| *seat != on))
             .filter(|(_, at)| at.xz().distance(here) < 4.0 || nav.connected(at.xz(), here))
             .map(|(_, at)| at.xz().distance(here))
             .fold(f32::INFINITY, f32::min);
@@ -463,7 +638,11 @@ impl Squad {
             2 if going => SEND_QUIET_GOING,
             2 => SEND_QUIET,
             _ => SEND_OPEN * slip(bot.competence),
-        } * keen;
+        } * keen
+            * sleeper.map_or(1.0, |(.., boost)| boost)
+            // (The less ready for a dart it holds, but at home: since
+            // later on 2026-12-16, `combos::SECONDS_WAIT`.)
+            * self.waits_for(bot, view, Utility::RcBomb, matches!(bot.goal, Goal::Defend | Goal::Guard));
         if self.black_dice.roll() >= dt * rate {
             return None;
         }
@@ -480,14 +659,10 @@ impl Squad {
         bot.black.car.run = Some(run);
         bot.black.car.spot = None;
         self.black_tally.car.sent[from] += 1;
-        bot.black.wheel = Some(Wheel {
-            since: now,
-            mark: None,
-            path: Vec::new(),
-            looked_at: f32::NEG_INFINITY,
-            hit: None,
-            stuck: (now, f32::INFINITY),
-        });
+        bot.black.wheel = Some(Wheel::new(now, sleeper.map(|(on, ..)| Mark::Seat(on))));
+        if let Some((on, ..)) = sleeper {
+            self.combo_used(bot, Utility::RcBomb, Some(on), now);
+        }
         Some(Use::Rc)
     }
 
@@ -501,14 +676,19 @@ impl Squad {
     /// would take to get there, thrown; the car having a way there within
     /// what is left of its clock. With nothing to drive at: toward the
     /// middle of the map, and from there onto an island of another team's
-    /// that a way joins, to its anchor. It blows up where a blast is worth
+    /// that a way joins, to its anchor; and since 2026-12-16 ([`ROAMS`]),
+    /// with none of that to be had, about whatever it can get to, toward
+    /// the others ([`roam_to`]), jumped when held short and then sent
+    /// elsewhere: never left standing. It blows up where a blast is worth
     /// as much as it waits for ([`Run::greed`], [`Run::hope`]), or with
     /// anything in its blast once its clock is all but out, its health
     /// going, or it has got no nearer for a while. **Never with one of its
     /// own team in the blast.** Hit, or with someone of another team who
     /// can get at it come within its alarm, or having stood at the stick as
     /// long as it dares: blown up where it is with anything in the blast, and
-    /// otherwise blown up or let go as it is thrown; let go from then on.
+    /// otherwise blown up or driven on as it is thrown, thought again at the
+    /// next blow or in a moment ([`DRIVES_ON`]; until then, blown up or let
+    /// go, the car left standing, and let go from then on).
     pub(super) fn drive_car(&mut self, bot: &mut Bot, view: &View, dt: f32, order: &mut Order) -> Option<Vec2> {
         let (now, seat, nav) = (view.elapsed, bot.seat, view.nav);
         let Some(car) = view.units.iter().find(|unit| unit.kind == UnitKind::Car && usize::from(unit.owner) == seat) else {
@@ -523,14 +703,7 @@ impl Squad {
         let here = bot.body.at.xz();
         let body = car.at();
         let at = body.xz();
-        let mut wheel = bot.black.wheel.take().unwrap_or(Wheel {
-            since: now,
-            mark: None,
-            path: Vec::new(),
-            looked_at: f32::NEG_INFINITY,
-            hit: None,
-            stuck: (now, f32::INFINITY),
-        });
+        let mut wheel = bot.black.wheel.take().unwrap_or(Wheel::new(now, None));
         // A car it did not mean to send (out of a box): thrown now, as
         // from wherever it stands.
         let mut run = match bot.black.car.run {
@@ -541,22 +714,45 @@ impl Squad {
         let worth_here = if own { 0.0 } else { blast_worth(view, team, body, run.people, run.things) };
         let left = RC_SECS - (now - wheel.since);
         // At the stick it cannot fight: hit, someone who can get at it come
-        // near, or stood there as long as it dares.
-        let danger = bot.hurt_at > wheel.since
-            || facts.foes.iter().any(|(_, foe)| {
-                let away = foe.xz().distance(here);
-                away < 4.0 || (away < run.alarm && nav.connected(foe.xz(), here))
-            })
-            || now - wheel.since > run.dares;
-        if wheel.hit.is_none() && danger {
-            let blows = !own && (worth_here > 0.0 || self.black_dice.roll() < 0.3 + 0.45 * bot.temper.wits);
-            wheel.hit = Some(blows);
-            order.rc = Some(Drive { blow: blows, ..Drive::default() });
-            if blows {
-                self.black_tally.car.blew_at[mark_kind(view, wheel.mark)] += 1;
+        // near, or stood there as long as it dares. Driving on (since
+        // 2026-12-16, [`DRIVES_ON`]), it thinks again at a fresh blow, and
+        // of the rest once it may again.
+        let hit = bot.hurt_at > wheel.since && (!DRIVES_ON || bot.hurt_at > wheel.decided);
+        let near = facts.foes.iter().any(|(_, foe)| {
+            let away = foe.xz().distance(here);
+            away < 4.0 || (away < run.alarm && nav.connected(foe.xz(), here))
+        });
+        let dared = now - wheel.since > run.dares;
+        let pressed = hit || ((near || dared) && (!DRIVES_ON || now >= wheel.again));
+        if wheel.hit.is_none() && pressed {
+            let wits = bot.temper.wits;
+            let rate = match (DRIVES_ON, hit) {
+                (false, _) => 0.3 + 0.45 * wits,
+                (true, true) => BLOWS_HIT.0 + BLOWS_HIT.1 * wits,
+                (true, false) => BLOWS_PRESSED.0 + BLOWS_PRESSED.1 * wits,
+            };
+            let blows = !own && (worth_here > 0.0 || self.black_dice.roll() < rate);
+            wheel.decided = now;
+            if blows || !DRIVES_ON {
+                wheel.hit = Some(blows);
+                // (Driving on, where it was going is kept, should its bomb
+                // be refused: its driver laid flat that moment.)
+                let to = if DRIVES_ON { wheel.path.first().copied() } else { None };
+                order.rc = Some(Drive { to, blow: blows, ..Drive::default() });
+                if blows {
+                    self.black_tally.car.blew_at[mark_kind(view, wheel.mark)] += 1;
+                }
+            } else {
+                wheel.again = now + self.black_dice.around(PRESSED_AGAIN.0, PRESSED_AGAIN.1);
+                self.black_tally.car.drove_on += 1;
             }
         }
+        // (Its bomb refused, it is driven again.)
+        if DRIVES_ON && wheel.hit == Some(true) && now - wheel.decided > 0.4 {
+            wheel.hit = None;
+        }
         if wheel.hit.is_some() {
+            self.black_tally.car.stood[0] += 1;
             bot.black.wheel = Some(wheel);
             bot.black.car.run = Some(run);
             return None;
@@ -587,6 +783,7 @@ impl Squad {
         // (What it drove at gone: dead, out of sight, broken.)
         let gone = wheel.mark.is_some_and(|mark| spot(mark).is_none());
         let mut best = 0.0f32;
+        let was_going = wheel.path.last().copied();
         if now >= wheel.looked_at || gone || (wheel.path.is_empty() && now >= run.island_looked) {
             wheel.looked_at = now + self.black_dice.around(LOOK_AGAIN.0, LOOK_AGAIN.1);
             let reach = left.max(0.0) * RC_SPEED * 0.92;
@@ -610,6 +807,9 @@ impl Squad {
             }
             // Each by what a blast there is worth, and how soon the car
             // would be there, thrown; the nearest few looked for a way to.
+            // (Whoever it darted for it, asleep, the more: since
+            // 2026-12-16, `combos::DART_THEN_CAR`.)
+            let sleeper = self.car_for_a_sleeper(bot, view);
             let mut scored: Vec<(f32, f32, Mark, Vec3)> = marks
                 .into_iter()
                 .filter(|(_, there)| !own_in_reach(there.xz(), here, facts.mate))
@@ -617,7 +817,8 @@ impl Squad {
                     let worth = blast_worth(view, team, by(there), run.people, run.things);
                     let secs = there.xz().distance(at) / RC_SPEED;
                     let kept = if wheel.mark == Some(mark) { 1.25 } else { 1.0 };
-                    (worth * kept * self.black_dice.around(0.8, 1.25) / (1.0 + secs / 6.0), worth, mark, there)
+                    let combo = sleeper.filter(|(on, ..)| mark == Mark::Seat(*on)).map_or(1.0, |(.., boost)| boost);
+                    (worth * kept * combo * self.black_dice.around(0.8, 1.25) / (1.0 + secs / 6.0), worth, mark, there)
                 })
                 .filter(|(_, worth, _, there)| *worth > 0.0 && there.xz().distance(at) <= reach)
                 .collect();
@@ -678,6 +879,27 @@ impl Squad {
                         middle
                     };
                     wheel.path = to.and_then(|to| nav.path(from, to)).unwrap_or_default();
+                    // Nowhere it meant to go that it can get to, or there
+                    // already, or as good as (round the middle of a land
+                    // small enough to be about where it is): about whatever
+                    // it can, never standing (since 2026-12-16, [`ROAMS`]).
+                    if ROAMS && (wheel.path.is_empty() || long(from, &wheel.path) < ROAM_THERE) {
+                        let kept = run
+                            .roam
+                            .filter(|&(spot, until)| now < until && spot.distance(at) > ROAM_THERE && nav.connected(from, spot))
+                            .map(|(spot, _)| spot);
+                        let spot = kept.or_else(|| {
+                            if let Some((was, _)) = run.roam.take() {
+                                remember(&mut run.been, was);
+                            }
+                            remember(&mut run.been, at);
+                            let spot = roam_to(nav, &mut self.black_dice, from, &whereabouts(view, team), &run.been)?;
+                            run.roam = Some((spot, now + self.black_dice.around(ROAM_KEPT.0, ROAM_KEPT.1)));
+                            self.black_tally.car.roamed += 1;
+                            Some(spot)
+                        });
+                        wheel.path = spot.and_then(|spot| nav.path(from, spot)).unwrap_or_default();
+                    }
                 }
             }
             if !run.counted {
@@ -685,17 +907,63 @@ impl Squad {
                 self.black_tally.car.set_out[mark_kind(view, wheel.mark)] += 1;
             }
             self.black_tally.car.changed += u32::from(was.is_some() && wheel.mark.is_some() && was != wheel.mark);
-            if wheel.mark != was {
+            // (With nothing to chase, somewhere else to go is as new as
+            // someone else: since 2026-12-16, [`ROAMS`].)
+            let elsewhere = match (wheel.path.last(), was_going) {
+                (Some(going), Some(was_going)) => going.distance(was_going) > 1.0,
+                (going, was_going) => going.is_some() != was_going.is_some(),
+            };
+            if wheel.mark != was || ROAMS && wheel.mark.is_none() && elsewhere {
                 wheel.stuck = (now, f32::INFINITY);
             }
         } else if let Some(there) = wheel.mark.and_then(spot) {
             best = blast_worth(view, team, by(there), run.people, run.things);
         }
-        while wheel.path.first().is_some_and(|next| next.distance(at) < 0.8) {
+        let had_a_way = !wheel.path.is_empty();
+        let mut reached = None;
+        while let Some(next) = wheel.path.first().copied().filter(|next| next.distance(at) < 0.8) {
+            reached = Some(next);
             wheel.path.remove(0);
         }
+        // (Come to the end of its way with nothing to chase: on the next
+        // frame somewhere else, and on at the end of this one meanwhile;
+        // since 2026-12-16, [`ROAMS`].)
+        let reached = reached.filter(|_| ROAMS && had_a_way && wheel.path.is_empty() && wheel.mark.is_none());
+        if reached.is_some() {
+            wheel.looked_at = now;
+        }
         let target = wheel.mark.and_then(spot).map(|there| there.xz());
-        let to = wheel.path.first().copied().or(target);
+        let to = wheel.path.first().copied().or(target).or(reached);
+        // Held short of where it goes (since 2026-12-16, [`ROAMS`]): jumped,
+        // as a person would at a step, and then sent somewhere else, where
+        // it was going kept as somewhere it has been.
+        let mut jump = false;
+        if ROAMS {
+            if at.distance(wheel.moved.1) > HELD_MOVED || to.is_none_or(|to| to.distance(at) <= 1.0) {
+                wheel.moved = (now, at);
+            }
+            let held = now - wheel.moved.0;
+            if held > HELD_JUMP && now - wheel.jumped > HELD_JUMP_AGAIN {
+                jump = true;
+                wheel.jumped = now;
+                self.black_tally.car.jumped += 1;
+            }
+            if held > HELD_GIVE_UP {
+                if let Some((was, _)) = run.roam.take() {
+                    remember(&mut run.been, was);
+                }
+                if let Some(there) = target.or(wheel.path.last().copied()) {
+                    remember(&mut run.been, there);
+                }
+                wheel.mark = None;
+                wheel.path.clear();
+                wheel.looked_at = now;
+                wheel.moved = (now, at);
+                run.island = None;
+                run.island_looked = now + self.black_dice.around(ISLAND_AGAIN.0, ISLAND_AGAIN.1);
+                self.black_tally.car.held += 1;
+            }
+        }
         // Getting no nearer for a while: something else, or blown up there
         // with something in its blast.
         let away = target.or(wheel.path.last().copied()).map_or(0.0, |there| there.distance(at));
@@ -708,6 +976,10 @@ impl Squad {
             wheel.path.clear();
             wheel.stuck = (now, f32::INFINITY);
             run.island = None;
+            // (And on the next frame, somewhere else: [`ROAMS`].)
+            if ROAMS {
+                wheel.looked_at = now;
+            }
         }
         let failing = car.health < car.full * 0.5 && car.last_hit.is_some();
         let ending = left < 0.6 + 0.4 * self.black_dice.roll();
@@ -719,8 +991,9 @@ impl Squad {
         if blow {
             self.black_tally.car.blew_at[mark_kind(view, wheel.mark)] += 1;
         }
-        order.rc = Some(Drive { to, blow, ..Drive::default() });
+        order.rc = Some(Drive { to, blow, jump, ..Drive::default() });
         self.black_tally.driven += 1;
+        self.black_tally.car.stood[1] += u32::from(to.is_none());
         let off = at - here;
         if off.length() > 0.5 {
             bot.face = Some(heading(off));

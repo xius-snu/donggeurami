@@ -114,6 +114,35 @@ switch of its own; nothing sent, protocol 40 still: `c150d88`, deployed at 15:15
 that day, 00:15 on the 16th here, a server deploy alone, and offline since APK 100):
 `1215-situations.md` has all of it.
 
+**On 2026-12-16, after Hajun played the volcano with a computer's player on his team**
+(nothing sent changed, protocol 40 still; online a server deploy, offline the next APK;
+none of it shipped yet):
+- **The Sleep Dart costs one skull** ("also make sleepdart cost 1 skull not 2 skull";
+  `skulls.md`, at its top). An app of before still shows two.
+- **An RC car the computer's players drive is never left standing** ("his rc car just stood
+  still on our own bridge without moving until it exploded"; `car::ROAMS`, `car::DRIVES_ON`;
+  `1214-car.md`, at its top). With nobody to chase it goes about whatever it can get to,
+  and its driver, hit or pressed, blows it up or drives on, never letting go of the stick.
+- **A potion's drink and the Lifeline's wait are put down by a blow and no longer by a
+  sentry's shot or an anchor's laser** ("any item like potion drinking kind of thing should
+  not be canceled by a sentry attack or anchor laser attack"). Yours and the computer's
+  players' alike: the entry of that day at the top of `docs/bridge-wars.md`.
+- **The computer's players now and then play two things as one, a combo** ("there should
+  be some combo plays as well sometimes, black market + blackmarket, or even regular item +
+  black market combos. sometimes."; `bots::black::combos`, a switch to each). The combos are
+  mine, five of them on:
+  - a Sleep Dart, then a fireball at someone out on a bridge as they sleep;
+  - a Sleep Dart, then the RC Bomb;
+  - a Giant Potion, then the Ground Slam;
+  - the Lifeline, then the Ground Slam;
+  - an EMP, then the Graveyard on the island it raids.
+
+  A sixth, a Sleep Dart then a stick of dynamite, is off: it was never played in 200 games.
+  How a bot comes to hold both halves, and how often it plays them, are mine too. Over a
+  hundred games a map they come 0.37 times a game, in about a third of games, nearly all of
+  them the giant's slam. `1216-combos.md` has all of it, and what would make them come
+  oftener.
+
 This file is the account of the whole of it. Each part has its own file here, written by
 whoever built it and added to by whoever checked it:
 
@@ -127,6 +156,7 @@ whoever built it and added to by whoever checked it:
 | `bots.md` | the computer's players: what they buy, how they use each of the nine, how they answer them |
 | `skulls.md` | what the stall is paid in since later on 2026-12-15: skulls, how they are earned, kept, shown and spent |
 | `1215-situations.md` | what the computer's players buy at the stall, and how keenly, by the game as it stands as well as by who they are (task 5 of the rework, later on 2026-12-15) |
+| `1216-combos.md` | the computer's players' combos, two things played as one, of 2026-12-16: which, how a bot comes to hold both, how often, measured |
 | `1214-centre.md`, `1214-purse.md`, `1214-fight.md`, `1214-car.md`, `1214-summons.md`, `1214-blasts.md`, `1214-wards.md` | the computer's players' round of 2026-12-14, a file to each part: amethyst and the middle of the map; what they spend and buy; the Ground Slam, the Sleep Dart and the Giant Potion; the RC Bomb; the EMP, the Graveyard, the Knight and the Life Grip; dynamite and the fireball; where traps and sentries go |
 
 ## Hajun's words

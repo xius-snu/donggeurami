@@ -12,6 +12,12 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+000000000000000000000000000000000. On 2026-12-16 a potion being drunk, or the Lifeline being waited for, is put down by a blow and no longer by a sentry's shot or an anchor's laser
+00000000000000000000000000000000. On 2026-12-16 the Sleep Dart costs one skull
+0000000000000000000000000000000. On 2026-12-16 the computer's players now and then play two things as one, a combo
+000000000000000000000000000000. On 2026-12-16 every game of Bridge Wars is on Mars or the volcano, half and half: the town's map is out of the throw for now
+00000000000000000000000000000. On 2026-12-16 the computer's players jump a gap as people do, going on their way in the air rather than hanging over where they come down
+0000000000000000000000000000. On 2026-12-16 an RC car the computer's players drive is never left standing: with nobody to chase it goes about, and its driver, pressed, blows it up or drives on
 000000000000000000000000000. Later still on 2026-12-15 what the computer's players buy at the Black Market, and how keenly they go to buy it, answers the game as it stands as well as who they are
 00000000000000000000000000. Later on 2026-12-15 the Black Market is paid in skulls, a skull for a kill, half one for an assist and two for an anchor broken, kept when you die and shown in a fifth row top left
 0000000000000000000000000. Later on 2026-12-15 whoever a Sleep Dart has put to sleep is knocked nowhere again, as from 2026-12-13, and the computer's players no longer go in to punch someone they have darted into the void
@@ -102,6 +108,101 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **On 2026-12-16 a potion being drunk, or the Lifeline being waited
+  for, is put down by a blow and no longer by a sentry's shot or an
+  anchor's laser** (Hajun, the same day: "also any item like potion
+  drinking kind of thing should not be canceled by a sentry attack or
+  anchor laser attack"). Yours: the game hears each shot that hits you
+  (`arena::ShotAtYou`, the most health it may have taken), online as the
+  server says it shot you (`Tell::Zapped`, `Tell::Sentried`, which it
+  said already for the beams; `arena::laser`'s `hear`) and offline as
+  this device's game shoots you (`ward_offline`, `sentries_offline`); and
+  the drink (`utility::drink`, its `hurt`) forgives as much lost health as
+  the shots of the last half second explain, a loss no shot explains
+  waiting a fifth of a second for one, as the server's word of a shot and
+  the health it took may come a frame or two apart, either first, and
+  being a blow after that (`utility::SHOTS_PUT_NOTHING_DOWN`, `SHOT_KEPT`
+  0.5 s, `SHOT_AWAITED` 0.2 s; the numbers mine). The computer's players:
+  their host tells the squad of each shot as it takes the health
+  (`Squad::shot`; the server's laser and sentry volley, offline's
+  `shot_taken`), and a bot's drink, or its Lifeline's wait, is spilt only
+  by a loss more than that (`bots::SHOTS_SPILL_NOTHING`). Every other
+  blow puts it down as before: a punch, a fireball, a blast, a zombie, a
+  unit's blow, a fall. Nothing sent is new, protocol 40 still: yours
+  needs the next APK, the computer's a server deploy. Checked: the game's
+  test of it (`a_shot_puts_no_drink_down_and_a_blow_does`) and
+  roundtown_net's (`a_shot_spills_no_lifeline_s_wait`: the same 16 and
+  more waits of 24 seeds, shot half a second in, asked for as they run
+  out; it fails with the switch off), every suite. Not checked: a game
+  played, a phone.
+- **On 2026-12-16 the Sleep Dart costs one skull** (Hajun: "also make
+  sleepdart cost 1 skull not 2 skull"); protocol 40 still, an app of
+  before showing two: `docs/black-market/skulls.md`, at its top.
+- **On 2026-12-16 the computer's players now and then play two things as
+  one, a combo** (Hajun, having played the volcano with one on his team:
+  "and i think i only ever saw ai using 1 black market item at a time,
+  there should be some combo plays as well sometimes, black market +
+  blackmarket, or even regular item + black market combos. sometimes.";
+  `bots::black::combos`). Five are on, all mine: a Sleep Dart then a
+  fireball, a Sleep Dart then the RC Bomb, a Giant Potion then the Ground
+  Slam, the Lifeline then the Ground Slam, and an EMP then the Graveyard.
+  A sixth, a dart then dynamite, is off, never played in 200 games. How
+  a bot comes to hold both halves, and how often, are mine too. Over a
+  hundred games a map, Mars and the volcano, they come 0.37 times a game,
+  in about a third of games, nearly all the giant's slam. The stall's
+  other things are bought some 5 to 9% less for it. Nothing sent, protocol
+  40 still. `docs/black-market/1216-combos.md` has it all.
+- **On 2026-12-16 every game of Bridge Wars is on Mars or the volcano,
+  half and half: the town's map is out of the throw for now** (Hajun:
+  "also for now, disable the pvptownmap from the bridgewars map list,
+  only pvptownmap2 and 3 (mars & volcano maps)"; `ArenaMap::
+  TOWN_THROWN`, off): `docs/bridge-wars-map.md`, at its top.
+- **On 2026-12-16 the computer's players jump a gap as people do, going
+  on their way in the air rather than hanging over where they come down**
+  (Hajun, the same day: "when ai jump overa gap, they tend to jump and they
+  stop moving horizontally until they land, and then they move again. but
+  thats not normal, humans jump and move constantly even over gaps ...
+  they should keep moving toward the direction they were trying to head
+  even if they are in the air and not landed yet, cuz it slows them down
+  especially when theyre chasing someone or sth"). A jump over a gap
+  steers for where it means to come down, a hand's width past the far
+  edge, and since 2026-11-14 stopped over that very spot and hung there
+  until it was down, a third of a second and more of every jump. Now,
+  over that spot in the air (within 0.4 m, `OVER_THE_SPOT`), with ground
+  under it that stays and that it will come down on (its feet no more
+  than 0.2 m under its top, `OVER_THE_TOP`), the jump is done with and it
+  goes on its way at once, in the air; its body walks on in the air only
+  over ground a body walks on (`Body::step`), so that it never runs on off
+  the far side before it is down. `bots::KEEPS_ON_IN_THE_AIR` (on; off,
+  it hangs as it did); the numbers mine. Nothing sent, protocol 40 still,
+  a server deploy online and the next APK offline. Checked: roundtown_net's
+  test of a bot after someone over a hole in a bridge
+  (`a_bot_after_someone_over_a_hole_keeps_running_through_the_air_past_where_it_comes_down`:
+  four kinds, four seeds each, every one jumping it and coming down on
+  the far planks, hanging over the spot in no more than one frame of
+  twenty of the 160 and more it is in the air over them, at three
+  quarters of its running pace and more; with the switch off it hung 320
+  of 400), and two tests that follow a bot over the map's own jumps (the
+  stones of Mars, a road's mouth) now count land gone over in the air as
+  land it has been on, as it no longer stands on each; every suite. In
+  whole games of the computer alone, a hundred a map, seeds 100 to 199,
+  bots got nowhere 0.04 and 0.01 times a game before (Mars, the volcano)
+  and 0.03 and 0.02 after, and walked off an edge 0.00 and 0.01 before,
+  0.01 and 0.01 after. **Found and not mended**: on Mars (seed 123 of
+  those) a bot on a plank where two bridges meet stood with its next
+  point 0.65 m on, which the map of the planks has it able to step to and
+  its body is not, between the end of one bridge and the start of the
+  other; it gets nowhere, now and then, as before. Not checked: a game
+  watched, a phone.
+- **On 2026-12-16 an RC car the computer's players drive is never left
+  standing: with nobody to chase it goes about, and its driver, pressed,
+  blows it up or drives on** (Hajun, of his teammate's car on the
+  volcano: "his rc car just stood still on our own bridge without moving
+  until it exploded. it should always be moving around trying to find a
+  person or road not just stay still like that"; `car::ROAMS`,
+  `car::DRIVES_ON`): on the volcano a car's time out stood still went
+  from 71% to 10%, on Mars from 22% to 6%. `docs/black-market/1214-car.md`,
+  at its top.
 - **Later still on 2026-12-15 what the computer's players buy at the
   Black Market, and how keenly they go to buy it, answers the game as it
   stands as well as who they are** (Hajun, the same day, with all eight

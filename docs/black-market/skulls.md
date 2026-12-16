@@ -1,5 +1,26 @@
 # Skulls: what the Black Market is paid in (2026-12-15)
 
+## 2026-12-16: the Sleep Dart costs one skull
+
+Hajun, 2026-12-16, having played the Black Market against the computer's players on the
+volcano: "also make sleepdart cost 1 skull not 2 skull". So `skulls::cost` has the Sleep
+Dart at one, with the Lifeline: one the Lifeline and the Sleep Dart; two the Ground Slam,
+the EMP and the RC Bomb; three the Giant Potion, the Graveyard and the Knight. His sheet's
+line says so (`bridgewarsgameevent.md`, "1 skull since 2026-12-16"). The computer's
+players buy by the same `price` and needed nothing else; in whole games they buy the dart
+more (on Mars 2.17 a game before, 4.55 after, the same seeds; `1216-combos.md` has the runs).
+
+**Nothing sent is new, protocol 40 still** (mine): the price is worked out on each side from
+the same rule, not said, so the server and an app of this build agree. An app of before
+(APK 99 or 100) shows the dart at two skulls and greys its card under two; with two or more
+it buys, and the server takes one. Nothing breaks, so nobody is told to update for it; the
+next APK shows one. Online it is a server deploy.
+
+Checked: roundtown_net's test of the prices (`skulls::tests`, and the stall's in `lib.rs`:
+the Lifeline and the Dart one each), the server's test of a purchase with two and a half
+skulls (the Lifeline, then not the Ground Slam, where it was the Dart), both whole suites;
+not on the VM, not on a phone.
+
 ## Later on 2026-12-15: Bridge Wars' chat a row lower, under the skulls
 
 Mine. In the first game on the VM after the deploy of protocol 40 (APK 98's build of

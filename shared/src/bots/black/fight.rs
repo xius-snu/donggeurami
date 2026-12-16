@@ -96,10 +96,25 @@ pub(super) enum Why {
     /// A Knight that guards the anchor it raids for (mine,
     /// [`DART_THE_GUARD`]).
     Guard,
+    // The Sleep Dart, since 2026-12-16.
+    /// Someone of another team out on a bridge in a fireball's reach, for
+    /// the fireball after it, which takes the planks from under them while
+    /// they sleep (mine, of Hajun's "some combo plays": `combos::DART_THEN_FIRE`).
+    Strand,
+    // The Giant Potion, since 2026-12-16.
+    /// With a Ground Slam in hand and someone of another team in its reach,
+    /// for the slam after it (mine, of the same: `combos::GIANT_THEN_SLAM`).
+    ForTheSlam,
+    // The Sleep Dart, since later on 2026-12-16.
+    /// Someone of another team out on a long bridge that a stick of
+    /// dynamite in hand would be thrown at, for the stick after it, whose
+    /// planks they cannot get off while they sleep (mine, of the same:
+    /// `combos::DART_THEN_DYNAMITE`).
+    ForAStick,
 }
 
 /// How many [`Why`]s there are.
-pub const WHYS: usize = 22;
+pub const WHYS: usize = 25;
 
 impl Why {
     pub(in crate::bots::black) const ALL: [Why; WHYS] = [
@@ -125,13 +140,16 @@ impl Why {
         Why::Hurt,
         Why::Alone,
         Why::Guard,
+        Why::Strand,
+        Why::ForTheSlam,
+        Why::ForAStick,
     ];
 
     /// Which of the three it is a case of.
     fn kind(self) -> Utility {
         match self {
             Why::Engage | Why::Raid | Why::Bait | Why::Crowd | Why::Car | Why::Across | Why::Aloft => Utility::Slam,
-            Why::Defender | Why::Chased | Why::Pair | Why::Loot | Why::Home | Why::Mate | Why::Duel | Why::Getaway | Why::Guard => Utility::Dart,
+            Why::Defender | Why::Chased | Why::Pair | Why::Loot | Why::Home | Why::Mate | Why::Duel | Why::Getaway | Why::Guard | Why::Strand | Why::ForAStick => Utility::Dart,
             _ => Utility::Giant,
         }
     }
@@ -161,6 +179,9 @@ impl Why {
             Why::Hurt => "hurt",
             Why::Alone => "alone",
             Why::Guard => "their Knight",
+            Why::Strand => "for a fireball",
+            Why::ForTheSlam => "for a slam",
+            Why::ForAStick => "for a stick",
         }
     }
 
@@ -785,6 +806,9 @@ impl Squad {
         use crate::bridge_wars::black::dart::DART_SLEEP;
         let until = match why {
             Why::Defender => now + secs + DART_SLEEP + 0.3,
+            // (Darted for the fireball after it, since 2026-12-16: not
+            // woken by a blow of its own before the ball comes.)
+            Why::Strand | Why::ForAStick => now + secs + DART_SLEEP + 0.3,
             Why::Pair => now + secs + DART_SLEEP - self.black_dice.around(PAIR_SPARES.0, PAIR_SPARES.1),
             _ => return,
         };

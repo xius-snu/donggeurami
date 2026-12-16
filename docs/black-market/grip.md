@@ -1,5 +1,15 @@
 # Lifeline, the Life Grip until 2026-12-15 (lane `grip`)
 
+## 2026-12-16: a shot puts the wait down no longer
+
+Hajun: "also any item like potion drinking kind of thing should not be canceled by a sentry
+attack or anchor laser attack". The Lifeline's wait is put down by a blow as a potion's
+drink is, and as a potion's drink is, no longer by a sentry's shot or an anchor's laser:
+yours (`utility::SHOTS_PUT_NOTHING_DOWN`), and the computer's players'
+(`bots::SHOTS_SPILL_NOTHING`). And the computer's players now and then come down from it in
+a Ground Slam onto whoever is on their teammate (`1216-combos.md`). The entry of that day
+at the top of `docs/bridge-wars.md` has the drinks; protocol 40 still.
+
 ## 2026-12-15: the Lifeline: you are carried to your teammate, after the potion's wait
 
 Hajun, on the night of 2026-12-14: "also i kinda wanna change life grip so that instead of

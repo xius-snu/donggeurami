@@ -1,5 +1,12 @@
 # The Sleep Dart (lane `dart`)
 
+## 2026-12-16: one skull
+
+Hajun: "also make sleepdart cost 1 skull not 2 skull". One since then (`skulls::cost`);
+`skulls.md`, at its top, has it. And the computer's players now and then throw a dart for
+the fireball after it, at someone out on a bridge, whose planks the ball takes while they
+sleep (`Why::Strand`, "for a fireball"): `1216-combos.md`.
+
 ## Later on 2026-12-15: knocked nowhere again
 
 Hajun, the same day, setting the Black Market's prices in skulls (not yet built): "sleepdart should be 2 skulls, but it should not allow knockback i guess that makes it more nonop so change it back so it cant be knockback while sleeping". So

@@ -98,15 +98,16 @@ pub const WITHIN: f32 = 10.0;
 /// What one of the Black Market's things costs, in halves of a skull, at
 /// Hajun's prices of 2026-12-15 ("i would make sleep dart to be 2, giant
 /// potion to be 3, rc bomb to be 2, knight to be 2", and then "knight
-/// should be increased the 3 skulls"; the rest as I had offered them):
-/// the Lifeline 1; the Sleep Dart, the Ground Slam, the EMP and the RC
-/// Bomb 2; the Giant Potion, the Graveyard and the Knight 3. The Lucky Box,
-/// not sold since 2026-12-14, 2 (mine, as it was in amethyst). Nothing of
-/// what is not the stall's.
+/// should be increased the 3 skulls"; the rest as I had offered them),
+/// and the Sleep Dart's of 2026-12-16 ("also make sleepdart cost 1 skull
+/// not 2 skull"): the Lifeline and the Sleep Dart 1; the Ground Slam, the
+/// EMP and the RC Bomb 2; the Giant Potion, the Graveyard and the Knight
+/// 3. The Lucky Box, not sold since 2026-12-14, 2 (mine, as it was in
+/// amethyst). Nothing of what is not the stall's.
 pub const fn cost(utility: Utility) -> Option<u16> {
     let whole = match utility {
-        Utility::Grip => 1,
-        Utility::Dart | Utility::Slam | Utility::Emp | Utility::RcBomb => 2,
+        Utility::Grip | Utility::Dart => 1,
+        Utility::Slam | Utility::Emp | Utility::RcBomb => 2,
         Utility::Giant | Utility::Graveyard | Utility::Knight => 3,
         Utility::LuckyBox => 2,
         _ => return None,
@@ -469,8 +470,11 @@ mod tests {
             assert_eq!(whole(Utility::Grip).map(|(item, _)| item), Some(Item::Amethyst));
             return;
         }
-        assert_eq!(whole(Utility::Grip), Some((Item::Skull, 1)));
-        for utility in [Utility::Dart, Utility::Slam, Utility::Emp, Utility::RcBomb] {
+        // (The Sleep Dart 1 since 2026-12-16, Hajun's; 2 until then.)
+        for utility in [Utility::Grip, Utility::Dart] {
+            assert_eq!(whole(utility), Some((Item::Skull, 1)), "{utility:?}");
+        }
+        for utility in [Utility::Slam, Utility::Emp, Utility::RcBomb] {
             assert_eq!(whole(utility), Some((Item::Skull, 2)), "{utility:?}");
         }
         for utility in [Utility::Giant, Utility::Graveyard, Utility::Knight] {
@@ -495,9 +499,10 @@ mod tests {
         let mut team = Upgrades::default();
         let mut kit = Kit::default();
         // Two and a half skulls, and amethyst enough for anything: the
-        // Sleep Dart takes two, and the half stays.
+        // Ground Slam takes two, and the half stays. (The Sleep Dart until
+        // 2026-12-16, when it came to cost one.)
         let mut purse: Purse = [0, 0, 0, 99, 5];
-        assert!(buy(Ware::Utility(Utility::Dart), &mut purse, &mut kit, &mut team));
+        assert!(buy(Ware::Utility(Utility::Slam), &mut purse, &mut kit, &mut team));
         assert_eq!(purse, [0, 0, 0, 99, 1]);
         // Half a skull buys nothing, the amethyst neither.
         assert!(!buy(Ware::Utility(Utility::Grip), &mut purse, &mut kit, &mut team));

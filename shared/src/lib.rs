@@ -1159,7 +1159,11 @@ const TOWN_UPGRADE_SHOPS: [Vec2; ARENA_TEAMS] = [
 /// 2026-12-14, "adding pvptownmap3.glb to the bridgewars random map
 /// selection, and making this map specific bot tweaks"): thrown
 /// for each game, by the server online and by the device offline, each
-/// as likely as any other ([`ArenaMap::thrown`]). Everything of a
+/// as likely as any other ([`ArenaMap::thrown`]); **the town's left out
+/// of the throw since 2026-12-16** (Hajun: "also for now, disable the
+/// pvptownmap from the bridgewars map list, only pvptownmap2 and 3 (mars
+/// & volcano maps)"; [`ArenaMap::TOWN_THROWN`], off), Mars and the volcano
+/// half and half. Everything of a
 /// map that the rules go by is its [`Layout`]; the venue a game is played
 /// on says which ([`Venue::Arena`]).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -1214,13 +1218,31 @@ impl ArenaMap {
         }
     }
 
-    /// The map of a game a throw of `roll` (0 to 1) gives: any of them,
-    /// each as likely as another (a third each since 2026-12-14, Hajun's
-    /// third map; half and half until then). Mine, the even odds.
+    /// Whether the town's map (`pvptownmap.glb`) is among those a game is
+    /// thrown on ([`ArenaMap::thrown`]): off since 2026-12-16 (Hajun: "also
+    /// for now, disable the pvptownmap from the bridgewars map list, only
+    /// pvptownmap2 and 3 (mars & volcano maps)"), every game on Mars or the
+    /// volcano. Everything of the town's map is kept as it was, and
+    /// `RT_ARENA_MAP=town` still plays it; on, a third each again.
+    pub const TOWN_THROWN: bool = false;
+
+    /// The maps a game is thrown on: every one ([`ArenaMap::ALL`]), but the
+    /// town's while [`ArenaMap::TOWN_THROWN`] is off.
+    pub fn thrown_among() -> &'static [ArenaMap] {
+        const ALL: [ArenaMap; 3] = ArenaMap::ALL;
+        const BUT_THE_TOWN: [ArenaMap; 2] = [ArenaMap::Mars, ArenaMap::Volcano];
+        if Self::TOWN_THROWN { &ALL } else { &BUT_THE_TOWN }
+    }
+
+    /// The map of a game a throw of `roll` (0 to 1) gives: any of those
+    /// thrown on ([`ArenaMap::thrown_among`]), each as likely as another
+    /// (half and half, Mars and the volcano, since 2026-12-16; a third each
+    /// from 2026-12-14, Hajun's third map; half and half, the town and
+    /// Mars, until then). Mine, the even odds.
     pub fn thrown(roll: f32) -> ArenaMap {
-        let maps = Self::ALL.len();
-        let which = (roll.clamp(0.0, 1.0) * maps as f32) as usize;
-        Self::ALL[which.min(maps - 1)]
+        let maps = Self::thrown_among();
+        let which = (roll.clamp(0.0, 1.0) * maps.len() as f32) as usize;
+        maps[which.min(maps.len() - 1)]
     }
 
     /// The map named `name` (`town`, `mars`, `volcano`; or `1`, `2`, `3`,
@@ -12281,11 +12303,13 @@ mod tests {
         let (bare, none) = (Kit::default(), Upgrades::default());
         // Hajun's sheet's prices and stacks, every one for amethyst until
         // 2026-12-15; in skulls since, at his prices of that day
-        // (`black::skulls::cost`), with `black::skulls::SKULLS` on.
+        // (`black::skulls::cost`), with `black::skulls::SKULLS` on; the
+        // Sleep Dart 1 since 2026-12-16 (his: "also make sleepdart cost 1
+        // skull not 2 skull").
         let skulls = [
             (Utility::Slam, 2),
             (Utility::RcBomb, 2),
-            (Utility::Dart, 2),
+            (Utility::Dart, 1),
             (Utility::Emp, 2),
             (Utility::Graveyard, 3),
             (Utility::Knight, 3),
@@ -13869,6 +13893,26 @@ mod tests {
             healed.extend(outfits.tick(&Layout::TOWN, 0.05, 0.0, &[(1, theirs), (5, mine), (0, theirs)]).healed);
         }
         assert_eq!(healed, vec![1, 1]);
+    }
+
+    /// Since 2026-12-16 (Hajun: "for now, disable the pvptownmap from the
+    /// bridgewars map list, only pvptownmap2 and 3"): every game is thrown
+    /// on Mars or the volcano, half and half, and never on the town's map,
+    /// which is still there to be named.
+    #[test]
+    fn a_game_is_thrown_on_mars_or_the_volcano_half_and_half_and_never_the_town_s_map() {
+        assert!(!ArenaMap::TOWN_THROWN);
+        assert_eq!(ArenaMap::thrown_among(), &[ArenaMap::Mars, ArenaMap::Volcano]);
+        let mut count = [0u32; 3];
+        for roll in 0..1000 {
+            count[ArenaMap::thrown(roll as f32 / 1000.0).index()] += 1;
+        }
+        assert_eq!(count, [0, 500, 500]);
+        for roll in [-1.0, 0.0, 0.4999, 0.5, 0.9999, 1.0, 2.0, f32::NAN] {
+            assert_ne!(ArenaMap::thrown(roll), ArenaMap::Town, "{roll}");
+        }
+        assert_eq!(ArenaMap::named("town"), Some(ArenaMap::Town));
+        assert_eq!(ArenaMap::named("pvptownmap"), Some(ArenaMap::Town));
     }
 
     #[test]

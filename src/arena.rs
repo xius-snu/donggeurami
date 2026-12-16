@@ -305,6 +305,19 @@ const ANCHOR_REACH: f32 = 1.3;
 #[derive(Component)]
 pub(crate) struct InArena;
 
+/// A sentry's shot or an anchor's laser's has hit you (since 2026-12-16;
+/// Hajun: "also any item like potion drinking kind of thing should not be
+/// canceled by a sentry attack or anchor laser attack"): the most health it
+/// may have taken, in points, for the drink at your mouth, or the
+/// Lifeline you wait for, not to be put down by it (`utility::drink`).
+/// Online as the server says it shot you ([`laser`]'s `hear`; what it took
+/// comes as your health does, in whole points); offline as this device's
+/// game shoots you ([`ward_offline`], [`sentries_offline`]).
+#[derive(Message, Clone, Copy, PartialEq, Debug)]
+pub(crate) struct ShotAtYou {
+    pub(crate) most: f32,
+}
+
 /// Something asked of Bridge Wars, by a tap or a click.
 #[derive(Message, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Ask {
@@ -1616,6 +1629,7 @@ pub(crate) fn plugin(app: &mut App) {
     // What is switched off, and the units (the Black Market's hooks).
     units::plugin(app);
     app.add_message::<Ask>()
+        .add_message::<ShotAtYou>()
         .add_message::<Want>()
         .add_message::<Used>()
         .add_message::<Fed>()
@@ -2937,11 +2951,13 @@ fn thrown_seat() -> usize {
     asked.unwrap_or_else(|| fastrand::usize(..ARENA_TEAMS))
 }
 
-/// Which map a game played offline is on: either, thrown, as the server
-/// throws its own (since later on 2026-12-11, Hajun: "make it so that
-/// each bridgewar game, it will choose random between pvptownmap or
-/// pvptownmap2"). For trying one out on desktop, `RT_ARENA_MAP=town` or
-/// `mars` (or 1, 2) makes it that one (the server has the same).
+/// Which map a game played offline is on: thrown, as the server throws
+/// its own (since later on 2026-12-11, Hajun: "make it so that each
+/// bridgewar game, it will choose random between pvptownmap or
+/// pvptownmap2"; Mars or the volcano since 2026-12-16, the town's left
+/// out for now, [`ArenaMap::thrown`]). For trying one out on desktop,
+/// `RT_ARENA_MAP=town`, `mars` or `volcano` (or 1, 2, 3) makes it that
+/// one, the town's too (the server has the same).
 fn thrown_map() -> ArenaMap {
     std::env::var("RT_ARENA_MAP")
         .ok()
@@ -3699,6 +3715,21 @@ fn snares_offline(
 /// What is drawn follows it (`sentry`): each sentry thrown here is as far
 /// along as the rules have it, with as much left of it, and let go of as
 /// the rules take it away, for whatever reason.
+/// Offline, a sentry's shot or an anchor's laser's has taken `taken` off
+/// whoever is in `seat` (since 2026-12-16, Hajun's): not a blow that puts
+/// the drink at their mouth down. Told to the computer's players' brains
+/// ([`Squad::shot`]), and, if it is you, to your hand ([`ShotAtYou`]).
+fn shot_taken(game: &mut Game, seat: usize, taken: f32, at_you: &mut MessageWriter<ShotAtYou>) {
+    let taken = taken.max(0.0);
+    let elapsed = game.elapsed;
+    if let Some(brains) = game.brains.as_deref_mut() {
+        brains.squad.shot(seat, taken / rules::HEALTH, elapsed);
+    }
+    if seat == game.me {
+        at_you.write(ShotAtYou { most: taken });
+    }
+}
+
 #[allow(clippy::type_complexity)]
 fn sentries_offline(
     time: Res<Time>,
@@ -3706,6 +3737,7 @@ fn sentries_offline(
     mut bodies: Query<(Entity, &Transform, &Venue, &mut Health, &Seat, Has<Zombie>), (With<WalkCycle>, Without<Dead>)>,
     mut turrets: Query<&mut sentry::Turret>,
     mut shots: MessageWriter<laser::Shot>,
+    mut at_you: MessageWriter<ShotAtYou>,
     mut fed: MessageWriter<Fed>,
     // Whoever a Life Grip pulls (since 2026-12-14, `black/grip.rs`).
     flying: Query<(), With<crate::black::grip::Flight>>,
@@ -3756,6 +3788,7 @@ fn sentries_offline(
         let by = usize::from(shot.by);
         let damage = game.outfits.through(seat.0, shot.damage);
         game.outfits.reveal(seat.0);
+        let before = health.left();
         health.take(damage);
         spawn_number(&mut commands, at.translation, damage);
         shots.write(laser::Shot {
@@ -3763,6 +3796,8 @@ fn sentries_offline(
             at: at.translation,
             from: Some(shot.from),
         });
+        // (Not a blow that puts a drink down: since 2026-12-16, Hajun's.)
+        shot_taken(game, seat.0, before - health.left(), &mut at_you);
         if let Some(said) = game.struck(seat.0, by, Weapon::Sentry, at.translation, health.gone()) {
             fed.write(said);
         }
@@ -5650,6 +5685,7 @@ fn ward_offline(
     game: Option<ResMut<Game>>,
     mut bodies: Query<(Entity, &Transform, &Venue, &mut Health, &Seat, Has<Zombie>), (With<WalkCycle>, Without<Dead>)>,
     mut shots: MessageWriter<laser::Shot>,
+    mut at_you: MessageWriter<ShotAtYou>,
     mut fed: MessageWriter<Fed>,
     // Whoever a Life Grip pulls (since 2026-12-14, `black/grip.rs`).
     flying: Query<(), With<crate::black::grip::Flight>>,
@@ -5699,6 +5735,7 @@ fn ward_offline(
             continue;
         };
         let damage = game.outfits.through(seat.0, zap.damage);
+        let before = health.left();
         health.take(damage);
         spawn_number(&mut commands, at.translation, damage);
         shots.write(laser::Shot {
@@ -5706,6 +5743,8 @@ fn ward_offline(
             at: at.translation,
             from: None,
         });
+        // (Not a blow that puts a drink down: since 2026-12-16, Hajun's.)
+        shot_taken(game, seat.0, before - health.left(), &mut at_you);
         if health.gone() {
             fed.write(Fed(Feed::Zapped {
                 seat: seat.0 as u8,

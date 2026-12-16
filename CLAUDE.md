@@ -59,7 +59,15 @@ committed and pushed, up to APK 100**, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's asks of 2026-12-15, after his girlfriend never bought at the
+**Hajun's six asks of 2026-12-16, having played the volcano** (protocol
+40 still, nothing sent changed; **not seen on a phone, nobody has played
+them**): Bridge Wars on Mars and the volcano alone, for now; the Sleep
+Dart 1 skull; a potion's drink or the Lifeline's wait no longer put down
+by a sentry's shot or an anchor's laser; and the computer's players'
+RC car never left standing, their going on through the air as they jump
+a gap, and now and then their playing two things as one, a combo
+(`docs/black-market/1216-combos.md`, `docs/bridge-wars.md`). Before
+them, **Hajun's asks of 2026-12-15, after his girlfriend never bought at the
 Black Market** (protocol 40, APK 99, deployed; **not seen on a phone,
 nobody has played it**): all eight of its things sold every game, **paid
 in skulls** (1 a kill, 0.5 an assist, 2 an anchor broken, kept on death;
@@ -1278,7 +1286,11 @@ and the game is as that file has it. The rules both sides play by are
   curving in; the middle a crater of lava with land round it, cut by
   eight channels of lava into eight pieces, four of them with an
   amethyst pad; in the lava eight pillars and an island with the fifth
-  pad and the black stall; no buses. **Lava is no ground and kills**, a
+  pad and the black stall; no buses. **Since 2026-12-16 the town's map is
+  out of the throw, for now** (Hajun: "for now, disable the pvptownmap
+  from the bridgewars map list, only pvptownmap2 and 3"; `ArenaMap::
+  TOWN_THROWN`, off): Mars and the volcano, half and half;
+  `RT_ARENA_MAP=town` still plays it. **Lava is no ground and kills**, a
   metre under its top, as the void does (`Layout::lava`,
   `bridge_wars::lava_under`; mine). **The channels and the pillars are
   jumps the map has of its own** (`Layout::leaps`, `Nav::hops`): the
@@ -1393,7 +1405,10 @@ and the game is as that file has it. The rules both sides play by are
   in the void or lava, while a drag goes where it is aimed (since
   2026-12-15, Hajun's: "easy first press, deeper second one";
   `utility::TAPS_LAND_ON_GROUND`); a potion is a press, its button plain, drunk for 1.6 s at half pace, put
-  down by a press anywhere else.
+  down by a press anywhere else or a blow, but since 2026-12-16 not by a
+  sentry's shot or an anchor's laser (Hajun's; `utility::SHOTS_PUT_NOTHING_DOWN`,
+  the computer's players' `bots::SHOTS_SPILL_NOTHING`; the Lifeline's wait
+  so too).
 - **Bridges** (`src/bridge.rs`): with building on you carry a plank at the
   builder's pace and planks are laid under your walk, each costing its
   length in metres; mitred, cut flush where they leave and meet land or
@@ -1427,6 +1442,8 @@ and the game is as that file has it. The rules both sides play by are
   since 2026-12-12), hurt, gets away home over a map's jumps as on foot,
   and with no way home fights whoever is on it rather than stand there
   (since 2026-12-15, Hajun's bug on the volcano; `RETREATS_BY_JUMPS`),
+  jumps a gap going on its way through the air, not hanging over where
+  it comes down (since 2026-12-16, Hajun's; `KEEPS_ON_IN_THE_AIR`),
   and never fights a zombie but runs from one
   that comes near, hitting whoever of the players it passes
   (`Squad::mind_zombies`). **Hajun's rule for them: nothing
@@ -1448,7 +1465,11 @@ and the game is as that file has it. The rules both sides play by are
   `bots/black/stall.rs`; what, and how keenly, by the game as it stands
   too since later on 2026-12-15, `bots/black/situations.rs`,
   `docs/black-market/1215-situations.md`), use each of the stall's eight things
-  (`bots/black/fight.rs`, `car.rs`, `summons.rs`), throw a stick of
+  (`bots/black/fight.rs`, `car.rs`, `summons.rs`), their RC car never left
+  standing (since 2026-12-16, Hajun's; `car::ROAMS`, `car::DRIVES_ON`),
+  now and then two things as one, a combo (since 2026-12-16, Hajun's
+  "sometimes", the combos mine; `bots/black/combos.rs`,
+  `docs/black-market/1216-combos.md`), throw a stick of
   dynamite **only at someone of another team on a long bridge**
   (`bots/blasts.rs`), stand a sentry by their own anchor and lay a trap
   on the bridge in, **never where someone held could hit the anchor**
@@ -1522,7 +1543,7 @@ and the game is as that file has it. The rules both sides play by are
   everyone of another team in its ring lies flat 2 s, 20 off each),
   **RC Bomb** (2, one; a small car you drive with the stick for 20 s, the
   camera on it, blown up by its button, its clock or its 40 health gone:
-  55, a knock one and a half times a fireball's, a 5 m hole in a bridge), **Sleep Dart** (2, three; aimed as the
+  55, a knock one and a half times a fireball's, a 5 m hole in a bridge), **Sleep Dart** (1 since 2026-12-16, Hajun's, 2 until then; three; aimed as the
   fireball, narrower: the first of another team it meets sleeps 5 s, face
   up, "zZZ" and the seconds over them, woken by any damage and knocked
   nowhere: knocked as anyone is for some hours of 2026-12-15, off again,

@@ -347,11 +347,13 @@ mod flow {
             assert_eq!(paid(Utility::Grip).0, Item::Amethyst);
             return;
         }
-        // Two and a half skulls: the Lifeline (one) and the Dart (two)
-        // cannot both be had; the Lifeline and then nothing of two.
-        assert_eq!((paid(Utility::Grip), paid(Utility::Dart)), ((Item::Skull, HALVES), (Item::Skull, 2 * HALVES)));
+        // Two and a half skulls: the Lifeline (one) and the Ground Slam
+        // (two) cannot both be had; the Lifeline and then nothing of two.
+        // (The Sleep Dart was the two until 2026-12-16, when Hajun made it
+        // one.)
+        assert_eq!((paid(Utility::Grip), paid(Utility::Slam), paid(Utility::Dart)), ((Item::Skull, HALVES), (Item::Skull, 2 * HALVES), (Item::Skull, HALVES)));
         assert!(game.buy(0, Ware::Utility(Utility::Grip), stall));
-        assert!(!game.buy(0, Ware::Utility(Utility::Dart), stall), "one and a half left");
+        assert!(!game.buy(0, Ware::Utility(Utility::Slam), stall), "one and a half left");
         assert_eq!(game.purses[0], [0, 0, 0, 9, 3], "the amethyst left be, the half over kept");
         assert_eq!((game.skulls.spent[0], game.skull_buys.len()), (HALVES, 1));
         // Nothing of the red stand's is for skulls.

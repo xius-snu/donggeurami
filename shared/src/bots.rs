@@ -571,6 +571,43 @@ pub const TURNS_ON_COMERS: bool = true;
 /// with what it was about, and fights whoever is on it as anyone cornered
 /// does. Off, it is as it was.
 pub const RETREATS_BY_JUMPS: bool = true;
+/// **Over the gap, it keeps going in the air** (since 2026-12-16; Hajun:
+/// "when ai jump over a gap, they tend to jump and they stop moving
+/// horizontally until they land, and then they move again. but thats not
+/// normal, humans jump and move constantly even over gaps ... they should
+/// keep moving toward the direction they were trying to head even if they
+/// are in the air and not landed yet, cuz it slows them down especially
+/// when theyre chasing someone"). A jump over a gap steers for where it
+/// means to come down, a finger's width past the far edge, and until now
+/// it stopped over that very spot and hung there until it was down, a
+/// third of a second and more of every jump. Now, over that spot in the
+/// air, with ground under it that stays and that it will come down on,
+/// the jump is done with and it goes on its way at once, in the air as a
+/// person does: its body walks on in the air only over ground where a
+/// body walks ([`Body::step`]), so that it never runs on off the far side
+/// before it is down. Off, it hangs over the spot as it did.
+pub const KEEPS_ON_IN_THE_AIR: bool = true;
+/// How near where it means to come down it has to be, in the air, for the
+/// jump to be done with ([`KEEPS_ON_IN_THE_AIR`]), in metres; and how far
+/// under the top of the ground there its feet may be for it to be sure to
+/// come down on it (a body comes down onto ground it is no more than 0.3
+/// m under, [`Body::step`]). Mine.
+const OVER_THE_SPOT: f32 = 0.4;
+const OVER_THE_TOP: f32 = 0.2;
+
+/// **A drink is not spilt by a shot** (since 2026-12-16; Hajun: "also any
+/// item like potion drinking kind of thing should not be canceled by a
+/// sentry attack or anchor laser attack"): what a sentry's shot or an
+/// anchor's laser's takes off a bot as it drinks, or waits for its
+/// Lifeline, puts neither down; every other blow does, as before. Its host
+/// tells it of each such shot as it takes its health ([`Squad::shot`]),
+/// and as much health as those of the last moment took is forgiven
+/// ([`SHOT_KEPT`]). Off, any loss of health spills it, as it did.
+pub const SHOTS_SPILL_NOTHING: bool = true;
+/// How long a shot told of ([`Squad::shot`]) may yet explain a loss of
+/// health, in seconds: a frame or two of a host's, whichever of the two
+/// comes first. Mine.
+const SHOT_KEPT: f32 = 0.5;
 /// One that set off to get away and found no way home at the pace it has
 /// (a giant's, on a map whose jumps want a run) thinks of getting away
 /// again after so long, in seconds: thrown for each time. Mine.
@@ -2659,6 +2696,12 @@ pub struct Bot {
     /// What its health was a frame ago, and when it last lost any.
     health_was: f32,
     hurt_at: f32,
+    /// How much of its health (a share of the whole, as [`Seen::health`])
+    /// sentries' and anchors' lasers' shots have just taken, that a loss
+    /// of it may be put down to, and until when ([`SHOTS_SPILL_NOTHING`],
+    /// [`Squad::shot`]).
+    shot: f32,
+    shot_until: f32,
     /// Where it was, and when, for telling that it is getting nowhere;
     /// and what it has given up on, until when.
     progress: (Vec2, f32),
@@ -2958,6 +3001,8 @@ impl Bot {
             spoils_within: None,
             grab: None,
             health_was: 1.0,
+            shot: 0.0,
+            shot_until: f32::NEG_INFINITY,
             hurt_at: f32::NEG_INFINITY,
             progress: (body.at.xz(), 0.0),
             stalls: 0,
@@ -3554,6 +3599,10 @@ pub struct Squad {
     /// the Black Market's and the middle's have theirs: so that where the
     /// game calls for nothing, the stall's dice are thrown as they were.
     situation_dice: Dice,
+    /// Dice of their own for combos, one thing used for another after it
+    /// (since 2026-12-16, `black::combos`): so that with every combo off
+    /// nothing else is thrown otherwise.
+    combo_dice: Dice,
     /// Whether they buy nothing at the stall in this game
     /// ([`Squad::shun_the_stall`]).
     shuns_the_stall: bool,
@@ -3601,6 +3650,7 @@ impl Squad {
             wards_told: wards::Counts::default(),
             black_fights: black::Fights::default(),
             situation_dice: Dice::new(seed ^ 0x5174_A710_0E50_0015),
+            combo_dice: Dice::new(seed ^ 0xC0B0_0F1A_0E50_0016),
             shuns_the_stall: false,
             dice,
             map,
@@ -3768,8 +3818,10 @@ impl Squad {
         bot.smashing = None;
         bot.sentries_minded.clear();
         // What it had in mind of the Black Market's went with what it held:
-        // what it would buy there is thrown again as it next thinks.
-        bot.black = black::Mind::default();
+        // what it would buy there is thrown again as it next thinks (but
+        // how keen it is on combos, and a pair it saves for: since
+        // 2026-12-16, `black::combos::SAVES_FOR_A_PAIR`).
+        bot.black = bot.black.reborn();
         if let Some(vigil) = &mut bot.vigil {
             vigil.stand = None;
         }
@@ -3816,6 +3868,22 @@ impl Squad {
         bot.path_to = None;
         bot.progress = (at.xz(), now);
         bot.think_at = now;
+    }
+
+    /// A sentry's shot or an anchor's laser's has taken `share` of the
+    /// whole of the health of the computer's player in `seat` (as
+    /// [`Seen::health`] has it), `now` seconds into the fight: as its host
+    /// takes it, for a drink it has at its mouth not to be spilt by it
+    /// ([`SHOTS_SPILL_NOTHING`]).
+    pub fn shot(&mut self, seat: usize, share: f32, now: f32) {
+        let Some(bot) = self.bots.get_mut(seat).and_then(Option::as_mut) else {
+            return;
+        };
+        if now > bot.shot_until {
+            bot.shot = 0.0;
+        }
+        bot.shot += share.max(0.0);
+        bot.shot_until = now + SHOT_KEPT;
     }
 
     /// The bot in `seat` has died: the metres of bridge it had are gone
@@ -4084,8 +4152,14 @@ impl Squad {
             bot.hurt_at = view.elapsed;
             // How long this one smarts: not the same as the last.
             bot.sting = self.dice.around(STING.0, STING.1);
-            // A drink is spilt by a blow.
-            bot.drinking = None;
+            // A drink is spilt by a blow; not by what a sentry's or an
+            // anchor's laser's shot took (since 2026-12-16, Hajun's).
+            let lost = bot.health_was - me.health;
+            let shot = if view.elapsed <= bot.shot_until { bot.shot } else { 0.0 };
+            bot.shot = (shot - lost).max(0.0);
+            if !SHOTS_SPILL_NOTHING || lost > shot + 1e-3 {
+                bot.drinking = None;
+            }
         }
         bot.health_was = me.health;
         let before = bot.body.at.xz();
@@ -4689,6 +4763,48 @@ impl Squad {
             return self.dice.roll() < Self::readiness(bot, blasts::Kind::of(&bridge.lands, team));
         }
         true
+    }
+
+    /// Whether a stick at `at`, where someone of another team lies asleep
+    /// for it, keeps every never of [`Squad::worth_blowing`]'s: a bridge it
+    /// takes planks of, not one the bot or anyone of its team stands on,
+    /// someone of another team on it ([`blasts::ONLY_AT_SOMEONE`]), as long
+    /// as this life's least ([`blasts::LONG_BRIDGES_ONLY`]), and not its
+    /// own island's with a person of its team away across it. Nothing is
+    /// thrown for it: the stick was meant as the dart went, its odds
+    /// thrown then (`combos::DART_THEN_DYNAMITE`, since 2026-12-16).
+    fn worth_blowing_now(&self, bot: &Bot, view: &View, at: Vec2) -> bool {
+        let nav = view.nav;
+        let grid = nav.grid();
+        let seat = bot.seat;
+        let team = arena_team(seat);
+        let home = Region::Team(team);
+        let Some(bridge) = blasts::Going::of(nav, at, DYNAMITE_RADIUS, true) else {
+            return false;
+        };
+        let going = &bridge.planks;
+        let on = |at: Vec2| grid.height(at).is_none() && going.iter().any(|&(a, b)| over_plank(at, a, b));
+        if on(bot.body.at.xz()) {
+            return false;
+        }
+        let mates = || view.seats.iter().enumerate().filter(move |&(other, seen)| other != seat && seen.alive && arena_team(other) == team);
+        if mates().any(|(_, seen)| on(seen.at.xz())) {
+            return false;
+        }
+        if blasts::ONLY_AT_SOMEONE
+            && !view
+                .seats
+                .iter()
+                .enumerate()
+                .any(|(other, seen)| other < ARENA_SEATS && seen.alive && !seen.unseen && arena_team(other) != team && on(seen.at.xz()))
+        {
+            return false;
+        }
+        if blasts::LONG_BRIDGES_ONLY && bridge.metres < bot.blasts.long_enough.unwrap_or(blasts::LONG_ENOUGH.1) {
+            return false;
+        }
+        let ashore = |end: Vec2| grid.height(end).is_some() && grid.region(end) == Some(home);
+        !(going.iter().any(|&(a, b)| ashore(a) || ashore(b)) && mates().any(|(_, seen)| seen.person && grid.region(seen.at.xz()) != Some(home)))
     }
 
     /// Whose way a bot with a stick of dynamite on it goes to cut, where
@@ -7575,13 +7691,25 @@ impl Squad {
         // to steer for the nearest ground from there, and it fell
         // ([`Nav::nearest_walkable_within`]); and going at its pace all
         // the way, it would have been to one side of the spot and the
-        // other of it, frame by frame, as it came down.
+        // other of it, frame by frame, as it came down. **Since
+        // 2026-12-16 it hangs there no longer** where there is ground
+        // under it to come down on ([`KEEPS_ON_IN_THE_AIR`]): over the
+        // spot, the jump is done with, and it is on its way in the air.
         if let Some(mut leap) = bot.leaping {
             leap.aloft |= in_air;
             let down = leap.aloft && !in_air;
             let there = !in_air && here.distance(leap.to) < 0.4;
             let gone = in_air && nav.ground(leap.to).is_none();
-            if down || there || gone || now >= leap.until {
+            // Over where it means to come down, in the air, with ground
+            // under it that stays and that it will come down on: on its way
+            // from here, in the air ([`KEEPS_ON_IN_THE_AIR`]).
+            let over = KEEPS_ON_IN_THE_AIR
+                && leap.aloft
+                && in_air
+                && here.distance(leap.to) < OVER_THE_SPOT
+                && nav.stays_at(here)
+                && ground.is_some_and(|ground| bot.body.at.y >= ground - OVER_THE_TOP);
+            if down || there || gone || over || now >= leap.until {
                 bot.leaping = None;
                 bot.path.clear();
                 bot.path_to = None;
@@ -7773,7 +7901,12 @@ impl Squad {
         // planks it or its teammate stands on ([`Squad::fire_case`]).
         // Engaging is as it was.
         if kit.held(Utility::Fireball) > 0 && bot.drinking.is_none() {
-            let case = self.fire_case(bot, view, dt);
+            // (After a dart of its own, at whoever sleeps out on a bridge,
+            // before anything else: since 2026-12-16, `black::combos`.)
+            let case = match self.combo_fire(bot, view, dt) {
+                Some(fire) => Some(fire),
+                None => self.fire_case(bot, view, dt),
+            };
             let mates: Vec<Vec2> = view
                 .seats
                 .iter()
@@ -7799,7 +7932,11 @@ impl Squad {
                 .min_by(|a, b| a.1.xz().distance_squared(here).total_cmp(&b.1.xz().distance_squared(here)))
                 .filter(|_| case.is_none() && now >= bot.throw_at);
             let engaged = target.map(|(whom, target)| (target.xz(), blasts::Fire::Engage, Some(whom)));
-            if let Some((at, fire, whom)) = case.or(engaged) {
+            // (Or a Sleep Dart at them first, the ball held for after it
+            // while they sleep: since 2026-12-16, `black::combos`.)
+            if let Some((at, fire, whom)) = case.or(engaged)
+                && !self.dart_before_fire(bot, view, whom, order)
+            {
                 let off = at - here;
                 order.throw = Some((-off.x).atan2(-off.y));
                 bot.throw_at = now + skill.throw_every;
@@ -7868,10 +8005,18 @@ impl Squad {
                     let nearest = if ashore { DYNAMITE_NEAREST + 0.3 } else { DYNAMITE_RADIUS + 2.0 };
                     let reached = (nearest..=DYNAMITE_FURTHEST).contains(&far);
                     let spares = mates.iter().all(|mate| !nav.on_plank(*mate) || mate.distance(at) > DYNAMITE_RADIUS + 1.5);
-                    (reached && spares).then_some((away, at))
+                    (reached && spares).then_some((away, at, other))
                 })
-                .min_by(|a, b| a.0.total_cmp(&b.0))
-                .map(|(_, at)| at);
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            let (aim, whom) = (aim.map(|(_, at, _)| at), aim.map(|(_, _, other)| other));
+            // (Whoever it has darted for its stick, asleep out on the
+            // bridge: at them, in the stick's reach and sparing its own,
+            // as they lie. Since 2026-12-16, `combos::DART_THEN_DYNAMITE`.)
+            let sleeper = self.stick_for_a_sleeper(bot, view).filter(|&(_, at, _)| {
+                let nearest = if ashore { DYNAMITE_NEAREST + 0.3 } else { DYNAMITE_RADIUS + 2.0 };
+                (nearest..=DYNAMITE_FURTHEST).contains(&at.distance(here))
+                    && mates.iter().all(|mate| !nav.on_plank(*mate) || mate.distance(at) > DYNAMITE_RADIUS + 1.5)
+            });
             let burn = match bot.goal {
                 Goal::Raid(victim) if blasts::UNMANNED_STICKS && aim.is_none() && ashore && bot.burns && bot.aim == Aim::Anchor && bot.raiding_since.is_some() => {
                     self.burn_behind(bot, view, usize::from(victim))
@@ -7891,7 +8036,27 @@ impl Squad {
                 _ => None,
             };
             let unmanned = aim.is_none();
-            if let Some(at) = aim.or(burn).or(cut)
+            if let Some((on, at, boost)) = sleeper {
+                // (As soon as it may: the stick was meant for them as the
+                // dart went. Its nevers asked again, as anyone may have
+                // come onto the bridge since.)
+                self.long_enough(bot);
+                if self.combo_dice.roll() < dt * 4.0 * boost && self.worth_blowing_now(bot, view, at) {
+                    let off = at - here;
+                    order.blast = Some(((-off.x).atan2(-off.y), off.length()));
+                    bot.blast_at = now + self.combo_dice.around(6.0, 12.0);
+                    bot.means_to_cut = None;
+                    let why = match blasts::Going::of(nav, at, DYNAMITE_RADIUS, true).map(|going| blasts::Kind::of(&going.lands, team)) {
+                        Some(kind) if kind.named() => blasts::Why::Named,
+                        Some(blasts::Kind::Ours) => blasts::Why::Ours,
+                        _ => blasts::Why::Long,
+                    };
+                    self.blasts_lob(bot, now, why);
+                    self.combo_used(bot, Utility::Dynamite, Some(on), now);
+                }
+            } else if Self::stick_waits(bot, now) {
+                // (Its dart for the stick on the way: the stick held.)
+            } else if let Some(at) = aim.or(burn).or(cut)
                 && self.dice.roll() < dt * 4.0
             {
                 // (How long a bridge has to be for it, this life; and,
@@ -7899,9 +8064,18 @@ impl Squad {
                 // a step from the land: it waits for them to be out.)
                 self.long_enough(bot);
                 let waits = blasts::WAITS_FOR_THEM && !unmanned && !self.far_enough_out(bot, view, at);
-                if waits {
+                // (Or, since 2026-12-16, a dart at them first, which leaves
+                // them no getting off it, however far out they are:
+                // `combos::DART_THEN_DYNAMITE`.)
+                let darts = !unmanned && self.dart_for_a_stick(bot, view);
+                if waits && !darts {
                     // (It looks again in a moment.)
                 } else if self.worth_blowing(bot, view, at, unmanned) {
+                    if darts && self.dart_before_stick(bot, view, whom, order) {
+                        // (Darted: the stick held for them asleep.)
+                    } else if waits {
+                        // (It looks again in a moment.)
+                    } else {
                     let off = at - here;
                     order.blast = Some(((-off.x).atan2(-off.y), off.length()));
                     bot.blast_at = now + self.dice.around(6.0, 12.0);
@@ -7918,6 +8092,7 @@ impl Squad {
                         blasts::Why::Cut
                     };
                     self.blasts_lob(bot, now, why);
+                    }
                 } else {
                     bot.blast_at = now + self.dice.around(2.5, 6.0);
                 }
@@ -11427,6 +11602,64 @@ mod tests {
         assert!(gone.at.y < -10.0, "{}", gone.at);
     }
 
+    /// Since 2026-12-16 (Hajun: "they stop moving as sooon as they moved
+    /// enough to cross that gap, but they should keep moving toward the
+    /// direction they were trying to head even if they are in the air"): a
+    /// bot after someone on the far side of a hole in a bridge jumps it and
+    /// keeps on at its pace through the air over the far planks, never
+    /// hanging over where it means to come down; and comes down on them,
+    /// every kind, every seed. With [`KEEPS_ON_IN_THE_AIR`] off it hung
+    /// there for most of the time it was in the air over them.
+    #[test]
+    fn a_bot_after_someone_over_a_hole_keeps_running_through_the_air_past_where_it_comes_down() {
+        let span = two_islands().1;
+        let (mut jumps, mut aloft, mut hanging, mut went) = (0, 0usize, 0usize, 0.0f32);
+        for who in ["ISTP", "ESTP", "ENTJ", "INFP"] {
+            for seed in 0..4 {
+                // Two planks out of the bridge: a short hole, over which a
+                // jump is longest in the air past its far edge.
+                let mut nav = bridged();
+                assert_eq!(nav.blast(span.rung(6), 1.0).len(), 2);
+                let gap = nav.gaps()[0];
+                assert!((2.0..4.0).contains(&gap.length()), "{} m", gap.length());
+                let mut rig = Rig::hunting(nav, seed, who, gap.a_in - Vec2::X * 3.0);
+                // Them on the far island, some way past the hole: a chase.
+                // (Six metres past it until it was first run: as near as
+                // that, a wary kind stands off them in its duel's wait,
+                // in the air or on the ground, which is its own to do.)
+                let them = Vec2::new(30.0, 0.0);
+                let mut jumped = false;
+                for _ in 0..(6.0 / Rig::FRAME) as usize {
+                    let was = rig.at();
+                    rig.step(Some(them));
+                    assert!(!rig.fallen(), "{who}, seed {seed}: it fell at {}", rig.at());
+                    let bot = rig.bot();
+                    let in_air = bot.body.lift != 0.0 || rig.nav.ground(rig.at()).is_none_or(|ground| (bot.body.at.y - ground).abs() > 0.02);
+                    jumped |= bot.leaping();
+                    // In the air over the planks past the hole.
+                    if jumped && in_air && was.x > gap.b.x + 0.1 {
+                        let pace = rig.at().distance(was) / Rig::FRAME;
+                        aloft += 1;
+                        went += pace;
+                        hanging += usize::from(pace < 1.0);
+                    }
+                    if jumped && !in_air && rig.at().x > gap.b.x {
+                        break;
+                    }
+                }
+                assert!(jumped, "{who}, seed {seed}: it never jumped the hole");
+                assert!(rig.at().x > gap.b.x, "{who}, seed {seed}: it is at {}", rig.at());
+                jumps += 1;
+            }
+        }
+        assert_eq!(jumps, 16);
+        // Frames in the air over the far planks: a third of a second or
+        // so of each jump, and at its pace through them.
+        assert!(aloft >= 16 * 10, "{aloft} frames in the air over the far side");
+        assert!(hanging * 20 <= aloft, "hung in the air {hanging} frames of {aloft}");
+        assert!(went / aloft as f32 > RUN_SPEED * 0.75, "{} m a second in the air over the far side", went / aloft as f32);
+    }
+
     /// How high a plank's top is: where a body stands on a bridge.
     const PLANK: f32 = crate::nav::PLANK_TOP;
 
@@ -13287,7 +13520,17 @@ mod tests {
                 break;
             }
             let feet = bot.body.at;
-            let land = nav.grid().height(feet.xz()).filter(|top| (feet.y - top).abs() < 0.1).and_then(|_| nav.grid().region(feet.xz()));
+            // (Stood on, or gone over in the air within a jump of it, 1.64
+            // m, and a little: since 2026-12-16 a jump over a gap keeps on
+            // in the air once it is over where it comes down,
+            // [`KEEPS_ON_IN_THE_AIR`], and over a small step it may come
+            // down on the bridge beyond it. Not stood on a plank over it.)
+            let aloft = nav.ground(feet.xz()).is_none_or(|ground| (feet.y - ground).abs() > 0.02);
+            let land = nav
+                .grid()
+                .height(feet.xz())
+                .filter(|top| (feet.y - top).abs() < 0.1 || (aloft && (0.0..2.2).contains(&(feet.y - top))))
+                .and_then(|_| nav.grid().region(feet.xz()));
             if let Some(land) = land
                 && lands.last().map(|(was, _)| *was) != Some(land)
             {

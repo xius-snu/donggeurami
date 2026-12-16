@@ -22,6 +22,8 @@ mod stall;
 mod summons;
 // And of the stall by the game as it stands (2026-12-15).
 mod situations;
+// And of combos, one thing used for another after it (2026-12-16).
+mod combos;
 
 /// The seat every test's bot sits in: team 1, its teammate in seat 1, and
 /// everyone in seats 0, 2, 3, 4, 6 and 7 of another team.
@@ -1003,8 +1005,10 @@ fn a_grip_saves_a_teammate_and_never_pulls_them_into_worse() {
 /// teammate 40 m off with someone of another team's on them: when its
 /// wait began, when it asked to be carried, and whether it was at its
 /// mouth, at half its pace, every frame between; with a blow `hit`
-/// seconds into the wait, if any.
-fn lifeline_played(seed: u64, hit: Option<f32>) -> (Option<f32>, Option<f32>, bool, Squad) {
+/// seconds into the wait, if any, or with `shot`, a sentry's shot or an
+/// anchor's laser's there, its host telling the squad of it as it takes
+/// the health ([`Squad::shot`]).
+fn lifeline_played(seed: u64, hit: Option<f32>, shot: bool) -> (Option<f32>, Option<f32>, bool, Squad) {
     let mut squad = Squad::new(seed, Skill::MODERATE, ArenaMap::Town);
     squad.seat(SEAT, Vec3::new(22.0, 0.25, 0.0), 0.0);
     let mut scene = Scene::new(land(34.0, Region::Middle));
@@ -1013,13 +1017,17 @@ fn lifeline_played(seed: u64, hit: Option<f32>) -> (Option<f32>, Option<f32>, bo
     scene.give(SEAT, Utility::Grip, 1);
     scene.outfits.stock = Some(Stock::of(&[Utility::Grip, Utility::Dart, Utility::Emp, Utility::Knight]));
     let (mut began, mut asked, mut waited) = (None, None, true);
-    let mut health = 1.0;
+    let (mut health, mut told) = (1.0, false);
     within(&mut scene, 14.0, |scene| -> Option<()> {
         let body = squad.bot(SEAT).expect("seated").body;
         if let (Some(began), Some(hit)) = (began, hit)
             && scene.now >= began + hit
         {
             health = 0.8;
+            if shot && !told {
+                squad.shot(SEAT, 0.2, scene.now);
+                told = true;
+            }
         }
         scene.seen[SEAT] = Seen { at: body.at, alive: true, in_play: true, health, ..Seen::default() };
         let order = squad.step(SEAT, &scene.view(), FRAME);
@@ -1051,7 +1059,7 @@ fn lifeline_played(seed: u64, hit: Option<f32>) -> (Option<f32>, Option<f32>, bo
 fn a_lifeline_is_waited_for_as_a_potion_is_drunk_and_a_blow_spills_it() {
     let mut waits = Vec::new();
     for seed in 0..24 {
-        let (began, asked, waited, squad) = lifeline_played(seed, None);
+        let (began, asked, waited, squad) = lifeline_played(seed, None, false);
         let Some(began) = began else {
             continue;
         };
@@ -1062,13 +1070,37 @@ fn a_lifeline_is_waited_for_as_a_potion_is_drunk_and_a_blow_spills_it() {
         assert_eq!((squad.summons_tally().waits, squad.summons_tally().spilt), (1, 0), "seed {seed}");
         waits.push(began - 100.0);
         // The same game with a blow half a second into the wait.
-        let (again, asked, _, squad) = lifeline_played(seed, Some(0.5));
+        let (again, asked, _, squad) = lifeline_played(seed, Some(0.5), false);
         assert_eq!(again, Some(began), "seed {seed}: the same game");
         assert!(asked.is_none_or(|asked| asked > began + DRINK_SECS + 1.0), "seed {seed}: asked for at {asked:?}, its wait spilt at {}", began + 0.5);
         assert!(squad.summons_tally().spilt >= 1, "seed {seed}: a blow and nothing spilt");
     }
     assert!(waits.len() >= 16, "a wait begun in {} of 24", waits.len());
     assert!(spread(&waits, 1.0), "each in its own time: {waits:?}");
+}
+
+/// Since 2026-12-16 (Hajun: "also any item like potion drinking kind of
+/// thing should not be canceled by a sentry attack or anchor laser
+/// attack"): the same wait, with what a sentry's shot or an anchor's
+/// laser's took half a second into it in the blow's place, is not spilt:
+/// it is asked for as it runs out, as with nothing taken. With
+/// [`SHOTS_SPILL_NOTHING`] off it was spilt as by a blow.
+#[test]
+fn a_shot_spills_no_lifeline_s_wait() {
+    let mut shot = 0;
+    for seed in 0..24 {
+        let (Some(began), Some(_), _, _) = lifeline_played(seed, None, false) else {
+            continue;
+        };
+        let (again, asked, waited, squad) = lifeline_played(seed, Some(0.5), true);
+        assert_eq!(again, Some(began), "seed {seed}: the same game");
+        let asked = asked.unwrap_or_else(|| panic!("seed {seed}: shot in its wait at {} and never asked for", began + 0.5));
+        assert!((asked - began - DRINK_SECS).abs() < 2.5 * FRAME, "seed {seed}: shot, and asked {} s after its wait began", asked - began);
+        assert!(waited, "seed {seed}: shot, and not at its mouth the whole of the wait");
+        assert_eq!(squad.summons_tally().spilt, 0, "seed {seed}: spilt by a shot");
+        shot += 1;
+    }
+    assert!(shot >= 16, "a wait shot in {shot} of 24");
 }
 
 /// An RC car is sent off from where nobody is near at people a way off,
@@ -1146,10 +1178,16 @@ fn an_rc_car_is_driven_at_a_group_and_never_blown_up_under_its_own() {
 }
 
 /// Hit with the stick in its hand, a bot blows its car up where it is or
-/// lets it go, by the throw, and has let go of it from then on.
+/// drives it on, by the throw, the better player the likelier to blow it
+/// up; driving on, it is at the stick still, the car driven, and thinks
+/// no more of that blow, but again at a fresh one (since 2026-12-16,
+/// `car::DRIVES_ON`, Hajun's: "it should always be moving around trying
+/// to find a person or road not just stay still like that"; until then it
+/// blew the car up or let go of it, the car left standing, as the throw
+/// had it).
 #[test]
-fn a_driver_that_is_hit_blows_the_car_up_or_lets_it_go() {
-    let mut blew = 0;
+fn a_driver_that_is_hit_blows_the_car_up_or_drives_on() {
+    let (mut blew, mut drove, mut again) = (0, 0, 0);
     for seed in 0..60 {
         let (mut scene, mut squad, mut bot) = set(land(30.0, Region::Middle), seed, "INTP", Vec2::new(-20.0, 0.0), 0.5);
         scene.stand(0, Vec2::new(14.0, 3.0));
@@ -1160,14 +1198,32 @@ fn a_driver_that_is_hit_blows_the_car_up_or_lets_it_go() {
         scene.now += 1.0;
         bot.hurt_at = scene.now;
         let mut order = Order::default();
-        assert_eq!(squad.mind_black(&mut bot, &scene.view(), FRAME, &mut order), None, "it is its own again");
-        blew += usize::from(order.rc.is_some_and(|drive| drive.blow));
-        scene.now += 1.0;
+        let held = squad.mind_black(&mut bot, &scene.view(), FRAME, &mut order);
+        if order.rc.is_some_and(|drive| drive.blow) {
+            blew += 1;
+            assert_eq!(held, None, "at the stick of a car it blew up");
+            continue;
+        }
+        drove += 1;
+        assert_eq!(held, Some(Vec2::ZERO), "the stick let go of");
+        assert!(order.rc.is_some_and(|drive| !drive.blow), "the car not driven on");
+        // That blow is not thought of again: driven on, frame after frame.
+        for _ in 0..30 {
+            scene.now += FRAME;
+            let mut order = Order::default();
+            assert_eq!(squad.mind_black(&mut bot, &scene.view(), FRAME, &mut order), Some(Vec2::ZERO));
+            assert!(order.rc.is_some_and(|drive| !drive.blow), "blown up for a blow it drove on through");
+        }
+        // A fresh one is.
+        scene.now += FRAME;
+        bot.hurt_at = scene.now;
         let mut order = Order::default();
-        assert_eq!(squad.mind_black(&mut bot, &scene.view(), FRAME, &mut order), None);
-        assert!(order.rc.is_none(), "the stick is let go");
+        squad.mind_black(&mut bot, &scene.view(), FRAME, &mut order);
+        again += usize::from(order.rc.is_some_and(|drive| drive.blow));
     }
     assert!((12..=48).contains(&blew), "blown up where it was in {blew} of 60");
+    assert_eq!(blew + drove, 60);
+    assert!(again >= 3 && again < drove, "blown up at the next blow in {again} of {drove}");
 }
 
 // --------------------------------------------------------------- answering

@@ -182,6 +182,13 @@ impl Game {
         true
     }
 
+    /// What the mind of the seat of the computer's in `seat` last said of
+    /// the car it has out, if it has one: for the whole games' counting.
+    #[cfg(test)]
+    pub(in crate::arena) fn rc_drive_of(&self, seat: usize) -> Option<Drive> {
+        self.black.rc.cars.iter().find(|car| car.seat == seat).map(|car| car.drive)
+    }
+
     /// A frame of the fight, `dt` seconds, for its RC Bombs: each car whose
     /// clock has run out ([`RC_SECS`]), or whose driver is dead or out (the
     /// integrator's: "Killed or out, your car blows up at once"), ends,
