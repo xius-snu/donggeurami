@@ -54,6 +54,18 @@
 //! and a stepping stone off it toward each team, a jump across
 //! ([`Region::Landing`], as the volcano's islands half way are). Its
 //! islets are each a piece of the land beside it, a jump off.
+//!
+//! Since 2026-12-18 there is a fifth, the city (`city.nav`, Hajun's
+//! `pvptownmap5.glb`), of the atoll's twenty-five lands, each a roof: a
+//! team's tower, a roof with a sapphire pad on each axis between two
+//! teams, a bare roof between each team's tower and those beside it
+//! ([`Region::Bar`], as the atoll's sandbars), a roof with an amethyst pad
+//! toward each team on the diagonal ([`Region::Landing`], as Mars's
+//! landings), a bare red roof between the middle and each roof with a
+//! sapphire pad ([`Region::Stone`], as Mars's landings with a rock on
+//! each) and the roof in the middle ([`Region::Middle`]). A roof's floor
+//! and the rim round it, half a metre higher, are one land: the
+//! computer's players step up onto the rim, where everyone else jumps.
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -310,13 +322,18 @@ impl Region {
         Region::Bar(7),
     ];
 
-    /// Every piece of land on `map`.
+    /// Every piece of land on `map`. (The city's, since 2026-12-18, are
+    /// the atoll's: a roof with an amethyst pad toward each team is a
+    /// [`Region::Landing`], as Mars's landings are, a bare red roof in
+    /// from each roof with a sapphire pad a [`Region::Stone`], and a bare
+    /// roof between a team's tower and a roof with a sapphire pad a
+    /// [`Region::Bar`].)
     pub fn lands(map: ArenaMap) -> &'static [Region] {
         match map {
             ArenaMap::Town => &Self::LANDS,
             ArenaMap::Mars => &Self::MARS_LANDS,
             ArenaMap::Volcano => &Self::VOLCANO_LANDS,
-            ArenaMap::Atoll => &Self::ATOLL_LANDS,
+            ArenaMap::Atoll | ArenaMap::City => &Self::ATOLL_LANDS,
         }
     }
 
@@ -481,16 +498,21 @@ static VOLCANO: LazyLock<Arc<Grid>> = LazyLock::new(|| {
 static ATOLL: LazyLock<Arc<Grid>> = LazyLock::new(|| {
     Arc::new(Grid::decode(include_bytes!("atoll.nav")).expect("atoll.nav is a baked grid: bake it again (RT_BAKE_NAV=1)"))
 });
+static CITY: LazyLock<Arc<Grid>> = LazyLock::new(|| {
+    Arc::new(Grid::decode(include_bytes!("city.nav")).expect("city.nav is a baked grid: bake it again (RT_BAKE_NAV=1)"))
+});
 
 impl Grid {
     /// The grid of `map`, as last baked: Hajun's `pvptownmap.glb`,
-    /// `pvptownmap2.glb`, `pvptownmap3.glb` or `pvptownmap4.glb`.
+    /// `pvptownmap2.glb`, `pvptownmap3.glb`, `pvptownmap4.glb` or
+    /// `pvptownmap5.glb`.
     pub fn arena(map: ArenaMap) -> Arc<Grid> {
         match map {
             ArenaMap::Town => ARENA.clone(),
             ArenaMap::Mars => MARS.clone(),
             ArenaMap::Volcano => VOLCANO.clone(),
             ArenaMap::Atoll => ATOLL.clone(),
+            ArenaMap::City => CITY.clone(),
         }
     }
 
@@ -575,6 +597,7 @@ impl Grid {
             ArenaMap::Mars => 1,
             ArenaMap::Volcano => 2,
             ArenaMap::Atoll => 3,
+            ArenaMap::City => 4,
         });
         for land in self.lands {
             bytes.extend(land.x.to_le_bytes());
@@ -618,6 +641,7 @@ impl Grid {
                 1 => ArenaMap::Mars,
                 2 => ArenaMap::Volcano,
                 3 => ArenaMap::Atoll,
+                4 => ArenaMap::City,
                 _ => return None,
             };
             (map, rest)

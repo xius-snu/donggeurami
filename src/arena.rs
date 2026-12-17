@@ -189,7 +189,7 @@ use roundtown_net::bridge_wars::{
 use roundtown_net::nav::Nav;
 use roundtown_net::{
     ANCHOR_RADIUS, ARENA_SEATS, ARENA_TEAMS, ArenaMap, ArenaRound, ArenaStage, Ask as NetAsk, Item, Kit, Kits, Layout,
-    Member, PAD_HALF, PAD_TOP, Purse, Purses, Seats, Tell, Upgraded, Upgrades, Use, Utility, Ware, arena_team,
+    Member, PAD_HALF, Purse, Purses, Seats, Tell, Upgraded, Upgrades, Use, Utility, Ware, arena_team,
 };
 
 use crate::ai;
@@ -2955,9 +2955,9 @@ fn thrown_seat() -> usize {
 /// its own (since later on 2026-12-11, Hajun: "make it so that each
 /// bridgewar game, it will choose random between pvptownmap or
 /// pvptownmap2"; Mars or the volcano since 2026-12-16, the town's left
-/// out for now, and the atoll with them since 2026-12-17,
-/// [`ArenaMap::thrown`]). For trying one out on desktop,
-/// `RT_ARENA_MAP=town`, `mars`, `volcano` or `atoll` (or 1, 2, 3, 4)
+/// out for now, the atoll with them since 2026-12-17 and the city since
+/// 2026-12-18, [`ArenaMap::thrown`]). For trying one out on desktop,
+/// `RT_ARENA_MAP=town`, `mars`, `volcano`, `atoll` or `city` (or 1 to 5)
 /// makes it that one, the town's too (the server has the same).
 fn thrown_map() -> ArenaMap {
     std::env::var("RT_ARENA_MAP")
@@ -3061,9 +3061,7 @@ fn roman(tier: u8) -> &'static str {
 /// is there, facing the middle of the ground it keeps to.
 fn zombie_place(layout: &Layout, map: Option<&Island>, zombie: usize) -> Transform {
     let at = rules::zombie_spot(layout, zombie);
-    let ground = map
-        .and_then(|map| map.floor(at, 3.0))
-        .unwrap_or(island::LAND_TOP_OF_THE_ISLANDS);
+    let ground = map.and_then(|map| map.floor(at, 3.0)).unwrap_or(layout.floor());
     let (home, _) = rules::zombie_home(layout, zombie);
     let toward = (home - at).normalize_or(Vec2::NEG_Y);
     Transform::from_xyz(at.x, ground, at.y).with_rotation(Quat::from_rotation_y((-toward.x).atan2(-toward.y)))
@@ -3141,15 +3139,18 @@ fn gather(
     let forge = game.outfits.teams.map(|team| team.forge);
     let now = time.elapsed_secs();
     let venue = game.venue();
+    // (The map's own pads' top: the city's half a metre lower than the
+    // rest, since 2026-12-18.)
+    let pad_top = game.layout().pad_top();
     for piece in game.mint.run(elapsed, &forge, &mut || fastrand::f32()) {
         let loot = roundtown_net::Loot::of(&piece);
-        loot::lay(&mut commands, &look, now, loot::Key::Own(piece.id), loot, venue, PAD_TOP);
+        loot::lay(&mut commands, &look, now, loot::Key::Own(piece.id), loot, venue, pad_top);
     }
     // What the dead have dropped since the last frame flies out from
     // them ([`Game::slain`], [`lose_on_death`]).
     for piece in std::mem::take(&mut game.spilt) {
         let loot = roundtown_net::Loot::of(&piece);
-        loot::lay(&mut commands, &look, now, loot::Key::Own(piece.id), loot, venue, PAD_TOP);
+        loot::lay(&mut commands, &look, now, loot::Key::Own(piece.id), loot, venue, pad_top);
     }
     // And what was dropped onto planks that have gone since goes with
     // them, nobody's (`Mint::shed`): looked over when a plank has been
@@ -4322,7 +4323,7 @@ fn write_over_generators(
         let reach = PAD_HALF * (turn.x.abs() + turn.y.abs());
         let off = if label.under { reach + GENERATOR_GAP } else { -(reach + GENERATOR_GAP) };
         let point = fighting
-            .then(|| camera.world_to_viewport(&eye, Vec3::new(pad.x, PAD_TOP, pad.y + off)).ok())
+            .then(|| camera.world_to_viewport(&eye, Vec3::new(pad.x, layout.pad_top(), pad.y + off)).ok())
             .flatten()
             .filter(|point| on_screen(window, *point));
         let Some(point) = point else {
@@ -6793,7 +6794,11 @@ mod tests {
         for seat in 0..ARENA_SEATS {
             let at = island::arrival(Venue::Arena(arena), seat).translation;
             let ground = map.floor(at.xz(), 3.0).unwrap_or_else(|| panic!("seat {seat}: nothing under {at}"));
-            assert!((ground - island::LAND_TOP_OF_THE_ISLANDS).abs() < 0.03, "seat {seat}: ground at {ground}");
+            // (The city's roofs half a metre under the rest's tops, since
+            // 2026-12-18, `Layout::sunk`; and its arrivals as far under
+            // them as anyone's.)
+            assert!((ground - arena.layout().floor()).abs() < 0.03, "seat {seat}: ground at {ground}");
+            assert!((ground - at.y - 0.25).abs() < 0.03, "seat {seat}: arriving at {at}, the ground at {ground}");
             let body = [(PLAYER_RADIUS, ground + crate::LAND_STEP_UP, ground + PLAYER_HEIGHT)];
             let walls = map.walls_round(at.xz(), &body);
             assert!(walls.is_empty(), "seat {seat}: {} squares of something in the way at {at}", walls.len());
@@ -6807,8 +6812,15 @@ mod tests {
         // stand on.
         for team in 0..ARENA_TEAMS {
             let island = arena.layout().islands[team];
-            // (On Mars, short of the landing before its island.)
-            let between = island * if arena == ArenaMap::Town { 100.0 / 130.0 } else { 0.6 };
+            // (On Mars, short of the landing before its island; on the
+            // city, between its tower and the roof with its amethyst pad,
+            // 21.9 m of void, since 2026-12-18.)
+            let between = island
+                * match arena {
+                    ArenaMap::Town => 100.0 / 130.0,
+                    ArenaMap::City => 0.78,
+                    _ => 0.6,
+                };
             assert!(map.floor(between, 3.0).is_none(), "team {team}: ground between its island and the town at {between}");
         }
     }
@@ -6828,7 +6840,11 @@ mod tests {
             .map(|part| {
                 let corners: Vec<Vec3> = part.triangles.iter().flatten().copied().collect();
                 let (low, high) = corners.iter().fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(low, high), c| (low.min(*c), high.max(*c)));
-                assert!(high.y > 3.5 && low.y > 0.3, "{}: {low} to {high}", part.node);
+                // (Over the island's floor: on the city's roofs, sunk half a
+                // metre since 2026-12-18, the anchor's foot and its pillar
+                // sunk with them.)
+                let floor = arena.layout().floor();
+                assert!(high.y - floor > 3.25 && low.y - floor > 0.05, "{}: {low} to {high}", part.node);
                 ((low + high) * 0.5).xz()
             })
             .collect();
@@ -7234,7 +7250,7 @@ mod tests {
                     .iter()
                     .find(|(low, high)| ((*low + *high) * 0.5).xz().distance(own(*pad)) < 0.05)
                     .unwrap_or_else(|| panic!("{called}: no pad at {pad}, of {found:?}"));
-                assert!((high.y - PAD_TOP).abs() < 1e-3, "{called} at {pad}: its top is {} up", high.y);
+                assert!((high.y - layout.pad_top()).abs() < 1e-3, "{called} at {pad}: its top is {} up", high.y);
                 let half = (*high - *low).xz() * 0.5;
                 assert!((half.x - PAD_HALF).abs() < 0.01 && (half.y - PAD_HALF).abs() < 0.01, "{called}: {half}");
                 // Wherever on it a thing may come up, the pad's top is
@@ -7243,15 +7259,15 @@ mod tests {
                 for (dx, dz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (0.0, 0.0)] {
                     let at = *pad + (turn * dx + turn.perp() * dz) * rules::PAD_SPREAD;
                     let ground = map.floor(at, 3.0).unwrap_or_else(|| panic!("{called}: nothing under {at}"));
-                    assert!((ground - PAD_TOP).abs() < 1e-3, "{called}: {ground} up at {at}");
+                    assert!((ground - layout.pad_top()).abs() < 1e-3, "{called}: {ground} up at {at}");
                 }
-                let body = [(PLAYER_RADIUS, PAD_TOP + crate::LAND_STEP_UP, PAD_TOP + PLAYER_HEIGHT)];
+                let body = [(PLAYER_RADIUS, layout.pad_top() + crate::LAND_STEP_UP, layout.pad_top() + PLAYER_HEIGHT)];
                 assert!(map.walls_round(*pad, &body).is_empty(), "{called} at {pad}: something stands on it");
             }
         }
         // And the pad is no higher over the island than a step: walked
         // onto, not jumped onto.
-        assert!(PAD_TOP - island::LAND_TOP_OF_THE_ISLANDS < crate::LAND_STEP_UP);
+        assert!(layout.pad_top() - layout.floor() < crate::LAND_STEP_UP);
         // Every generator is on one of them.
         for index in 0..rules::GENERATORS {
             let (_, pad) = rules::generator(layout, index);
@@ -7275,7 +7291,11 @@ mod tests {
             assert_eq!(place.xz(), at);
             let ground = map.floor(at, 3.0).unwrap_or_else(|| panic!("zombie {zombie}: nothing under {at}"));
             assert_eq!(place.y, ground);
-            assert!((0.0..=0.3).contains(&ground), "zombie {zombie}: ground at {ground}");
+            // (From a quarter of a metre under the floor to a little over
+            // it: on the city's roofs, sunk half a metre since 2026-12-18,
+            // as much under theirs.)
+            let floor = arena.layout().floor();
+            assert!((floor - 0.25..=floor + 0.05).contains(&ground), "zombie {zombie}: ground at {ground}");
             let body = [(PLAYER_RADIUS, ground + crate::LAND_STEP_UP, ground + PLAYER_HEIGHT)];
             assert!(map.walls_round(at, &body).is_empty(), "zombie {zombie} rises inside something at {at}");
             // Dry land all round it, a few steps each way.
@@ -7994,7 +8014,7 @@ mod tests {
                 // On the ground, which is the island's top or the outline
                 // on it: no longer a quarter of a metre under it.
                 assert!(body.free(&brains.nav), "seed {seed}, seat {seat}: {body:?}");
-                let over = body.at.y - island::LAND_TOP_OF_THE_ISLANDS;
+                let over = body.at.y - arena.layout().floor();
                 assert!((-1e-4..=0.03).contains(&over), "seed {seed}, seat {seat}: {body:?}");
             }
         }

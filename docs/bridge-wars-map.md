@@ -13,6 +13,93 @@
 object was taken out of `pvptownmap.blend`, and every bridge is built by
 walking, "Games" above. What follows describes the bridges as they were.)
 
+**Hajun's fifth map, the city, is thrown with Mars, the volcano and the
+atoll** (Hajun, 2026-12-18: "add the new map, pvptownmap5 to the
+bridgewars map list. make the map specific bot strategies. then build apk
+and push."). His export of 01:51:43 that night (`pvptownmap5.glb`,
+3,748,292 bytes, sha256 452cbb8d...; the `.blend` saved 6 s before it,
+709,889 bytes, sha256 769393a7...; both in git from this commit, his own
+as the other maps are), made in Blender out of Mars and laid out as his
+sketch `mapideas/Canal City@1x.png` of 2026-12-15 is (out of git): 69
+objects, 108,012 triangles, 23 materials, no pictures, no water and no
+lava. Read part by part in the game's coordinates and stood 0.25 m up as
+it loads, as Mars, the volcano and the atoll are (`island::lift`):
+
+- **A grid of roofs, five by five, 35 m apart**, each the top of a
+  building that goes 30 m down into the void, with window sills down its
+  sides under its roof: 20 m across, their corners cut, 15 m of void
+  between two side by side and 24 between two cornerwise. **Every roof is
+  sunk half a metre inside a rim**, a metre wide round the middle's, a
+  metre and a half round the other square ones and two round the
+  towers: the rim's top at 0.25, where every other map's land is and
+  where a bridge is laid from, the roof inside it at -0.25.
+- **The teams' four roofs are round**, 20 m across, on the corners,
+  where Mars's islands are, on the diagonals 94.1 m out: red's at
+  (-66.6, -66.6), blue, green and yellow a quarter turn on each. Its
+  anchor, pad and red and blue stands are where Mars has them to the
+  millimetre; the anchor's foot, Mars's, two steps of a quarter of a
+  metre over the roof, and the anchor on it are sunk with the roof.
+- **A roof with a sapphire pad on each axis**, 70 m out, each between two
+  teams.
+- **Two bare roofs beside each team's** (`Layout::bars`,
+  `nav::Region::Bar`, numbered as the atoll's sandbars: a team's first
+  toward the sapphire roof of its own number, its second toward the
+  next), 11.6 m of void from the tower and 15 from the sapphire roof and
+  from the roof with an amethyst pad beside them. **One of them, blue's
+  toward the sapphire roof at (0, -70), is 6.9 m off the grid**, at (35,
+  -63.1), and 8.1 m of void from blue's roof with an amethyst pad (taken
+  as he exported it; asked of him).
+- **A roof with an amethyst pad in from each team's**, on the diagonals
+  49.5 m out, 21.9 m of void from the tower (`nav::Region::Landing`, as
+  Mars's landings with their pads: `Layout::landings`).
+- **A bare red roof between the middle and each sapphire roof**, 35 m
+  out (`Layout::stones`, `nav::Region::Stone`, as Mars's landings with a
+  rock on each, without the rock).
+- **The middle**, a roof with the fifth amethyst pad and the black stall
+  where Mars has them under its dome.
+- No jumps of its own, no lava, no roads and no buses.
+
+**Half a metre up onto a rim** (as he made it; asked of him whether it
+is meant, and kept meanwhile, mine): a body steps up 0.495 m at the most
+(`LAND_STEP_UP`), so a person on a roof jumps onto its rim to lay a
+bridge from it, and steps down off a rim onto the roof at the far end;
+the computer's players step up 0.51 (`bots::STEP`) and walk onto it, as
+their map has a roof and its rim as one land (below); and anyone of
+theirs coming down onto a rim off a hop or a knock lands on it
+(`Body::step`, `docs/bridge-wars.md`). **`Layout::sunk`**
+(0.5 on the city, nothing on the other four) has every rule that went by
+the land's top, 0.25, go by the city's floor instead
+(`Layout::floor`, `Layout::pad_top`): where everyone arrives, a quarter
+of a metre under the floor as on every map (`roundtown_net::arrival`,
+`island::arrival`); where the server stands one of the computer's
+players again (`Game::bot_spot`) and keeps one of the old ones
+(`RT_ARENA_BOTS=old`, `think`); where what a generator makes comes down
+on a pad (`Mint::make`, `loot::PadTop::on`, offline `arena::gather`),
+and the words over each pad; and the tests of every map, which read
+each of them off the model. On the other four maps each of those is
+what it was to the bit.
+
+**The bots' map**, `shared/src/city.nav` (24,221 bytes;
+`RT_BAKE_NAV=1 cargo test --lib nav_bake`): twenty-five lands, kept in
+it as the atoll's twenty-five are (`nav::ATOLL_LANDS`), each a roof
+walked with its rim (`nav_bake::step_of`: a step of
+0.505 m there and the body's everywhere else, so the other four grids
+are baked the same to the byte): a team's roof 270 m2, a sapphire roof
+and a roof with an amethyst pad 358, a bare roof, a bare red roof and the
+middle 351. Nothing is joined to anything until it is bridged, and there
+is no jump. The bridges, rim to rim: from a team's roof to a bare roof
+beside it 12.6 m, on to the sapphire roof 16.1 (blue's 16.4), in to the
+bare red roof 16.1 and on to the middle 16.1; straight in to the roof
+with its amethyst pad 23.1, and on from that to the middle, corner to
+corner, 25.1, a tenth of a metre over a buy (`BRIDGE_A_BUY` 25); 94 m
+walked from home to the pad in the middle over those two.
+
+**The minimap** draws it 170 m across (`minimap::half` 85), its marks as
+big as Mars's, 5.5, and of the land only what faces up higher than
+-0.75 m, a metre under the rims' top (`land_from`, as the volcano's): the
+roofs and their rims, not the sills down the buildings' sides, the
+highest of which is at -1.0.
+
 **Mars in redder colours** (Hajun's export of 23:46 on 2026-12-17,
 `pvptownmap2.glb`, 1,147,464 bytes, sha256 55bf7e2c...; its `.blend` saved
 at 23:45; nothing said of it, found in the tree as APK 108 was built).

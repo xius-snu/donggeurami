@@ -429,7 +429,12 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// map a game of Bridge Wars may be thrown onto ([`ArenaMap::Atoll`]),
 /// which an app from before has no word for, nor the model of, as the
 /// volcano was for one before 38.
-pub const PROTOCOL_VERSION: u32 = 41;
+///
+/// 42 since 2026-12-18 (Hajun: "add the new map, pvptownmap5 to the
+/// bridgewars map list"): a fifth map a game of Bridge Wars may be thrown
+/// onto ([`ArenaMap::City`]), which an app from before has no word for,
+/// nor the model of, as the atoll was for one before 41.
+pub const PROTOCOL_VERSION: u32 = 42;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -1171,7 +1176,9 @@ const TOWN_UPGRADE_SHOPS: [Vec2; ARENA_TEAMS] = [
 /// & volcano maps)"; [`ArenaMap::TOWN_THROWN`], off), Mars and the volcano
 /// half and half; and since 2026-12-17 his fourth too, the atoll (Hajun:
 /// "add pvptownmap4 as the new bridgewars map ... so that its playable
-/// along with the other maps"), a third each. Everything of a
+/// along with the other maps"), a third each; and since 2026-12-18 his
+/// fifth, the city (Hajun: "add the new map, pvptownmap5 to the
+/// bridgewars map list"), a quarter each. Everything of a
 /// map that the rules go by is its [`Layout`]; the venue a game is played
 /// on says which ([`Venue::Arena`]).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -1229,11 +1236,31 @@ pub enum ArenaMap {
     /// (Hajun's palms on some). No roads and no buses. Made at 0, as Mars
     /// is, and stood as much higher as it loads.
     Atoll,
+    /// `pvptownmap5.glb`, Hajun's fifth (2026-12-18), his sketch called
+    /// Canal City (`mapideas/Canal City@1x.png`) made in Blender out of
+    /// Mars, whence its name here, mine: the flat roofs of tall buildings
+    /// in the sky, five by five, 35 m apart and 15 m of void between
+    /// two, the four on the corners the teams' towers, round and where
+    /// Mars's islands are, everything on each where it is on Mars's. A
+    /// roof with a sapphire pad on each axis 70 m out, between two
+    /// teams; a bare roof between each team's tower and each of those
+    /// beside it, 11.6 m of void from the tower ([`Layout::bars`], as the
+    /// atoll's sandbars are); a roof with an amethyst pad toward each team
+    /// on the diagonal, 21.9 m from its tower ([`Layout::landings`], as
+    /// Mars's landings are); a bare red roof between the middle and each
+    /// roof with a sapphire pad ([`Layout::stones`], as Mars's landings
+    /// with a rock on each are); and in the middle a roof with the fifth
+    /// pad and the black stall. **Every roof is sunk half a metre inside
+    /// a rim a metre or two wide**, which is where the other maps' land
+    /// is, and a plank's top ([`Layout::sunk`]): a jump from the roof onto
+    /// it, as onto anything half a metre up. No lava, no roads and no buses.
+    /// Made at 0, as Mars is, and stood as much higher as it loads.
+    City,
 }
 
 impl ArenaMap {
     /// Every map, in the order they were made.
-    pub const ALL: [ArenaMap; 4] = [ArenaMap::Town, ArenaMap::Mars, ArenaMap::Volcano, ArenaMap::Atoll];
+    pub const ALL: [ArenaMap; 5] = [ArenaMap::Town, ArenaMap::Mars, ArenaMap::Volcano, ArenaMap::Atoll, ArenaMap::City];
 
     /// Where everything of it is.
     pub fn layout(self) -> &'static Layout {
@@ -1242,6 +1269,7 @@ impl ArenaMap {
             ArenaMap::Mars => &Layout::MARS,
             ArenaMap::Volcano => &Layout::VOLCANO,
             ArenaMap::Atoll => &Layout::ATOLL,
+            ArenaMap::City => &Layout::CITY,
         }
     }
 
@@ -1249,22 +1277,24 @@ impl ArenaMap {
     /// thrown on ([`ArenaMap::thrown`]): off since 2026-12-16 (Hajun: "also
     /// for now, disable the pvptownmap from the bridgewars map list, only
     /// pvptownmap2 and 3 (mars & volcano maps)"), every game on Mars or the
-    /// volcano, and since 2026-12-17 the atoll. Everything of the town's
-    /// map is kept as it was, and `RT_ARENA_MAP=town` still plays it; on,
-    /// a quarter each.
+    /// volcano, and since 2026-12-17 the atoll, and since 2026-12-18 the
+    /// city. Everything of the town's map is kept as it was, and
+    /// `RT_ARENA_MAP=town` still plays it; on, a fifth each.
     pub const TOWN_THROWN: bool = false;
 
     /// The maps a game is thrown on: every one ([`ArenaMap::ALL`]), but the
     /// town's while [`ArenaMap::TOWN_THROWN`] is off.
     pub fn thrown_among() -> &'static [ArenaMap] {
-        const ALL: [ArenaMap; 4] = ArenaMap::ALL;
-        const BUT_THE_TOWN: [ArenaMap; 3] = [ArenaMap::Mars, ArenaMap::Volcano, ArenaMap::Atoll];
+        const ALL: [ArenaMap; 5] = ArenaMap::ALL;
+        const BUT_THE_TOWN: [ArenaMap; 4] = [ArenaMap::Mars, ArenaMap::Volcano, ArenaMap::Atoll, ArenaMap::City];
         if Self::TOWN_THROWN { &ALL } else { &BUT_THE_TOWN }
     }
 
     /// The map of a game a throw of `roll` (0 to 1) gives: any of those
     /// thrown on ([`ArenaMap::thrown_among`]), each as likely as another
-    /// (a third each, Mars, the volcano and the atoll, since 2026-12-17;
+    /// (a quarter each, Mars, the volcano, the atoll and the city, since
+    /// 2026-12-18; a third each, Mars, the volcano and the atoll, from
+    /// 2026-12-17;
     /// half and half, Mars and the volcano, from 2026-12-16; a third each
     /// from 2026-12-14, Hajun's third map; half and half, the town and
     /// Mars, until then). Mine, the even odds.
@@ -1274,8 +1304,8 @@ impl ArenaMap {
         maps[which.min(maps.len() - 1)]
     }
 
-    /// The map named `name` (`town`, `mars`, `volcano`, `atoll`; or `1`
-    /// to `4`, as Hajun's files are numbered), for trying one out
+    /// The map named `name` (`town`, `mars`, `volcano`, `atoll`, `city`;
+    /// or `1` to `5`, as Hajun's files are numbered), for trying one out
     /// (`RT_ARENA_MAP`).
     pub fn named(name: &str) -> Option<ArenaMap> {
         match name.trim().to_ascii_lowercase().as_str() {
@@ -1283,6 +1313,7 @@ impl ArenaMap {
             "mars" | "2" | "pvptownmap2" => Some(ArenaMap::Mars),
             "volcano" | "3" | "pvptownmap3" => Some(ArenaMap::Volcano),
             "atoll" | "4" | "pvptownmap4" => Some(ArenaMap::Atoll),
+            "city" | "5" | "pvptownmap5" => Some(ArenaMap::City),
             _ => None,
         }
     }
@@ -1294,6 +1325,7 @@ impl ArenaMap {
             ArenaMap::Mars => "mars",
             ArenaMap::Volcano => "volcano",
             ArenaMap::Atoll => "atoll",
+            ArenaMap::City => "city",
         }
     }
 
@@ -1304,6 +1336,7 @@ impl ArenaMap {
             ArenaMap::Mars => 1,
             ArenaMap::Volcano => 2,
             ArenaMap::Atoll => 3,
+            ArenaMap::City => 4,
         }
     }
 
@@ -1311,12 +1344,13 @@ impl ArenaMap {
     /// Mars's land at 0 where the town's is at [`PAD_TOP`] less a pad's
     /// height, 0.25, and every rule goes by the town's heights (a plank's
     /// top, a pad's, the waiting room's floor), as Bridge Race's and Last
-    /// Stand's maps are lifted to them. So too the volcano's and the
-    /// atoll's.
+    /// Stand's maps are lifted to them. So too the volcano's, the atoll's
+    /// and the city's, whose roofs' rims are at Mars's land's height and
+    /// the roofs themselves half a metre under it ([`Layout::sunk`]).
     pub fn lift(self) -> f32 {
         match self {
             ArenaMap::Town => 0.0,
-            ArenaMap::Mars | ArenaMap::Volcano | ArenaMap::Atoll => 0.25,
+            ArenaMap::Mars | ArenaMap::Volcano | ArenaMap::Atoll | ArenaMap::City => 0.25,
         }
     }
 }
@@ -1396,6 +1430,27 @@ const ATOLL_BARS: [Vec2; 8] = [
     Vec2::new(81.55, 33.007),
     Vec2::new(34.325, 81.004),
     Vec2::new(-33.007, 81.55),
+];
+
+/// The city's eight bare roofs between each team's tower and the two
+/// roofs with a sapphire pad beside it (`Plane.017`, `.028`, `.020`,
+/// `.023`, `.021`, `.019`, `.022`, `.018`), the middles of their tops, by
+/// team as the atoll's sandbars are ([`Layout::bars`]: the one toward the
+/// smaller island of the team's own number first): each 20 m across,
+/// 11.6 m of void from the tower, 15 from the roof with the sapphire pad
+/// and 15 from the team's roof with an amethyst pad. The third, between
+/// team 1's tower and the smaller island of its number, is 6.9 m nearer
+/// the middle of the map than the rest as Hajun exported it, 8.1 m of
+/// void from team 1's roof with an amethyst pad.
+const CITY_BARS: [Vec2; 8] = [
+    Vec2::new(-70.0, -35.0),
+    Vec2::new(-35.0, -70.0),
+    Vec2::new(35.0, -63.137),
+    Vec2::new(70.0, -35.0),
+    Vec2::new(70.0, 35.0),
+    Vec2::new(35.0, 70.0),
+    Vec2::new(-35.0, 70.0),
+    Vec2::new(-70.0, 35.0),
 ];
 
 /// Where everything on a map of Bridge Wars is that the rules go by, in
@@ -1537,6 +1592,14 @@ pub struct Layout {
     /// (140.4 until Hajun's export of 2026-12-13) and 77.1 on Mars (67.1
     /// until Hajun's export of 2026-12-12).
     pub reach: f32,
+    /// How far under the top of every other map's land, and of a plank,
+    /// the floor everyone stands on at the teams' islands and the pads
+    /// is, in metres ([`Layout::floor`]): the city's, since 2026-12-18,
+    /// whose roofs are sunk half a metre inside rims at that height, so
+    /// that its pads, its shops' outlines and its anchors' feet stand
+    /// that much lower ([`Layout::pad_top`]), and whoever comes onto a
+    /// roof steps down onto it. Nothing on the other maps.
+    pub sunk: f32,
 }
 
 impl Layout {
@@ -1576,6 +1639,7 @@ impl Layout {
         middle_ring: Some(bridge_wars::TOWN_ZOMBIE_RING),
         buses: true,
         reach: 136.0,
+        sunk: 0.0,
     };
 
     /// `pvptownmap2.glb`'s (since later on 2026-12-11), as its model has
@@ -1664,6 +1728,7 @@ impl Layout {
         middle_ring: None,
         buses: false,
         reach: 82.0,
+        sunk: 0.0,
     };
 
     /// `pvptownmap3.glb`'s (since 2026-12-14), as Hajun's export of 21:29
@@ -1758,6 +1823,7 @@ impl Layout {
         middle_ring: Some(bridge_wars::VOLCANO_ZOMBIE_RING),
         buses: false,
         reach: 110.0,
+        sunk: 0.0,
     };
 
     /// `pvptownmap4.glb`'s (since 2026-12-17), as Hajun's export of 01:52
@@ -1862,7 +1928,120 @@ impl Layout {
         middle_ring: Some(bridge_wars::ATOLL_ZOMBIE_RING),
         buses: false,
         reach: 110.0,
+        sunk: 0.0,
     };
+
+    /// `pvptownmap5.glb`'s (since 2026-12-18), as Hajun's export of 01:51
+    /// that day has them, stood 0.25 m up. **Everything of the teams'
+    /// towers is Mars's to the millimetre**, its islands', anchors', pads',
+    /// shops' and the black stall's places, the stall on the roof in the
+    /// middle as Mars's is under its dome; but every roof's floor is half
+    /// a metre under Mars's land, inside a rim at its height, a metre wide
+    /// round the middle, a metre and a half round the other square roofs
+    /// and two round the towers ([`Layout::sunk`]). The roofs with a sapphire pad are on the axes,
+    /// 70 m out, numbered as Mars's smaller islands are; the roofs with
+    /// an amethyst pad on the diagonals, 49.5 m out, by the team each is
+    /// toward, as Mars's landings ([`Layout::landings`]); the bare red
+    /// roofs between the middle and each roof with a sapphire pad, 35 m
+    /// out, by that roof's number ([`Layout::stones`]); and the bare roofs
+    /// between each team's tower and those beside it ([`CITY_BARS`],
+    /// [`Layout::bars`]). Each roof is 20 m across, its corners cut; two
+    /// beside each other on the grid have 15 m of void between them, two
+    /// cornerwise 24, a tower 11.6 m from each bare roof beside it and
+    /// 21.9 from its roof with an amethyst pad. Nothing is a jump from
+    /// anything else. Its zombies come up as Mars's do, its middle's on
+    /// the roofs with an amethyst pad (mine).
+    pub const CITY: Layout = Layout {
+        map: ArenaMap::City,
+        islands: [
+            Vec2::new(-66.569, -66.569),
+            Vec2::new(66.569, -66.569),
+            Vec2::new(66.569, 66.569),
+            Vec2::new(-66.569, 66.569),
+        ],
+        island_radius: 10.0,
+        anchors: [
+            Vec2::new(-62.439, -62.21),
+            Vec2::new(62.21, -62.439),
+            Vec2::new(62.439, 62.21),
+            Vec2::new(-62.21, 62.439),
+        ],
+        pads: [
+            Vec2::new(-70.868, -70.638),
+            Vec2::new(70.638, -70.868),
+            Vec2::new(70.868, 70.638),
+            Vec2::new(-70.638, 70.868),
+        ],
+        pad_turn: Vec2::new(std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2),
+        sapphire_pads: [
+            Vec2::new(-69.995, 0.0),
+            Vec2::new(0.0, -69.995),
+            Vec2::new(69.995, 0.0),
+            Vec2::new(0.0, 69.995),
+        ],
+        // (A roof's floor reaches 9 m from its middle to the rim, square
+        // to its sides.)
+        sapphire_radius: 9.0,
+        amethyst_pads: [
+            Vec2::new(-35.0, -35.0),
+            Vec2::new(35.0, -35.0),
+            Vec2::new(35.0, 35.0),
+            Vec2::new(-35.0, 35.0),
+            Vec2::ZERO,
+        ],
+        landings: Some(9.0),
+        shops: [
+            Vec2::new(-70.195, -63.132),
+            Vec2::new(63.132, -70.195),
+            Vec2::new(70.195, 63.132),
+            Vec2::new(-63.132, 70.195),
+        ],
+        upgrade_shops: [
+            Vec2::new(-63.132, -70.195),
+            Vec2::new(70.195, -63.132),
+            Vec2::new(63.132, 70.195),
+            Vec2::new(-70.195, 63.132),
+        ],
+        // On the roof in the middle, where Mars has it under its dome (a
+        // test in the game reads it).
+        black_market: Vec2::new(-6.456, 4.792),
+        middle_radius: 9.0,
+        stones: &[
+            Vec2::new(-35.0, 0.0),
+            Vec2::new(0.0, -35.0),
+            Vec2::new(35.0, 0.0),
+            Vec2::new(0.0, 35.0),
+        ],
+        steps: &[],
+        halfway: &[],
+        chains: &[],
+        bars: &CITY_BARS,
+        lava: None,
+        leaps: None,
+        middle_arcs: &[],
+        middle_ring: None,
+        buses: false,
+        reach: 82.0,
+        sunk: 0.5,
+    };
+
+    /// The top of the land of every map but the city, and of a plank: what
+    /// [`Layout::sunk`] is measured down from.
+    pub const LAND_TOP: f32 = 0.25;
+
+    /// How high the floor everyone stands on at the teams' islands and
+    /// the pads is, in metres: the land's top ([`Layout::LAND_TOP`]), but
+    /// on the city, whose roofs are sunk under it ([`Layout::sunk`]).
+    pub fn floor(&self) -> f32 {
+        Self::LAND_TOP - self.sunk
+    }
+
+    /// How high a pad's top is on it, in metres: [`PAD_TOP`], but on the
+    /// city, whose pads stand on roofs sunk under the land's top
+    /// ([`Layout::sunk`]).
+    pub fn pad_top(&self) -> f32 {
+        PAD_TOP - self.sunk
+    }
 
     /// The middle of the island that lies between `team`'s island and
     /// the middle of the map, where the map has one (`nav::Region::Landing`):
@@ -3497,7 +3676,9 @@ pub mod bridge_wars {
         /// One more thing from the generator numbered `index`, on its pad.
         fn make(&mut self, index: usize, item: Item, pad: Vec2, elapsed: f32, dice: &mut dyn FnMut() -> f32) -> Piece {
             let turn = pad_turn(self.map.layout(), index);
-            self.pile.make(index as u8, item, pad, turn, PAD_HALF, PAD_TOP, elapsed, dice)
+            // (On the city's pads too, half a metre lower, since
+            // 2026-12-18: [`Layout::pad_top`].)
+            self.pile.make(index as u8, item, pad, turn, PAD_HALF, self.map.layout().pad_top(), elapsed, dice)
         }
 
         /// Whoever has died with their feet at `from`, `elapsed` seconds
@@ -6505,7 +6686,11 @@ pub fn arrival(venue: Venue, seat: usize) -> (Vec3, Quat) {
         let toward = -island.normalize();
         // A turn of `yaw` about the upright points -Z at (-sin yaw, -cos yaw).
         let yaw = (-toward.x).atan2(-toward.y);
-        return (Vec3::new(at.x, 0.0, at.y), Quat::from_rotation_y(yaw));
+        // (A quarter of a metre under the island's floor, as ever: 0 m up,
+        // but on the city's roofs, sunk half a metre under the land's top
+        // since 2026-12-18, [`Layout::sunk`].)
+        let under = map.layout().floor() - Layout::LAND_TOP;
+        return (Vec3::new(at.x, under, at.y), Quat::from_rotation_y(yaw));
     }
     let eighth = TAU / 8.0;
     let ring = seat / 16;
@@ -14150,22 +14335,27 @@ mod tests {
     /// "add pvptownmap4 as the new bridgewars map ... so that its playable
     /// along with the other maps"), a third each.
     #[test]
-    fn a_game_is_thrown_on_mars_the_volcano_or_the_atoll_a_third_each_and_never_the_town_s_map() {
+    fn a_game_is_thrown_on_mars_the_volcano_the_atoll_or_the_city_a_quarter_each_and_never_the_town_s_map() {
         assert!(!ArenaMap::TOWN_THROWN);
-        assert_eq!(ArenaMap::thrown_among(), &[ArenaMap::Mars, ArenaMap::Volcano, ArenaMap::Atoll]);
-        let mut count = [0u32; 4];
+        assert_eq!(ArenaMap::thrown_among(), &[ArenaMap::Mars, ArenaMap::Volcano, ArenaMap::Atoll, ArenaMap::City]);
+        let mut count = [0u32; 5];
         for roll in 0..1000 {
             count[ArenaMap::thrown(roll as f32 / 1000.0).index()] += 1;
         }
-        assert_eq!(count, [0, 334, 333, 333]);
+        assert_eq!(count, [0, 250, 250, 250, 250]);
         for roll in [-1.0, 0.0, 0.4999, 0.5, 0.9999, 1.0, 2.0, f32::NAN] {
             assert_ne!(ArenaMap::thrown(roll), ArenaMap::Town, "{roll}");
         }
-        assert_eq!((ArenaMap::thrown(0.0), ArenaMap::thrown(0.5), ArenaMap::thrown(1.0)), (ArenaMap::Mars, ArenaMap::Volcano, ArenaMap::Atoll));
+        assert_eq!(
+            (ArenaMap::thrown(0.0), ArenaMap::thrown(0.3), ArenaMap::thrown(0.6), ArenaMap::thrown(1.0)),
+            (ArenaMap::Mars, ArenaMap::Volcano, ArenaMap::Atoll, ArenaMap::City)
+        );
         assert_eq!(ArenaMap::named("town"), Some(ArenaMap::Town));
         assert_eq!(ArenaMap::named("pvptownmap"), Some(ArenaMap::Town));
         assert_eq!(ArenaMap::named("pvptownmap4"), Some(ArenaMap::Atoll));
         assert_eq!(ArenaMap::named("Atoll"), Some(ArenaMap::Atoll));
+        assert_eq!(ArenaMap::named("pvptownmap5"), Some(ArenaMap::City));
+        assert_eq!(ArenaMap::named("5"), Some(ArenaMap::City));
         for map in ArenaMap::ALL {
             assert_eq!(ArenaMap::named(map.name()), Some(map));
             assert_eq!(ArenaMap::ALL[map.index()], map);
@@ -14942,9 +15132,11 @@ mod tests {
         // 2026-12-11: its own number as it was, and the map's after it.)
         assert_eq!(sent(&Venue::Arena(ArenaMap::Town)), [4, 0]);
         assert_eq!(sent(&Venue::Arena(ArenaMap::Mars)), [4, 1]);
-        // (The volcano's since protocol 38, the atoll's since 41.)
+        // (The volcano's since protocol 38, the atoll's since 41, the
+        // city's since 42.)
         assert_eq!(sent(&Venue::Arena(ArenaMap::Volcano)), [4, 2]);
         assert_eq!(sent(&Venue::Arena(ArenaMap::Atoll)), [4, 3]);
+        assert_eq!(sent(&Venue::Arena(ArenaMap::City)), [4, 4]);
         assert_eq!(sent(&Venue::Plot(2)), [3, 2]);
         assert_eq!(sent(&Venue::BlendIn), [5]);
         assert_eq!(sent(&Venue::LastStand), [8]);

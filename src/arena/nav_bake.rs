@@ -41,16 +41,26 @@
 //! (`Region::Landing`); and its islets, each walked as a piece of the land
 //! it lies a jump off ([`islets`]).
 //!
+//! Since 2026-12-18 there is a fifth, `pvptownmap5.glb`, the city, baked
+//! into `shared/src/city.nav`: its lands the teams' round roofs, the roofs
+//! with a sapphire pad on the axes, the two bare roofs beside each team's
+//! (`Region::Bar`, numbered as the atoll's sandbars), the roof with an
+//! amethyst pad in from each team's (`Region::Landing`), the bare red roof
+//! between the middle and each roof with a sapphire pad
+//! (`Region::Stone`) and the middle (`Region::Middle`); each roof sunk
+//! half a metre inside its rim, and walked with it as one
+//! ([`step_of`]).
+//!
 //! **After Hajun exports any of the maps again**, `cargo test --lib` fails here
 //! until its grid is baked again: `RT_BAKE_NAV=1 cargo test --lib nav_bake`
-//! writes `shared/src/arena.nav`, `mars.nav`, `volcano.nav` and `atoll.nav`,
+//! writes `shared/src/arena.nav`, `mars.nav`, `volcano.nav`, `atoll.nav` and `city.nav`,
 //! the next build has them built in, and the server has to be deployed with
 //! them, as with any other of the maps' numbers it goes by.
 
 use std::collections::{HashMap, VecDeque};
 
 use roundtown_net::nav::{CELL, Grid, Nav, Region};
-use roundtown_net::{ArenaMap, Layout, MIDDLE_PAD};
+use roundtown_net::{ArenaMap, Layout, MIDDLE_PAD, PAD_TOP};
 
 use super::*;
 use crate::LAND_STEP_UP;
@@ -80,6 +90,25 @@ const ISLET_REACH: f32 = 3.5;
 /// in metres ([`islets`]): the atoll's are 2.4 to 5.6 m of void from what
 /// they lie by, and 3 m across at the most.
 const ISLET_LAND_WITHIN: f32 = 12.0;
+
+/// How high a step up or down the grid of `arena`'s map is walked by as it
+/// is baked, in metres: a body's ([`LAND_STEP_UP`]), but on the city (since
+/// 2026-12-18), whose roofs are each sunk half a metre inside a rim a
+/// metre wide, from which a bridge is laid and onto which a person jumps:
+/// [`CITY_STEP`], so that a roof and its rim are one land to the
+/// computer's players, whose own bodies step up 0.51 m (`bots::STEP`),
+/// and the bridge from the rim is theirs to get to. Mine.
+fn step_of(arena: ArenaMap) -> f32 {
+    match arena {
+        ArenaMap::City => CITY_STEP,
+        _ => LAND_STEP_UP,
+    }
+}
+/// The city's step ([`step_of`]): the rims are 0.5 m over their roofs, and
+/// this is under the computer's players' own step. (Each anchor's foot
+/// there is two steps of a quarter of a metre, as a body steps anywhere:
+/// Mars's foot, sunk with the roofs round it.)
+const CITY_STEP: f32 = 0.505;
 
 /// The islets of `arena`'s map, as the middles of their tops and how far
 /// those reach: every object of it whose top faces up at the height of its
@@ -139,6 +168,7 @@ fn map(arena: ArenaMap) -> Island {
 fn bake(arena: ArenaMap) -> Grid {
     let map = map(arena);
     let layout = arena.layout();
+    let step = step_of(arena);
     let half = layout.reach;
     let side = (2.0 * half / CELL).round() as usize;
     let mut grid = Grid::blank_on(arena, side, side, Vec2::splat(-half));
@@ -161,7 +191,7 @@ fn bake(arena: ArenaMap) -> Grid {
                 let key = (column, row, (floor * 100.0).round() as i32);
                 let full = *filled
                     .entry(key)
-                    .or_insert_with(|| map.blocked(low + LATTICE * 0.5, floor + LAND_STEP_UP, floor + PLAYER_HEIGHT));
+                    .or_insert_with(|| map.blocked(low + LATTICE * 0.5, floor + step, floor + PLAYER_HEIGHT));
                 if full {
                     return false;
                 }
@@ -171,8 +201,8 @@ fn bake(arena: ArenaMap) -> Grid {
     };
     let footed = |at: Vec2, floor: f32| -> bool {
         [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y].into_iter().all(|way| {
-            map.floor(at + way * FOOTING, floor + LAND_STEP_UP)
-                .is_some_and(|beside| (floor - beside).abs() <= LAND_STEP_UP)
+            map.floor(at + way * FOOTING, floor + step)
+                .is_some_and(|beside| (floor - beside).abs() <= step)
         })
     };
 
@@ -196,6 +226,8 @@ fn bake(arena: ArenaMap) -> Grid {
     // in the middle by its pad, each stepping stone off it and each
     // sandbar by its middle, and each island with an amethyst pad by its
     // pad; and once all that is walked, each of its islets ([`islets`]).
+    // On the city (since 2026-12-18): the roof in the middle and each roof
+    // with an amethyst pad by its pad, and each bare roof by its middle.
     let mut seeds: Vec<(Vec2, Region)> = Vec::new();
     for seat in 0..ARENA_SEATS {
         let at = island::arrival(Venue::Arena(arena), seat).translation.xz();
@@ -234,6 +266,13 @@ fn bake(arena: ArenaMap) -> Grid {
                     seeds.push((layout.bars[bar], Region::Bar(bar as u8)));
                 }
             }
+            ArenaMap::City => {
+                seeds.push((layout.amethyst_pads[island], Region::Landing(island as u8)));
+                seeds.push((layout.stones[island], Region::Stone(island as u8)));
+                for bar in [2 * island, 2 * island + 1] {
+                    seeds.push((layout.bars[bar], Region::Bar(bar as u8)));
+                }
+            }
         }
     }
     if arena == ArenaMap::Volcano {
@@ -242,7 +281,7 @@ fn bake(arena: ArenaMap) -> Grid {
     }
     seeds.push((
         layout.amethyst_pads[MIDDLE_PAD],
-        if matches!(arena, ArenaMap::Mars | ArenaMap::Atoll) { Region::Middle } else { Region::Core },
+        if matches!(arena, ArenaMap::Mars | ArenaMap::Atoll | ArenaMap::City) { Region::Middle } else { Region::Core },
     ));
 
     let mut walked: Vec<Option<(f32, Region)>> = vec![None; side * side];
@@ -276,10 +315,10 @@ fn bake(arena: ArenaMap) -> Grid {
             let at = grid.centre(next);
             // The highest floor a step reaches, and not down more than a
             // step: where a body walking can go and come back.
-            let Some(there) = map.floor(at, floor + LAND_STEP_UP) else {
+            let Some(there) = map.floor(at, floor + step) else {
                 continue;
             };
-            if floor - there > LAND_STEP_UP || !fits(at, there) || !footed(at, there) {
+            if floor - there > step || !fits(at, there) || !footed(at, there) {
                 continue;
             }
             walked[next] = Some((there, region));
@@ -396,6 +435,7 @@ fn the_grid_built_in_is_the_map_s_as_it_is() {
             ArenaMap::Mars => "mars.nav",
             ArenaMap::Volcano => "volcano.nav",
             ArenaMap::Atoll => "atoll.nav",
+            ArenaMap::City => "city.nav",
         };
         let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("shared/src").join(name);
         if std::env::var_os("RT_BAKE_NAV").is_some() {
@@ -1364,5 +1404,201 @@ fn the_atoll_is_twenty_five_lands_round_a_void_with_its_islets_a_jump_off() {
         area(Region::Bar(0)),
         area(Region::Stone(0)),
         area(Region::Landing(0)),
+    );
+}
+
+#[test]
+fn the_city_is_twenty_five_roofs_a_body_walks_with_the_void_between_them() {
+    // Hajun's fifth map (since 2026-12-18): a grid of roofs five by five,
+    // 35 m apart, 20 m across with their corners cut, each with a rim a
+    // metre or two wide half a metre over the roof inside it; the four
+    // teams' roofs round, 20 m across, where Mars's islands are; a roof
+    // with a sapphire pad on each axis, between two teams; the two bare
+    // roofs beside each team's (`Region::Bar`, numbered as the atoll's
+    // sandbars); a roof with an amethyst pad in from each team's
+    // (`Region::Landing`); a bare red roof between the middle and each roof
+    // with a sapphire pad (`Region::Stone`); and the middle, with the
+    // fifth pad and the black stall. A roof and its rim are one land: the
+    // computer's players step up onto the rim, as a person jumps onto it,
+    // and a bridge is laid from it ([`step_of`]).
+    let layout = &Layout::CITY;
+    let grid = bake(ArenaMap::City);
+    assert_eq!(grid.map(), ArenaMap::City);
+    let nav = Nav::new(std::sync::Arc::new(grid.clone()));
+    let (width, height) = grid.size();
+    let mut squares: HashMap<Region, usize> = HashMap::new();
+    for row in 0..height {
+        for column in 0..width {
+            let at = grid.centre_of(column, row);
+            if grid.clear(at) {
+                *squares.entry(grid.region(at).expect("walked land has a name")).or_default() += 1;
+            }
+        }
+    }
+    let area = |region: Region| squares.get(&region).copied().unwrap_or(0) as f32 * CELL * CELL;
+    let lands = Region::lands(ArenaMap::City);
+    println!("walked: {:?}", lands.iter().map(|&land| (land, area(land))).collect::<Vec<_>>());
+    for team in 0..4 {
+        let walked = area(Region::Team(team));
+        assert!((250.0..290.0).contains(&walked), "team {team}'s roof: {walked} m2 walked");
+        let smaller = area(Region::Sapphire(team));
+        assert!((340.0..375.0).contains(&smaller), "sapphire roof {team}: {smaller} m2 walked");
+        let landing = area(Region::Landing(team));
+        assert!((340.0..375.0).contains(&landing), "the roof with an amethyst pad by team {team}: {landing} m2 walked");
+        let stone = area(Region::Stone(team));
+        assert!((330.0..370.0).contains(&stone), "the bare red roof before sapphire roof {team}: {stone} m2 walked");
+    }
+    for bar in 0..8 {
+        let walked = area(Region::Bar(bar));
+        assert!((330.0..375.0).contains(&walked), "bare roof {bar}: {walked} m2 walked");
+    }
+    let middle = area(Region::Middle);
+    assert!((330.0..370.0).contains(&middle), "the middle: {middle} m2 walked");
+    assert_eq!(area(Region::Pocket), 0.0, "nothing walked that cannot be walked out of");
+    assert_eq!(squares.len(), 25, "{:?}", squares.keys().collect::<Vec<_>>());
+    assert_eq!(lands.len(), 25);
+    // No roof is joined to any other until something is built, nor has
+    // the map a jump of its own: every gap is 8 m of void at the least.
+    assert!(nav.hops().is_empty(), "{:?}", nav.hops());
+    for (n, &a) in lands.iter().enumerate() {
+        for &b in &lands[n + 1..] {
+            assert!(!nav.joined(a, b), "{a:?} and {b:?} are one");
+        }
+        assert_eq!(nav.pieces_of(a), 1, "{a:?}");
+        assert_eq!(grid.region(nav.heart(a)), Some(a));
+        assert!(grid.land(a).distance(a.centre(layout)) < 1e-3, "{a:?} kept at {}", grid.land(a));
+    }
+    // A roof and its rim are one land: walked from the one to the other,
+    // the rim half a metre up. (The middle's rim a metre wide, a sapphire
+    // roof's a metre and a half: each walked but for its outer 0.3 m,
+    // [`FOOTING`], here at the middles of the squares of the grid.)
+    for (deck, rim) in [(Vec2::new(0.25, 8.25), Vec2::new(0.25, 9.25)), (Vec2::new(-76.75, 0.25), Vec2::new(-79.25, 0.25))] {
+        assert!(grid.clear(deck) && grid.clear(rim), "the roof at {deck} and its rim at {rim}");
+        assert_eq!((grid.height(deck), grid.height(rim)), (Some(layout.floor()), Some(Layout::LAND_TOP)));
+        assert!(nav.connected(deck, rim), "the rim at {rim} is not walked to from {deck}");
+    }
+    // Everywhere the game sends a body, it can walk: where everyone
+    // arrives, every pad, beside every shop and every anchor.
+    for seat in 0..ARENA_SEATS {
+        let at = island::arrival(Venue::Arena(ArenaMap::City), seat).translation.xz();
+        assert!(grid.clear(at), "seat {seat} arrives at {at}, which is not walked");
+        let floor = grid.height(at).expect("a floor where a body walks");
+        assert!((floor - layout.floor()).abs() < 0.03, "seat {seat} arrives {floor} m up");
+        assert_eq!(grid.region(at), Some(Region::Team(arena_team(seat))));
+    }
+    for (pads, name) in [(&layout.pads[..], "a team's"), (&layout.sapphire_pads[..], "a sapphire"), (&layout.amethyst_pads[..], "an amethyst")] {
+        for &pad in pads {
+            assert!(grid.clear(pad), "{name} pad at {pad} is not walked");
+            assert_eq!(grid.height(pad), Some(layout.pad_top()));
+        }
+    }
+    assert_eq!(grid.region(layout.amethyst_pads[MIDDLE_PAD]), Some(Region::Middle));
+    for island in 0..4 {
+        assert_eq!(grid.region(layout.amethyst_pads[island]), Some(Region::Landing(island as u8)));
+        assert_eq!(grid.region(layout.sapphire_pads[island]), Some(Region::Sapphire(island as u8)));
+        assert!(grid.clear(layout.stones[island]), "the bare red roof at {}", layout.stones[island]);
+        assert_eq!(grid.region(layout.stones[island]), Some(Region::Stone(island as u8)));
+    }
+    for team in 0..ARENA_TEAMS {
+        assert_eq!(layout.landing(team), Some(layout.amethyst_pads[team]));
+        for side in 0..2 {
+            let bar = 2 * team + side;
+            let (of, island) = layout.bar_ends(bar as u8);
+            assert_eq!((of, layout.bar_between(team, island)), (team, Some(bar as u8)));
+            assert_eq!(grid.region(layout.bars[bar]), Some(Region::Bar(bar as u8)));
+            // Between the team's roof and that sapphire roof, nearer
+            // either than anything else is.
+            let middle = layout.bars[bar];
+            assert!(middle.distance(layout.islands[team]) < 40.0 && middle.distance(layout.sapphire_pads[island]) < 40.0, "bare roof {bar}");
+        }
+        for shop in [layout.shops[team], layout.upgrade_shops[team]] {
+            let stand = grid.nearest_clear(shop, 3.0).unwrap_or_else(|| panic!("nowhere to stand by the shop at {shop}"));
+            assert!(stand.distance(shop) < rules::SHOP_SLACK - 1.0, "the shop at {shop} is served from {stand}");
+            assert_eq!(grid.region(stand), Some(Region::Team(team as u8)));
+            let from = island::arrival(Venue::Arena(ArenaMap::City), team).translation.xz();
+            for to in [stand, layout.pads[team]] {
+                let way = nav.path(from, to).unwrap_or_else(|| panic!("no way from {from} to {to}"));
+                assert_eq!(way.last(), Some(&to));
+            }
+        }
+        let anchor = layout.anchors[team];
+        assert!(!grid.clear(anchor), "team {team}'s anchor is walked through");
+        let beside = grid.nearest_clear(anchor, 3.0).unwrap_or_else(|| panic!("nowhere to stand by the anchor at {anchor}"));
+        assert!(beside.distance(anchor) < rules::REACH + ANCHOR_RADIUS, "the anchor at {anchor} is {} m from {beside}", beside.distance(anchor));
+    }
+    // The black stall is served from the middle.
+    let stall = grid.nearest_clear(layout.black_market, 3.0).expect("somewhere to stand by the black stall");
+    assert!(stall.distance(layout.black_market) < rules::SHOP_SLACK - 1.0 && grid.region(stall) == Some(Region::Middle), "served from {stall}");
+    // And every zombie of the fifty comes up where a body walks.
+    for index in 0..rules::ZOMBIES {
+        let spot = rules::zombie_spot(layout, index);
+        assert!(spot.is_finite() && grid.clear(spot), "zombie {index} at {spot}");
+    }
+    // The spans a team builds, each from a rim to a rim: out to a bare
+    // roof beside its own and on to the sapphire roof, in from that to the
+    // bare red roof and the middle; straight in to the roof with its
+    // amethyst pad, and on from that to the middle. Each within a buy,
+    // but the last (24 m of void corner to corner), within two.
+    let mut lengths = Vec::new();
+    for team in 0..4u8 {
+        for island in [team, (team + 1) % 4] {
+            let bar = Region::Bar(layout.bar_between(usize::from(team), usize::from(island)).expect("a bare roof"));
+            let row = [Region::Team(team), bar, Region::Sapphire(island), Region::Stone(island), Region::Middle];
+            let links: Vec<f32> = row
+                .windows(2)
+                .map(|pair| {
+                    let span = grid.span(pair[0], pair[1], 0.0).unwrap_or_else(|| panic!("no span from {:?} to {:?}", pair[0], pair[1]));
+                    assert_eq!((grid.region(span.from), grid.region(span.to)), (Some(pair[0]), Some(pair[1])));
+                    assert_eq!((grid.height(span.from), grid.height(span.to)), (Some(Layout::LAND_TOP), Some(Layout::LAND_TOP)), "{:?} to {:?}: not rim to rim", pair[0], pair[1]);
+                    assert!((9.0..=rules::BRIDGE_A_BUY).contains(&span.length()), "{:?} to {:?}: {} m", pair[0], pair[1], span.length());
+                    span.length()
+                })
+                .collect();
+            lengths.push(links);
+        }
+        let straight = grid.span(Region::Team(team), Region::Landing(team), 0.0).expect("a span to the roof with an amethyst pad");
+        assert_eq!((grid.region(straight.from), grid.region(straight.to)), (Some(Region::Team(team)), Some(Region::Landing(team))));
+        assert!((15.0..=rules::BRIDGE_A_BUY).contains(&straight.length()), "team {team}: {} m to its amethyst roof", straight.length());
+        let on = grid.span(Region::Landing(team), Region::Middle, 0.0).expect("a span from the amethyst roof to the middle");
+        assert!((15.0..=2.0 * rules::BRIDGE_A_BUY).contains(&on.length()), "team {team}: {} m from its amethyst roof to the middle", on.length());
+        lengths.push(vec![straight.length(), on.length()]);
+    }
+    // Laid, a team's way out to a sapphire roof joins it to that and to
+    // nothing more; straight in over its amethyst roof, to the middle.
+    let mut built = nav.clone();
+    let mut chain = 0;
+    let mut lay = |built: &mut Nav, from: Region, to: Region| {
+        let span = grid.span(from, to, 0.0).unwrap();
+        for index in 0..=span.planks() {
+            built.hear(4, chain, index as u16, span.rung(index));
+        }
+        chain += 1;
+    };
+    lay(&mut built, Region::Team(0), Region::Bar(0));
+    assert!(built.joined(Region::Team(0), Region::Bar(0)) && !built.joined(Region::Team(0), Region::Sapphire(0)));
+    lay(&mut built, Region::Bar(0), Region::Sapphire(0));
+    assert!(built.walked_between(Region::Team(0), Region::Sapphire(0)) && !built.joined(Region::Team(0), Region::Middle));
+    lay(&mut built, Region::Team(0), Region::Landing(0));
+    lay(&mut built, Region::Landing(0), Region::Middle);
+    assert!(built.walked_between(Region::Team(0), Region::Middle));
+    assert!(!built.joined(Region::Team(0), Region::Team(3)) && !built.joined(Region::Team(0), Region::Bar(7)));
+    let from = island::arrival(Venue::Arena(ArenaMap::City), 0).translation.xz();
+    let pad = layout.amethyst_pads[MIDDLE_PAD];
+    let way = built.path(from, pad).expect("a way to the pad in the middle");
+    let walked: f32 = std::iter::once(from).chain(way.iter().copied()).collect::<Vec<_>>().windows(2).map(|pair| pair[0].distance(pair[1])).sum();
+    assert!((80.0..130.0).contains(&walked), "{walked} m from home to the pad in the middle");
+    // The next team's side door, over the bare roof on the far side of the
+    // sapphire roof the two share.
+    lay(&mut built, Region::Sapphire(0), Region::Bar(7));
+    lay(&mut built, Region::Bar(7), Region::Team(3));
+    assert!(built.walked_between(Region::Team(0), Region::Team(3)));
+    println!(
+        "the city: {} bytes baked; a team's roof {:.0} m2, a sapphire roof {:.0}, a bare roof {:.0}, a roof with an amethyst pad {:.0}, a bare red one {:.0}, the middle {middle:.0}; spans (to the bare roof, the sapphire roof, the red, the middle; straight in, on to the middle) {lengths:.1?}; {walked:.0} m from home to the pad in the middle",
+        grid.encode().len(),
+        area(Region::Team(0)),
+        area(Region::Sapphire(0)),
+        area(Region::Bar(0)),
+        area(Region::Landing(0)),
+        area(Region::Stone(0)),
     );
 }

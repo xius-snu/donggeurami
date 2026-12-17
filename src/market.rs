@@ -1665,7 +1665,7 @@ mod tests {
             // nor comes back up in one, nor is one where a zombie rises.
             let nearer = shop + (layout.islands[team] - shop).normalize() * 0.45;
             let ground = map.floor(nearer, 1.0).expect("ground in the outline");
-            assert!((ground - island::LAND_TOP_OF_THE_ISLANDS).abs() < 0.03, "{ground}");
+            assert!((ground - layout.floor()).abs() < 0.03, "{ground}");
             let body = [(crate::PLAYER_RADIUS, ground + crate::LAND_STEP_UP, ground + crate::PLAYER_HEIGHT)];
             assert!(map.walls_round(nearer, &body).is_empty(), "team {team}: the stand fills its own outline");
             assert!(in_a_shop(&zones, Vec3::new(nearer.x, ground, nearer.y)));
@@ -1687,11 +1687,11 @@ mod tests {
         }
         for seat in 0..roundtown_net::ARENA_SEATS {
             let at = island::arrival(Venue::Arena(arena), seat).translation;
-            assert!(!in_a_shop(&zones, at.with_y(island::LAND_TOP_OF_THE_ISLANDS)), "seat {seat} arrives in a shop");
+            assert!(!in_a_shop(&zones, at.with_y(layout.floor())), "seat {seat} arrives in a shop");
         }
         for zombie in 0..roundtown_net::bridge_wars::ZOMBIES {
             let at = roundtown_net::bridge_wars::zombie_spot(layout, zombie);
-            assert!(!in_a_shop(&zones, Vec3::new(at.x, island::LAND_TOP_OF_THE_ISLANDS, at.y)), "zombie {zombie}");
+            assert!(!in_a_shop(&zones, Vec3::new(at.x, layout.floor(), at.y)), "zombie {zombie}");
         }
     }
 
@@ -1749,7 +1749,7 @@ mod tests {
                 // however it is turned, on the islands' top.
                 let size = roof.high - roof.low;
                 assert!((size.max_element() - 2.89).abs() < 0.05 && (size.min_element() - 1.29).abs() < 0.05, "{arena:?}: {size}");
-                assert!((roof.foot - island::LAND_TOP_OF_THE_ISLANDS).abs() < 0.05, "{arena:?}: its foot at {}", roof.foot);
+                assert!((roof.foot - arena.layout().floor()).abs() < 0.05, "{arena:?}: its foot at {}", roof.foot);
             }
             // Whoever stands in the middle of a shop's outline stands
             // under its stand's roof: which is why a body has to keep to
@@ -2716,20 +2716,23 @@ mod tests {
         // drawn at 0.27, two centimetres over it.
         let parts = island::glb::read_venue(Venue::Arena(arena));
         let outlines = corners_up(&parts, ACTIVATION_MATERIAL);
-        assert!(outlines.iter().all(|corner| (corner.y - (island::LAND_TOP_OF_THE_ISLANDS + OUTLINE_OVER)).abs() < 1e-5));
+        // (The city's on its roofs, half a metre under the rest's land,
+        // since 2026-12-18.)
+        let floor = arena.layout().floor();
+        assert!(outlines.iter().all(|corner| (corner.y - (floor + OUTLINE_OVER)).abs() < 1e-5));
         let mut zones = shop_zones(&outlines, &corners_of(&parts, RED_ROOF_MATERIAL));
         zones.extend(shop_zones(&outlines, &corners_of(&parts, BLUE_ROOF_MATERIAL)));
         assert_eq!(zones.len(), 2 * ARENA_TEAMS);
         for zone in zones {
-            assert!((zone.floor - island::LAND_TOP_OF_THE_ISLANDS).abs() < 1e-6, "{zone:?}");
+            assert!((zone.floor - floor).abs() < 1e-6, "{zone:?}");
             // Feet from a metre under it to well over it, in its middle,
             // stand in it exactly when they did: each height three
             // millimetres clear of the edges, where the two rules can part
             // by no more than a float's rounding.
             let middle = zone.middle();
             for step in -100..=150 {
-                let y = step as f32 * 0.01 + 0.003;
-                let was = (y - island::LAND_TOP_OF_THE_ISLANDS).abs() <= ON_THE_GROUND;
+                let y = floor - island::LAND_TOP_OF_THE_ISLANDS + step as f32 * 0.01 + 0.003;
+                let was = (y - floor).abs() <= ON_THE_GROUND;
                 assert_eq!(zone.holds(Vec3::new(middle.x, y, middle.y)), was, "feet {y} up in {zone:?}");
             }
         }

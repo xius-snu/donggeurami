@@ -1104,8 +1104,15 @@ impl Body {
             self.at.y += self.lift * dt;
             self.lift -= if self.lift > 0.0 { RISE_GRAVITY } else { FALL_GRAVITY } * dt;
             // Down onto ground it was over: not up through an island from
-            // under it.
-            if self.at.y <= floor && before >= floor - 0.3 {
+            // under it. (Onto ground as far over its feet as its map's
+            // land is sunk inside a rim, if that is further than the 0.3
+            // it is everywhere else: on the city, whose roofs lie half a
+            // metre under their rims, a body come down off a hop or a
+            // knock on a roof as it crossed onto the rim was further
+            // under the rim's top than that, and fell on through it, three
+            // to eleven times a game, until 2026-12-18.)
+            let catch = 0.3f32.max(nav.grid().layout().sunk + 0.01);
+            if self.at.y <= floor && before >= floor - catch {
                 self.at.y = floor;
                 self.lift = 0.0;
             }
@@ -1569,6 +1576,45 @@ impl Tactics {
         core_from: CORE_FROM,
         by_the_chain: 0.55,
     };
+    /// The city's ([`ArenaMap::City`]; since 2026-12-18, Hajun: "make the
+    /// map specific bot strategies"). Mine, all of them, by what his map
+    /// is, a grid of roofs 15 m of void apart, Mars's in the middle and
+    /// the atoll's round the edge: either roof with a sapphire pad beside
+    /// a team's tower is two short bridges off, 11.6 m to the bare roof
+    /// between and 15 on, where the middle is two longer ones, 21.9 m to
+    /// the team's roof with an amethyst pad and 24 on from it cornerwise,
+    /// so a few more teams go to a smaller island first than on Mars, and
+    /// most of them from home; from a roof with a sapphire pad the middle
+    /// is two bridges of 15 m over the bare red roof between, by which
+    /// some make their way in with their sapphire on the way, the rest
+    /// over their roof with an amethyst pad ([`Plan::middle_by_chain`]);
+    /// a team that went by the sapphire bridges to its roof with an
+    /// amethyst pad later, from the bare roof beside it, 15 m, from the
+    /// time thrown for it ([`Plan::core_from`]; [`Squad::next_span`]);
+    /// each roof with a sapphire pad lies between two teams, so the side
+    /// door, over the bare roof on the far side of it, is the way to the
+    /// next team, as on the atoll, and a rush goes that way
+    /// ([`Squad::settle`]); no second way in, and nothing straight across,
+    /// which would run over the bare roofs and the roof with an amethyst
+    /// pad; another team's roof with an amethyst pad is two bridges of 15
+    /// m from one's own over a bare red roof, and fair a little sooner than
+    /// on the atoll; and nothing passes by the middle on the way anywhere,
+    /// so that no raid is sent by it.
+    pub const CITY: Tactics = Tactics {
+        openings: [1.0, 1.5, 0.6],
+        sapphire_from_home: 0.85,
+        schemes: [1.6, 0.0, 0.0],
+        flank: (4.0, 5.5),
+        core_by_step: 0.0,
+        amethyst_each: 0.1,
+        amethyst_far: 420.0,
+        others_from: (120.0, 330.0),
+        keeper_errands: 0.4,
+        ring_waits: 0.8,
+        by_the_centre: 0.0,
+        core_from: (60.0, 180.0),
+        by_the_chain: 0.4,
+    };
 
     /// How they play `map`.
     pub fn of(map: ArenaMap) -> Tactics {
@@ -1577,6 +1623,7 @@ impl Tactics {
             ArenaMap::Mars => Self::MARS,
             ArenaMap::Volcano => Self::VOLCANO,
             ArenaMap::Atoll => Self::ATOLL,
+            ArenaMap::City => Self::CITY,
         }
     }
 }
@@ -7439,7 +7486,23 @@ impl Squad {
         // untaken without it, 2 to 8 amethyst a game off each where the
         // volcano's and Mars's give 16, the teams' ways in straight over
         // the stepping stones.)
-        let core = if atoll {
+        // (On the city, since 2026-12-18, whose islands with an amethyst
+        // pad are the teams' own on the way to the middle, as Mars's
+        // landings are, and whose bare red roofs in from the smaller
+        // islands have none: its own, for a team whose way to the middle
+        // did not go by it, from the time thrown for it; from the bare
+        // roof between its tower and the smaller island it has, 15 m,
+        // once that is joined, and from home, 21.9, before. Mine.)
+        let city = layout.map == ArenaMap::City;
+        let core = if city {
+            let landing = Region::Landing(team % 4);
+            let bar = match reached {
+                Region::Sapphire(island) => layout.bar_between(usize::from(team), usize::from(island)).map(Region::Bar),
+                _ => None,
+            };
+            let from = bar.filter(|&bar| nav.joined(home, bar)).unwrap_or(home);
+            (now >= plan.core_from && !nav.joined(home, landing)).then_some((from, landing))
+        } else if atoll {
             let island = |region: Region| match region {
                 Region::Sapphire(island) => Some(island),
                 _ => None,
@@ -7475,6 +7538,11 @@ impl Squad {
                     (home, own)
                 } else if to_sapphire && !to_middle && now > 75.0 && !theirs {
                     (reached, Region::Middle)
+                } else if city && let Some(core) = core {
+                    // (On the city, since 2026-12-18, its roof with an
+                    // amethyst pad later, as [`Squad::next_span`] has it
+                    // for a team of the computer's alone.)
+                    core
                 } else {
                     return None;
                 }
@@ -10158,8 +10226,10 @@ fn span_between(grid: &Grid, team: u8, from: Region, to: Region, aside: f32) -> 
     let small = |land: Region| match land {
         Region::Chain(_) => Some(SMALL_LAND_ASIDE),
         // (The atoll's stepping stones off its middle, since 2026-12-17:
-        // 3.9 m across, where a body walks 2.6 of it.)
-        Region::Landing(_) if !layout.bars.is_empty() => Some(STEPPING_STONE_ASIDE),
+        // 3.9 m across, where a body walks 2.6 of it. Not the city's
+        // roofs with an amethyst pad, 20 m across, since 2026-12-18, which
+        // are Mars's landings.)
+        Region::Landing(_) if !layout.bars.is_empty() && layout.landings.is_none() => Some(STEPPING_STONE_ASIDE),
         Region::Landing(_) if layout.landings.is_none() => Some(HALFWAY_ASIDE),
         _ => None,
     };
@@ -10725,6 +10795,36 @@ mod tests {
         caught.lift = -1.0;
         caught.step(&nav, Vec2::ZERO, 1.0 / 60.0);
         assert_eq!(caught.at.y, 0.25);
+        // Further under it than 0.3, it does not, as ever on every map but
+        // the city.
+        let mut under = Body::standing(Vec3::new(5.0, 0.25 - 0.4, 0.0), 0.0);
+        under.lift = -1.0;
+        under.step(&nav, Vec2::ZERO, 1.0 / 60.0);
+        assert!(under.at.y < 0.25 - 0.4, "{}", under.at);
+    }
+
+    /// On the city, whose roofs lie half a metre under their rims, a body
+    /// come down off a hop or a knock on a roof as it crosses onto the rim
+    /// lands on the rim: until 2026-12-18 it was further under the rim's
+    /// top than the 0.3 a body catches on every other map, and fell on
+    /// through it, three to eleven times a game of the computer's.
+    #[test]
+    fn a_body_coming_down_on_a_city_roof_as_it_crosses_onto_the_rim_lands_on_the_rim() {
+        let nav = Nav::arena(ArenaMap::City);
+        // The middle roof, a hair short of its rim, and the rim.
+        let (deck, rim) = (Vec2::new(0.25, 8.95), Vec2::new(0.25, 9.25));
+        let (deck_top, rim_top) = (nav.ground(deck).expect("the middle roof"), nav.ground(rim).expect("its rim"));
+        assert!((rim_top - deck_top - 0.5).abs() < 0.02, "the rim at {rim_top}, the roof at {deck_top}");
+        // Over the roof, its feet 0.45 under the rim's top, coming down,
+        // and onto the rim at a run.
+        let mut body = Body::standing(Vec3::new(deck.x, rim_top - 0.45, deck.y), 0.0);
+        body.lift = -1.0;
+        body.step(&nav, Vec2::Y * RUN_SPEED, 1.0 / 60.0);
+        assert!(nav.ground(body.at.xz()) == Some(rim_top) && body.at.y < rim_top - 0.3, "over the rim, under its top: {}", body.at);
+        for _ in 0..30 {
+            body.step(&nav, Vec2::ZERO, 1.0 / 60.0);
+        }
+        assert!(body.at.y == rim_top && body.free(&nav), "on the rim: {}", body.at);
     }
 
     /// Someone with no leaning to anything.

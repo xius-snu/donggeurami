@@ -42,6 +42,8 @@ Since 2026-12-15 there are three maps, each thrown for a third of the games: pvp
 
 Since 2026-12-17 there are three maps in the throw again, each for a third of the games: Mars, the volcano and pvptownmap4 (the atoll; pvptownmap still out). On the atoll, silver and gold spawn on each team's own pad as above; sapphire on the 4 smaller islands on the diagonals, each between two teams' islands with a sandbar off each of the two reaching out to it; amethyst on the island in from each smaller island, and in a 5th on the island in the middle, where the Black Market is. The sandbars, the four stepping stones a jump off the middle and the small islets about it all have none. The atoll has no buses.
 
+Since 2026-12-18 there are four maps in the throw, each for a quarter of the games: Mars, the volcano, the atoll and pvptownmap5 (the city; pvptownmap still out). The city is a grid of roofs 35 m apart, the void between them; each roof is sunk half a metre inside its rim, which a person jumps onto to lay a bridge from it. Silver and gold spawn on each team's own pad as above, on its round roof at a corner; sapphire on the 4 roofs on the axes, each between two teams; amethyst on the roof in from each team's, on the diagonals, and in a 5th on the middle roof, where the Black Market is. The two bare roofs beside each team's and the bare red roof between the middle and each sapphire roof have none. The city has no buses.
+
 
 
 ###### Item Shop (Red) (all items are lost upon death):

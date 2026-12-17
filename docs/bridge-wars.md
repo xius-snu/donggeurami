@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+000000000000000000000000000000000000. On 2026-12-18 every game is on one of four maps, Hajun's fifth, the city, with Mars, the volcano and the atoll, and the computer's players play it by leanings of its own
 00000000000000000000000000000000000. On 2026-12-17 every game is on one of three maps, Hajun's fourth, the atoll, with Mars and the volcano, and the computer's players play it by leanings of its own
 0000000000000000000000000000000000. On 2026-12-17 the end of a game no longer says "Someone walked into your blind trap!"
 000000000000000000000000000000000. On 2026-12-16 a potion being drunk, or the Lifeline being waited for, is put down by a blow and no longer by a sentry's shot or an anchor's laser
@@ -110,6 +111,95 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **On 2026-12-18 every game is on one of four maps, Hajun's fifth,
+  the city, with Mars, the volcano and the atoll, and the computer's
+  players play it by leanings of its own** (Hajun: "add the new map,
+  pvptownmap5 to the bridgewars map list. make the map specific bot
+  strategies. then build apk and push.").
+  **The map** is in `docs/bridge-wars-map.md`, at its top: his export of
+  01:51 that night, made out of Mars and laid out as his sketch
+  `mapideas/Canal City@1x.png` is: a grid of roofs, five by five, 35 m
+  apart with 15 m of void between, each sunk half a metre inside a rim;
+  the teams' round towers on the corners, where Mars has its islands; a
+  roof with a sapphire pad on each axis, between two teams; two bare
+  roofs beside each tower; a roof with an amethyst pad in from each; a
+  bare red roof between the middle and each roof with a sapphire pad;
+  and the middle with the fifth pad and the black stall. It is
+  `ArenaMap::City` (the name mine, after his sketch's, said nowhere on
+  the screen; `RT_ARENA_MAP=city` or `5`), **thrown a quarter of the
+  time with Mars, the volcano and the atoll** (the even odds mine, as the
+  atoll's were). **`PROTOCOL_VERSION` 42**: an app from before does not
+  know the map, so APK 109 and older are told to update by the server
+  deployed with it. APK 110 and the deploy are in `docs/building.md` and
+  `docs/online.md`. **Nobody has played on it but the computer.**
+  **Its roofs' rims** (`Layout::sunk`, the map's entry): a person jumps
+  onto a rim, half a metre over the roof, to lay a bridge from it, and
+  steps down off one; the computer's players step onto it, their step
+  0.51 m (mine; asked of Hajun whether the rims are meant to want a
+  jump). **A body coming down onto a rim lands on it** (`Body::step`):
+  in the first whole games one of the computer's players come down off
+  a hop or a knock on a roof just as it crossed onto the rim was further
+  under the rim's top than the 0.3 m a body coming down catches ground
+  by, and fell on through it, three to eleven times a game; on the city
+  that is the rims' height and a hair, 0.51, and on every other map 0.3
+  as it was, to the bit (a test of each).
+  **How the computer's players play it** (`bots::Tactics::CITY`, and
+  the city's way to its roof with an amethyst pad in `Squad::next_span`;
+  all of it mine, by what his map is, each a leaning thrown for a team or
+  a bot, as his rule for them has it; every change of the code is behind
+  what only the city's layout has, so the other maps play as they did):
+  - **A few more go out to a smaller island first than on Mars**, and
+    most of them from home (`sapphire_from_home` 0.85, Mars's 0.25): two
+    short bridges over the bare roof between, 12.6 m and 16.1, where the
+    middle is two longer ones over their roof with an amethyst pad, 23.1
+    m and 25.1 cornerwise.
+  - **Two teams in five make their way to the middle from their smaller
+    island** (`by_the_chain` 0.4), over the bare red roof between, two
+    bridges of 16.1 m with their sapphire on the way; the rest straight
+    in over their roof with an amethyst pad.
+  - **A team whose way in did not go by its roof with an amethyst pad
+    bridges to it later**, from a time thrown for each team (`core_from`,
+    60 to 180 s, the volcano's): from the bare roof beside it, 15 m, once
+    that is joined, and from home, 21.9 m, before.
+  - **A smaller island lies between two teams, so the next team is over
+    the bare roof on the far side of it**: a side door, as on the atoll
+    (`schemes`), and a rush goes that way (`Squad::settle`); no second
+    way in, and nothing straight across, which would run over the bare
+    roofs and the roofs with an amethyst pad. Another team's roof with an
+    amethyst pad is two bridges of 15 m off one's own, over a bare red
+    roof, and fair a little sooner than on the atoll (`others_from`, 120
+    to 330 s).
+  - **Nothing passes by the middle on the way anywhere**, so no raid is
+    sent by it (`by_the_centre` nothing, as on Mars).
+  **Measured**, by whole games of the computer alone
+  (`many_games_of_bots`, `RT_MAP=city`), eighty on the city with all of
+  it in (seeds 100 to 139 and 200 to 239): over at 805 s on average,
+  none drawn, won by island 21, 17, 22 and 20; the first team across to
+  the middle at 34 s on average and every team by 100 s; one of the
+  computer's players got nowhere once in the eighty, nobody was held
+  fast, and one walked off an edge, in seed 122, along the side of a
+  plank off the middle's rim and down past it; 227 teams of 320 opened
+  to the middle, 64 out to a smaller island and 29 later; amethyst off
+  the pads 82.4 a game, 18.3 off the middle's and 15.3 to 16.7 off each
+  of the other four; something bought at the black stall in every game,
+  the first at 147 and 163 s at the middling, 23.7 things a game by 5.9
+  of the eight; 31 raids a game, 8.5 of them landed; 1.1 rushes a game,
+  67 of 87 landing; 1.4 anchors broken by punches before they all break;
+  before they do, 35.0 killed a game and 28.8 falls; a game, 3.2
+  bridges straight in, 9.0 out to the smaller islands (two to a way,
+  over a bare roof), 5.7 in to the middle, 1.8 from the middle out to a
+  smaller island and 0.4 onto another team's roof; four sticks of
+  dynamite in the eighty, each at someone of another team on a bridge
+  of 23 m and more (the atoll's eighty threw 21, its ways being longer).
+  **Before the rims' catch** the eight games
+  of its test had three to eleven of the computer's players a game
+  walk off an edge, every one off a hop or a knock by a rim; with it,
+  none (`the_computer_s_players_play_whole_games_on_the_city_sensibly`,
+  its bars about half of what those eight gave). **The other three maps
+  play as they did**: their grids baked again the same to the byte, the
+  catch 0.3 there as ever (`a_body_stood_under_the_island_s_top...`),
+  and the server's eight-game tests of each pass. Not looked at in a
+  game on the desktop yet, nor online.
 - **On 2026-12-17 every game is on one of three maps, Hajun's fourth,
   the atoll, with Mars and the volcano, and the computer's players play
   it by leanings of its own** (Hajun: "add pvptownmap4 as the new

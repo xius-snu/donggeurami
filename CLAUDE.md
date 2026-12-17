@@ -779,13 +779,13 @@ to try again.
   `roundtownmapv2.glb` the town (since 2026-12-16, Hajun's second, its
   pond's fountain three water slides, `island::TOWN_V2`;
   `roundtownmap.glb` until then, kept, out of the APK), `pvptownmap.glb`,
-  `pvptownmap2.glb`, `pvptownmap3.glb` and `pvptownmap4.glb` Bridge
-  Wars' four (`Venue::Arena(ArenaMap)`),
+  `pvptownmap2.glb`, `pvptownmap3.glb`, `pvptownmap4.glb` and
+  `pvptownmap5.glb` Bridge Wars' five (`Venue::Arena(ArenaMap)`),
   `lobbymap.glb`
   and `homemap.glb` House Builder's, `testhomemap.glb` home, `iceisland.glb`
   Knock Off, `bridgeracemap.glb` Bridge Race, `laststandmap.glb` Last Stand
-  (these two, Mars, the volcano and the atoll stood 0.25 m up as they
-  load, to Bridge Wars' heights: `island::lift`); Blend In is played on the town's
+  (these two, Mars, the volcano, the atoll and the city stood 0.25 m up
+  as they load, to Bridge Wars' heights: `island::lift`); Blend In is played on the town's
   (`island::Scenery`).
   `src/island.rs`
   reads every triangle of each; nothing is kept by hand. All are loaded at
@@ -817,10 +817,11 @@ to try again.
   exported otherwise (the lone tube piece in the town's pond, APK 103;
   `docs/maps-and-collision.md`). A texture in a `.glb` needs Bevy's
   feature for its format (`jpeg` is on).
-- After a new export of any of Bridge Wars' four maps: its `Layout` in
+- After a new export of any of Bridge Wars' five maps: its `Layout` in
   `shared/` has to agree with it (tests read each map), the bots' maps
   have to be baked again (`RT_BAKE_NAV=1 cargo test --lib nav_bake`:
-  `arena.nav`, `mars.nav`, `volcano.nav` and `atoll.nav`), and the server deployed. So too Bridge
+  `arena.nav`, `mars.nav`, `volcano.nav`, `atoll.nav` and `city.nav`),
+  and the server deployed. So too Bridge
   Race's (`race_bake`) and the town's, whose grid is Blend In's crowd's
   (`blend_in_bake`), and the middles of whose plots
   are written for the server (`roundtown_net::land::HOMES`; a test of
@@ -1419,6 +1420,31 @@ and the game is as that file has it. The rules both sides play by are
   the next team over the sandbar on the far side of a smaller island,
   and rush that way (`Tactics::ATOLL`; `docs/bridge-wars.md`,
   `docs/bridge-wars-map.md`). Not seen on a phone.
+- **Since 2026-12-18 the city is thrown with them, a quarter of the games
+  each with Mars, the volcano and the atoll** (Hajun: "add the new map,
+  pvptownmap5 to the bridgewars map list. make the map specific bot
+  strategies."; `RT_ARENA_MAP=city`, or `5`; the even odds mine): **the
+  city** (his `pvptownmap5.glb`, after his sketch `mapideas/Canal
+  City@1x.png`; `ArenaMap::City`, `Layout::CITY`, said nowhere on the
+  screen): a grid of roofs five by five, 35 m apart with 15 m of void
+  between, the teams' round towers on the corners where Mars has its
+  islands, a roof with a sapphire pad on each axis between two teams,
+  two bare roofs beside each tower (`Region::Bar`), a roof with an
+  amethyst pad in from each (`Region::Landing`), a bare red roof between
+  the middle and each roof with a sapphire pad (`Region::Stone`), the
+  middle with the fifth pad and the black stall; no jumps, no buses.
+  **Every roof is sunk half a metre inside a rim** (`Layout::sunk`: the
+  floor, the pads, the shops' outlines and the anchors that much lower,
+  `Layout::floor`, `pad_top`): a person jumps onto a rim to bridge from
+  it, the computer's players step onto it (0.51 m, mine), and a body
+  coming down onto a rim lands on it (`Body::step`'s catch, the rims'
+  height there and 0.3 on every other map). The computer's players go
+  out to a smaller island first more than on Mars and mostly from home,
+  two teams in five go on in to the middle from it, the rest straight in
+  over their roof with an amethyst pad, which the others bridge to
+  later, and they reach the next team by the side door over the bare
+  roof beyond a smaller island (`Tactics::CITY`; `docs/bridge-wars.md`,
+  `docs/bridge-wars-map.md`). Not seen on a phone.
 - **Winning**: each island has its team's anchor. With it standing, the dead
   come back in 4 s; with it broken, they are out. Left alone 10 s it mends
   to whole over 5 s (`bridge_wars::Wards`, since later on 2026-11-30). The last team with anyone
@@ -1646,7 +1672,7 @@ and the game is as that file has it. The rules both sides play by are
   phone, nobody has played it**): a third stand, black, near the middle
   of each map (on the island in the void; on Mars under the dome; on
   the volcano on the island in the lava; on the atoll on the island in
-  its middle;
+  its middle; on the city on its middle roof;
   `Layout::black_market`), opened as the other two are, selling **all eight
   of its things in every game** (since 2026-12-15, Hajun's: "ok lets
   change it so every game all 8 items are sold."; `black::ALL_SOLD`,

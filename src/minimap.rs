@@ -78,12 +78,15 @@ const SIZE: u32 = 256;
 /// each picture has as much room round them as the town's had (mine); on
 /// the volcano (since later on 2026-12-14), the teams' islands' 104.4; on
 /// the atoll (since 2026-12-17), the teams' islands' 104.1 and the islets
-/// past the sandbars' 105.8, drawn as the volcano is.
+/// past the sandbars' 105.8, drawn as the volcano is; on the city (since
+/// 2026-12-18), the roofs with a sapphire pad and the bare roofs beside
+/// them 80 m, with 5 m round them (mine).
 fn half(map: ArenaMap) -> f32 {
     match map {
         ArenaMap::Town => 145.0,
         ArenaMap::Mars => 82.0,
         ArenaMap::Volcano | ArenaMap::Atoll => 112.0,
+        ArenaMap::City => 85.0,
     }
 }
 /// How high over the ground a triangle may be and still be drawn as land,
@@ -111,10 +114,11 @@ const MARK: f32 = 5.5;
 /// islands are drawn as big as they are, and the marks smaller. On the
 /// atoll (since 2026-12-17), whose islands with an amethyst pad are 16 m
 /// across, 7 of its picture's 100, and its smaller islands 19, a mark
-/// of 4.5 (mine, as the volcano's).
+/// of 4.5 (mine, as the volcano's). On the city (since 2026-12-18), whose
+/// roofs are 20 m across, 12 of its picture's 100, the town's.
 fn mark(map: ArenaMap) -> f32 {
     match map {
-        ArenaMap::Town | ArenaMap::Mars => MARK,
+        ArenaMap::Town | ArenaMap::Mars | ArenaMap::City => MARK,
         ArenaMap::Volcano => 3.5,
         ArenaMap::Atoll => 4.5,
     }
@@ -134,10 +138,14 @@ fn mark(map: ArenaMap) -> f32 {
 /// from everything low that faces up: the atoll's islands (since
 /// 2026-12-17) are as wide at the foot as at the top, and drawn so they
 /// show as they are (looked at in a picture drawn as this draws them).
+/// The city's (since 2026-12-18) from a metre under the land's top: its
+/// roofs and their rims, not the sills of the windows down the sides of
+/// its buildings, 30 m tall, each set in under its roof.
 fn land_from(map: ArenaMap) -> f32 {
     match map {
         ArenaMap::Town | ArenaMap::Mars | ArenaMap::Atoll => f32::NEG_INFINITY,
         ArenaMap::Volcano => -0.75,
+        ArenaMap::City => -0.75,
     }
 }
 /// How thick the line round each team's island is, outward from the

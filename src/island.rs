@@ -133,8 +133,9 @@ use roundtown_net::ArenaMap;
 /// for the town, and is drawn with the town's own scenery ([`scenery`]).
 /// Both of Bridge Wars' maps (since later on 2026-12-11, [`ArenaMap`]), each
 /// game on one, kept apart as every island is, by its venue; all three
-/// since later on 2026-12-14, and all four since 2026-12-17.
-pub(crate) const LOADED: [Venue; 10] = [
+/// since later on 2026-12-14, all four since 2026-12-17, and all five
+/// since 2026-12-18.
+pub(crate) const LOADED: [Venue; 11] = [
     Venue::Town,
     Venue::Home,
     Venue::Lobby,
@@ -142,6 +143,7 @@ pub(crate) const LOADED: [Venue; 10] = [
     Venue::Arena(ArenaMap::Mars),
     Venue::Arena(ArenaMap::Volcano),
     Venue::Arena(ArenaMap::Atoll),
+    Venue::Arena(ArenaMap::City),
     Venue::KnockOff,
     Venue::BridgeRace,
     Venue::LastStand,
@@ -166,7 +168,8 @@ pub(crate) const TOWN_MODEL: &str = if TOWN_V2 { "roundtownmapv2.glb" } else { "
 /// yours has, Bridge Wars' maps (`arena`; Hajun's second,
 /// `pvptownmap2.glb`, Mars, since later on 2026-12-11; his third,
 /// `pvptownmap3.glb`, the volcano, since later on 2026-12-14; his fourth,
-/// `pvptownmap4.glb`, the atoll, since 2026-12-17), and each of the four
+/// `pvptownmap4.glb`, the atoll, since 2026-12-17; his fifth,
+/// `pvptownmap5.glb`, the city, since 2026-12-18), and each of the four
 /// games' of 2026-11-18. Blend In's is the town's: [`Islands`] keeps the
 /// shape of each model, so that Blend In's is the town's, with nothing more
 /// to it.
@@ -180,6 +183,7 @@ pub(crate) fn model(venue: Venue) -> &'static str {
         Venue::Arena(ArenaMap::Mars) => "pvptownmap2.glb",
         Venue::Arena(ArenaMap::Volcano) => "pvptownmap3.glb",
         Venue::Arena(ArenaMap::Atoll) => "pvptownmap4.glb",
+        Venue::Arena(ArenaMap::City) => "pvptownmap5.glb",
         Venue::KnockOff => "iceisland.glb",
         Venue::BridgeRace => "bridgeracemap.glb",
         Venue::LastStand => "laststandmap.glb",
@@ -268,7 +272,19 @@ pub(crate) struct Scenery;
 /// server works arrivals out with too).
 pub(crate) fn arrival(venue: Venue, seat: usize) -> Transform {
     let (spot, turn) = roundtown_net::arrival(venue, seat);
-    Transform::from_translation(spot.with_y(LAND_TOP)).with_rotation(turn)
+    Transform::from_translation(spot.with_y(LAND_TOP - floor_sunk(venue))).with_rotation(turn)
+}
+
+/// How far under the land's top of every other map the floor of
+/// `venue`'s islands is ([`roundtown_net::Layout::sunk`]): half a metre on
+/// Bridge Wars' city, whose roofs are sunk inside their rims (since
+/// 2026-12-18); nothing anywhere else. Whoever arrives is put as far
+/// under it as on every other map.
+pub(crate) fn floor_sunk(venue: Venue) -> f32 {
+    match venue {
+        Venue::Arena(map) => map.layout().sunk,
+        _ => 0.0,
+    }
 }
 
 /// Where you stand on arriving on `venue` in `seat`, you or anyone who is a
@@ -282,7 +298,7 @@ pub(crate) fn arrival(venue: Venue, seat: usize) -> Transform {
 /// round the pond as ever ([`arrival`]).
 pub(crate) fn arrival_of_a_person(venue: Venue, seat: usize) -> Transform {
     let (spot, turn) = roundtown_net::arrival_of_a_person(venue, seat);
-    Transform::from_translation(spot.with_y(LAND_TOP)).with_rotation(turn)
+    Transform::from_translation(spot.with_y(LAND_TOP - floor_sunk(venue))).with_rotation(turn)
 }
 
 /// The shape of each island, once its model has loaded, kept by model: every
@@ -1415,10 +1431,12 @@ mod venue_tests {
                     // Mars, lifted as Bridge Race's is (since later on
                     // 2026-12-11).
                     Venue::Arena(ArenaMap::Mars) => (true, true, true, true),
-                    // And the volcano (since later on 2026-12-14), and
-                    // the atoll (since 2026-12-17).
+                    // And the volcano (since later on 2026-12-14), the
+                    // atoll (since 2026-12-17) and the city (since
+                    // 2026-12-18).
                     Venue::Arena(ArenaMap::Volcano) => (true, true, true, true),
                     Venue::Arena(ArenaMap::Atoll) => (true, true, true, true),
+                    Venue::Arena(ArenaMap::City) => (true, true, true, true),
                     Venue::BridgeRace => (true, true, true, true),
                     // In the sea since the evening of 2026-11-18.
                     Venue::LastStand => (false, true, true, false),
@@ -1435,6 +1453,7 @@ mod venue_tests {
         assert_eq!(lift(Venue::Arena(ArenaMap::Mars)), LAND_TOP_OF_THE_ISLANDS);
         assert_eq!(lift(Venue::Arena(ArenaMap::Volcano)), LAND_TOP_OF_THE_ISLANDS);
         assert_eq!(lift(Venue::Arena(ArenaMap::Atoll)), LAND_TOP_OF_THE_ISLANDS);
+        assert_eq!(lift(Venue::Arena(ArenaMap::City)), LAND_TOP_OF_THE_ISLANDS);
     }
 
     #[test]
