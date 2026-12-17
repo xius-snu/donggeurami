@@ -188,16 +188,23 @@ holds for the arena now.
   and two people searching told the vote, voting by `Ask::Vote` and
   seated on the map drawn, through the server's own systems
   (`a_game_found_votes_for_its_map_...`,
-  `two_searching_for_bridge_wars_...`); the screen's four
-  (`vote::tests`); and every test of the game (853), the server (356)
-  and the shared rules (676). Looked at on the desktop, hidden: offline
+  `two_searching_for_bridge_wars_...`); the screen's five
+  (`vote::tests`, one of them that no map's picture is left out of the
+  APK by `assets-left-out.txt`); and every test of the game (877), the
+  server (356) and the shared rules (676), on APK 110's commit with
+  the vote on it. Looked at on the desktop, hidden: offline
   three ways (the first card voted for; nobody voting, the computer's
   seven spread over the cards and Random Map, closing at ten seconds;
   Random Map voted for, the city coming up in the middle), and online
   against a server of it on this PC (the vote opened 1.5 s after "Game
   Found!", the volcano voted for and played on). Each of the three
   designs measured against his pictures, and the words' sizes and
-  heights set from those measures. Not played by two people online.
+  heights set from those measures: his three cards differ among
+  themselves by 3 to 4 of his pixels here and there, and the first,
+  Mars's, is the one followed (mine); in his third design the title
+  stands 4 px lower and the name 3 px higher than in the first two, and
+  they move there as the winner glides (mine). Not played by two people
+  online.
 
 - **On 2026-12-18 every game is on one of four maps, Hajun's fifth,
   the city, with Mars, the volcano and the atoll, and the computer's
