@@ -19,15 +19,18 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-17: `PROTOCOL_VERSION` 41 (since the small hours of
+As of 2026-12-18: `PROTOCOL_VERSION` 41 (since the small hours of
 2026-12-17: Bridge Wars' fourth map, the atoll, below; so **APK 104 and
-older are told to update**), **APK 105** (`versionCode`, built 04:22 on
-2026-12-17 here, not put on a phone from here, `docs/building.md`: APK
-104's and the atoll), and the
-server deployed at 19:23:02 UTC on 2026-12-16 (04:23 on 2026-12-17
-here, nobody connected) with everything in `server/` and `shared/`
-(`docs/online.md`; the binary before kept as `.prev-2026-12-17c-40`,
-the database dumped to `before-41-2026-12-17.dump`); before it at
+older are told to update**), **APK 108** (`versionCode`, built 00:31 on
+2026-12-18 here, `docs/building.md`: APK 107's, each ride down a water
+slide its own, and Mars redder), and the
+server deployed at 13:52:30 UTC on 2026-12-17 (22:52 here, nobody
+connected) with everything in `server/` and `shared/`, the town's grid
+baked again (`docs/online.md`; the binary before kept as
+`.prev-2026-12-17d-41`, the database dumped to
+`before-town-grid-2026-12-17.dump`); before it at 19:23:02 UTC on
+2026-12-16 (04:23 on 2026-12-17 here; `.prev-2026-12-17c-40`,
+`before-41-2026-12-17.dump`), at
 15:34:23 UTC on 2026-12-16 (00:34 on 2026-12-17 here, the Knock Off
 work of 2026-12-10 and of the night of 2026-12-16;
 `.prev-2026-12-17b-40`, `before-ko-spread-2026-12-17.dump`), at
@@ -67,11 +70,27 @@ of 2026-12-10, below (`.prev-2026-12-10-31`,
 `before-ko-bots-2026-12-10.dump`), and at 13:26:02 UTC on 2026-12-10
 (22:26 here) with their calming off (`.prev-2026-12-10b-31`,
 `before-ko-bold-again-2026-12-10.dump`). **All of it
-committed and pushed, up to APK 105**, those players and those of
+committed and pushed, up to APK 108**, those players and those of
 2026-12-16 among it, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
+**Hajun's asks about the slides of the night of 2026-12-17**, APK 106
+on his phone (APK 108, no deploy: nothing of `shared/` or `server/`
+changed; **not seen on a phone**): each ride worked out as it goes and
+no two alike, slowly from a trough's top, lying down and pushing along;
+head or feet first, on the front or the back; the water's push, so that
+the red slide's rise is topped by its dip's speed; limbs of nine kinds,
+a third of the rides absurd; everyone else seeing the ride you have
+(`docs/town.md`). With it **Mars in his redder colours**, his export of
+23:46 that night, four materials and no geometry, committed unasked,
+mine (`docs/bridge-wars-map.md`). **His bug of that evening** (APK 107,
+no deploy): the town's pond one colour, no sea under it
+(`docs/rendering-and-frame-rate.md`). **His ask of that evening** (APK
+106, deployed for the town's grid; ridden on his phone): the slides as
+he changed them, the two taller over rises, the pads in the slides'
+colours, the highest ending in a whirlpool, ridden round its bowl and
+down the hole (`docs/town.md`, `docs/maps-and-collision.md`).
 **Hajun's ask of the small hours of 2026-12-17, a fourth map** (protocol
 41, APK 105, deployed; **nobody has played on it but the computer**):
 Bridge Wars on his `pvptownmap4.glb`, the atoll, a third of the games
@@ -789,7 +808,10 @@ to try again.
   top is dead. A part with no material loads near
   black. Skinned meshes are not land. Where a map has nothing underfoot
   there is sea (`WATER_Y`), but under Bridge Wars' and Bridge Race's,
-  which have the void (`island::bottomless`).
+  which have the void (`island::bottomless`); **and no sea under a
+  pond**, water of a map's own lying wholly over the sea (since
+  2026-12-17, `sky::no_sea_under`: the town's pond, its floor at the
+  sea's height, changed colour as the sea bobbed through it).
 - Export with Apply Modifiers (arrays and mirrors come out as one piece
   otherwise), and Limit to Visible Objects: what is hidden in Blender is
   exported otherwise (the lone tube piece in the town's pond, APK 103;
@@ -1222,18 +1244,31 @@ to try again.
   who rides, `Ask::Ride`, `Tell::Passengers` at the ends; online only),
   and **ride the three water slides in the pond** (since 2026-12-16,
   Hajun's; `src/slide.rs`, `docs/town.md`; the fountain's jet threw you
-  until then, the fountain gone with his second town): walked into from
-  a platform at a chute's mouth (since 2026-12-17, Hajun's; a bubble
-  there until then, `slide::OFFERED`, off), then on your back down it,
-  limbs loose, the camera behind, half as fast again as a body would
-  slide (`slide::FASTER`, since then), shot into the pond, a moment's lie
-  there (`LIES_AFTER`) and yours again; **a trough stood on anywhere
-  sweeps you down it from there** (since then, Hajun's: "the slide tubes
-  shouldnt be able to be climbed", `slide::SWEPT`), so the pads are the
-  only way up; the ride read off the model and the same on every device,
-  the water `fountain.wgsl`'s streaks; everyone in your channel sees you
-  lying in it until you get up (`Ask::Slide`, `Tell::Sliding` at the
-  ends, protocol 40 still). **There
+  until then, the fountain gone with his second town; as he changed
+  them on the evening of 2026-12-17, the two taller going up over rises
+  and the highest ending in a whirlpool, a bowl ridden round and down
+  the hole in its floor, `Slide::whirl`, the camera looking down into
+  it, `crate::look_down`): walked into from a platform at a chute's
+  mouth (since 2026-12-17, Hajun's; a bubble there until then,
+  `slide::OFFERED`, off), then lying down it, the camera behind, shot
+  into the pond, a moment's lie there (`LIES_AFTER`) and yours again;
+  **each ride is worked out as it goes and no two are alike** (since
+  the night of 2026-12-17, Hajun's, for riding again; `Ride::step`,
+  `Thrown`; played back from one worked out as the town loaded until
+  then): slowly from a trough's top, lying down and pushing along
+  (`Start`), head or feet first on the front or the back, never as the
+  ride before, by the slope's pull and the water's push (`PULL`, his
+  "1.5x" of that morning; `PUSH`, his "increase the acceleration of the
+  water power"), the limbs of nine kinds, a third of the rides absurd
+  (`Limbs`); **a trough stood on anywhere sweeps you down it from
+  there** (since 2026-12-17, Hajun's: "the slide tubes shouldnt be able
+  to be climbed", `slide::SWEPT`), so the pads are the only way up; the
+  slides' lines read off the model, the water `fountain.wgsl`'s
+  streaks; everyone in your channel sees the ride you have, lying as
+  you lie, until you get up (`Ask::Slide`, `Tell::Sliding` at the ends;
+  on your front in the slide's number, `ON_THE_FRONT`, your limbs by a
+  number their device comes to too, `Style::seed`: nothing new sent,
+  protocol 41 still). **There
   are 23 cars** (`drive::CARS`, since 2026-11-25): `car1.glb`, the
   `italia` of a pack made 1.25 times as big, and the pack's other 22 in
   `assets/cars/` at that size, each as fast as its rarity (`car.speed`,

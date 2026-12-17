@@ -7,6 +7,57 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 108: each ride down a water slide its own, and Mars redder
+
+2026-12-18, 00:31 here (15:31 UTC on 2026-12-17), an hour and a half
+after APK 107. What is new since APK 107: **each ride down a water slide
+is worked out as it goes, and no two are alike** (`b95e903`;
+`docs/town.md`, at its top; Hajun, with APK 106 on his phone: "make the
+start of the slide animation much slower more animated like how waterpark
+simulator game does it", "going down on ur back
+forward/background/front/back (randomly each time)", "increase the
+acceleration of the water power so u become faster, especially for the
+red slide", "each time ur ride it, it needs some variation so it doesnt
+feel like ur just watching a recording", "ye the limb animation could
+even be a bit like absurd sometimes."): slowly from a trough's top, lying
+down and pushing along; head or feet first, on the front or the back; the
+red slide's rise topped by the speed its dip gave; limbs of nine kinds, a
+third of the rides absurd; and everyone else seeing the ride you have.
+And **Mars in redder colours**, his export of 23:46 on the 17th, four
+materials and no geometry (`ba226fc`; `docs/bridge-wars-map.md`):
+committed unasked, mine, because Gradle packs the tree's `assets/` and an
+APK would otherwise have had a map git did not. **Protocol 41 still**:
+nothing of `shared/` or `server/` changed, the server is the one deployed
+at 13:52:30 UTC on 2026-12-17, and APK 105 to 107 play on with it online,
+drawing someone who rides on their front standing as they go down
+(`docs/town.md`).
+
+- **Built from a clean copy of `2931988`** (`versionCode` 108, on
+  `ba226fc` and `b95e903`, all three pushed first, at 00:20:17), written
+  out through an index of its own, its 933 files checked against the
+  commit by hash; and what of the tree's `assets/` git does not have
+  copied in (180 files: APK 107's 179 and his `pvptownmap5.blend`,
+  loaded by nothing).
+- **Tested in that copy**: the game's 848 unit tests pass in it (APK
+  107's 842 and six more of the slides'), cargo compiling the game from
+  the copy. Type-checked for the iPhone in the tree before the commit
+  (`mobile/ios/check_on_windows.sh`).
+- `versionCode` 108, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 5 m 20 s
+  (`release-android`), stripped to 115,917,456 bytes (23,488 more than
+  APK 107's), `GameActivity_onCreate` in it and all eleven
+  `MainActivity` natives the Java declares; the five grids in it; none
+  of the slides' picture driver's strings (`RT_SLIDE_SHOTS`,
+  `RT_SLIDE_POSE`, its `SCRATCH` lines).
+- Gradle 8 s. **148,530,324 bytes** (23,512 more than APK 107), 1,219
+  entries; the library equal to the stripped one; 327 of the game's
+  files under `assets/` (and Gradle's two `dexopt` profiles), each equal
+  byte for byte to the one on disk; of `assets/` only `pvptownmap2.glb`
+  changed since APK 107 (sha256 55bf7e2c..., the committed one), nothing
+  new or gone; no `.blend`; `assets/`, 667 files, hashed the same before
+  Gradle and after.
+- **Not put on a phone** from here.
+
 ## APK 107: the town's pond one colour
 
 2026-12-17, 23:03 here (14:03 UTC), three quarters of an hour after APK
