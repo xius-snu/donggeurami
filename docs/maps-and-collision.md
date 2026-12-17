@@ -35,6 +35,20 @@ whoever reads a map next:
   `shared/src/town.nav`), the pond's pads and troughs having moved, and
   the server deployed with it.
 
+**The pond's floor went down to the sea's height** in the same export
+(found an hour later, by Hajun's "the pond keeps changing colors back and
+forth between dark blue and light blue"): `outerfountain`'s floor from
+0.10 m to -0.50 m, a deeper pool, which is `WATER_Y` to the centimetre, so
+the sea's sheet, bobbing, showed in the pond half the time. The sea has a
+hole under a pond since (`sky::no_sea_under`;
+`docs/rendering-and-frame-rate.md`, at its top). What else goes by that
+height: a body in the pond stands on its floor as on any, and **wades
+there, at 0.72 of its pace**, as in the sea's shallows (`wading`: feet
+lower than a quarter of a metre over the sea's height), which it did not
+in the shallower pond; it jumps as anywhere, which is the way out over the
+rim. `dry_ground`, which the computer's walkers ask, takes ground at the
+sea's height for sea, and none of them goes into the pond.
+
 ## Hajun's three hidden pieces out of the town's export (2026-12-17)
 
 Hajun: "also in the map, there is a blue piece that should have been

@@ -64,7 +64,9 @@
 
 use std::f32::consts::PI;
 
+use bevy::asset::RenderAssetUsages;
 use bevy::light::{CascadeShadowConfigBuilder, NotShadowCaster};
+use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
 
@@ -575,6 +577,11 @@ const SEA: [f32; 3] = [0.10, 0.40, 0.56];
 const SEA_ALPHA: f32 = 0.70;
 const SEA_BOB_AMP: f32 = 0.035;
 const SEA_BOB_SPEED: f32 = 0.65;
+/// How many squares the sea's sheet is across: as many as Bevy's plane of
+/// 48 subdivisions, which every sea but one with a pond over it is.
+const SEA_SQUARES: usize = 49;
+/// The sea at its highest, in metres up, as its sheet bobs.
+const SEA_TOP: f32 = WATER_Y + SEA_BOB_AMP;
 
 /// What time of day it is, for everything else that changes with it: the
 /// street lamps (`lamps`) and the fountain's water (`fountain`). Changes
@@ -740,7 +747,8 @@ pub(crate) struct DaySystems;
 /// by every platform, like everything else in here; it is drawn in the sorted
 /// transparent phase, which is the one the phone's camera needs
 /// `NoIndirectDrawing` for, and of the world's see-through things it is
-/// drawn first ([`DrawnFirst`]), whatever stands over it after.
+/// drawn first ([`DrawnFirst`]), whatever stands over it after. Under a
+/// pond of its map's own there is none of it ([`no_sea_under`]).
 pub(crate) fn sea(water: &Water) -> impl Bundle {
     (
         Sea,
@@ -750,6 +758,86 @@ pub(crate) fn sea(water: &Water) -> impl Bundle {
         Transform::from_xyz(0.0, WATER_Y, 0.0),
         NotShadowCaster,
     )
+}
+
+/// Where water of a map's own lies, from above, if it is a pond: all of it
+/// over the sea at its highest, so held in a basin of the map's, with a
+/// floor of its own under it.
+pub(crate) fn pond(water: &[[Vec3; 3]]) -> Option<Rect> {
+    let (low, high) = water
+        .iter()
+        .flatten()
+        .fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(low, high), corner| (low.min(*corner), high.max(*corner)));
+    (!water.is_empty() && low.y > SEA_TOP).then(|| Rect::from_corners(low.xz(), high.xz()))
+}
+
+/// Leaves `venue`'s sea out from under the `ponds` of its map (since
+/// 2026-12-17; Hajun, of the town as he exported it that evening: "the pond
+/// keeps changing colors back and forth between dark blue and light blue").
+/// The floor of that pond lies at the sea's own height, to the centimetre,
+/// and the sea's sheet bobs: half the time it lay over the floor, a second
+/// blue under the pond's own water, and half the time under it. A pond has
+/// a floor of its own and no sea in it, whatever the height of its floor,
+/// so the sea's sheet there is one with a hole under each pond
+/// ([`sheet_without`]); what the hole takes besides is under the land
+/// round the pond (a test, for the town).
+pub(crate) fn no_sea_under(commands: &mut Commands, venue: Venue, ponds: Vec<Rect>) {
+    commands.queue(move |world: &mut World| {
+        let mut seas = world.query_filtered::<(Entity, &Venue), With<Sea>>();
+        let seas: Vec<Entity> = seas.iter(world).filter(|&(_, &of)| of == venue).map(|(sea, _)| sea).collect();
+        if seas.is_empty() {
+            return;
+        }
+        let sheet = world.resource_mut::<Assets<Mesh>>().add(sheet_without(&ponds));
+        for sea in seas {
+            world.entity_mut(sea).insert(Mesh3d(sheet.clone()));
+        }
+    });
+}
+
+/// The sea's sheet with nothing of it under `ponds`: as wide as every
+/// sea's and of as many squares, with a line more along each edge of each
+/// pond and the squares inside a pond left out. Each line runs from edge to
+/// edge of the sheet, so that no corner of one square lies along the side
+/// of another, where a hair of what is under the sea would show through.
+fn sheet_without(ponds: &[Rect]) -> Mesh {
+    let half = SEA_SIZE * 0.5;
+    let lines = |edges: Vec<f32>| {
+        let mut lines: Vec<f32> = (0..=SEA_SQUARES).map(|line| -half + SEA_SIZE * line as f32 / SEA_SQUARES as f32).collect();
+        lines.extend(edges.into_iter().filter(|edge| edge.abs() < half));
+        lines.sort_by(f32::total_cmp);
+        lines.dedup_by(|a, b| (*a - *b).abs() < 1e-3);
+        lines
+    };
+    let xs = lines(ponds.iter().flat_map(|pond| [pond.min.x, pond.max.x]).collect());
+    let zs = lines(ponds.iter().flat_map(|pond| [pond.min.y, pond.max.y]).collect());
+    let mut positions = Vec::with_capacity(xs.len() * zs.len());
+    let mut uvs = Vec::with_capacity(xs.len() * zs.len());
+    for &z in &zs {
+        for &x in &xs {
+            positions.push([x, 0.0, z]);
+            uvs.push([(x + half) / SEA_SIZE, (z + half) / SEA_SIZE]);
+        }
+    }
+    let mut indices: Vec<u32> = Vec::new();
+    for row in 0..zs.len() - 1 {
+        for column in 0..xs.len() - 1 {
+            let middle = Vec2::new((xs[column] + xs[column + 1]) * 0.5, (zs[row] + zs[row + 1]) * 0.5);
+            if ponds.iter().any(|pond| pond.contains(middle)) {
+                continue;
+            }
+            // Its four corners, and its two halves, each facing up.
+            let corner = (row * xs.len() + column) as u32;
+            let (across, down) = (corner + 1, corner + xs.len() as u32);
+            indices.extend([corner, down, down + 1, corner, down + 1, across]);
+        }
+    }
+    let up = vec![[0.0, 1.0, 0.0]; positions.len()];
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, up)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .with_inserted_indices(Indices::U32(indices))
 }
 
 fn bob_sea(time: Res<Time>, mut seas: Query<&mut Transform, With<Sea>>) {
@@ -1445,5 +1533,74 @@ mod tests {
         assert_eq!(pinned("-10"), Some(CYCLE_SECS - 10.0));
         assert_eq!(pinned("tea time"), None);
         assert_eq!(pinned("NaN"), None);
+    }
+
+    /// Since 2026-12-17 (Hajun: "the pond keeps changing colors back and
+    /// forth between dark blue and light blue"): in his town of that evening
+    /// the pond's floor lies at the sea's own height, and the sea's sheet,
+    /// bobbing, lay over it half the time. No sea under a pond; and all the
+    /// hole takes besides has land over it, so no sea is missed.
+    #[test]
+    fn there_is_no_sea_under_the_town_s_pond_and_land_over_the_rest_of_the_hole() {
+        use crate::island::{self, Island, glb};
+        use bevy::mesh::VertexAttributeValues;
+
+        let parts = glb::read_venue(Venue::Town);
+        let wet = |part: &glb::Part| part.material.as_deref().is_some_and(|name| island::is_material(name, island::WATER_MATERIAL));
+        let of = |wanted: bool| -> Vec<[Vec3; 3]> {
+            parts.iter().filter(|part| !part.skinned && wet(part) == wanted).flat_map(|part| part.triangles.iter().copied()).collect()
+        };
+        let (land, water) = (Island::new(&of(false)), Island::new(&of(true)));
+        let ponds: Vec<Rect> = parts.iter().filter(|part| wet(part)).filter_map(|part| pond(&part.triangles)).collect();
+        assert_eq!(ponds.len(), 1, "{ponds:?}");
+        let hole = ponds[0];
+        // The pond's own: fifty metres across, about the middle of the town.
+        assert!(hole.contains(Vec2::ZERO) && hole.width() > 40.0 && hole.width() < 60.0 && hole.height() > 40.0, "{hole:?}");
+        // Its floor is not over the sea at its highest, which is why.
+        let floor = land.floor(Vec2::new(3.0, 0.0), 0.4).expect("the pond has a floor");
+        assert!(floor < SEA_TOP, "{floor}");
+
+        let sheet = sheet_without(&ponds);
+        let Some(VertexAttributeValues::Float32x3(positions)) = sheet.attribute(Mesh::ATTRIBUTE_POSITION) else {
+            panic!("the sheet has no corners");
+        };
+        let indices: Vec<usize> = sheet.indices().expect("the sheet has an order").iter().collect();
+        let at = |index: usize| Vec3::from(positions[index]);
+        let mut area = 0.0_f64;
+        for triangle in indices.chunks_exact(3) {
+            let [a, b, c] = [at(triangle[0]), at(triangle[1]), at(triangle[2])];
+            // Facing up, flat, and none of it inside the hole.
+            let facing = (b - a).cross(c - a);
+            assert!(facing.y > 0.0 && facing.x == 0.0 && facing.z == 0.0, "{facing}");
+            assert!(!hole.contains(((a + b + c) / 3.0).xz()), "{a} {b} {c}");
+            area += f64::from(facing.y) * 0.5;
+        }
+        // The whole sea but the hole, with no square twice.
+        let whole = f64::from(SEA_SIZE) * f64::from(SEA_SIZE) - f64::from(hole.width()) * f64::from(hole.height());
+        assert!((area - whole).abs() < whole * 1e-5, "{area} of {whole}");
+        // No sea with no pond is every sea's sheet, whole.
+        let plain = sheet_without(&[]);
+        assert_eq!(plain.indices().map(|indices| indices.len()), Some(SEA_SQUARES * SEA_SQUARES * 6));
+
+        // Every half metre of the hole: under the pond's water, or under land
+        // that stands over the sea.
+        let (mut wet_spots, mut dry_spots) = (0, 0);
+        let mut x = hole.min.x + 0.05;
+        while x < hole.max.x {
+            let mut z = hole.min.y + 0.05;
+            while z < hole.max.y {
+                let spot = Vec2::new(x, z);
+                if water.floor(spot, 50.0).is_some() {
+                    wet_spots += 1;
+                } else {
+                    let over = land.floor(spot, 50.0);
+                    assert!(over.is_some_and(|over| over > SEA_TOP + 0.1), "{spot}: {over:?}");
+                    dry_spots += 1;
+                }
+                z += 0.5;
+            }
+            x += 0.5;
+        }
+        assert!(wet_spots > 5_000 && dry_spots > 1_000, "{wet_spots} {dry_spots}");
     }
 }

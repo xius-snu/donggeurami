@@ -7,6 +7,50 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 106: the town's water slides as Hajun changed them, with their whirlpool
+
+2026-12-17, 22:16 here (13:16 UTC), eighteen hours after APK 105. What is
+new since APK 105: the town's three water slides as Hajun changed them
+that evening, the red and the blue and green going up over rises on their
+way down, the pads in the slides' colours, and the blue and green ending
+in a whirlpool, ridden round its bowl and down the hole into the pond, the
+camera looking down into the bowl (`fd57dce`; `docs/town.md`,
+`docs/maps-and-collision.md`, each at its top; Hajun: "i updated
+roundtownmapv2 the waterslides. make the slides work well (including the
+whirlpool) ... and build apk and push."). **Protocol 41 still**: nothing
+sent is changed, and APK 105 plays on with it online, seeing the slides as
+it has them. The server's deploy for the town's grid, baked again, waited
+for the server to be empty, Hajun being on it with this APK
+(`docs/online.md`).
+
+- **Built from a clean copy of `0065d13`** (`versionCode` 106, on
+  `fd57dce`, both pushed first, at 22:05:52), written out through an
+  index of its own, its 933 files checked against the commit by hash;
+  and what of the tree's `assets/` git does not have copied in (179
+  files).
+- **Tested in that copy**: the game's 841 unit tests pass in it (APK
+  105's 837, three more of the slides' and one of the camera's), cargo
+  compiling the game and `roundtown_net` from the copy; and it
+  type-checks for the iPhone (`mobile/ios/check_on_windows.sh`, run in
+  the tree as committed).
+- `versionCode` 106, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 4 m 22 s
+  (`release-android`), stripped from 214,374,576 bytes to 115,965,456
+  (250,400 more than APK 105's), `GameActivity_onCreate` in it and all
+  eleven `MainActivity` natives the Java declares; `arena.nav`,
+  `mars.nav`, `volcano.nav`, `atoll.nav` and the town's `town.nav` as
+  baked again (28,561 bytes) in it (`RTNAV5`); none of the slides'
+  picture driver's strings (`RT_SLIDE_SHOTS`, its `SCRATCH` lines: the
+  `SCRATCH`es in it are Vulkan's own names, as in APK 103).
+- Gradle 25 s. **148,578,300 bytes** (293,324 more than APK 105), 1,219
+  entries; the library equal to the stripped one; 327 of the game's
+  files under `assets/` (and Gradle's two `dexopt` profiles), each equal
+  byte for byte to the one on disk; `assets/roundtownmapv2.glb` alone
+  changed since APK 105 (his export of 20:33, 3,755,676 bytes), nothing
+  new or gone; no `.blend`; `assets/`, 666 files, hashed the same before
+  Gradle and after.
+- **Not put on a phone** from here.
+
 ## APK 105: Bridge Wars' fourth map, Hajun's atoll
 
 2026-12-17, 04:22 here (19:22 UTC on 2026-12-16), two and a half hours

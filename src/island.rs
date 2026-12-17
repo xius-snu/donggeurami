@@ -577,6 +577,7 @@ fn read_island(
     let model = model(venue);
     let known = islands.of_model(model).is_some();
     let mut corners = Vec::new();
+    let mut ponds = Vec::new();
     for entity in children.iter_descendants(ready.entity) {
         let Ok((part, material, skinned)) = parts.get(entity) else {
             continue;
@@ -585,6 +586,14 @@ fn read_island(
             commands
                 .entity(entity)
                 .insert((MeshMaterial3d(water.material.clone()), NotShadowCaster, sky::DrawnFirst));
+            // A pond, water of the map's own over the sea: no sea under it.
+            let mut sheet = Vec::new();
+            if let Some((mesh, place)) = meshes.get(&part.0).zip(placement.compute_global_transform(entity).ok())
+                && add_mesh(&mut sheet, mesh, &place)
+                && let Some(pond) = sky::pond(&sheet)
+            {
+                ponds.push(pond);
+            }
             continue;
         }
         // (Lava is nothing to stand on, [`LAVA_MATERIAL`]; how it is
@@ -599,6 +608,9 @@ fn read_island(
         if !read {
             warn!("{model}: could not read one of its meshes, so the player will pass through it");
         }
+    }
+    if !ponds.is_empty() {
+        sky::no_sea_under(&mut commands, venue, ponds);
     }
     if known {
         return;

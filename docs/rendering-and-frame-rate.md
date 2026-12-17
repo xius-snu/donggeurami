@@ -7,6 +7,57 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## No sea under a pond: the town's pond no longer changes colour (2026-12-17)
+
+Hajun, with APK 106 on his phone, an hour after his new town went into it:
+"the pond keeps changing colors back and forth between dark blue and light
+blue".
+
+**Why.** In his export of that evening (`docs/maps-and-collision.md`, at
+its top) the pond's floor went down from 0.10 m to **-0.50 m**, a deeper
+pool to come down into, and -0.5 is the sea's own height (`WATER_Y`). Each
+map has a sea of its own, one sheet four kilometres across, under the whole
+island, and the sheet bobs 3.5 cm up and down every ten seconds
+(`SEA_BOB_AMP`, `SEA_BOB_SPEED`). So for five seconds it lay over the
+pond's floor, a second blue under the pond's own water, the dark blue; and
+for five under it, the pond as he made it, the light blue. It was on the
+PC too: two pictures of the same view from the run of 21:55 that evening
+have the pond in the two blues, and nobody looking at them for the rider
+saw it.
+
+**What.** A pond has a floor of its own and no sea in it, whatever the
+height of its floor: **the sea's sheet has a hole under every pond of its
+map** (`sky::no_sea_under`, `sky::sheet_without`). A pond is water of a
+map's own (a part whose material is `water`) lying wholly over the sea at
+its highest (`sky::pond`): `island::read_island` finds them as it reads a
+map, and the sea of that map is given a sheet of its own, as wide as every
+sea's and of as many squares, with a line more along each edge of each
+pond's box and the squares inside it left out (lines from edge to edge, so
+that no corner of one square lies along the side of another). Every other
+map's sea is Bevy's plane as it was, the same mesh: of the maps with a
+sea, only the town's two have water of their own (read off each: the
+pond, and in the first town the fountain's two bowls over it). The hole is
+the box round the pond's water, fifty metres square, and the pond is
+round: what the box takes besides is under the land round the pond, every
+half metre of it (a test).
+
+**Mine**: that it is the sea that gives way (the other ways were his
+floor a hand higher, which is his model, or the whole sea a hand lower in
+every map); the box rather than the pond's own outline.
+
+**Checked.** A test (`sky::tests::there_is_no_sea_under_the_town_s_pond_
+and_land_over_the_rest_of_the_hole`): read off his model, one pond, its
+floor under the sea's highest, the sheet facing up, none of it inside the
+box, its area the whole sea's less the box, and land over the sea at
+every half metre of the box that is not under the pond's water. In the
+desktop build, hidden, offline, by a throwaway driver taken out again:
+thirteen pictures of the pond a second apart, over more than one bob of
+the sea, six from the pond's edge and seven from over it; a patch of open
+water in them is the same colour to a tenth of a level of 255 in all of
+each view, with the sea at its highest and at its lowest. The game's unit
+tests pass in a clean copy of the commit, 842. **Not checked**: on a
+phone from here.
+
 ## The running water's shader made safe for the phone, and the water slides' water drawn by it (2026-12-16)
 
 The water down the town's new water slides (`slide`, `docs/town.md` at the
