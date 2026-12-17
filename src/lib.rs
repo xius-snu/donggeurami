@@ -3624,8 +3624,12 @@ pub(crate) fn bind_limbs(
     commands: &mut Commands,
 ) -> usize {
     let mut bound = 0;
-    let mut below: Vec<(Entity, Quat)> = vec![(owner, Quat::IDENTITY)];
-    while let Some((above, frame)) = below.pop() {
+    // (And where each joint of the limbs is, in the body's space as it
+    // stands, for the water slides, on which they hang loose:
+    // `slide::Joints`.)
+    let mut joints = slide::Joints::default();
+    let mut below: Vec<(Entity, Quat, Transform)> = vec![(owner, Quat::IDENTITY, Transform::IDENTITY)];
+    while let Some((above, frame, place)) = below.pop() {
         let Ok(nodes) = children.get(above) else {
             continue;
         };
@@ -3634,8 +3638,13 @@ pub(crate) fn bind_limbs(
                 continue;
             };
             let frame = frame * transform.rotation;
-            below.push((entity, frame));
-            let Some(kind) = name.and_then(|name| walk_bone_kind(name.as_str())) else {
+            let place = place.mul_transform(*transform);
+            below.push((entity, frame, place));
+            let Some(name) = name else {
+                continue;
+            };
+            joints.note(name.as_str(), entity, place.translation, frame, transform.rotation);
+            let Some(kind) = walk_bone_kind(name.as_str()) else {
                 continue;
             };
             commands.entity(entity).insert(WalkBone {
@@ -3648,6 +3657,7 @@ pub(crate) fn bind_limbs(
             bound += 1;
         }
     }
+    joints.bind(owner, commands);
     bound
 }
 
@@ -4320,8 +4330,9 @@ pub(crate) fn animate_walk(
             }
             continue;
         }
-        // On their back down a water slide, every limb is loose, swung by
-        // the ride, as far as they are into lying (`slide`).
+        // Lying down a water slide, every limb hangs loose from the body
+        // and goes as the ride, the water and its own weight take it, as
+        // far as they are into lying (`slide::limp`).
         if let Some(sliding) = sliding {
             let rotation = bone.turned(slide::limb(bone.kind, bone.stance, sliding));
             if transform.rotation != rotation {

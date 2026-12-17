@@ -7,6 +7,186 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## A ride left to the water: limp limbs, a body the water turns and rocks, a start the stream carries, and a longer float at the end (2026-12-18)
+
+Hajun, with APK 108 on his phone, from about 00:45, one after another:
+"the arm flap animation in the start of the slide is unnecessary and looks
+preanimated. remove that animation, just make it lie down and the water
+should move them naturally, no need for the character to arm flap to try
+to move forward."; "i dont want arm flapping back and forth during the
+slide too, it looks sooo preanimated rather than a real simulation"; "also
+leg flapp back and forth looks like baby whining or sth. not realistic";
+"instead of trying to make the limb simulation manually, try to make the
+physics/watereffect so that the limbs/body rotation/position naturally
+move around more and vary more rather than trying to hardcode it"; "just
+look at how waterpark simulator game does the simulation as reference. the
+limbs are very free moving."; "also in the middle of the pond, there is a
+invisible, immovable collision thing." (`docs/maps-and-collision.md`, at
+its top); "if youre ever curious how to do it, use the laws of physics on
+earth. and for the beginning part of the simulation, the player just gona
+lie down, and the water slowly gona push him naturally without him having
+to like get moving by himself, he just needs to lie down, and water should
+start pushing him right away as soon as he lie down so it doesnt feel like
+hes lying on solid ground but a moving water stream"; and "also make the
+ending slightly longer so the player stays in rig mode(?) lying down
+mode(?) after the landing a bit longer".
+
+**What APK 108 did** (the entry below): a ride was worked out as it went,
+but what made one ride differ from the next was thrown as it began and
+then played: a start of two to four pushes along with the arms, one of
+nine kinds of limbs, each a wave or a kick of its own, where to weave,
+where to roll over, how fast to turn round the bowl. Keyed, and it looked
+it.
+
+**What it is now** (`src/slide.rs`, `src/slide/limp.rs`; nothing of
+`shared/` or `server/` changed, no deploy of its own). **Nothing a rider
+does is posed, and nothing of a ride is thrown ahead but how you lie
+down.** All of APK 108's ride is kept behind one switch, off
+(`slide::KEYED`: `Start`, `Limbs`, `Style::side`, `Thrown::of`,
+`Ride::keyed`), and each ride and each body lying carries which it is, so
+that the tests of both run.
+
+- **The body** (`Ride::left_to_the_water`): each frame it is moved by what
+  moves a body lying in a trough of running water. Along: the slope's
+  pull, the stream carrying whoever goes slower than it (`STREAM`), the
+  water's push at speed (`PUSH`, his of the night before), and drag, more
+  lying across the trough than along it. Across: up the outer wall of a
+  curve and back, pushed about by the water, and off a wall it comes up
+  against. Off the floor where that falls away faster than it falls.
+  Round: brought to lie along the trough by its walls, whichever end is
+  nearer first, going on turning as it turned while the trough turns
+  under it. Over: it lies flat, on its back or its front, is tripped
+  sliding across the floor and where it meets a wall, and rocked. And the
+  water is rough, in gusts and surges of each ride's own (`Ride::blow`),
+  the rougher the faster it goes. All that is thrown as a ride begins is
+  how you lie down (`Thrown::left_to_the_water`): head or feet first, on
+  the front or the back (never as the ride before, as since APK 108),
+  askew as you stood, and how hard its water pushes. By 200 rides of each
+  slide (`rides_by_the_hundred`): turned right round on about one ride in
+  six (14 to 18 in a hundred), rolled over on about one in fourteen (6 to
+  8); a ride of the yellow slide 6.6 to 7.1 s, the red 10.6 to 11.5, the
+  blue with its whirlpool 14.2 to 15.4; into a wall 3 to 9 times a ride;
+  the red slide's rise come to at 21.8 to 23.0 m/s and topped at 9.8 to
+  12.9.
+- **The limbs** (`slide::limp`): each arm and each leg is two points, its
+  middle joint and its end, hung from the shoulder or the hip the model
+  has (`Skeleton`, read as the limbs are bound, `crate::bind_limbs`), a
+  bone's length apart, and moved in the body's own frame, as a rider
+  feels it, by its weight, which is Earth's (`WEIGHS` 9.8; his "use the
+  laws of physics on earth"), by how its body is carried and turned
+  (thrown to the outside of a curve, heavy through a dip, weightless as
+  the body falls, left behind as it turns or rolls), by the water running
+  past it in the film on the floor and holding it up in the pond, by the
+  air, by a joint's friction and a limp limb's little tone; kept out of
+  the floor, the way the floor faces, and out of the trunk and the head,
+  a hip turning as far as a hip does and a knee bending back only.
+  Nothing says what a limb does. Eight points a rider, moved twice a
+  frame or so. How each bone is turned is worked out from its points and
+  carried on from the frame before (`limp::carried`).
+- **The start**: you lie down, over half a second, going at the pace you
+  stepped in at, never still, and the stream carries you from that moment
+  (`STREAM`, `STEPPED_IN`), slowly, a trough's top being all but level,
+  until the drop takes you: two metres down after 1.4 to 2.0 s, four
+  after 1.9 to 3.0. No pushing along. Lying down, the body holds its
+  limbs as it stood and lets go of them over six tenths of a second once
+  it is down (`LETS_GO`, `limp::HOLDS`): let go of from the first, its
+  legs were flung up over it as its hips came down.
+- **The end**: a second and a half lying where you came down
+  (`LIES_AFTER`; 0.6 s in APK 108), and in the pond you come up to float
+  in the water's top meanwhile, limbs afloat (`AFLOAT_UNDER`, `COMES_UP`),
+  where you lay on its floor a metre under.
+- **Everyone else's body** (`their_rides`): tipped and pitched as the
+  floor under it is, eased as your own are, and its limbs limp by the
+  same code, worked out on each device from how that body goes on its
+  screen: as free as yours, and not yours to the point. Nothing new is
+  sent.
+
+**What was found on the way, each by rides played off the game's own code
+frame by frame** (`limbs_by_the_ride`, a test to tune by: how fast each
+bone turns, how often it swings back, how often it is jerked, the most it
+turns in a frame; `RT_LIMBS_DUMP` writes each frame for a film strip). At
+the first, with limbs moved in the world under the game's own pull of 22,
+some bone of a rider was jerked 22 to 31 times a second down the yellow
+slide, 85 to 96 the red and 81 to 88 the blue, and an arm swung back five
+to eight times a second: a shiver. What took it out, in the order found:
+
+- **Earth's weight, in the body's frame.** A limb that fell and swung by
+  the game's 22 swung half as fast again as a limb does. Now it weighs
+  9.8, and of however its body is carried it feels Earth's share of that
+  (`FELT`), the turning taken as slow as the rest (`SLOWED`).
+- **The line evened out.** A ride's line is a mark every quarter of a
+  metre read off the model, and a body at twenty metres a second is a few
+  millimetres off a smooth line here and there: nothing to see, and
+  twenty metres a second squared to a limb. How the body is carried and
+  turned is evened over 0.06 s for the limbs (`TAKEN_OVER`), and the
+  trough's width and its lowest line are steadied from mark to mark
+  (`WIDTH_EVEN`, `steadied`).
+- **Out of a floor the way it faces**, not straight up: a limb thrown
+  sideways against a wall was thrown up it faster than it came, fell back
+  and was thrown again.
+- **A trough's wall is part of its floor** (`limp::across`, `WALL_RISES`):
+  a wall of its own, straight up, gave an arm between the body and the
+  wall a slot a finger wide, and folded a leg in the air over a drop to
+  fit between walls a metre under it.
+- **Put right, not thrown** (`MOST_KICK`): what holds a limb together and
+  out of things moves it and gives it little speed for it.
+- **A body off the floor keeps the way it lies** (`TURNS_ALOFT`,
+  `MOST_PITCHING`, `Slide::lies_at`), and lying down is by how high its
+  middle is over the floor (`Ground::holds_up`): over the blue slide's
+  two corkscrew drops the body was laid as the floor under it lay
+  whatever it was off it by, tipped a radian and back in a quarter of a
+  second.
+- **A bone's twist is carried on** (`limp::carried`): the least turn from
+  its rest spins a bone right round about its own length as it passes
+  straight away from how it rests, which for an arm is up over the head,
+  where arms trail.
+- **A whirlpool's floor is under the body as the body lies**
+  (`Slide::ground`), **and a rider comes onto its line from where they
+  were across the trough** (`EASES_ONTO`, `Ride::under`): they were put
+  on the line in the frame they left the trough, up to a third of a
+  metre sideways, and the wall tipped under them twice as fast as a body
+  is tipped; an arm turned up to a radian and two thirds in that frame.
+- **A body lies on its floor, not in it** (`Ride::lift`): coming down
+  after a drop steeper than the floor, its lower end is on the floor and
+  its middle comes down as it is turned flat.
+
+**As it stands**, eight rides of each slide at sixty frames a second: on
+the slide some bone of a rider is jerked 0.2 to 2.3 times a second on the
+yellow, 2.9 to 7.0 on the red, 3.9 to 6.6 on the blue; upper arms turn at
+1.9 to 3.5 radians a second and legs at 0.7 to 2.4; at the start nothing
+is jerked and arms turn at about one; no frame of the yellow slide's has a
+bone turn half a radian, one of the red's, twelve of the blue's, at the
+landings after its drops, which are impacts. An arm under a body that
+rolls back onto it is still put out from under it in a frame or two (one
+ride of the blue's eight; and in the game on one of its eight, at the
+whirlpool's entry, as the body was rolled onto the bowl's wall).
+
+**Checked.** Unit tests: the game's 872 pass, the slides' 38 and the
+limbs' among them (two more of the slides' to tune by, ignored). **The
+desktop build of 06:07 on 2026-12-18, hidden, scripted**
+(`harness/town-v2`; the driver was never in a commit): the yellow and the
+red slide ridden twice each from the mouth to the pond, feet first and
+head first on the back, and the blue eight times, each of the four ways
+among them, once head first on the front with a picture every tenth of a
+second (the start, its two drops, the whirlpool's entry, its wall and
+the hole looked at). Every ride to its end; down in the pond 0.32 to
+0.37 s after leaving the end and up again 1.81 to 1.87 s after it. The
+fastest any bone turned from one frame to the next, as a rate: 11.5 and
+11.8 radians a second on the yellow slide, 26.7 and 34.7 on the red, 26
+to 52 on the blue, where it was 76 to 118 before the last three of the
+fixes above. In the build of 05:30, whose start and end are this one's:
+lying down 0.4 s, and afloat with the head out of the water 1.2 s after
+coming down. **Two copies against a server on this PC** (the main
+tree's, protocol 42): one rode the blue slide head first on its back and
+the other watched from beside it, and saw it lie down in the trough's
+mouth, its limbs limp all the way down, up on the wall round the bowl,
+down the hole, on the pond's floor, up to float and then standing.
+
+**Mine**: all of how. Of how Waterpark Simulator does it, its shops'
+pages say only that its guests are ragdolls. The second and a half at the
+end (his "slightly longer"); the float; that everyone else's limbs are
+their device's own and not the rider's to the point.
+
 ## Each ride its own: a slow start, four ways to lie, the water's push, and limbs that are sometimes absurd (the night of 2026-12-17)
 
 Hajun, with APK 106 on his phone, from about 22:50, one after another:

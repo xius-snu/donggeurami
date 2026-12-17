@@ -76,6 +76,9 @@ fn map(parts: &[glb::Part]) -> Map {
         parts
             .iter()
             .filter(|part| !part.skinned && wet(part) == water)
+            // (Nor what lies sunk under the sea, as the game leaves it
+            // out: `island::sunk`.)
+            .filter(|part| !crate::island::sunk(crate::island::Venue::Town, &part.triangles))
             .flat_map(|part| part.triangles.iter().copied())
             .collect()
     };

@@ -324,6 +324,11 @@ fn town_ready(
         if called(WATER_MATERIAL) {
             continue;
         }
+        // (A water slide's trough is no house's and is the town's shape's
+        // already, as a sheet of it: `Island::with_sheets`.)
+        if name.is_some_and(|name| crate::slide::trough(&name.0)) {
+            continue;
+        }
         town.push(Part {
             mesh: mesh.0.clone(),
             material: material.map(|material| material.0.clone()),
@@ -903,11 +908,16 @@ fn raise_houses(
     let mut corners: Vec<[Vec3; 3]> = Vec::new();
     for (part_index, part) in town.iter().enumerate() {
         let mut drawn: Vec<[u32; 3]> = Vec::new();
+        // (What lies sunk under the sea is no part of the town's shape:
+        // `island::sunk`.)
+        let sunk = island::sunk(Venue::Town, &plain[part_index]);
         for ((&(tri, at), &went), &covered) in read[part_index].iter().zip(&gone[part_index]).zip(&hidden[part_index]) {
             if went {
                 continue;
             }
-            corners.push(tri);
+            if !sunk {
+                corners.push(tri);
+            }
             if !covered {
                 drawn.push(at);
             }

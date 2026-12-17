@@ -7,6 +7,99 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Unseen walls in the town's pond: what lies sunk under the sea is no part of a map's shape, and a slide's trough is a sheet of it (2026-12-18)
+
+Hajun, with APK 108 on his phone: "also in the middle of the pond, there
+is a invisible, immovable collision thing."
+
+**What it was: two things, with one cause.** The game keeps a body out of
+the inside of things by counting, straight up and straight down from where
+it would stand, the surfaces over it and under it (`Island::buried`): a
+closed thing has as many tops over its inside as it has bottoms under it,
+and anywhere the count does not come out even is taken for the inside of
+something. The town is read as one thing, all its meshes together, so one
+face too many anywhere in a column fills that column from top to bottom.
+
+- **The three pieces of tube he keeps hidden in Blender** (`Circle.008`,
+  `.014`, `.018`: the two entries below) came out in his export of the
+  evening of 2026-12-17 again, eight metres under the pond's floor. The
+  entry below says of them "where nothing sees or reaches them; left
+  there". **That was wrong, and mine.** They are open, faces with no other
+  side, and counted from the pond's floor down they read as the inside of
+  something: a wall nobody could see, a metre wide, across the pond's
+  floor 4.8 m west of its middle (in the game, from (-4.9, 0) to (-3.9,
+  0), and the ground beside it).
+- **The slides' troughs themselves.** Where two lengths of one of his
+  troughs meet, faces lie over each other: at one place the floor's top
+  is there twice, a millimetre and a half apart; at another two lengths
+  share a seam with their faces counted against each other. Under each
+  such place everything down to the pond's floor was the inside of
+  something: **five patches of the pond's floor, 6 to 12 m out from its
+  middle, each a metre or so across to a body**, under troughs 2 to 30 m
+  overhead (in the game, about (8.1, -2.9), (-5.2, -2.3), (-10.4, 1.1),
+  (4.0, 8.8) and (1.1, 11.6)). Whether his exports before that evening's
+  had them too was not looked at.
+
+Counted on the pond's floor every tenth of a metre: 806 spots where a
+body had no room and nothing of the map was within its reach, with all of
+it read as APK 108 read it; 561 with the sunk pieces left out; none now.
+Over all the town's ground within 70 m, every quarter of a metre: 116,
+80, none, every one of them in the pond.
+
+**What it is now** (`src/island.rs`, `src/slide.rs`; nothing of `shared/`
+or `server/` changed):
+
+- **A mesh that lies wholly more than 2 m under the sea's height is no
+  part of its map's shape** (`island::sunk`, `SUNK`), on a map that has a
+  sea; over the void (Bridge Wars' maps, Bridge Race's) nothing is left
+  out, whatever its height, since there ground far down may be meant. It
+  is drawn as it was, which is not at all: it is under the ground. Mine:
+  the rule, and its 2 m, deeper than anything of a map with a sea goes
+  that a body reaches. Read off each model that day: of the seven maps
+  with a sea (the town's two, the lobby's, House Builder's, home, Knock
+  Off's ice, Last Stand's) these three pieces are all that is sunk.
+- **A water slide's trough is a sheet of the map's shape**
+  (`Island::with_sheets`, `slide::trough`: a material called `waterslide`
+  and something after it, but the platforms'): a floor and a wall where
+  its surfaces are, as anything is, and nothing is ever buried inside
+  one. A trough is a shell a hand thick; nobody is inside it. `Islands`
+  keeps a model's sheets beside its triangles (`Islands::sheets`), so
+  that whatever makes the town's shape again makes it with them
+  (`build_on`, with what stands on the plots; `reshape`), and the first
+  town's house-raising (`build::town`) leaves troughs and sunk meshes out
+  of what it reads back. Mine. **A new kind of thin open thing in a map,
+  a net, a sail, a fence of single faces, wants the same**: read as a
+  sheet, or closed in Blender.
+
+**Checked.**
+
+- **Tests**: `nothing_is_buried_inside_a_sheet` (a slab with a second face
+  a millimetre and a half over its top, ten metres up: read as one solid
+  with the ground it fills the ground under it; as a sheet it fills
+  nothing, and is still a floor and in the way where it is);
+  `nothing_unseen_walls_a_body_under_the_town_s_slides` (the town as the
+  game reads it, every quarter of a metre within 30 m of the pond's
+  middle, which is all the slides go over: wherever a body has no room,
+  some of the map is within its reach at its heights);
+  `nothing_under_the_town_s_pond_walls_a_body_wading_across_it` (the sunk
+  pieces: with them read in, the walk across the pond's middle is walled
+  for a metre of it; `RT_SUNK_SHOW=1` prints which meshes are sunk and
+  where the wall was; and nothing is ever sunk over the void).
+- **In the game**: the desktop build, hidden, waded the pond's floor
+  through each of the five patches and through the sunk pieces' wall at
+  two places, 2.5 m in 0.9 s each time, a person's pace: through all
+  seven.
+- **Blend In's grid is as it was**: its six tests pass against `town.nav`
+  as baked on the evening of 2026-12-17 (`blend_in_bake`, whose reader
+  leaves the sunk pieces out too; the pond is water, and no square of the
+  grid is in it), so no bake and no deploy.
+
+**For his next export of the town**: nothing has to change. The three
+hidden pieces are 260 triangles of nothing in every phone's download:
+Visible Objects ticked under Include, or the pieces in the
+`glTF_not_exported` collection his file has, or deleted, takes them out.
+The troughs' doubled faces are his to leave.
+
 ## The town's export of the evening of 2026-12-17: the slides changed, the hidden pieces back under the ground
 
 Hajun's `roundtownmapv2.glb` of 20:33 that evening (`docs/town.md`, at its

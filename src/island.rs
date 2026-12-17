@@ -310,6 +310,11 @@ pub(crate) struct Islands {
     shapes: Vec<(&'static str, Island)>,
     /// Every triangle each model was read from, to build on.
     grounds: Vec<(&'static str, Vec<[Vec3; 3]>)>,
+    /// And those of its sheets, which are no part of the above: shells
+    /// that nothing is buried inside ([`Island::with_sheets`]), the town's
+    /// water slides' troughs. Whatever makes a model's shape again makes
+    /// it with them.
+    sheets: Vec<(&'static str, Vec<[Vec3; 3]>)>,
     /// Islands with something built on them: their model and all of that.
     built: Vec<(Venue, Island)>,
     /// Something laid over an island whose model has not loaded yet
@@ -349,9 +354,13 @@ impl Islands {
             .map(|(_, island)| island)
     }
 
-    fn set(&mut self, model: &'static str, corners: Vec<[Vec3; 3]>) {
+    fn set(&mut self, model: &'static str, corners: Vec<[Vec3; 3]>, sheets: Vec<[Vec3; 3]>) {
         self.shapes.retain(|(read, _)| *read != model);
-        let mut island = Island::new(&corners);
+        let mut island = Island::with_sheets(&[&corners], &[&sheets]);
+        self.sheets.retain(|(read, _)| *read != model);
+        if !sheets.is_empty() {
+            self.sheets.push((model, sheets));
+        }
         if let Some(at) = self.pending_overlay.iter().position(|(venue, _)| self::model(*venue) == model) {
             let parts = self.pending_overlay.swap_remove(at).1;
             let slices: Vec<&[[Vec3; 3]]> = parts.iter().map(Vec::as_slice).collect();
@@ -378,7 +387,9 @@ impl Islands {
         let parts: Vec<&[[Vec3; 3]]> = std::iter::once(ground.as_slice())
             .chain(on_top.iter().map(Vec::as_slice))
             .collect();
-        self.built.push((venue, Island::of_parts(&parts)));
+        let sheets: Vec<&[[Vec3; 3]]> =
+            self.sheets.iter().filter(|(read, _)| *read == model(venue)).map(|(_, sheets)| sheets.as_slice()).collect();
+        self.built.push((venue, Island::with_sheets(&parts, &sheets)));
     }
 
     /// Every island something is built on.
@@ -396,7 +407,9 @@ impl Islands {
         let parts: Vec<&[[Vec3; 3]]> = std::iter::once(corners.as_slice())
             .chain(solids.iter().map(Vec::as_slice))
             .collect();
-        let mut island = Island::of_parts(&parts);
+        let sheets: Vec<&[[Vec3; 3]]> =
+            self.sheets.iter().filter(|(read, _)| *read == model).map(|(_, sheets)| sheets.as_slice()).collect();
+        let mut island = Island::with_sheets(&parts, &sheets);
         // Whatever was laid over it stays laid over it.
         if let Some(at) = self.shapes.iter().position(|(read, _)| *read == model) {
             island.overlay = self.shapes.swap_remove(at).1.overlay;
@@ -593,6 +606,7 @@ fn read_island(
     let model = model(venue);
     let known = islands.of_model(model).is_some();
     let mut corners = Vec::new();
+    let mut sheets = Vec::new();
     let mut ponds = Vec::new();
     for entity in children.iter_descendants(ready.entity) {
         let Ok((part, material, skinned)) = parts.get(entity) else {
@@ -617,12 +631,24 @@ fn read_island(
         if known || skinned || material.is_some_and(|name| is_material(&name.0, LAVA_MATERIAL)) {
             continue;
         }
+        let mut own = Vec::new();
         let read = meshes
             .get(&part.0)
             .zip(placement.compute_global_transform(entity).ok())
-            .is_some_and(|(mesh, place)| add_mesh(&mut corners, mesh, &place));
+            .is_some_and(|(mesh, place)| add_mesh(&mut own, mesh, &place));
         if !read {
             warn!("{model}: could not read one of its meshes, so the player will pass through it");
+        }
+        // (Lying wholly out of reach under the sea, it is no part of the
+        // shape: [`sunk`]. And a water slide's trough is a sheet of it, a
+        // shell nothing is buried inside: [`Island::with_sheets`].)
+        if sunk(venue, &own) {
+            continue;
+        }
+        if material.is_some_and(|name| crate::slide::trough(&name.0)) {
+            sheets.append(&mut own);
+        } else {
+            corners.append(&mut own);
         }
     }
     if !ponds.is_empty() {
@@ -639,7 +665,27 @@ fn read_island(
         .flatten()
         .fold((f32::INFINITY, f32::NEG_INFINITY), |(low, high), corner| (low.min(corner.y), high.max(corner.y)));
     debug!("{model}: read, {} triangles from {low:.2} m to {high:.2} m up", corners.len());
-    islands.set(model, corners);
+    islands.set(model, corners, sheets);
+}
+
+/// How far under the sea's height the whole of a mesh lies to be no part of
+/// its map's shape ([`sunk`]), in metres.
+const SUNK: f32 = 2.0;
+
+/// Whether a mesh of `venue`'s map, whose triangles are `corners`, lies
+/// wholly out of reach under the sea, more than [`SUNK`] under its height,
+/// on a map that has a sea: no part of the map's shape then (Hajun,
+/// 2026-12-18, of the town's pond: "in the middle of the pond, there is a
+/// invisible, immovable collision thing."). Nobody gets down there and
+/// nothing down there is seen, but a body is kept out of the inside of
+/// things by counting the surfaces over and under it ([`Island::buried`]),
+/// and a map is one part: three pieces of the water slides he keeps hidden
+/// in Blender, exported eight metres under the pond's floor with faces of
+/// theirs that have no other side, counted from under the pond as the
+/// inside of something, an unseen wall a metre and a half wide up through
+/// its middle.
+pub(crate) fn sunk(venue: Venue, corners: &[[Vec3; 3]]) -> bool {
+    !bottomless(venue) && !corners.is_empty() && corners.iter().flatten().all(|corner| corner.y < crate::WATER_Y - SUNK)
 }
 
 /// Adds the corners of every triangle of `mesh`, placed in the world. `false`
@@ -723,6 +769,23 @@ impl Island {
     /// The island of `parts`, each one told apart from the rest in asking
     /// whether a body is buried inside something ([`Island::blocked`]).
     pub(crate) fn of_parts(parts: &[&[[Vec3; 3]]]) -> Self {
+        Self::with_sheets(parts, &[])
+    }
+
+    /// The island of `parts`, and of `sheets`: **a sheet is a floor and a
+    /// wall where its surfaces are, as anything is, and nothing is ever
+    /// buried inside one** ([`Island::buried`]). A water slide's trough is
+    /// one ([`Islands::set`]): a shell a hand thick, which nobody is inside,
+    /// and Hajun's have faces lying over each other where their lengths
+    /// meet. Counted as a solid's, one face too many facing up made
+    /// everything under it the inside of something, down to the ground:
+    /// his bug of 2026-12-18, "in the middle of the pond, there is a
+    /// invisible, immovable collision thing", five patches of the pond's
+    /// floor under the slides that nothing stood on and nobody could walk
+    /// into.
+    pub(crate) fn with_sheets(parts: &[&[[Vec3; 3]]], sheets: &[&[[Vec3; 3]]]) -> Self {
+        let solid = parts.len();
+        let parts: Vec<&[[Vec3; 3]]> = parts.iter().chain(sheets).copied().collect();
         let tris: Vec<Tri> = parts
             .iter()
             .zip(0..)
@@ -730,12 +793,15 @@ impl Island {
                 corners.iter().filter_map(move |&[a, b, c]| Tri::new(a, b, c, part))
             })
             .collect();
+        // (A sheet reaches no heights at all: no band is ever inside it.)
         let heights = parts
             .iter()
-            .map(|corners| {
+            .enumerate()
+            .map(|(part, corners)| {
                 corners
                     .iter()
                     .flatten()
+                    .filter(|_| part < solid)
                     .fold((f32::INFINITY, f32::NEG_INFINITY), |(low, high), corner| {
                         (low.min(corner.y), high.max(corner.y))
                     })
@@ -1366,19 +1432,133 @@ mod venue_tests {
     use super::*;
 
     /// `venue`'s map as the game stands it ([`lift`]): its land, every mesh but the bodies',
-    /// the water and the lava, and its water alone.
+    /// the water, the lava and what lies sunk out of reach ([`sunk`]), and its water alone.
     fn map(venue: Venue) -> (Island, Island) {
+        map_with(venue, false)
+    }
+
+    /// [`map`], with what lies sunk out of reach read into the land too, or not.
+    fn map_with(venue: Venue, with_the_sunk: bool) -> (Island, Island) {
         let parts = glb::read_venue(venue);
         let wet = |part: &glb::Part| part.material.as_deref().is_some_and(|name| is_material(name, WATER_MATERIAL));
         let molten = |part: &glb::Part| part.material.as_deref().is_some_and(|name| is_material(name, LAVA_MATERIAL));
-        let of = |wanted: bool| -> Vec<[Vec3; 3]> {
+        let trough = |part: &glb::Part| part.material.as_deref().is_some_and(crate::slide::trough);
+        let of = |wanted: bool, sheet: bool| -> Vec<[Vec3; 3]> {
             parts
                 .iter()
-                .filter(|part| !part.skinned && !molten(part) && wet(part) == wanted)
+                .filter(|part| !part.skinned && !molten(part) && wet(part) == wanted && trough(part) == sheet)
+                .filter(|part| with_the_sunk || !sunk(venue, &part.triangles))
                 .flat_map(|part| part.triangles.iter().copied())
                 .collect()
         };
-        (Island::new(&of(false)), Island::new(&of(true)))
+        (Island::with_sheets(&[&of(false, false)], &[&of(false, true)]), Island::new(&of(true, false)))
+    }
+
+    /// Hajun's bug of 2026-12-18: "in the middle of the pond, there is a invisible, immovable
+    /// collision thing." A body wades the pond's floor through its middle with nothing in its
+    /// way, whatever lies under the ground there; and a mesh is only ever left out of a map's
+    /// shape far under a sea.
+    #[test]
+    fn nothing_under_the_town_s_pond_walls_a_body_wading_across_it() {
+        let across = |land: &Island| -> Vec<Vec2> {
+            (0..=60)
+                .map(|step| Vec2::new(-9.0 + 0.1 * step as f32, 0.0))
+                .filter(|&at| {
+                    let ground = land.floor(at, crate::WATER_Y + 0.3).expect("the pond has a floor");
+                    assert!((ground - crate::WATER_Y).abs() < 0.05, "the pond's floor at {at}: {ground}");
+                    !room_at(land, at, ground)
+                })
+                .collect()
+        };
+        let (land, _) = map(Venue::Town);
+        assert_eq!(across(&land), Vec::<Vec2>::new(), "walled, wading the pond's floor through its middle");
+        // What is left out is under the ground, and only on a map with a sea.
+        let town = glb::read_venue(Venue::Town);
+        for part in town.iter().filter(|part| sunk(Venue::Town, &part.triangles)) {
+            let top = part.triangles.iter().flatten().map(|corner| corner.y).fold(f32::NEG_INFINITY, f32::max);
+            assert!(top < crate::WATER_Y - SUNK, "{}: {top}", part.node);
+        }
+        let floor = [[Vec3::new(0.0, -40.0, 0.0), Vec3::new(1.0, -40.0, 0.0), Vec3::new(0.0, -40.0, 1.0)]];
+        assert!(sunk(Venue::Town, &floor));
+        assert!(!sunk(Venue::Arena(ArenaMap::Mars), &floor) && !sunk(Venue::BridgeRace, &floor), "over the void, nothing is sunk");
+        assert!(!sunk(Venue::Town, &[]));
+        if std::env::var("RT_SUNK_SHOW").is_ok() {
+            let (with, _) = map_with(Venue::Town, true);
+            let names: Vec<&str> = town.iter().filter(|part| sunk(Venue::Town, &part.triangles)).map(|part| part.node.as_str()).collect();
+            eprintln!("sunk: {names:?}; walled with them read in: {:?}", across(&with));
+        }
+    }
+
+    /// Hajun's bug of 2026-12-18 again, the rest of it: wherever on the town's ground a body
+    /// has no room, something of the map is there to be seen in its way. (Five patches of the
+    /// pond's floor had nothing: his slides' troughs have faces lying over each other where
+    /// their lengths meet, and counted as a solid's those made everything under them the
+    /// inside of something: [`Island::with_sheets`].) Looked at every quarter of a metre
+    /// within 30 m of the pond's middle, which is all the slides go over.
+    #[test]
+    fn nothing_unseen_walls_a_body_under_the_town_s_slides() {
+        if !TOWN_V2 {
+            return;
+        }
+        let venue = Venue::Town;
+        let (land, _) = map(venue);
+        let parts: Vec<glb::Part> = glb::read_venue(venue)
+            .into_iter()
+            .filter(|part| !part.skinned && !sunk(venue, &part.triangles))
+            .filter(|part| !part.material.as_deref().is_some_and(|name| is_material(name, WATER_MATERIAL)))
+            .collect();
+        // Every triangle, by the square of a grid its box touches.
+        const SQUARE: f32 = 2.0;
+        let mut near: std::collections::HashMap<(i32, i32), Vec<[Vec3; 3]>> = std::collections::HashMap::new();
+        for corners in parts.iter().flat_map(|part| &part.triangles) {
+            let [a, b, c] = *corners;
+            let (least, most) = (a.min(b).min(c), a.max(b).max(c));
+            for row in (least.z / SQUARE).floor() as i32..=(most.z / SQUARE).floor() as i32 {
+                for column in (least.x / SQUARE).floor() as i32..=(most.x / SQUARE).floor() as i32 {
+                    near.entry((column, row)).or_default().push(*corners);
+                }
+            }
+        }
+        // Whether any of the map is within a body's reach at its heights.
+        let reach = crate::PLAYER_RADIUS + 0.35;
+        let seen = |at: Vec2, ground: f32| {
+            let (low, high) = (ground + crate::LAND_STEP_UP, ground + crate::PLAYER_HEIGHT);
+            let squares = |value: f32| ((value - reach) / SQUARE).floor() as i32..=((value + reach) / SQUARE).floor() as i32;
+            squares(at.y).flat_map(|row| squares(at.x).map(move |column| (column, row))).any(|square| {
+                near.get(&square).is_some_and(|corners| {
+                    corners.iter().any(|&[a, b, c]| {
+                        let (least, most) = (a.min(b).min(c), a.max(b).max(c));
+                        if most.x < at.x - reach || least.x > at.x + reach || most.z < at.y - reach || least.z > at.y + reach {
+                            return false;
+                        }
+                        if most.y < low || least.y > high {
+                            return false;
+                        }
+                        // Looked at every tenth of a metre of it, or so.
+                        let steps = (((b - a).length().max((c - a).length()) / 0.1).ceil() as usize).clamp(1, 400);
+                        (0..=steps).any(|i| {
+                            (0..=steps - i).any(|j| {
+                                let point = a + (b - a) * (i as f32 / steps as f32) + (c - a) * (j as f32 / steps as f32);
+                                point.xz().distance(at) <= reach && point.y >= low && point.y <= high
+                            })
+                        })
+                    })
+                })
+            })
+        };
+        let mut unseen = Vec::new();
+        for row in -120..=120 {
+            for column in -120..=120 {
+                let at = Vec2::new(column as f32, row as f32) * 0.25;
+                let Some(ground) = land.floor(at, 1.0) else {
+                    continue;
+                };
+                if !room_at(&land, at, ground) && !seen(at, ground) {
+                    unseen.push(at);
+                }
+            }
+        }
+        assert!(unseen.is_empty(), "{} spots walled by nothing to be seen: {:?}", unseen.len(), &unseen[..unseen.len().min(12)]);
     }
 
     /// The middle of the box round `triangles`, and its lowest and highest corners.
@@ -1404,7 +1584,7 @@ mod venue_tests {
         assert!(!LOADED.contains(&Venue::BlendIn));
         assert_eq!(scenery(Venue::BlendIn), Venue::Town);
         let mut islands = Islands::default();
-        islands.set(model(Venue::Town), vec![[Vec3::ZERO, Vec3::Z, Vec3::X]]);
+        islands.set(model(Venue::Town), vec![[Vec3::ZERO, Vec3::Z, Vec3::X]], Vec::new());
         assert!(islands.get(Venue::BlendIn).is_some(), "Blend In has the town's shape");
         // Each of the four is drawn on a map loaded as the app opens: the
         // other three each on its own.
@@ -1605,7 +1785,7 @@ impl Islands {
     /// `venue`'s model as loaded, a triangle of it, for tests that ask only
     /// whether it has.
     pub(crate) fn set_for_tests(&mut self, venue: Venue) {
-        self.set(model(venue), vec![[Vec3::ZERO, Vec3::Z, Vec3::X]]);
+        self.set(model(venue), vec![[Vec3::ZERO, Vec3::Z, Vec3::X]], Vec::new());
     }
 }
 
@@ -1934,6 +2114,36 @@ mod sweep_tests {
         // And the vertical questions still see the top and the walls.
         assert_eq!(island.floor(Vec2::ZERO, 3.0), Some(2.0));
         assert!(island.walls(Vec2::new(1.2, 0.0), 0.45, 0.75, 1.6).next().is_some());
+    }
+
+    /// A sheet is a floor and a wall where its surfaces are, and nothing is
+    /// buried inside one: a face too many facing up, ten metres overhead,
+    /// fills nothing under it, as it does counted as a solid's.
+    #[test]
+    fn nothing_is_buried_inside_a_sheet() {
+        let ground: Vec<[Vec3; 3]> = cube().into_iter().map(|tri| tri.map(|corner| corner * Vec3::new(20.0, 0.5, 20.0) - Vec3::Y * 0.5)).collect();
+        // A trough's floor, a slab a hand thick, and a second face lying a
+        // millimetre and a half over its top, as where two lengths of one meet.
+        let slab: Vec<[Vec3; 3]> = cube().into_iter().map(|tri| tri.map(|corner| corner * Vec3::new(1.0, 0.05, 1.0) + Vec3::Y * 10.0)).collect();
+        let over = 10.1 + 0.0016;
+        let lap = [
+            [Vec3::new(-1.0, over, -1.0), Vec3::new(-1.0, over, 1.0), Vec3::new(1.0, over, 1.0)],
+            [Vec3::new(-1.0, over, -1.0), Vec3::new(1.0, over, 1.0), Vec3::new(1.0, over, -1.0)],
+        ];
+        let trough: Vec<[Vec3; 3]> = slab.iter().copied().chain(lap).collect();
+        let whole: Vec<[Vec3; 3]> = ground.iter().copied().chain(trough.iter().copied()).collect();
+        let (at, low, high) = (Vec2::new(0.3, 0.2), 0.5, 1.6);
+        // Read as one solid with the ground, as a map was: the ground under it is filled.
+        assert!(Island::new(&whole).blocked(at, low, high));
+        // A sheet: nothing under it is, nor over it; and it is a floor and in the way where it is.
+        let island = Island::with_sheets(&[&ground], &[&trough]);
+        assert!(!island.blocked(at, low, high));
+        assert!(!island.blocked(at, 11.0, 12.0));
+        assert!(island.blocked(at, 9.5, 10.5));
+        let top = island.floor(at, 11.0).expect("a floor");
+        assert!((top - over).abs() < 1e-3, "{top}");
+        // And what is solid is, sheet or no sheet: inside the ground.
+        assert!(island.blocked(at, -0.3, 0.3));
     }
 
     #[test]
