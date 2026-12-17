@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+00000000000000000000000000000000000000. Later on 2026-12-18 the atoll's card in the map vote says "Beach"
 0000000000000000000000000000000000000. On 2026-12-18 the map of each game is voted for before it, as Overwatch 2 votes: three maps and Random Map, ten seconds, the computer's players voting as the people did, and a tick going round the votes to the one drawn
 000000000000000000000000000000000000. On 2026-12-18 every game is on one of four maps, Hajun's fifth, the city, with Mars, the volcano and the atoll, and the computer's players play it by leanings of its own
 00000000000000000000000000000000000. On 2026-12-17 every game is on one of three maps, Hajun's fourth, the atoll, with Mars and the volcano, and the computer's players play it by leanings of its own
@@ -112,6 +113,21 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **Later on 2026-12-18 the atoll's card in the map vote says
+  "Beach"** (Hajun: "instead of Atoll call it Beach"; "Atoll" was mine,
+  his designs having no card of it). It is `ui.ron`'s word
+  (`words.vote.atoll`), wherever the card is drawn: among the three, as
+  the tick goes round, and gliding to the middle as the winner. Nothing
+  else is renamed (mine): in the code, the test knob and these docs the
+  map is the atoll still (`ArenaMap::Atoll`, `RT_ARENA_MAP=atoll`,
+  `assets/vote/atoll.jpg`), the card being where its name is seen.
+  Nothing sent changed, so no deploy and `PROTOCOL_VERSION` 43 still: an
+  app from before shows "Atoll" until it is updated.
+  **Checked**: every test of the game (877), which read `ui.ron` as the
+  app does, on the commit; APK 112 has the word in its library
+  (`docs/building.md`). Not looked at drawn: the card's name is laid out
+  as it was, from the word.
+
 - **On 2026-12-18 the map of each game is voted for before it, as
   Overwatch 2 votes: three maps and Random Map, ten seconds, the
   computer's players voting as the people did, and a tick going round
@@ -166,7 +182,8 @@ holds for the arena now.
   was came out the same to the byte), with its lava as the game draws it
   (`lava.wgsl`'s crust, cracks and glow), as he asked. The words ("Mars
   Base", "Volcano Island" and "Cityscape" his; "Atoll" mine, his designs
-  having no card of it) and the colours are `ui.ron`'s (`words.vote`,
+  having no card of it, "Beach" since later that day, his word:
+  above) and the colours are `ui.ron`'s (`words.vote`,
   `colours.vote`).
   **Online the server holds it** (`roundtown_net::vote::Poll`, the same
   rules as offline): opened as "Game Found!" has stood its 1.5 s, the

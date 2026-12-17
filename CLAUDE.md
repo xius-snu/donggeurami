@@ -21,8 +21,9 @@ picture's three cards, Blend In's off too.
 
 As of 2026-12-18: `PROTOCOL_VERSION` 43 (since the morning of
 2026-12-18: Bridge Wars' map vote, below; so **APK 110 and older are
-told to update**), **APK 111** (`versionCode`, built 06:47 on
-2026-12-18 here, `docs/building.md`: APK 110's and the map vote), and
+told to update**), **APK 112** (`versionCode`, built 08:32 on
+2026-12-18 here, `docs/building.md`: APK 111's, the atoll's card in
+the map vote called Beach, Hajun's word), and
 the server deployed at 21:49:55 UTC on 2026-12-17 (06:49 on 2026-12-18
 here, nobody on it) with everything in `server/` and `shared/`
 (`docs/online.md`; the binary before kept as `.prev-2026-12-18-42`,
@@ -72,13 +73,14 @@ of 2026-12-10, below (`.prev-2026-12-10-31`,
 `before-ko-bots-2026-12-10.dump`), and at 13:26:02 UTC on 2026-12-10
 (22:26 here) with their calming off (`.prev-2026-12-10b-31`,
 `before-ko-bold-again-2026-12-10.dump`). **All of it
-committed and pushed, up to APK 111**, those players and those of
+committed and pushed, up to APK 112**, those players and those of
 2026-12-16 among it, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
 **Hajun's map vote of the small hours of 2026-12-18** (protocol 43, APK
-111, deployed; **nobody has voted on the VM yet**): before every game of
+111, deployed; the atoll's card "Beach" since APK 112, his word;
+**nobody has voted on the VM yet**): before every game of
 Bridge Wars, as Overwatch 2 votes and as his three designs have it,
 three of the four maps and Random Map, ten seconds, the computer's
 players voting after the people in their shares, a tick going round
@@ -1427,7 +1429,7 @@ and the game is as that file has it. The rules both sides play by are
   random map selection, and making this map specific bot tweaks";
   `RT_ARENA_MAP=town|mars|volcano`): **the volcano** (his
   `pvptownmap3.glb`; `ArenaMap::Volcano`, `Layout::VOLCANO`, the name
-  mine and said nowhere on the screen): the teams' islands 94 m out on
+  mine; "Volcano Island" on the map vote's card, his): the teams' islands 94 m out on
   the axes, an island half way in from each, beside each a smaller
   island with its sapphire and from that a row of three small islands
   curving in; the middle a crater of lava with land round it, cut by
@@ -1452,7 +1454,8 @@ and the game is as that file has it. The rules both sides play by are
   specifically"; `RT_ARENA_MAP=atoll`, or `4`; "make it the available
   map" taken as one of those thrown, mine): **the atoll** (his
   `pvptownmap4.glb`, after his sketch `mapideas/Atoll@1x.png`;
-  `ArenaMap::Atoll`, `Layout::ATOLL`, said nowhere on the screen): the
+  `ArenaMap::Atoll`, `Layout::ATOLL`; "Beach" on the map vote's
+  card, his word of 2026-12-18): the
   teams' islands the volcano's, two sandbars off each (`Layout::bars`,
   `Region::Bar`), a smaller island with its sapphire on each diagonal
   between two teams' sandbars, an island with an amethyst pad in from
@@ -1469,8 +1472,8 @@ and the game is as that file has it. The rules both sides play by are
   pvptownmap5 to the bridgewars map list. make the map specific bot
   strategies."; `RT_ARENA_MAP=city`, or `5`; the even odds mine): **the
   city** (his `pvptownmap5.glb`, after his sketch `mapideas/Canal
-  City@1x.png`; `ArenaMap::City`, `Layout::CITY`, said nowhere on the
-  screen): a grid of roofs five by five, 35 m apart with 15 m of void
+  City@1x.png`; `ArenaMap::City`, `Layout::CITY`; "Cityscape" on the
+  map vote's card, his): a grid of roofs five by five, 35 m apart with 15 m of void
   between, the teams' round towers on the corners where Mars has its
   islands, a roof with a sapphire pad on each axis between two teams,
   two bare roofs beside each tower (`Region::Bar`), a roof with an

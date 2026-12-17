@@ -7,6 +7,43 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 112: the atoll's card in the map vote called Beach
+
+2026-12-18, 08:32 here (23:32 UTC on 2026-12-17), an hour and three
+quarters after APK 111. What is new since APK 111: **the atoll's card
+in Bridge Wars' map vote says "Beach"** (`85a2a09`; Hajun: "instead of
+Atoll call it Beach"; `docs/bridge-wars.md`, at its top), a word of
+`ui.ron`'s. No deploy: nothing of `shared/` or `server/` changed,
+protocol 43 still, and APK 111 plays on, showing "Atoll".
+
+- **Built from a clean copy of `87f4691`** (`versionCode` 112, on
+  `85a2a09`, both pushed at 08:28:29, once the clean copy had been
+  type-checked for the iPhone), written out through an index of its
+  own, its 943 files checked against the commit by hash; and what of
+  the tree's `assets/` git does not have copied in (187 files, none of
+  them packed: Hajun's pictures of four maps and of the map vote among
+  them, kept out of the APK by name for the build alone).
+- **Tested where the commit was made**, a worktree of its own: the
+  game's 877 unit tests pass, among them those that read `ui.ron` as the
+  app does and give every map voted on its name
+  (`ui::tests::the_file_built_in_reads`,
+  `vote::tests::every_map_voted_on_has_its_picture_and_its_name`).
+  Type-checked for the iPhone in the clean copy
+  (`mobile/ios/check_on_windows.sh`, 35 s).
+- `versionCode` 112, read back with `aapt dump badging`; `apksigner
+  verify` passes it. cargo ndk 3 m 27 s (`release-android`), stripped
+  to 116,212,656 bytes (as APK 111's), `GameActivity_onCreate` in it
+  and all eleven `MainActivity` natives the Java declares; the six grids
+  in it; `ui.ron`'s `atoll: "Beach"` in it and `"Atoll"` nowhere; none
+  of the throwaway's strings.
+- Gradle 17 s. **149,453,756 bytes**, 1,224 entries, as APK 111; the
+  library equal to the stripped one; 332 of the game's files under
+  `assets/`, each equal byte for byte to the one on disk, nothing new,
+  changed or gone among them; none of Hajun's own files; no `.blend`;
+  `assets/` hashed the same before Gradle and after. Gradle's daemon
+  stopped after it.
+- **Not put on a phone** from here.
+
 ## APK 111: Bridge Wars' map vote
 
 2026-12-18, 06:47 here (21:47 UTC on 2026-12-17), fifteen minutes after
