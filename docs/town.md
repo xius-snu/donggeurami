@@ -7,6 +7,171 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Each ride its own: a slow start, four ways to lie, the water's push, and limbs that are sometimes absurd (the night of 2026-12-17)
+
+Hajun, with APK 106 on his phone, from about 22:50, one after another:
+"also i think u need to make the start of the slide animation much slower
+more animated like how waterpark simulator game does it. rn when u get on
+the slide it starts right away, which is fine if u jumped in like the
+middle or from the bottom of the slide, but if its near the beginning of
+the slide, it should be animated like even going down on ur back
+forward/background/front/back (randomly each time), but increase the
+acceleration of the water power so u become faster, especially for the red
+slide it needs more momentum near that trough for it to go up that slope
+again in a natural way - rn that red slide trough -> local peak part is a
+bit fakelike cuz it doesnt look like enough speed for it to be able to go
+up like that"; "the goal of the slower animated start is to build
+anticipation, like usually rollercoaster is sooo slow at the top/start cuz
+the anticipation is the fun part too"; "also. is the slide animation like
+premade? so its doing the same sliding down animation each time? or is it
+like real simulation each time?"; "if its too hard to do real simulation i
+understand its ok, but still each time ur ride it, it needs some variation
+so it doesnt feel like ur just watching a recording"; "yeah so the
+limbs/body rotation/etc could be more different each time. the goal is
+reridability, which requires a reason to ride it over and over again"; "ye
+the limb animation could even be a bit like absurd sometimes."; and "also
+are other ppl able to see u riding the slide?".
+
+**What it was** (told him then): each slide's ride was worked out once, as
+the town loaded, and played back, the same to the hundredth of a second
+every time; only the limbs' swing was worked out as you went. And yes,
+everyone in your channel sees you ride.
+
+**What it is now** (`src/slide.rs`; nothing of `shared/` or `server/`
+changed, protocol 41 still, no deploy):
+
+- **Each ride is worked out as it goes** (`Ride::step`, in steps no longer
+  than a ninetieth of a second, so that a long frame is the ride a short
+  one would be). How fast: the slope's pull (`PULL`, 22 m/s², the world's
+  two and a quarter times over, which is that morning's "1.5x"), less a
+  twentieth to the wet plastic and a share of the speed's square to the
+  water and the air (`FRICTION`, `DRAG`), **and the water's push, 4 m/s²
+  down, along the level and up** (`PUSH`; his "increase the acceleration
+  of the water power"), each ride's its own by an eighth either way
+  (`PUSH_VARIES`). Never over 30 m/s (`FASTEST`).
+- **The red slide's rise is topped by the speed its dip gave**: through
+  the dip at 23 m/s, 16.6 half way up, 12.5 over the top, slowing all the
+  way up as anything thrown up a slope does, and off the floor a little
+  over the crest. Until now a rider ran out of speed two thirds of the way
+  up and was carried over at 6 m/s. `CARRIED_UP` (5 m/s on a rise) is kept
+  for whoever is set down on a rise, so that nobody stops there or slides
+  back; no ride from the top comes near it.
+- **A ride from a trough's mouth begins slowly** (`Start`, within `TOP`, 4
+  m, of the mouth; how, mine): you lie down over half a second, drifting at
+  a quarter of a metre a second, wait a moment, then **push yourself along
+  two, three or four times** (35, 45 and 20 rides of a hundred), each push
+  0.42 s and 1.5 to 2 m/s at its middle with a rest of a seventh to a third
+  of a second after it; from the middle of the last push the water has you,
+  its own push coming on over 1.4 s from a fifth of itself, so that the
+  first metres are slow and the drop takes you as the trough steepens. One
+  and a half to three and a third seconds before the water has you, thrown
+  for each ride. The limbs are the start's own that long (`pushing`): feet
+  first the hands sweep back and the heels pull; head first the arms pull
+  from over the head and the legs kick. **Set down on a trough anywhere
+  further along you go at once**, at the speed a ride comes there with
+  (his: "which is fine if u jumped in like the middle or from the bottom").
+- **Head or feet first, on your front or your back** (`POSES`, thrown for
+  each ride, **never as the ride before**, `Before`). Stepping in, your
+  body is turned at once to the way it will lie and your model goes down
+  from how it stood (`Lying::stands`): turning it round as it lay down
+  looked like a pirouette.
+- **Three rides in ten roll over once on the way**, onto the front or the
+  back, somewhere between a fifth and seven tenths of the way down the
+  trough, and one in twelve of those again (`Thrown::rolls`).
+- **Across the trough**: drawn up the outer wall of a curve by the speed
+  you go and back across out of it, as on a spring (`ACROSS_SPRING`), and
+  weaving a little besides, each ride its own (up to 0.2 m either way,
+  over 9 to 17 m).
+- **Off the floor** where it falls away under you faster than you fall
+  (`HOP`, half a metre at the most): over the red slide's crest and the
+  blue's second rise; coming down jolts the limbs (`JOLT`).
+- **Round**: you lie along the trough, turned a little as you cross it;
+  **in the whirlpool's bowl seven rides in ten turn freely**, either way,
+  at 1.2 to 4.2 radians a second, and three lie still
+  (`Thrown::whirls`).
+- **What the limbs do is thrown for each ride** (`Limbs`, nine kinds, each
+  with three numbers of its own, how wide, how high and how quick, and
+  which arm): loose, as they were (26 of a hundred); a pencil, arms by the
+  sides and legs together (10); a starfish (10); both arms over the head,
+  waving (12); one arm waving (10); and **the absurd ones, a third of the
+  rides** (his: "could even be a bit like absurd sometimes"): arms stiff
+  at the sky, a zombie's (8), swimming down it (9), the legs going round as
+  on a bicycle (8), everything thrashing (7). **A pencil goes faster and a
+  starfish slower** (`Limbs::drag`: three quarters and 1.3 of the drag;
+  arms up or thrashing 1.1). The springs that throw the limbs out in a
+  curve and up as the slope changes are as they were, over whatever the
+  kind does.
+- **Out of a trough's end no faster than 18 m/s** (`MOST_SHOT`): a ride
+  ends faster now than the pond is wide for, and at that you come down
+  22.5 and 23.1 m out, a metre and a half short of the pond's rim.
+- How long a ride is: the yellow 6.2 to 7.7 s (5.6 until now), the red 9.7
+  to 12.3 (11.8), the blue 14.1 to 17.1 (16.2); the fastest 22, 26 and 28
+  m/s.
+
+**What everyone else sees.** Where you are and which way you are turned
+come as anyone's do, 15 times a second, so the ride they see is the one
+you have: its slow start, its pace, where you are across the trough, how
+you turn round the bowl. Their device reads the rest off that
+(`their_rides`): tipped to the floor where you are across it, the pushes
+of a start by your pace near the mouth. **Whether you are on your front
+goes in the slide's number**, four more for it (`ON_THE_FRONT`,
+`Ride::told`; told again as you roll over), and **what your limbs do is
+thrown from a number their device comes to as yours does** (`Style::seed`:
+your account's number and the town's clock in eights of seconds), so
+nothing new is sent and the server is as it was. Two things follow, both
+mine: an app from before this, APK 107 or older, knows no slide of that
+number and draws someone on their front standing as they go down; and a
+ride begun within a moment of the clock's eight seconds coming round, one
+in forty or so, has other limbs for the others than for its rider.
+
+**Checked.** The game's 848 unit tests in the tree, eighteen of them the
+slides': each slide's reckoned ride and the red's dip and crest; a ride
+from the mouth slow and one from further down at once; thirty-two thrown
+rides of each slide, every one staying in its trough, coming to its end,
+no further off the floor than half a metre, and never moving as the
+server would not take a body to move; the shot coming down in the pond; the four ways to lie and never the last; no limb of any kind
+into the floor, lying either way, through a start too; a ride's limbs its
+rider's and everyone else's by the same number; the camera swung no
+faster round the bowl than down a trough. It type-checks for the iPhone.
+**In the desktop build, hidden, offline, by a throwaway driver, taken out
+again**: the yellow slide three times, the red twice, the blue twice into
+the whirlpool, each from its platform, the pictures looked at one by one
+and the rider enlarged; the yellow nine times from the side, one for each
+kind of limbs with the four ways to lie in turn; and set down on the red
+slide's rise (swept on at once at 13.4 m/s, up and over) and in the bowl.
+In those: lying down in 0.6 s, two to four surges to 1.2 to 1.7 m/s, let
+go of after 2.5 s or so and then 2 m/s to 20; the red at 22.3 m/s through
+its dip, 18.6 on the steep of the rise and 11.1 over the crest; the blue
+into the bowl at 24.6 m/s, five and a half seconds round it slowing to
+4.6, one rider turning at 2.2 radians a second as it went round; down in
+the pond a third of a second after each end and up 0.6 s later. **Two
+copies against a server on this PC** (hidden; the server as built here on
+the morning of the 17th, protocol 41: the deployed one but for the town's
+grid, baked since): one rode the yellow slide head first on
+its front, and then the blue feet first on its back with a zombie's arms
+into the whirlpool, and the other watched from three metres off: seen
+lying as its rider lay, the limbs' kind and three numbers the same on
+both, round the bowl, down the hole and up in the pond.
+
+**Seen and put right on the way**: head first, the body turned round as
+it lay down; the start's limbs pushing the wrong way; a wobble from side
+to side through the slow start (the spring across the trough, damped
+three times over while a start lasts); the limbs' sway by the slide's
+side and not the body's.
+
+**Not checked**: a phone, an iPhone; by night. As the rider drops through
+the bowl's hole the camera, 7 m out, has the bowl's wall across it for a
+moment, as it had in APK 106: the camera's rule, nothing in the world
+moving it.
+
+**Mine**: every number here; the start by pushes; rolling over; the hop;
+the limbs' kinds, their shares and their drag; `MOST_SHOT`; lying down
+from how you stood; the front in the slide's number and the limbs by the
+clock, and so no deploy and no new protocol number. **Not built, his to
+ask for**: nothing you do on the way changes the ride yet (a lean to take
+a curve higher, a tuck for speed), which would give riding again a reason
+beyond its being different.
+
 ## The slides as Hajun changed them: rises, pads in the slides' colours, and a whirlpool (the evening of 2026-12-17)
 
 Hajun, at about 20:33: "i updated roundtownmapv2 the waterslides. make the
