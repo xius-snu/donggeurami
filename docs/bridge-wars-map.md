@@ -13,6 +13,23 @@
 object was taken out of `pvptownmap.blend`, and every bridge is built by
 walking, "Games" above. What follows describes the bridges as they were.)
 
+**Mars in redder colours** (Hajun's export of 23:46 on 2026-12-17,
+`pvptownmap2.glb`, 1,147,464 bytes, sha256 55bf7e2c...; its `.blend` saved
+at 23:45; nothing said of it, found in the tree as APK 108 was built).
+Four of its materials have other colours and nothing else is changed:
+the ground of the islands, `mars`, from #6b4a3c to #9f4c2f; the middle's,
+`mainmars`, from #a64f4f to #a83e26; the landings', `landing`, from
+#3d3733 to #532f1f; and `marsisland` by a hair. **Its geometry is the
+same to the byte** (the model's whole binary part, 1,069,840 bytes), so
+its `Layout`, the bots' `mars.nav` and the server are as they were:
+nothing baked, nothing deployed, protocol 41 still. **Committed and built
+into APK 108 unasked, mine**: Gradle packs the tree's `assets/` into an
+APK, so it would have gone out in one that git did not have, and the
+iPhone is built from what is pushed. Checked: the game's unit tests, which
+read every map, pass with it (848 in the tree). Not looked at in the game
+from here. (`assets/pvptownmap5.blend`, saved a minute before it and
+nearly its size, is his, loaded by nothing, and left out of git.)
+
 **Hajun's fourth map, the atoll, is thrown with Mars and the volcano**
 (Hajun, 2026-12-17: "add pvptownmap4 as the new bridgewars map. i want
 everything setup and ready just like pvptownmap3, and pvptownmap2. so it
