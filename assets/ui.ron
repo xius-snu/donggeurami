@@ -2020,7 +2020,8 @@
         // result; under the winner's name; the choice under the cards; how
         // many votes, one and more ({count}); and what each map is called
         // on its card (the town's map is on none while it is not thrown;
-        // "Atoll" mine, his designs having the other three).
+        // the atoll's "Beach" his word of later that morning, his designs
+        // having the other three).
         vote: (
             title: "Vote for a map",
             selecting: "Selecting map",
@@ -2032,7 +2033,7 @@
             town: "Town",
             mars: "Mars Base",
             volcano: "Volcano Island",
-            atoll: "Atoll",
+            atoll: "Beach",
             city: "Cityscape",
         ),
         // The coins that fly into your balance top left: what is written
