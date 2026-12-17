@@ -198,8 +198,16 @@ holds for the arena now.
   its bars about half of what those eight gave). **The other three maps
   play as they did**: their grids baked again the same to the byte, the
   catch 0.3 there as ever (`a_body_stood_under_the_island_s_top...`),
-  and the server's eight-game tests of each pass. Not looked at in a
-  game on the desktop yet, nor online.
+  and the server's eight-game tests of each pass. **Looked at on the
+  desktop** since, hidden, in the desktop build of the commit's code with
+  a throwaway that took pictures (`RT_ARENA_WATCH=1`,
+  `RT_ARENA_MAP=city`: a game the computer played alone, seen from
+  똥's seat on the yellow tower at 12, 30, 60, 100 and 150 s): the
+  tower's round roof inside its rim, its anchor, its two stands and its
+  pad, the walls of the city's buildings going down round it to the
+  void, a bridge going out from it, the minimap's five by five with the
+  towers lined in their teams' colours, and by 150 s the tower raided,
+  its people knocked off it and killed, in the chat. Not played online.
 - **On 2026-12-17 every game is on one of three maps, Hajun's fourth,
   the atoll, with Mars and the volcano, and the computer's players play
   it by leanings of its own** (Hajun: "add pvptownmap4 as the new

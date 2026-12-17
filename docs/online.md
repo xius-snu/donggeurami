@@ -7,6 +7,44 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 42 deployed (18:54:05 UTC on 2026-12-17, 03:54 on 2026-12-18 here)
+
+Bridge Wars' fifth map, the city (`ac072e4`; `docs/bridge-wars.md` and
+`docs/bridge-wars-map.md`, each at its top), thrown a quarter of the
+games each with Mars, the volcano and the atoll: an app from before has
+no word for the map, so **protocol 42**, and APK 108 and older are told
+to update (APK 109 the first of 42, `docs/building.md`).
+
+- **Built from a clean copy** of `4a7ca0a` (pushed first, at 03:46:05
+  here), written out through an index of its own, its 936 files checked
+  against the commit by hash; in release `602077bb` by sha256
+  (15,137,632 bytes), the same on the VM; the six grids in it, the
+  city's new. Tested where the commit was made, a worktree of its own:
+  `roundtown_net`'s 666 and the server's 355 pass (the city's
+  whole-games test among them; its bars were then set from what its
+  eight games gave, and it has not been run again).
+- **Before**: one person was on it from 18:45:12 UTC, in the town (its
+  `stats:` lines at 18:45:30 and 18:46:30), so it waited: a watch looked
+  at the journal every 20 s and deployed when nobody had been connected
+  for more than a minute (the `stats:` line 451 s old, the last join
+  529 s; `ship-1218c/deploy_when_empty.sh`, beside this repository);
+  they had gone at 18:47:06. The binary before (`6b778375`, protocol
+  41's last) kept as `roundtown-server.prev-2026-12-18-41`; the database
+  dumped to `/var/backups/roundtown/before-42-2026-12-18.dump` (78,134
+  bytes, twelve tables with data); none of the knobs only tests may use
+  in the env (its names read at 18:55, no value of it).
+- **After**: the usual start-up lines alone, "the tables are in season
+  4, the clock in season 4"; this PC's own account (its `device.id`,
+  copied, checked by sha1) online from the desktop build of the
+  commit's code, with a throwaway in it that does nothing without an
+  env var of its own (unset), hidden, at 18:54:24 UTC, the town's clock
+  the server's to within 11 ms, nothing said of an update; no warning,
+  error or panic in the journal from the restart on (looked at 18:55,
+  nobody else having joined since).
+- **Not done**: a game on the city online; a phone.
+- **To go back**: `roundtown-server.prev-2026-12-18-41` is protocol 41
+  without the city, and would tell APK 109 to update.
+
 ## The server deployed again at protocol 41 (13:52:30 UTC on 2026-12-17, 22:52 here)
 
 The town's grid for Blend In's crowd, baked again for Hajun's export of

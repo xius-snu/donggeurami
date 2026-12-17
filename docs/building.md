@@ -7,6 +7,53 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 109: Bridge Wars' fifth map, the city
+
+2026-12-18, 03:51 here (18:51 UTC on 2026-12-17), three hours and twenty
+minutes after APK 108. What is new since APK 108: **Bridge Wars' fifth
+map, the city** (`ac072e4`; `docs/bridge-wars.md` and
+`docs/bridge-wars-map.md`, each at its top; Hajun: "add the new map,
+pvptownmap5 to the bridgewars map list. make the map specific bot
+strategies. then build apk and push."): his `pvptownmap5.glb`, a grid of
+roofs sunk half a metre inside their rims, thrown a quarter of the games
+each with Mars, the volcano and the atoll, its computer's players playing
+it by leanings of its own. **Protocol 42**: an app from before has no word
+for the map, so APK 108 and older are told to update; the server was
+deployed with it three minutes after, at 18:54:05 UTC (`docs/online.md`).
+The slides' APK the other session was making, begun before the map and
+done after it, is APK 110 (Hajun: "let the other claude session build its
+apk and push if its done before ur map update").
+
+- **Built from a clean copy of `4a7ca0a`** (`versionCode` 109, on
+  `ac072e4`, both pushed first, at 03:46:05), written out through an
+  index of its own, its 936 files checked against the commit by hash;
+  and what of the tree's `assets/` git does not have copied in (187
+  files, none of them packed: APK 108's 180 but `pvptownmap5.blend`, now
+  in git, and Hajun's own pictures of four maps and of the map vote, of
+  that night, and a `.blend1`).
+- **Tested where the commit was made**, a worktree of its own: the
+  game's 849 unit tests pass, `roundtown_net`'s 666 and the server's
+  355 (the city's whole-games test among them, none of its players
+  walking off an edge; its bars were then set from what its eight games
+  gave, and it has not been run again). Type-checked for the iPhone in
+  the clean copy (`mobile/ios/check_on_windows.sh`, 58 s).
+- `versionCode` 109, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 3 m 43 s
+  (`release-android`), stripped to 115,981,584 bytes (64,128 more than
+  APK 108's), `GameActivity_onCreate` in it and all eleven
+  `MainActivity` natives the Java declares; the six grids in it, the
+  city's `city.nav` (24,221 bytes) new among them; none of the strings
+  of the throwaway that took the city's pictures (`zz_look`,
+  `RT_SHOTS`), which was never in a commit.
+- Gradle 18 s. **149,090,680 bytes** (560,356 more than APK 108), 1,220
+  entries; the library equal to the stripped one; 328 of the game's
+  files under `assets/` (and Gradle's two `dexopt` profiles), each equal
+  byte for byte to the one on disk; new since APK 108 `pvptownmap5.glb`
+  alone (sha256 452cbb8d..., the committed one), nothing changed or
+  gone; no `.blend`; `assets/` hashed the same before Gradle and after.
+  Gradle's daemon stopped after it.
+- **Not put on a phone** from here.
+
 ## APK 108: each ride down a water slide its own, and Mars redder
 
 2026-12-18, 00:31 here (15:31 UTC on 2026-12-17), an hour and a half
