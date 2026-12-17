@@ -7,6 +7,47 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 43 deployed (21:49:55 UTC on 2026-12-17, 06:49 on 2026-12-18 here)
+
+Bridge Wars' map vote (`4fe87f8`; `docs/bridge-wars.md`, at its top):
+before every game, three of the four maps and Random Map voted for, the
+server holding the vote (`roundtown_net::vote::Poll`), told by
+`Tell::Ballot` and asked by `Ask::Vote`, and the game set onto the map
+drawn (`Game::set_map`). An app from before cannot show the vote, so
+**protocol 43**, and APK 110 and older are told to update (APK 111 the
+first of 43, `docs/building.md`).
+
+- **Built from a clean copy** of `ebaf565` (pushed at 06:43:47 here),
+  written out through an index of its own, its 943 files checked
+  against the commit by hash; in release `363f170d` by sha256
+  (15,186,080 bytes), the same on the VM. Tested where the commit was
+  made, a worktree of its own, on APK 110's commit with the vote on it:
+  `roundtown_net`'s 676 and the server's 356 pass (among them a game
+  found voting for its map and played on the map drawn, and two people
+  searching told the vote, voting and seated on that map, through the
+  server's own systems); and before that, against a server of it on
+  this PC, a desktop copy voted for the volcano and was played on it.
+- **Before**: nobody had been on it since 18:55:21 UTC (this PC's own
+  check after the deploy before), so it went at once: the watch's first
+  look at the journal found no `stats:` line in the last twenty minutes
+  and no join (`ship-1218d/deploy_when_empty.sh`, beside this
+  repository). The binary before (`602077bb`, protocol 42's) kept as
+  `roundtown-server.prev-2026-12-18-42`; the database dumped to
+  `/var/backups/roundtown/before-43-2026-12-18.dump` (78,138 bytes,
+  twelve tables with data); none of the knobs only tests may use in the
+  env (its names read at 21:43, no value of it).
+- **After**: the usual start-up lines alone, "the tables are in season
+  4, the clock in season 4"; this PC's own account (its `device.id`,
+  copied, checked by sha1) online from the desktop build of `71e4a83`
+  (the vote's code as landed; the two commits after it are its entry's
+  checks and the APK's number), with no throwaway in it, hidden, at
+  21:50:16 UTC, the town's clock the server's to within 15 ms, nothing
+  said of an update; no warning, error or panic in the journal from the
+  restart on (looked at 21:51, nobody else having joined since).
+- **Not done**: a vote with people in it on the VM; a phone.
+- **To go back**: `roundtown-server.prev-2026-12-18-42` is protocol 42
+  without the vote, and would tell APK 111 to update.
+
 ## The server of protocol 42 deployed (18:54:05 UTC on 2026-12-17, 03:54 on 2026-12-18 here)
 
 Bridge Wars' fifth map, the city (`ac072e4`; `docs/bridge-wars.md` and

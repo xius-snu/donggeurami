@@ -19,17 +19,17 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-18: `PROTOCOL_VERSION` 42 (since the small hours of
-2026-12-18: Bridge Wars' fifth map, the city, below; so **APK 108 and
-older are told to update**), **APK 110** (`versionCode`, built 06:32 on
-2026-12-18 here, `docs/building.md`: APK 109's and a ride down a slide
-left to the water), and the
-server deployed at 18:54:05 UTC on 2026-12-17 (03:54 on 2026-12-18
-here, once the one person on it had gone) with everything in `server/`
-and `shared/` (`docs/online.md`; the binary before kept as
-`.prev-2026-12-18-41`, the database dumped to
-`before-42-2026-12-18.dump`); before it at 13:52:30 UTC on 2026-12-17
-(22:52 here, the town's grid baked again; `.prev-2026-12-17d-41`,
+As of 2026-12-18: `PROTOCOL_VERSION` 43 (since the morning of
+2026-12-18: Bridge Wars' map vote, below; so **APK 110 and older are
+told to update**), **APK 111** (`versionCode`, built 06:47 on
+2026-12-18 here, `docs/building.md`: APK 110's and the map vote), and
+the server deployed at 21:49:55 UTC on 2026-12-17 (06:49 on 2026-12-18
+here, nobody on it) with everything in `server/` and `shared/`
+(`docs/online.md`; the binary before kept as `.prev-2026-12-18-42`,
+the database dumped to `before-43-2026-12-18.dump`); before it at
+18:54:05 UTC on 2026-12-17 (03:54 on 2026-12-18 here, the city;
+`.prev-2026-12-18-41`, `before-42-2026-12-18.dump`), at 13:52:30 UTC
+on 2026-12-17 (22:52 here, the town's grid baked again; `.prev-2026-12-17d-41`,
 `before-town-grid-2026-12-17.dump`), at 19:23:02 UTC on
 2026-12-16 (04:23 on 2026-12-17 here; `.prev-2026-12-17c-40`,
 `before-41-2026-12-17.dump`), at
@@ -72,11 +72,18 @@ of 2026-12-10, below (`.prev-2026-12-10-31`,
 `before-ko-bots-2026-12-10.dump`), and at 13:26:02 UTC on 2026-12-10
 (22:26 here) with their calming off (`.prev-2026-12-10b-31`,
 `before-ko-bold-again-2026-12-10.dump`). **All of it
-committed and pushed, up to APK 110**, those players and those of
+committed and pushed, up to APK 111**, those players and those of
 2026-12-16 among it, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
+**Hajun's map vote of the small hours of 2026-12-18** (protocol 43, APK
+111, deployed; **nobody has voted on the VM yet**): before every game of
+Bridge Wars, as Overwatch 2 votes and as his three designs have it,
+three of the four maps and Random Map, ten seconds, the computer's
+players voting after the people in their shares, a tick going round
+the votes to the one drawn, the winner gliding to the middle and then
+its waiting room (`docs/bridge-wars.md`).
 **Hajun's asks about the slides of the small hours of 2026-12-18**, APK
 108 on his phone (APK 110, no deploy: nothing of `shared/` or `server/`
 changed; **not seen on a phone**): nothing a rider does posed, the body
@@ -90,7 +97,7 @@ second and a half afloat where you come down (`docs/town.md`); and
 Bridge Wars on his `pvptownmap5.glb`, the city, a quarter of the games
 each with Mars, the volcano and the atoll, its computer's players
 playing it by leanings of its own (`docs/bridge-wars-map.md`,
-`docs/bridge-wars.md`); his map vote of that night next, begun.
+`docs/bridge-wars.md`).
 **Hajun's asks about the slides of the night of 2026-12-17**, APK 106
 on his phone (APK 108, no deploy: nothing of `shared/` or `server/`
 changed; ridden on his phone): each ride worked out as it goes and
@@ -1374,8 +1381,8 @@ and the game is as that file has it. The rules both sides play by are
   people have left before its end, placed as it stood
   (`Game::given_up_places`, since 2026-11-30); the selector, searching from the
   town (since 2026-11-30); ten seconds after the last person joins the
-  computer takes every seat left at once ("Game Found!"), and a moment
-  later everyone goes into a glass waiting room 200 m over the map
+  computer takes every seat left at once ("Game Found!"), and, the map
+  voted for (below), everyone goes into a glass waiting room 200 m over the map
   together (`arena::bring_in`), the computer's players going about it each
   as who it is (`bots::mingle`); a countdown; 20 minutes, with no clock on the screen until the last ten
   seconds (`show_board`). **Which team anyone is on is drawn nowhere until
@@ -1482,6 +1489,23 @@ and the game is as that file has it. The rules both sides play by are
   later, and they reach the next team by the side door over the bare
   roof beyond a smaller island (`Tactics::CITY`; `docs/bridge-wars.md`,
   `docs/bridge-wars-map.md`). Not seen on a phone.
+- **Since 2026-12-18 the map of every game is voted for** (Hajun's:
+  "very similar to how overwatch 2 does the map vote selection", his
+  `votemapselectiondesign.png` to `3`, untracked; `roundtown_net::vote`,
+  `src/vote.rs`; `docs/bridge-wars.md`): under the black screen, as
+  "Game Found!" has stood its moment, three of the four maps thrown, a
+  card each with his picture of it (`assets/vote/`, the volcano's
+  rendered with its lava), and Random Map, one of those not shown; ten
+  seconds, or less once every person has voted, each vote final; the
+  computer's players after the last person, in the people's shares
+  (`vote::computer_votes`); then a tick going round the votes, slowing,
+  to the one drawn, every vote as likely (`vote::Drawn`, `roulette`),
+  the winner gliding to the middle, and everyone into the waiting room
+  of its map, the game set onto it (`Game::set_map`). The server holds
+  it online (`Ask::Vote`, `Tell::Ballot`), the device offline
+  (`vote::Local`); a map given (`RT_ARENA_MAP`) or a game watched has
+  none (`vote::BEFORE_THE_GAME`, the server's `VOTES`). Not seen on a
+  phone.
 - **Winning**: each island has its team's anchor. With it standing, the dead
   come back in 4 s; with it broken, they are out. Left alone 10 s it mends
   to whole over 5 s (`bridge_wars::Wards`, since later on 2026-11-30). The last team with anyone

@@ -7,6 +7,58 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 111: Bridge Wars' map vote
+
+2026-12-18, 06:47 here (21:47 UTC on 2026-12-17), fifteen minutes after
+APK 110. What is new since APK 110: **the map of each game of Bridge
+Wars is voted for before it, as Overwatch 2 votes** (`4fe87f8`, with
+`71e4a83`, a test that the APK keeps the vote's pictures, and
+`75a03c2`; `docs/bridge-wars.md`, at its top; Hajun: "before each game
+starts, so right before everyone is in the waiting room of that map,
+there should be a map vote selection, very similar to how overwatch 2
+does the map vote selection. design is in
+assets/votemapselectiondesign~3"): three of the four maps and Random
+Map, ten seconds, the computer's players voting after the people in
+their shares, a tick going round the votes to the one drawn, the winner
+gliding to the middle and then the waiting room of its map, as his
+three designs have it. **Protocol 43**: an app from before cannot show
+the vote, so APK 110 and older are told to update; the server was
+deployed with it two minutes after, at 21:49:55 UTC (`docs/online.md`).
+APK 110, the other session's, was built and pushed first (Hajun: "let
+the other claude session build its apk and push if its done before ur
+map update"), and the vote put on top of it.
+
+- **Built from a clean copy of `ebaf565`** (`versionCode` 111, on
+  `75a03c2`, `71e4a83` and `4fe87f8`, all pushed at 06:43:47, once the
+  clean copy had been type-checked for the iPhone), written out through
+  an index of its own, its 943 files checked against the commit by
+  hash; and what of the tree's `assets/` git does not have copied in
+  (187 files, none of them packed: APK 110's, Hajun's pictures of four
+  maps and of the map vote among them, kept out of the APK by name for
+  the build alone).
+- **Tested where the commit was made**, a worktree of its own, on APK
+  110's commit with the vote on it: the game's 877 unit tests pass (872
+  in APK 110: the five more are the vote screen's), `roundtown_net`'s
+  676 (ten of them the vote's rules) and the server's 356. Type-checked
+  for the iPhone in the clean copy (`mobile/ios/check_on_windows.sh`,
+  33 s).
+- `versionCode` 111, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 3 m 25 s
+  (`release-android`), stripped to 116,212,656 bytes (155,104 more than
+  APK 110's), `GameActivity_onCreate` in it and all eleven
+  `MainActivity` natives the Java declares; the six grids in it; none
+  of the strings of the throwaway that voted and took the vote's
+  pictures (`zz_look`, `SCRATCH vote look`, `RT_VOTE_TAP`), which was
+  never in a commit.
+- Gradle 17 s. **149,453,756 bytes** (287,108 more than APK 110), 1,224
+  entries; the library equal to the stripped one; 332 of the game's
+  files under `assets/` (and Gradle's two `dexopt` profiles), each
+  equal byte for byte to the one on disk; new since APK 110 the vote's
+  four pictures (`assets/vote/`, 131,528 bytes), nothing changed or
+  gone; none of Hajun's own files; no `.blend`; `assets/` hashed the
+  same before Gradle and after. Gradle's daemon stopped after it.
+- **Not put on a phone** from here.
+
 ## APK 110: a ride down a water slide left to the water, and the pond's unseen walls gone
 
 2026-12-18, 06:32 here (21:32 UTC on 2026-12-17), two hours and forty
