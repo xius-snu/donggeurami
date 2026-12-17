@@ -1070,6 +1070,8 @@ mod tests {
         assert!((CARDS_X[2] + CARD.x - CARDS_X[0] - CONTENT).abs() < 0.5);
     }
 
+    /// The town's map has no picture while it is not thrown: should it be
+    /// thrown again, this says so before its card is empty.
     #[test]
     fn every_map_voted_on_has_its_picture_and_its_name() {
         for map in ArenaMap::thrown_among() {
@@ -1141,5 +1143,36 @@ mod tests {
         assert!(!shown.holds(now + dt));
         assert!(!shown.stranded(now + dt));
         assert!(shown.stranded(now + STRANDED + 1.0));
+    }
+
+    #[test]
+    fn no_picture_the_vote_may_show_is_left_out_of_the_apk() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let list = std::fs::read_to_string(root.join("mobile/android/app/assets-left-out.txt"))
+            .expect("the APK's list of what it leaves out");
+        let patterns: Vec<&str> = list
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .collect();
+        // As aapt matches them (`build::tests::no_piece_is_left_out_of_the_apk`).
+        let matches = |pattern: &str, name: &str| {
+            let pattern = pattern.trim_start_matches("<dir>").trim_start_matches("<file>");
+            if let Some(end) = pattern.strip_prefix('*') {
+                name.ends_with(end)
+            } else if let Some(start) = pattern.strip_suffix('*') {
+                name.starts_with(start)
+            } else {
+                name == pattern
+            }
+        };
+        for &map in ArenaMap::thrown_among() {
+            let path = picture(map);
+            for name in path.split('/') {
+                if let Some(pattern) = patterns.iter().find(|pattern| matches(pattern, name)) {
+                    panic!("{path} is shown in the vote, but `{pattern}` in assets-left-out.txt leaves it out of the APK");
+                }
+            }
+        }
     }
 }
