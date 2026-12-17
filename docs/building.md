@@ -7,6 +7,60 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 110: a ride down a water slide left to the water, and the pond's unseen walls gone
+
+2026-12-18, 06:32 here (21:32 UTC on 2026-12-17), two hours and forty
+minutes after APK 109. What is new since APK 109: **a ride down a water
+slide is left to the water** (`5e99efd`; `docs/town.md`, at its top;
+Hajun, with APK 108 on his phone: "the arm flap animation in the start of
+the slide is unnecessary and looks preanimated", "i dont want arm
+flapping back and forth during the slide too, it looks sooo preanimated
+rather than a real simulation", "also leg flapp back and forth looks like
+baby whining or sth", "try to make the physics/watereffect so that the
+limbs/body rotation/position naturally move around more and vary more
+rather than trying to hardcode it", "use the laws of physics on earth",
+"water should start pushing him right away as soon as he lie down", "make
+the ending slightly longer"): nothing a rider does is posed; the body
+goes as the slope and the water take it and its limbs hang limp, worked
+out as physics; you lie down and the stream carries you from that moment;
+a second and a half afloat where you come down. And **the unseen walls in
+the town's pond are gone** (the same commit; `docs/maps-and-collision.md`,
+at its top; his "in the middle of the pond, there is a invisible,
+immovable collision thing."). **Protocol 42 still**: nothing of `shared/`
+or `server/` changed, the server is the one deployed at 18:54:05 UTC on
+2026-12-17, and APK 109 plays on with it online, drawing whoever rides
+with the limbs it has, APK 108's.
+
+- **Built from a clean copy of `c0f9728`** (`versionCode` 110, on
+  `5e99efd`, both pushed at 06:28:36, once the game's tests had passed in
+  that copy and while its library was building), written out through an
+  index of its own, its 937 files checked against the commit by hash;
+  and what of the tree's `assets/` git does not have copied in (187
+  files, none of them packed: APK 109's, Hajun's pictures of four maps
+  and of the map vote among them, kept out of the APK by name for the
+  build alone).
+- **Tested in that copy**: the game's 872 unit tests pass (849 in APK
+  109: the 23 more are the slides', the limbs' and the map reader's).
+  `shared/` and `server/` are as the deployed server's commit has them
+  (`a12affc`), and their tests were not run again. Type-checked for the
+  iPhone in the tree as committed (`mobile/ios/check_on_windows.sh`, 30
+  s).
+- `versionCode` 110, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 3 m 32 s
+  (`release-android`), stripped to 116,057,552 bytes (75,968 more than
+  APK 109's), `GameActivity_onCreate` in it and all eleven
+  `MainActivity` natives the Java declares; none of the strings of the
+  throwaway that rode the slides, waded the pond and took the pictures
+  (`RT_SLIDE_`, `SCRATCH pop`, `SCRATCH limbs`, `SCRATCH wade`), which
+  was never in a commit.
+- Gradle 18 s. **149,166,648 bytes** (75,968 more than APK 109, the
+  library's), 1,220 entries; the library equal to the stripped one; 328
+  of the game's files under `assets/` (and Gradle's two `dexopt`
+  profiles), each equal byte for byte to the one on disk; nothing new,
+  changed or gone since APK 109; no `.blend`; `assets/` hashed the same
+  before Gradle and after. Gradle's daemon stopped after it.
+- **Not put on a phone** from here.
+
 ## APK 109: Bridge Wars' fifth map, the city
 
 2026-12-18, 03:51 here (18:51 UTC on 2026-12-17), three hours and twenty

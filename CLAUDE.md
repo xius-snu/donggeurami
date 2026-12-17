@@ -21,8 +21,9 @@ picture's three cards, Blend In's off too.
 
 As of 2026-12-18: `PROTOCOL_VERSION` 42 (since the small hours of
 2026-12-18: Bridge Wars' fifth map, the city, below; so **APK 108 and
-older are told to update**), **APK 109** (`versionCode`, built 03:51 on
-2026-12-18 here, `docs/building.md`: APK 108's and the city), and the
+older are told to update**), **APK 110** (`versionCode`, built 06:32 on
+2026-12-18 here, `docs/building.md`: APK 109's and a ride down a slide
+left to the water), and the
 server deployed at 18:54:05 UTC on 2026-12-17 (03:54 on 2026-12-18
 here, once the one person on it had gone) with everything in `server/`
 and `shared/` (`docs/online.md`; the binary before kept as
@@ -71,11 +72,19 @@ of 2026-12-10, below (`.prev-2026-12-10-31`,
 `before-ko-bots-2026-12-10.dump`), and at 13:26:02 UTC on 2026-12-10
 (22:26 here) with their calming off (`.prev-2026-12-10b-31`,
 `before-ko-bold-again-2026-12-10.dump`). **All of it
-committed and pushed, up to APK 109**, those players and those of
+committed and pushed, up to APK 110**, those players and those of
 2026-12-16 among it, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
+**Hajun's asks about the slides of the small hours of 2026-12-18**, APK
+108 on his phone (APK 110, no deploy: nothing of `shared/` or `server/`
+changed; **not seen on a phone**): nothing a rider does posed, the body
+going as the slope and the water take it and its limbs limp, by Earth's
+physics; lying down, and carried by the stream from that moment; a
+second and a half afloat where you come down (`docs/town.md`); and
+**his bug in the pond**, its unseen walls gone
+(`docs/maps-and-collision.md`).
 **Hajun's ask of the small hours of 2026-12-18, a fifth map** (protocol
 42, APK 109, deployed; **nobody has played on it but the computer**):
 Bridge Wars on his `pvptownmap5.glb`, the city, a quarter of the games
@@ -84,11 +93,12 @@ playing it by leanings of its own (`docs/bridge-wars-map.md`,
 `docs/bridge-wars.md`); his map vote of that night next, begun.
 **Hajun's asks about the slides of the night of 2026-12-17**, APK 106
 on his phone (APK 108, no deploy: nothing of `shared/` or `server/`
-changed; **not seen on a phone**): each ride worked out as it goes and
+changed; ridden on his phone): each ride worked out as it goes and
 no two alike, slowly from a trough's top, lying down and pushing along;
 head or feet first, on the front or the back; the water's push, so that
 the red slide's rise is topped by its dip's speed; limbs of nine kinds,
-a third of the rides absurd; everyone else seeing the ride you have
+a third of the rides absurd (the pushing along and the kinds of limbs
+off since APK 110, above); everyone else seeing the ride you have
 (`docs/town.md`). With it **Mars in his redder colours**, his export of
 23:46 that night, four materials and no geometry, committed unasked,
 mine (`docs/bridge-wars-map.md`). **His bug of that evening** (APK 107,
@@ -806,6 +816,15 @@ to try again.
   top must face up. Faces steeper than 50 degrees are walls; anything
   thinner than 0.25 m can be walked through. A body steps up anything
   under half a metre (`LAND_STEP_UP` 0.495); half a metre takes a jump.
+  **A map is read as one solid, and a face too many anywhere in a column
+  walls that column from top to bottom, unseen** (Hajun's bug of
+  2026-12-18 in the town's pond): so what lies wholly more than 2 m
+  under the sea is no part of a map's shape (`island::sunk`), and a
+  water slide's trough, a shell whose lengths overlap, is a sheet of
+  it, a floor and a wall where it is and never the inside of anything
+  (`Island::with_sheets`, `slide::trough`); a new thin open thing in a
+  map wants the same, or closing in Blender
+  (`docs/maps-and-collision.md`).
 - Water is a part whose material is called `water`; a material named with
   `.001` after it is the same material. **Lava is one called `lava`**
   (since 2026-12-15, Bridge Wars' volcano; `island::LAVA_MATERIAL`):
@@ -1259,24 +1278,35 @@ to try again.
   it, `crate::look_down`): walked into from a platform at a chute's
   mouth (since 2026-12-17, Hajun's; a bubble there until then,
   `slide::OFFERED`, off), then lying down it, the camera behind, shot
-  into the pond, a moment's lie there (`LIES_AFTER`) and yours again;
+  into the pond, a second and a half's lie there, afloat (`LIES_AFTER`;
+  0.6 s until 2026-12-18) and yours again;
   **each ride is worked out as it goes and no two are alike** (since
   the night of 2026-12-17, Hajun's, for riding again; `Ride::step`,
   `Thrown`; played back from one worked out as the town loaded until
-  then): slowly from a trough's top, lying down and pushing along
-  (`Start`), head or feet first on the front or the back, never as the
-  ride before, by the slope's pull and the water's push (`PULL`, his
-  "1.5x" of that morning; `PUSH`, his "increase the acceleration of the
-  water power"), the limbs of nine kinds, a third of the rides absurd
-  (`Limbs`); **a trough stood on anywhere sweeps you down it from
+  then), **and nothing a rider does is posed** (since 2026-12-18,
+  Hajun's: "it looks sooo preanimated rather than a real simulation",
+  "use the laws of physics on earth"; `Ride::left_to_the_water`; the
+  pushing along at the top and the nine kinds of limbs of APK 108 kept
+  behind `slide::KEYED`, off): you lie down, head or feet first on the
+  front or the back, never as the ride before, and the stream carries
+  you from that moment, slowly from a trough's top (`STREAM`); the body
+  goes by the slope's pull and the water's push (`PULL`, his "1.5x" of
+  that morning; `PUSH`, his "increase the acceleration of the water
+  power"), brought round, rocked and now and then rolled over by the
+  trough and its water; **its limbs hang limp** (`src/slide/limp.rs`:
+  each two points hung from the model's own joints, moved by Earth's
+  weight, by how the body is carried and turned, by the water and the
+  floor; **never pose a limb on a slide or key how it moves**, his
+  "rather than trying to hardcode it"); **a trough stood on anywhere
+  sweeps you down it from
   there** (since 2026-12-17, Hajun's: "the slide tubes shouldnt be able
   to be climbed", `slide::SWEPT`), so the pads are the only way up; the
   slides' lines read off the model, the water `fountain.wgsl`'s
   streaks; everyone in your channel sees the ride you have, lying as
   you lie, until you get up (`Ask::Slide`, `Tell::Sliding` at the ends;
-  on your front in the slide's number, `ON_THE_FRONT`, your limbs by a
-  number their device comes to too, `Style::seed`: nothing new sent,
-  protocol 41 still). **There
+  on your front in the slide's number, `ON_THE_FRONT`; your limbs on
+  their screen limp by the same code, their device's own and not yours
+  to the point: nothing new sent). **There
   are 23 cars** (`drive::CARS`, since 2026-11-25): `car1.glb`, the
   `italia` of a pack made 1.25 times as big, and the pack's other 22 in
   `assets/cars/` at that size, each as fast as its rarity (`car.speed`,
