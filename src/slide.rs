@@ -9,10 +9,24 @@
 //! in its pond where the fountain stood: each an open trough, a material
 //! called `waterslide` and something after it in Blender, from a platform of
 //! its own (`waterslideplatform`, a disc 8 m across) 11, 21 and 31 m up,
-//! round and down into the pond, with small pads of the platforms' material
-//! to jump up from one to the next (the highest's trough sunk a metre, its
-//! walls' tops level with its platform). Nothing of where they go is kept by
-//! hand. As the town spawns, each trough is followed down from its
+//! round and down into the pond, with small pads to jump up from one to the
+//! next (the highest's trough sunk a metre, its walls' tops level with its
+//! platform). **As he changed them on the evening of 2026-12-17** ("i
+//! updated roundtownmapv2 the waterslides. make the slides work well
+//! (including the whirlpool), to the same quality (better) as before"): the
+//! pads are of the troughs' own materials, the slides' colours, and are
+//! told from a trough by their size ([`Piece`]); the
+//! two taller troughs go up over rises on their way down, the middle one
+//! seven and a half metres at once, up which the water carries a rider
+//! ([`CARRIED_UP`]); and the highest ends in a **whirlpool**, a bowl eleven
+//! metres across with a hole in the middle of its floor ([`Bowl`]): out of
+//! the trough's end a rider goes on to the bowl's wall and round the bowl
+//! two and a half times, up the wall at first and then in across the floor,
+//! slowing all the way, and down the hole, to fall out of it into the pond
+//! ([`Slide::whirl`]); the bowl has water of its own, its streaks winding in
+//! to the hole, and a column of it falls out of the hole to the pond
+//! ([`pool`]); and standing in the bowl you are swept round it as a trough
+//! sweeps you down. Nothing of where they go is kept by hand. As the town spawns, each trough is followed down from its
 //! platform's rim, a quarter of a metre at a time, along the middle between
 //! its two walls, to where it ends ([`trace`]); and the ride down it is
 //! worked out once, the same on every device ([`Slide`]): how fast a rider
@@ -89,8 +103,22 @@ const WATER: bool = true;
 const CHUTE: &str = "waterslide";
 const PLATFORM: &str = "waterslideplatform";
 /// A platform to set off from is wider than this, in metres: Hajun's pads to
-/// jump up by, of the same material, are a metre across.
+/// jump up by, of the same material until his export of the evening of
+/// 2026-12-17, are a metre across.
 const PLATFORM_WIDE: f32 = 3.0;
+/// Since that export the pads are of the troughs' own materials, the
+/// slides' colours: a pad is a part of the slides narrower than this across
+/// the ground, in metres (they are a metre across; a trough is twenty and
+/// more).
+const PAD_WIDE: f32 = 2.0;
+/// A whirlpool's bowl (his, of the same export: the highest slide ends in
+/// one): a part of the slides with a wide level floor, more than this many
+/// square metres of it facing straight up ([`LEVEL`]; the bowl's two
+/// materials have 38 each, no trough more than 5), and parts whose floors'
+/// middles are within [`SAME_BOWL`] of each other are one bowl.
+const BOWL_FLOOR: f32 = 15.0;
+const LEVEL: f32 = 0.995;
+const SAME_BOWL: f32 = 2.0;
 
 // ------------------------------------------------------- following a trough
 
@@ -109,11 +137,22 @@ const BELOW: f32 = 1.0;
 const WALL: f32 = 0.3;
 /// Where Hajun's pieces of a trough overlap, one's floor lies a little over
 /// the other's, which is hidden under it: what is seen is the highest floor
-/// within this of the lowest, in metres (never up to a wall's top).
-const SEEN_OVER: f32 = 0.3;
+/// within this of the lowest, in metres (never up to a wall's top). (0.3
+/// until his export of 2026-12-17, whose highest slide drops at sixty
+/// degrees, where two floors a hand apart are 0.32 m one over the other.)
+const SEEN_OVER: f32 = 0.45;
 /// The end: the floor rising more than this at a step, or a wall missing
-/// this many steps together.
-const MOST_RISE: f32 = 0.25;
+/// this many steps together. (A quarter of a metre until Hajun's export of
+/// 2026-12-17, whose two taller slides go up over rises on the way down,
+/// as steeply as they go along, and where the lower of two overlapping
+/// floors ends on one the step up is that and the gap between them.)
+const MOST_RISE: f32 = 0.6;
+/// A trough's end is closed round, and the floor up the inside of that is
+/// no part of the ride: what rises to the end from the lowest point of its
+/// last few steps, by more than this, is left off it; and so are its last
+/// points with a wall missing, where its middle is not known.
+const END_STEPS: usize = 12;
+const END_RISE: f32 = 0.1;
 const OPEN: u32 = 3;
 /// How many points either side a point of the trough's middle, a curve's
 /// sharpness, how far across a rider is and how they are tipped are each
@@ -136,6 +175,13 @@ const DRAG: f32 = 0.006;
 const PUSH_OFF: f32 = 2.5;
 const SLOWEST: f32 = 1.5;
 const FASTEST: f32 = 16.0;
+/// Up a rise the water carries a rider no slower than this, in metres a
+/// second (mine; since Hajun's export of 2026-12-17, whose middle slide
+/// goes up seven and a half metres on its way down, more than the speed a
+/// rider comes to it with would take them: they would crawl over its top),
+/// where the trough goes up by more than [`A_RISE`] a step.
+const CARRIED_UP: f32 = 4.0;
+const A_RISE: f32 = 0.02;
 /// How many times as fast as that the water carries a rider, at every
 /// point of the ride and out of its end (Hajun, 2026-12-17: "make the water
 /// slide 1.5x stronger(?) so its faster"): each ride takes two thirds of
@@ -149,8 +195,38 @@ const MOST_BANK: f32 = 1.0;
 const OFF_THE_WALL: f32 = 0.2;
 /// How far a rider is tipped to lie on the floor at most, in radians.
 const MOST_ROLL: f32 = 1.1;
+/// The whirlpool (since 2026-12-17, Hajun's bowl; how it is ridden mine, as
+/// a water park's bowl is): out of the trough's end a rider goes straight
+/// on across the bowl to its wall and round the bowl this many times, first
+/// up its wall, this far out over the floor's edge, in metres, and then in
+/// across its floor to the hole in its middle, keeping out the longer the
+/// higher [`WHIRL_KEEPS_OUT`] is; eased onto that line from the way the
+/// trough left them over this many metres; slowing all the way, as water slows anything, to this speed at
+/// the hole, in metres a second; down which they go, sinking this far into
+/// it as they come to its middle and then straight down this many steps
+/// more, and are let go of, to fall into the pond under it.
+const WHIRL_TURNS: f32 = 2.5;
+const WHIRL_UP_THE_WALL: f32 = 0.3;
+const WHIRL_KEEPS_OUT: f32 = 1.5;
+const WHIRL_EASES_IN: f32 = 5.0;
+const WHIRL_ENDS_AT: f32 = 4.5;
+const DRAIN_SINKS: f32 = 0.5;
+const DRAIN_STEPS: usize = 4;
+/// How steeply a rider is tipped going down the hole, at most, in radians.
+const MOST_DIVE: f32 = 1.35;
 /// How far either side of a rider the floor is looked at, to tip them.
 const ROLL_SPAN: f32 = 0.15;
+/// Round a whirlpool's bowl the camera looks down on you at least this
+/// steeply, in radians (mine: riding behind you as it does down a trough,
+/// at the tilt the game opens with, the bowl's wall is between it and you
+/// all the way round, and you are not seen at all): from this long before
+/// you come into the bowl, in seconds, until you begin to sink into the
+/// hole, when it comes back to the tilt it had. And from this near the
+/// hole's edge, in metres, the way it looks is held: round the hole a rider
+/// turns faster than a camera should be swung.
+pub(crate) const LOOKED_DOWN_ON: f32 = 1.1;
+const LOOKS_AHEAD: f32 = 0.5;
+const HELD_BY_THE_HOLE: f32 = 0.5;
 
 // ------------------------------------------------------------- the pose
 
@@ -245,6 +321,23 @@ const WATER_LANES: f32 = 4.0;
 const WATER_ROWS_EVERY: usize = 2;
 const WATER_FADES_IN: f32 = 1.0;
 const WATER_FADES_OUT: f32 = 1.5;
+/// The whirlpool's water (mine): one sheet over the bowl's floor, short of
+/// its hole's and its floor's edges by [`WATER_SHORT`], this many streaks
+/// side by side from its edge in, each winding in this many streaks' width
+/// a turn, so that they spiral in to the hole the way a rider goes; so
+/// many corners round and rings out; and falling out of the hole to the
+/// pond, a column this much narrower than the hole, in metres, of this many
+/// streaks round, fading to this share as it comes down to the water,
+/// which lies this high.
+const BOWL_ARMS: usize = 12;
+const ARM_SWEEPS: f32 = 0.6;
+const ARM_ACROSS: usize = 4;
+const BOWL_RINGS: usize = 16;
+const BOWL_ROUND: usize = 48;
+const DRAIN_NARROWER: f32 = 0.1;
+const DRAIN_LANES: f32 = 6.0;
+const DRAIN_FADES_TO: f32 = 0.25;
+const POND: f32 = 0.5;
 
 /// The floors of the troughs: their triangles that face up, by the square
 /// metre each lies over, for how high each is at a point.
@@ -327,6 +420,118 @@ impl Platform {
             top: all().map(|corner| corner.y).fold(f32::NEG_INFINITY, f32::max),
             radius: all().map(|corner| corner.xz().distance(middle)).fold(0.0, f32::max),
         })
+    }
+}
+
+/// What a part of the slides is: a trough to ride down, something to stand
+/// on (a platform or a pad), or a whirlpool's bowl.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Piece {
+    Trough,
+    Stand,
+    Bowl,
+}
+
+impl Piece {
+    /// What the part of this `material` whose triangles are `corners` is,
+    /// if it is a part of the slides at all: by its material a platform or
+    /// a pad of before 2026-12-17, and by its shape a pad since
+    /// ([`PAD_WIDE`]), a bowl ([`BOWL_FLOOR`]) or a trough.
+    fn of(material: &str, corners: &[[Vec3; 3]]) -> Option<Self> {
+        if !material.starts_with(CHUTE) {
+            return None;
+        }
+        if island::is_material(material, PLATFORM) {
+            return Some(Self::Stand);
+        }
+        let all = || corners.iter().flatten();
+        let low = all().fold(Vec2::INFINITY, |low, corner| low.min(corner.xz()));
+        let high = all().fold(Vec2::NEG_INFINITY, |high, corner| high.max(corner.xz()));
+        if !((high - low).max_element() >= PAD_WIDE) {
+            return Some(Self::Stand);
+        }
+        let level: f32 = level(corners).map(|[a, b, c]| (b - a).cross(c - a).length() * 0.5).sum();
+        Some(if level > BOWL_FLOOR { Self::Bowl } else { Self::Trough })
+    }
+}
+
+/// Those of `corners` that face straight up ([`LEVEL`]).
+fn level(corners: &[[Vec3; 3]]) -> impl Iterator<Item = [Vec3; 3]> + '_ {
+    corners.iter().copied().filter(|&[a, b, c]| (b - a).cross(c - a).normalize_or_zero().y > LEVEL)
+}
+
+/// The triangles of every part of `parts` that is a `piece` of the slides.
+fn pieces<'a>(parts: impl Iterator<Item = (&'a str, &'a [[Vec3; 3]])>, piece: Piece) -> Vec<[Vec3; 3]> {
+    parts
+        .filter(|&(material, corners)| Piece::of(material, corners) == Some(piece))
+        .flat_map(|(_, corners)| corners.iter().copied())
+        .collect()
+}
+
+/// A whirlpool's bowl, which a trough ends in: the middle of its floor,
+/// across the ground; how far out from it the hole in its floor reaches,
+/// and its floor; and how high the floor is at each, in metres.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Bowl {
+    middle: Vec2,
+    inner: f32,
+    outer: f32,
+    low: f32,
+    high: f32,
+}
+
+impl Bowl {
+    /// The bowl the triangles `corners` are, by its level floor.
+    fn of(corners: &[[Vec3; 3]]) -> Option<Self> {
+        let floor: Vec<Vec3> = level(corners).flatten().collect();
+        let low = floor.iter().fold(Vec2::INFINITY, |low, corner| low.min(corner.xz()));
+        let high = floor.iter().fold(Vec2::NEG_INFINITY, |high, corner| high.max(corner.xz()));
+        let middle = (low + high) * 0.5;
+        if !middle.is_finite() {
+            return None;
+        }
+        let out = |corner: &Vec3| corner.xz().distance(middle);
+        let inner = floor.iter().map(out).fold(f32::INFINITY, f32::min);
+        let outer = floor.iter().map(out).fold(0.0, f32::max);
+        // How high its floor is at its hole and at its edge.
+        let at = |radius: f32| {
+            let near = floor.iter().filter(|corner| (out(corner) - radius).abs() < 0.05).map(|corner| corner.y);
+            near.clone().sum::<f32>() / near.count().max(1) as f32
+        };
+        (outer > inner + 1.0).then(|| Self {
+            middle,
+            inner,
+            outer,
+            low: at(inner),
+            high: at(outer),
+        })
+    }
+
+    /// The bowls of the parts of a town, each with its floors.
+    fn read<'a>(parts: impl Iterator<Item = (&'a str, &'a [[Vec3; 3]])>) -> Vec<(Self, Floors)> {
+        let mut found: Vec<(Vec2, Vec<[Vec3; 3]>)> = Vec::new();
+        for (_, corners) in parts.filter(|&(material, corners)| Piece::of(material, corners) == Some(Piece::Bowl)) {
+            let floor = || level(corners).flatten();
+            let middle = (floor().fold(Vec2::INFINITY, |low, corner| low.min(corner.xz())) + floor().fold(Vec2::NEG_INFINITY, |high, corner| high.max(corner.xz()))) * 0.5;
+            match found.iter_mut().find(|(at, _)| at.distance(middle) < SAME_BOWL) {
+                Some((_, all)) => all.extend_from_slice(corners),
+                None => found.push((middle, corners.to_vec())),
+            }
+        }
+        found.into_iter().filter_map(|(_, corners)| Some((Self::of(&corners)?, Floors::of(&corners)))).collect()
+    }
+
+    /// How high its floor is `radius` out from its middle, from its hole's
+    /// edge to its own.
+    fn floor(&self, radius: f32) -> f32 {
+        let share = ((radius - self.inner) / (self.outer - self.inner)).clamp(0.0, 1.0);
+        self.low + (self.high - self.low) * share
+    }
+
+    /// Whether a ride that ends at `end` ends in it: over its floor or by
+    /// its wall, no lower than its floor.
+    fn takes(&self, end: Vec3) -> bool {
+        end.xz().distance(self.middle) < self.outer + 1.5 && (self.low - 0.5..self.low + 3.0).contains(&end.y)
     }
 }
 
@@ -434,6 +639,17 @@ fn trace(floors: &Floors, chutes: &[[Vec3; 3]], platform: &Platform) -> Vec<Trac
             half: (right_wall - left) * 0.5,
         });
     }
+    // Its last points with a wall missing, and what goes up the inside of
+    // its closed end: left off.
+    let loose = (opened.min(OPEN - 1) as usize).min(traced.len());
+    traced.truncate(traced.len() - loose);
+    let tail = traced.len().saturating_sub(END_STEPS);
+    let lowest = (tail..traced.len()).min_by(|&a, &b| traced[a].middle.y.total_cmp(&traced[b].middle.y));
+    if let (Some(lowest), Some(end)) = (lowest, traced.last()) {
+        if end.middle.y - traced[lowest].middle.y > END_RISE {
+            traced.truncate(lowest + 1);
+        }
+    }
     traced
 }
 
@@ -505,6 +721,23 @@ impl Mark {
 pub(crate) struct Slide {
     pub(crate) top: f32,
     pub(crate) marks: Vec<Mark>,
+    /// The whirlpool its trough ends in, if it does.
+    whirl: Option<Whirl>,
+}
+
+/// The end of a ride in a whirlpool: the first of its marks that is in the
+/// bowl, which way round a rider goes (1 from x round toward z), and the
+/// bowl.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Whirl {
+    from: usize,
+    turn: f32,
+    bowl: Bowl,
+    /// The first of its marks near the hole, from which the way the camera
+    /// looks is held ([`HELD_BY_THE_HOLE`]), and the first over the hole,
+    /// where a rider begins to sink into it.
+    held: usize,
+    sinks: usize,
 }
 
 impl Slide {
@@ -563,7 +796,8 @@ impl Slide {
             let run = from.distance(to);
             let was = speeds.last().copied().unwrap_or(PUSH_OFF);
             let squared = was * was + 2.0 * PULL * (from.y - to.y) - 2.0 * FRICTION * PULL * run - 2.0 * DRAG * was * was * run;
-            speeds.push(squared.max(0.0).sqrt().clamp(SLOWEST, FASTEST));
+            let slowest = if to.y - from.y > A_RISE { CARRIED_UP } else { SLOWEST };
+            speeds.push(squared.max(0.0).sqrt().clamp(slowest, FASTEST));
         }
         // The water's push on top of it.
         let speeds: Vec<f32> = speeds.into_iter().map(|speed| speed * FASTER).collect();
@@ -608,7 +842,159 @@ impl Slide {
                 half: points[index].2,
             })
             .collect();
-        Some(Self { top, marks })
+        Some(Self { top, marks, whirl: None })
+    }
+
+    /// Carries the ride on out of its trough's end round `bowl`, whose
+    /// floors are `floors`, and down the hole in its middle
+    /// ([`WHIRL_TURNS`]): a mark every [`STEP`] of the way, as a trough's
+    /// are.
+    fn whirl(&mut self, bowl: &Bowl, floors: &Floors) {
+        let Some(&end) = self.marks.last() else {
+            return;
+        };
+        let (start, ahead) = (end.at, end.ahead());
+        let out = start.xz() - bowl.middle;
+        let turn = if out.perp_dot(ahead) < 0.0 { -1.0 } else { 1.0 };
+        let (first, angle) = (bowl.outer + WHIRL_UP_THE_WALL, out.to_angle());
+        let round = WHIRL_TURNS * std::f32::consts::TAU;
+        // The line round and in: a point every step along it, and the
+        // hole's middle last.
+        let spiral = |turned: f32| {
+            let radius = first * (1.0 - (turned / round).powf(WHIRL_KEEPS_OUT));
+            bowl.middle + Vec2::from_angle(angle + turn * turned) * radius
+        };
+        let mut line: Vec<Vec2> = Vec::new();
+        let (mut turned, mut at, mut gone) = (0.0, spiral(0.0), 0.0);
+        while turned < round {
+            turned = (turned + 0.002_f32).min(round);
+            let next = spiral(turned);
+            gone += at.distance(next);
+            at = next;
+            if gone >= STEP {
+                gone -= STEP;
+                line.push(next);
+            }
+        }
+        if line.last().is_some_and(|last| last.distance(bowl.middle) < STEP * 0.5) {
+            line.pop();
+        }
+        line.push(bowl.middle);
+        // Where a rider is at each: eased onto the line from the way the
+        // trough left them, on the bowl's floor or up its wall, and sinking
+        // into the hole; then straight down it.
+        let floor_at = |there: Vec2| {
+            let radius = there.distance(bowl.middle);
+            if radius < bowl.inner {
+                let share = 1.0 - radius / bowl.inner;
+                bowl.low - DRAIN_SINKS * share * share
+            } else {
+                floors.seen(there, bowl.low - 0.3, bowl.low + 2.0).unwrap_or(bowl.floor(radius))
+            }
+        };
+        let mut places: Vec<Vec3> = line
+            .iter()
+            .enumerate()
+            .map(|(index, &on)| {
+                let along = (index + 1) as f32 * STEP;
+                let share = (along / WHIRL_EASES_IN).min(1.0);
+                let share = share * share * (3.0 - 2.0 * share);
+                let there = (start.xz() + ahead * along).lerp(on, share);
+                let height = start.y + (floor_at(there) - start.y) * share;
+                Vec3::new(there.x, height, there.y)
+            })
+            .collect();
+        let bottom = places.last().copied().unwrap_or(start);
+        places.extend((1..=DRAIN_STEPS).map(|step| bottom - Vec3::Y * (step as f32 * STEP)));
+        // How fast, and when: slowing all the way round.
+        let mut along = Vec::with_capacity(places.len());
+        let mut before = start;
+        for &place in &places {
+            along.push(along.last().copied().unwrap_or(0.0) + before.distance(place));
+            before = place;
+        }
+        let length = along.last().copied().unwrap_or(0.0).max(1e-6);
+        let slowed = (WHIRL_ENDS_AT / end.speed.max(1e-6)).min(1.0);
+        let speeds: Vec<f32> = along.iter().map(|&gone| end.speed * slowed.powf(gone / length)).collect();
+        let mut secs = Vec::with_capacity(places.len());
+        let (mut when, mut was, mut gone) = (end.secs, end.speed, 0.0);
+        for (&speed, &far) in speeds.iter().zip(&along) {
+            when += (far - gone) / ((was + speed) * 0.5).max(1e-6);
+            secs.push(when);
+            (was, gone) = (speed, far);
+        }
+        // Which way, how steeply, and how the floor tips them.
+        let last = places.len() - 1;
+        let place = |index: usize| places[index.min(last)];
+        let way = |index: usize| place(index + 1) - if index == 0 { start } else { places[index - 1] };
+        let mut yaws: Vec<f32> = Vec::with_capacity(places.len());
+        for index in 0..places.len() {
+            let way = way(index).xz();
+            let yaw = if way.length() > 0.05 { f32::atan2(-way.x, -way.y) } else { yaws.last().copied().unwrap_or(end.yaw) };
+            yaws.push(yaw);
+        }
+        let rolls: Vec<f32> = (0..places.len())
+            .map(|index| {
+                let (there, way) = (places[index], way(index).xz());
+                let right = Vec2::new(-way.y, way.x).normalize_or_zero();
+                let floor = |off: f32| floors.seen(there.xz() + right * off, there.y - 0.5, there.y + 1.2);
+                match (floor(-ROLL_SPAN), floor(ROLL_SPAN)) {
+                    (Some(left_of), Some(right_of)) if right != Vec2::ZERO => ((right_of - left_of) / (2.0 * ROLL_SPAN)).atan().clamp(-MOST_ROLL, MOST_ROLL),
+                    _ => 0.0,
+                }
+            })
+            .collect();
+        let rolls = evened(&rolls, ROLL_EVEN);
+        let from = self.marks.len();
+        for index in 0..places.len() {
+            let way = way(index);
+            let (behind, beyond) = (index.saturating_sub(1), (index + 1).min(last));
+            let run = (along[beyond] - along[behind]).max(1e-6);
+            let curve = wrap_angle(yaws[beyond] - yaws[behind]) / run;
+            self.marks.push(Mark {
+                middle: places[index],
+                at: places[index],
+                yaw: yaws[index],
+                pitch: f32::atan2(-way.y, way.xz().length().max(1e-6)).min(MOST_DIVE),
+                roll: rolls[index],
+                speed: speeds[index],
+                secs: secs[index],
+                thrown: speeds[index] * speeds[index] * curve / PULL,
+                half: WATER_HALF + WATER_SHORT,
+            });
+        }
+        let marks = &self.marks;
+        let near = |far: f32| {
+            (from..marks.len()).find(|&index| marks[index].at.xz().distance(bowl.middle) < far).unwrap_or(marks.len() - 1)
+        };
+        let (held, sinks) = (near(bowl.inner + HELD_BY_THE_HOLE), near(bowl.inner));
+        self.whirl = Some(Whirl { from, turn, bowl: *bowl, held, sinks });
+    }
+
+    /// How many of its marks are down its trough: all of them, or those
+    /// before its whirlpool.
+    fn down_the_trough(&self) -> usize {
+        self.whirl.map_or(self.marks.len(), |whirl| whirl.from)
+    }
+
+    /// The way the camera looks, riding behind someone `secs` into the
+    /// ride who is at `mark`: the way they go, across the ground; but by a
+    /// whirlpool's hole, the way they went as they came near it
+    /// ([`HELD_BY_THE_HOLE`]).
+    fn ahead(&self, secs: f32, mark: &Mark) -> Vec2 {
+        match self.whirl {
+            Some(whirl) if secs >= self.marks[whirl.held].secs => self.marks[whirl.held].ahead(),
+            _ => mark.ahead(),
+        }
+    }
+
+    /// Whether someone `secs` into the ride is in its whirlpool's bowl, or
+    /// about to be ([`LOOKS_AHEAD`]), and not yet sinking into the hole:
+    /// where the camera looks down over the bowl's wall
+    /// ([`LOOKED_DOWN_ON`]).
+    fn in_a_bowl(&self, secs: f32) -> bool {
+        self.whirl
+            .is_some_and(|whirl| secs >= self.marks[whirl.from].secs - LOOKS_AHEAD && secs < self.marks[whirl.sinks].secs)
     }
 
     /// The point of its tail of the bubble over its mouth: over the
@@ -668,11 +1054,8 @@ impl Slides {
     /// The slides of the parts of a town, each its material's name and its
     /// triangles in the world.
     fn read<'a>(parts: impl Iterator<Item = (&'a str, &'a [[Vec3; 3]])> + Clone) -> Self {
-        let chutes: Vec<[Vec3; 3]> = parts
-            .clone()
-            .filter(|(material, _)| material.starts_with(CHUTE) && !island::is_material(material, PLATFORM))
-            .flat_map(|(_, corners)| corners.iter().copied())
-            .collect();
+        let chutes = pieces(parts.clone(), Piece::Trough);
+        let bowls = Bowl::read(parts.clone());
         let mut platforms: Vec<Platform> = parts
             .filter(|(material, _)| island::is_material(material, PLATFORM))
             .filter_map(|(_, corners)| Platform::of(corners))
@@ -681,7 +1064,15 @@ impl Slides {
         let floors = Floors::of(&chutes);
         let slides = platforms
             .iter()
-            .filter_map(|platform| Slide::ride(&floors, &trace(&floors, &chutes, platform), platform.top))
+            .filter_map(|platform| {
+                let mut slide = Slide::ride(&floors, &trace(&floors, &chutes, platform), platform.top)?;
+                // On round the whirlpool its trough ends in, if it does.
+                let end = slide.marks.last()?.middle;
+                if let Some((bowl, floor)) = bowls.iter().find(|(bowl, _)| bowl.takes(end)) {
+                    slide.whirl(bowl, floor);
+                }
+                Some(slide)
+            })
             .collect();
         Self(slides)
     }
@@ -712,12 +1103,14 @@ impl Slides {
     /// down it in metres, as `fountain.wgsl` takes it; the colour's alpha
     /// fading it in from its top and out to its end.
     fn waters<'a>(&self, parts: impl Iterator<Item = (&'a str, &'a [[Vec3; 3]])>) -> Vec<Mesh> {
-        let chutes: Vec<[Vec3; 3]> = parts
-            .filter(|(material, _)| material.starts_with(CHUTE) && !island::is_material(material, PLATFORM))
-            .flat_map(|(_, corners)| corners.iter().copied())
-            .collect();
-        let floors = Floors::of(&chutes);
+        let floors = Floors::of(&pieces(parts, Piece::Trough));
         self.0.iter().map(|slide| water(&floors, slide)).collect()
+    }
+
+    /// The water of each whirlpool a slide ends in ([`pool`]), turning the
+    /// way its riders go round.
+    fn pools(&self) -> Vec<Mesh> {
+        self.0.iter().filter_map(|slide| slide.whirl).map(|whirl| pool(&whirl.bowl, whirl.turn)).collect()
     }
 }
 
@@ -731,10 +1124,12 @@ impl Tubes {
     /// The troughs and the platforms of the parts of a town, as
     /// [`Slides::read`] takes them.
     fn read<'a>(parts: impl Iterator<Item = (&'a str, &'a [[Vec3; 3]])> + Clone) -> Self {
-        let of = |platforms: bool| {
+        // A whirlpool's bowl is swept out of as a trough is: its floor is
+        // a trough's.
+        let of = |stands: bool| {
             let corners: Vec<[Vec3; 3]> = parts
                 .clone()
-                .filter(|(material, _)| material.starts_with(CHUTE) && island::is_material(material, PLATFORM) == platforms)
+                .filter(|&(material, corners)| Piece::of(material, corners).is_some_and(|piece| (piece == Piece::Stand) == stands))
                 .flat_map(|(_, corners)| corners.iter().copied())
                 .collect();
             Floors::of(&corners)
@@ -780,24 +1175,33 @@ impl Tubes {
 /// The water down `slide`, over `floors`.
 fn water(floors: &Floors, slide: &Slide) -> Mesh {
     const ACROSS: [f32; 5] = [-1.0, -0.5, 0.0, 0.5, 1.0];
-    let rows: Vec<usize> = (0..slide.marks.len()).step_by(WATER_ROWS_EVERY).collect();
-    let length = slide.marks.len().saturating_sub(1) as f32 * STEP;
+    // Down its trough: a whirlpool's water is its own ([`pool`]), and the
+    // water runs into it whole.
+    let marks = &slide.marks[..slide.down_the_trough()];
+    let rows: Vec<usize> = (0..marks.len()).step_by(WATER_ROWS_EVERY).collect();
+    let length = marks.len().saturating_sub(1) as f32 * STEP;
     let (mut positions, mut uvs, mut colours) = (Vec::new(), Vec::new(), Vec::new());
     for &row in &rows {
-        let mark = &slide.marks[row];
-        let ahead = slide.marks[(row + 1).min(slide.marks.len() - 1)].middle - slide.marks[row.saturating_sub(1)].middle;
+        let mark = &marks[row];
+        let ahead = marks[(row + 1).min(marks.len() - 1)].middle - marks[row.saturating_sub(1)].middle;
         let right = Vec2::new(-ahead.z, ahead.x).normalize_or(Vec2::X);
         let down = row as f32 * STEP;
-        let fade = (down / WATER_FADES_IN).min((length - down) / WATER_FADES_OUT).clamp(0.0, 1.0);
+        let out = if slide.whirl.is_some() { 1.0 } else { (length - down) / WATER_FADES_OUT };
+        let fade = (down / WATER_FADES_IN).min(out).clamp(0.0, 1.0);
         let reach = (mark.half - WATER_SHORT).clamp(0.2, WATER_HALF);
-        for share in ACROSS {
-            let off = share * reach;
-            let at = mark.middle.xz() + right * off;
-            // On the floor there as it is seen, or where a round trough's
-            // would be.
-            let round = TROUGH_RADIUS - (TROUGH_RADIUS * TROUGH_RADIUS - off * off).max(0.0).sqrt();
-            let height = floors.seen(at, mark.middle.y - 0.3, mark.middle.y + 1.0).unwrap_or(mark.middle.y + round);
-            positions.push([at.x, height + WATER_UP, at.y]);
+        // On the floor as it is seen; and a corner with no floor under it
+        // (a trough narrower there than it was taken for) drawn in to the
+        // next toward the middle, so that no water hangs out past a wall.
+        let on_the_floor = |share: f32| {
+            let at = mark.middle.xz() + right * (share * reach);
+            let height = floors.seen(at, mark.middle.y - 0.6, mark.middle.y + 1.0)?;
+            Some([at.x, height + WATER_UP, at.y])
+        };
+        let middle = on_the_floor(0.0).unwrap_or([mark.middle.x, mark.middle.y + WATER_UP, mark.middle.z]);
+        let (left, right_of) = (on_the_floor(-0.5).unwrap_or(middle), on_the_floor(0.5).unwrap_or(middle));
+        let row_of = [on_the_floor(-1.0).unwrap_or(left), left, middle, right_of, on_the_floor(1.0).unwrap_or(right_of)];
+        for (share, position) in ACROSS.into_iter().zip(row_of) {
+            positions.push(position);
             uvs.push([(share + 1.0) * 0.5 * WATER_LANES, down]);
             let edge = 1.0 - 0.45 * share.abs();
             colours.push([1.0, 1.0, 1.0, fade * edge]);
@@ -831,16 +1235,98 @@ fn water(floors: &Floors, slide: &Slide) -> Mesh {
         .with_inserted_indices(Indices::U32(indices))
 }
 
+/// The water of the whirlpool `bowl`, going round the way `turn` says: a
+/// sheet over its floor from its edge to its hole, its streaks winding in
+/// to the hole as a whirlpool's do, [`BOWL_ARMS`] of them, each going
+/// [`ARM_SWEEPS`] of the way round the bowl on its way in (so that they
+/// are about as broad as a trough's, and steeper to the hole the nearer
+/// it), as `fountain.wgsl` runs them along `uv`'s y; and a column falling
+/// out of the hole to the pond. Under two thousand triangles.
+fn pool(bowl: &Bowl, turn: f32) -> Mesh {
+    use std::f32::consts::TAU;
+    let (mut positions, mut normals, mut uvs, mut colours, mut indices) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::<u32>::new());
+    // A grid of `rows` by `wide` corners from `from`, joined up.
+    let join = |from: u32, rows: usize, wide: u32, indices: &mut Vec<u32>| {
+        for row in 0..rows as u32 - 1 {
+            for column in 0..wide - 1 {
+                let (a, b) = (from + row * wide + column, from + row * wide + column + 1);
+                let (c, d) = (a + wide, b + wide);
+                indices.extend([a, c, b, b, c, d]);
+            }
+        }
+    };
+    // The floor's sheet, a strip to each streak, from the edge in to the
+    // hole and round as it goes: a streak is one lane of `uv` all its way
+    // (the shader gives each lane a look of its own), and no seam crosses
+    // one. Its y is how far the streak has run, in metres, square across
+    // the streak: a strip's ends lie round the bowl, not across the way
+    // the streak goes, so a corner further round is that much further on
+    // down it (the swells that pass down a streak would lie along it
+    // otherwise, in rings).
+    let (inner, outer) = (bowl.inner + WATER_SHORT, bowl.outer - WATER_SHORT);
+    let radius_at = |ring: usize| outer + (inner - outer) * (ring as f32 / BOWL_RINGS as f32);
+    // How far in a streak goes for each radian round.
+    let inward = (outer - inner) / (ARM_SWEEPS * TAU);
+    let mut run = vec![0.0_f32; BOWL_RINGS + 1];
+    for ring in 1..=BOWL_RINGS {
+        let (before, here) = (radius_at(ring - 1), radius_at(ring));
+        let swung = ARM_SWEEPS * TAU / BOWL_RINGS as f32 * (before + here) * 0.5;
+        run[ring] = run[ring - 1] + (before - here).hypot(swung);
+    }
+    for arm in 0..BOWL_ARMS {
+        let from = positions.len() as u32;
+        for ring in 0..=BOWL_RINGS {
+            let share = ring as f32 / BOWL_RINGS as f32;
+            let radius = radius_at(ring);
+            for corner in 0..=ARM_ACROSS {
+                let across = corner as f32 / ARM_ACROSS as f32;
+                let round = (arm as f32 + across) / BOWL_ARMS as f32 + ARM_SWEEPS * share;
+                let at = bowl.middle + Vec2::from_angle(turn * round * TAU) * radius;
+                positions.push([at.x, bowl.floor(radius) + WATER_UP, at.y]);
+                normals.push([0.0, 1.0, 0.0]);
+                let further = (across - 0.5) * TAU / BOWL_ARMS as f32 * radius * radius / radius.hypot(inward);
+                uvs.push([arm as f32 + across, run[ring] + further]);
+                let edge = 1.0 - 0.45 * (2.0 * share - 1.0).abs();
+                colours.push([1.0, 1.0, 1.0, edge]);
+            }
+        }
+        join(from, BOWL_RINGS + 1, ARM_ACROSS as u32 + 1, &mut indices);
+    }
+    // The column out of the hole, down to the pond.
+    let from = positions.len() as u32;
+    let radius = bowl.inner - DRAIN_NARROWER;
+    for (height, fade) in [(bowl.low, 1.0), ((bowl.low + POND) * 0.5, (1.0 + DRAIN_FADES_TO) * 0.5), (POND, DRAIN_FADES_TO)] {
+        for corner in 0..=BOWL_ROUND {
+            let round = corner as f32 / BOWL_ROUND as f32;
+            let out = Vec2::from_angle(turn * round * TAU);
+            let at = bowl.middle + out * radius;
+            positions.push([at.x, height, at.y]);
+            normals.push([out.x, 0.0, out.y]);
+            uvs.push([round * DRAIN_LANES, bowl.low - height]);
+            colours.push([1.0, 1.0, 1.0, fade]);
+        }
+    }
+    join(from, 3, BOWL_ROUND as u32 + 1, &mut indices);
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)
+        .with_inserted_indices(Indices::U32(indices))
+}
+
 // ------------------------------------------------------------ the parts
 
 /// You, riding a slide: which, how long since you set off, and the way it
 /// goes where you are, across the ground, for the camera to come round
-/// behind you by (`crate::assist_camera`).
+/// behind you by (`crate::assist_camera`); and whether you are in a
+/// whirlpool's bowl, into which it looks down (`crate::look_down`).
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Ride {
     slide: u8,
     secs: f32,
     pub(crate) ahead: Vec2,
+    pub(crate) over: bool,
 }
 
 /// You, shot out of the end of a slide: how many times you had come down
@@ -1052,7 +1538,7 @@ fn find_slides(
     commands.insert_resource(Tubes::read(parts()));
     if WATER {
         let look = waters.add(FlowingWater::chute());
-        for sheet in slides.waters(parts()) {
+        for sheet in slides.waters(parts()).into_iter().chain(slides.pools()) {
             commands.spawn((
                 Name::new("Water slide water"),
                 Venue::Town,
@@ -1209,6 +1695,7 @@ fn set_off(
             slide,
             secs: start.secs,
             ahead: start.ahead(),
+            over: false,
         },
         Lying::begun(),
         Frozen { placed: false },
@@ -1262,7 +1749,8 @@ fn carry(
     if body.rotation != facing {
         body.rotation = facing;
     }
-    ride.ahead = mark.ahead();
+    ride.ahead = slide.ahead(ride.secs, &mark);
+    ride.over = slide.in_a_bowl(ride.secs);
     lying.follow(&mark, dt);
     if ride.secs < slide.secs() {
         return;
@@ -1495,10 +1983,13 @@ mod tests {
         (Slides::read(named()), parts)
     }
 
-    /// Hajun's three, each from its own platform, 11, 21 and 31 m up, round
-    /// and down into the pond, as `roundtownmapv2.glb` has them; ridden half
-    /// as fast again as a body would slide down them since 2026-12-17
-    /// ([`FASTER`]).
+    /// Hajun's three, each from its own platform, 11, 21 and 31 m up, as
+    /// `roundtownmapv2.glb` has them since his export of 2026-12-17: the
+    /// lowest round and down into the pond; the middle one down, up over a
+    /// rise of seven metres and more, and round and down into the pond; the
+    /// highest down over two rises into its whirlpool, round it and down
+    /// the hole in its middle. Ridden half as fast again as a body would
+    /// slide down them since 2026-12-17 ([`FASTER`]).
     #[test]
     fn the_town_has_three_slides_each_from_its_platform_down_into_the_pond() {
         if !island::TOWN_V2 {
@@ -1506,39 +1997,292 @@ mod tests {
         }
         let (slides, _) = town();
         assert_eq!(slides.0.len(), 3);
-        for (slide, (top, metres, secs)) in slides.0.iter().zip([(11.0, 50.0..75.0, 4.0..9.5), (21.0, 115.0..150.0, 7.5..15.0), (31.0, 95.0..130.0, 5.0..11.0)]) {
+        let rides = [(11.0, 50.0..75.0, 4.0..9.5, false), (21.0, 120.0..150.0, 9.0..15.0, false), (31.0, 160.0..200.0, 13.0..20.0, true)];
+        for (slide, (top, metres, secs, whirls)) in slides.0.iter().zip(rides) {
             let (first, last) = (slide.marks[0], slide.marks[slide.marks.len() - 1]);
             assert!((slide.top - top).abs() < 0.01, "{}", slide.top);
             // From the platform's height, or a metre down into a trough
             // whose walls are level with it...
             assert!(first.middle.y < top + 0.2 && first.middle.y > top - 1.0, "{top}: sets off at {}", first.middle.y);
-            // ...down to just over the pond's water, in the pond.
-            assert!(last.middle.y < 1.5 && last.middle.y > 0.3, "{top}: ends at {}", last.middle.y);
+            assert_eq!(slide.whirl.is_some(), whirls, "{top}");
             assert!(last.middle.xz().length() < 24.0, "{top}: ends {} out", last.middle.xz().length());
+            let shot = slide.shot();
+            if whirls {
+                // ...down through the hole of its whirlpool, over the pond,
+                // and let go of straight down.
+                assert!(last.middle.y < 4.3 && last.middle.y > 2.5, "{top}: ends at {}", last.middle.y);
+                assert!(shot.xz().length() < 0.01 && shot.y < -3.0, "{top}: {shot}");
+            } else {
+                // ...down to just over the pond's water, in the pond, and
+                // out of the end and on, fast, and down.
+                assert!(last.middle.y < 1.5 && last.middle.y > 0.3, "{top}: ends at {}", last.middle.y);
+                assert!(shot.xz().length() > 5.0 && shot.y <= 0.0, "{top}: {shot}");
+            }
             let length = (slide.marks.len() - 1) as f32 * STEP;
             assert!(metres.contains(&length), "{top}: {length} m long");
             assert!(secs.contains(&slide.secs()), "{top}: {} s down", slide.secs());
-            // Never up more than a bump on the way down, nor faster than
-            // the server takes a body to move.
-            for pair in slide.marks.windows(2) {
-                assert!(pair[1].middle.y - pair[0].middle.y < 0.05, "{top}: up at {:?}", pair[0].middle);
+            // Up a rise no slower than the water carries them, and never
+            // faster than the server takes a body to move, along (52 m/s)
+            // or up (11 m/s, with 4 m in hand: 3 here).
+            for (index, pair) in slide.marks.windows(2).enumerate() {
                 assert!(pair[1].secs > pair[0].secs);
-                assert!(pair[0].at.distance(pair[1].at) / (pair[1].secs - pair[0].secs) < 30.0);
+                assert!(pair[0].at.distance(pair[1].at) / (pair[1].secs - pair[0].secs) < 35.0);
+                if pair[1].middle.y - pair[0].middle.y > A_RISE + 0.01 {
+                    assert!(pair[1].speed >= CARRIED_UP * FASTER - 0.01, "{top}: {} m/s up at {:?}", pair[1].speed, pair[1].middle);
+                }
+                for later in slide.marks[index + 1..].iter().take_while(|later| later.secs - pair[0].secs < 3.0) {
+                    let (rise, took) = (later.at.y - pair[0].at.y, later.secs - pair[0].secs);
+                    assert!(rise < 3.0 + 11.0 * took, "{top}: up {rise} m in {took} s from {:?}", pair[0].at);
+                }
             }
             assert!(slide.marks.iter().all(|mark| mark.speed <= FASTEST * FASTER && mark.roll.abs() <= MOST_ROLL));
             // A rider is on the floor, never further from its middle than
             // the trough is wide, and tipped up its wall in the curves.
             assert!(slide.marks.iter().all(|mark| mark.at.xz().distance(mark.middle.xz()) < 0.8 && (mark.at.y - mark.middle.y).abs() < 0.6));
             assert!(slide.marks.iter().any(|mark| mark.roll.abs() > 0.3), "{top}: never tipped");
-            // Out of the end and on, fast, and down.
-            let shot = slide.shot();
-            assert!(shot.xz().length() > 5.0 && shot.y <= 0.0, "{top}: {shot}");
         }
+        // The two taller go up on the way down, the middle one more than
+        // seven metres at once: a trough is followed over a rise.
+        let climbs = |slide: &Slide| {
+            let mut most: f32 = 0.0;
+            let mut lowest = f32::INFINITY;
+            for mark in &slide.marks[..slide.down_the_trough()] {
+                lowest = lowest.min(mark.middle.y);
+                most = most.max(mark.middle.y - lowest);
+            }
+            most
+        };
+        assert!(climbs(&slides.0[0]) < 0.3, "{}", climbs(&slides.0[0]));
+        assert!(climbs(&slides.0[1]) > 7.0, "{}", climbs(&slides.0[1]));
+        assert!(climbs(&slides.0[2]) > 3.0, "{}", climbs(&slides.0[2]));
+    }
+
+    /// Since Hajun's export of 2026-12-17 the highest slide ends in a
+    /// whirlpool: out of its trough's end a rider goes on to the bowl's
+    /// wall, round the bowl the one way, up its wall at first and then in
+    /// across its floor, slowing all the way, and down the hole in its
+    /// middle, to be let go of under it, straight down into the pond.
+    #[test]
+    fn the_highest_slide_goes_round_its_whirlpool_and_down_the_hole() {
+        if !island::TOWN_V2 {
+            return;
+        }
+        let (slides, parts) = town();
+        let named = || {
+            parts
+                .iter()
+                .filter(|part| !part.skinned)
+                .filter_map(|part| Some((part.material.as_deref()?, part.triangles.as_slice())))
+        };
+        // The bowl as his model has it: its floor from 0.78 to 5 m out,
+        // 4.8 m up at its hole and 5 at its edge.
+        let bowls = Bowl::read(named());
+        assert_eq!(bowls.len(), 1);
+        let (bowl, floors) = &bowls[0];
+        assert!((bowl.inner - 0.78).abs() < 0.02 && (bowl.outer - 5.0).abs() < 0.02, "{bowl:?}");
+        assert!((bowl.low - 4.8).abs() < 0.02 && (bowl.high - 5.0).abs() < 0.02, "{bowl:?}");
+        assert!((bowl.floor(2.99) - 4.9).abs() < 0.02);
+        let slide = &slides.0[2];
+        let whirl = slide.whirl.expect("a whirlpool");
+        assert_eq!(whirl.bowl, *bowl);
+        let round = &slide.marks[whirl.from..];
+        let out = |mark: &Mark| mark.at.xz().distance(bowl.middle);
+        let eased = (WHIRL_EASES_IN / STEP) as usize + 1;
+        // Out of the trough's end as it left them: no jump, and no turn.
+        let (end, first) = (slide.marks[whirl.from - 1], round[0]);
+        assert!(end.at.distance(first.at) < STEP * 1.2 && wrap_angle(first.yaw - end.yaw).abs() < 0.2, "{end:?} {first:?}");
+        // Round the one way, two and a half times.
+        let mut turned = 0.0;
+        for pair in round.windows(2) {
+            let (one, two) = (pair[0].at.xz() - bowl.middle, pair[1].at.xz() - bowl.middle);
+            if one.length() < 0.3 || two.length() < 0.3 {
+                continue;
+            }
+            let step = one.angle_to(two) * whirl.turn;
+            assert!(step > -0.01, "back round by {step} at {:?}", pair[0].at);
+            turned += step;
+        }
+        let turns = turned / std::f32::consts::TAU;
+        assert!((turns - WHIRL_TURNS).abs() < 0.3, "{turns} turns");
+        // Never through the wall; once on the line, in all the way; on the
+        // wall at first, tipped as it is, and flat on the floor after.
+        assert!(round.iter().all(|mark| out(mark) < bowl.outer + WHIRL_UP_THE_WALL + 0.05));
+        for pair in round[eased..].windows(2) {
+            assert!(out(&pair[1]) <= out(&pair[0]) + 0.005, "out again at {:?}", pair[1].at);
+        }
+        assert!(round.iter().any(|mark| out(mark) > bowl.outer + 0.1 && mark.roll.abs() > 0.5), "never up the wall");
+        for mark in &round[eased..] {
+            let far = out(mark);
+            if far > bowl.inner {
+                let floor = floors.seen(mark.at.xz(), bowl.low - 0.3, bowl.low + 2.0).expect("a floor under them");
+                assert!((mark.at.y - floor).abs() < 0.01, "{} over the floor at {:?}", mark.at.y - floor, mark.at);
+            }
+            if far > bowl.inner + 0.3 && far < bowl.outer - 0.4 {
+                assert!(mark.roll.abs() < 0.2 && mark.pitch.abs() < 0.2, "{mark:?}");
+            }
+        }
+        // Slowing all the way, to the pace of the hole; five or six seconds
+        // of it.
+        for pair in round.windows(2) {
+            assert!(pair[1].speed <= pair[0].speed + 1e-4);
+        }
+        let last = round[round.len() - 1];
+        assert!((last.speed - WHIRL_ENDS_AT).abs() < 0.05, "{}", last.speed);
+        let took = last.secs - end.secs;
+        assert!((4.0..8.0).contains(&took), "{took} s in the bowl");
+        // Down the hole: the last of it at its middle, straight down, to
+        // under the bowl.
+        let down = &round[round.len() - 1 - DRAIN_STEPS..];
+        for pair in down.windows(2) {
+            assert!(out(&pair[1]) < 1e-3 && (pair[0].at.y - pair[1].at.y - STEP).abs() < 1e-3, "{:?}", pair[1].at);
+        }
+        assert!(last.at.y < bowl.low - 1.0 && last.pitch > 1.0, "{last:?}");
+        // And nobody stands in the bowl: its floor sweeps them round from
+        // where they stand, as a trough's does.
+        let tubes = Tubes::read(named());
+        for &mark in &[eased + 20, round.len() / 2, round.len() - 30] {
+            let at = round[mark];
+            assert!(tubes.under(at.at), "not swept in the bowl at {}", at.at);
+            assert_eq!(slides.swept_at(at.at), Some((2, whirl.from + mark)));
+        }
+    }
+
+    /// The whirlpool's water: a sheet just over the bowl's floor, from its
+    /// hole to its edge, and a column down out of the hole to the pond.
+    #[test]
+    fn the_whirlpool_has_water_over_its_floor_and_falling_out_of_its_hole() {
+        if !island::TOWN_V2 {
+            return;
+        }
+        let (slides, parts) = town();
+        let named = || {
+            parts
+                .iter()
+                .filter(|part| !part.skinned)
+                .filter_map(|part| Some((part.material.as_deref()?, part.triangles.as_slice())))
+        };
+        let bowls = Bowl::read(named());
+        let (bowl, floors) = &bowls[0];
+        let pools = slides.pools();
+        assert_eq!(pools.len(), 1);
+        let Some(bevy::mesh::VertexAttributeValues::Float32x3(at)) = pools[0].attribute(Mesh::ATTRIBUTE_POSITION) else {
+            panic!("no positions");
+        };
+        let Some(bevy::mesh::VertexAttributeValues::Float32x2(uv)) = pools[0].attribute(Mesh::ATTRIBUTE_UV_0) else {
+            panic!("no uv");
+        };
+        let strip = (BOWL_RINGS + 1) * (ARM_ACROSS + 1);
+        assert_eq!(at.len(), BOWL_ARMS * strip + 3 * (BOWL_ROUND + 1));
+        let (sheet, column) = at.split_at(BOWL_ARMS * strip);
+        // A streak is one lane all its way in, running on toward the hole,
+        // and goes round the way riders do.
+        let whirl = slides.0.iter().find_map(|slide| slide.whirl).expect("a whirlpool");
+        for arm in 0..BOWL_ARMS {
+            let lane = &uv[arm * strip..(arm + 1) * strip];
+            assert!(lane.iter().all(|at| at[0] >= arm as f32 && at[0] <= arm as f32 + 1.0), "arm {arm}");
+            // Down the middle of its strip.
+            let middle = |ring: usize| ring * (ARM_ACROSS + 1) + ARM_ACROSS / 2;
+            let corner = |ring: usize| Vec3::from(sheet[arm * strip + middle(ring)]).xz() - bowl.middle;
+            for ring in 1..=BOWL_RINGS {
+                let (before, here) = (corner(ring - 1), corner(ring));
+                assert!(here.length() < before.length(), "arm {arm} ring {ring}: not inward");
+                assert!(before.perp_dot(here) * whirl.turn > 0.0, "arm {arm} ring {ring}: not round with the riders");
+                let (ran, runs) = (lane[middle(ring - 1)][1], lane[middle(ring)][1]);
+                assert!(runs > ran && (runs - ran - before.distance(here)).abs() < 0.05, "arm {arm} ring {ring}: {ran} to {runs}");
+            }
+            // And its swells lie across it, not round the bowl: along the
+            // bowl's edge from one side of the strip to the other is most
+            // of that way further down the streak.
+            let (one, other) = (Vec3::from(sheet[arm * strip]).xz(), Vec3::from(sheet[arm * strip + ARM_ACROSS]).xz());
+            let further = lane[ARM_ACROSS][1] - lane[0][1];
+            assert!(further > 0.9 * one.distance(other) && further < 1.05 * one.distance(other), "arm {arm}: {further} of {}", one.distance(other));
+        }
+        // The streaks about as broad as a trough's: half a metre or so at
+        // the bowl's edge, by how far round the bowl a strip reaches there
+        // and how steeply it goes in.
+        let polar = |corner: usize| {
+            let out = Vec3::from(sheet[corner]).xz() - bowl.middle;
+            (out.length(), out.to_angle())
+        };
+        let ((far, one), (_, other), (nearer, next)) = (polar(0), polar(ARM_ACROSS), polar(ARM_ACROSS + 1));
+        let round = wrap_angle(other - one).abs() * far;
+        let steep = ((far - nearer) / (wrap_angle(next - one).abs() * (far + nearer) * 0.5)).atan();
+        let broad = round * steep.sin();
+        assert!((0.4..0.75).contains(&broad), "{broad} m broad at the edge");
+        for &corner in sheet {
+            let corner = Vec3::from(corner);
+            let far = corner.xz().distance(bowl.middle);
+            assert!(far > bowl.inner && far < bowl.outer, "{far}");
+            let floor = floors.seen(corner.xz(), bowl.low - 0.3, bowl.low + 1.0).expect("over the floor");
+            assert!((corner.y - WATER_UP - floor).abs() < 0.02, "{} over the floor", corner.y - floor);
+        }
+        for &corner in column {
+            let corner = Vec3::from(corner);
+            assert!(corner.xz().distance(bowl.middle) < bowl.inner && corner.y <= bowl.low + 1e-3 && corner.y >= POND - 1e-3, "{corner}");
+        }
+        assert!(pools[0].indices().is_some_and(|indices| indices.len() / 3 < 2000));
+    }
+
+    /// Round the whirlpool's bowl the camera is told to look down into it,
+    /// from a moment before a rider comes in until they sink into the hole,
+    /// and nowhere else on any slide; and the way it looks is never swung
+    /// round faster than down a trough, a rider's last turns round the hole
+    /// left out of it.
+    #[test]
+    fn the_camera_looks_down_into_the_bowl_and_is_not_swung_round_the_hole() {
+        if !island::TOWN_V2 {
+            return;
+        }
+        let (slides, _) = town();
+        let dt = 1.0 / 120.0;
+        let swung = |slide: &Slide, from: f32, to: f32| {
+            let (mut most, mut secs) = (0.0_f32, from);
+            let mut before = slide.ahead(secs, &slide.at(secs));
+            while secs < to {
+                secs += dt;
+                let now = slide.ahead(secs, &slide.at(secs));
+                most = most.max(before.angle_to(now).abs() / dt);
+                before = now;
+            }
+            most
+        };
+        let mut down_a_trough = 0.0_f32;
+        for slide in &slides.0 {
+            let trough = slide.marks[slide.down_the_trough() - 1].secs;
+            down_a_trough = down_a_trough.max(swung(slide, 0.5, trough));
+        }
+        let mut bowls = 0;
+        for slide in &slides.0 {
+            let Some(whirl) = slide.whirl else {
+                assert!((0..=400).all(|step| !slide.in_a_bowl(slide.secs() * step as f32 / 400.0)));
+                continue;
+            };
+            bowls += 1;
+            let (into, sinking) = (slide.marks[whirl.from].secs, slide.marks[whirl.sinks].secs);
+            assert!(whirl.from < whirl.held && whirl.held < whirl.sinks && whirl.sinks < slide.marks.len() - DRAIN_STEPS);
+            assert!(!slide.in_a_bowl(into - LOOKS_AHEAD - 0.05) && slide.in_a_bowl(into - LOOKS_AHEAD + 0.05));
+            assert!(slide.in_a_bowl(into) && slide.in_a_bowl(sinking - 0.02));
+            assert!(!slide.in_a_bowl(sinking) && !slide.in_a_bowl(slide.secs()));
+            // Round it a good while, and down the hole and out in under a
+            // second.
+            assert!(sinking - into > 3.0, "{} s round the bowl", sinking - into);
+            assert!(slide.secs() - sinking < 1.0, "{} s down the hole", slide.secs() - sinking);
+            let round = swung(slide, into, slide.secs());
+            eprintln!("the camera is swung {round:.2} rad/s at the most round the bowl, {down_a_trough:.2} down a trough");
+            assert!(round < down_a_trough.max(4.5), "{round} rad/s round the bowl, {down_a_trough} down a trough");
+            // Held from by the hole on.
+            let held = slide.marks[whirl.held];
+            assert!(held.at.xz().distance(whirl.bowl.middle) < whirl.bowl.inner + HELD_BY_THE_HOLE);
+            assert_eq!(slide.ahead(slide.secs(), &slide.at(slide.secs())), held.ahead());
+        }
+        assert_eq!(bowls, 1);
     }
 
     /// Since 2026-12-17 (Hajun's): anywhere on a trough's floor you are
     /// swept down that slide from where you stand; on a platform or a pad,
-    /// in the pond or in the air over a trough, you are not.
+    /// in the pond or in the air over a trough, you are not. The pads are
+    /// of the troughs' own materials since his export of that evening,
+    /// twenty of them, and are pads by their size.
     #[test]
     fn standing_on_a_trough_sweeps_you_down_it_but_a_platform_or_a_pad_does_not() {
         if !island::TOWN_V2 {
@@ -1552,16 +2296,19 @@ mod tests {
                 .filter_map(|part| Some((part.material.as_deref()?, part.triangles.as_slice())))
         };
         let tubes = Tubes::read(named());
+        let floors = Floors::of(&pieces(named(), Piece::Trough));
         for (index, slide) in slides.0.iter().enumerate() {
-            let last = slide.marks.len() - 1;
+            let last = slide.down_the_trough() - 1;
             for mark in [3, 40, last / 3, last / 2, 2 * last / 3, last - 6, last] {
                 let at = slide.marks[mark];
-                // Where a rider lies, and on the trough's middle.
+                // Where a rider lies, and on the floor at the trough's
+                // middle (which is evened out down the ride).
                 assert!(tubes.under(at.at), "slide {index} mark {mark}: not on it at {}", at.at);
-                assert!(tubes.under(at.middle + Vec3::Y * 0.02), "slide {index} mark {mark}: not on its middle");
+                let floor = floors.seen(at.middle.xz(), at.middle.y - 0.5, at.middle.y + 1.2).expect("a floor at its middle");
+                assert!(tubes.under(at.middle.with_y(floor + 0.02)), "slide {index} mark {mark}: not on its middle");
                 assert_eq!(slides.swept_at(at.at), Some((index as u8, mark)), "slide {index} mark {mark}");
-                // Half a metre over it, in the air, nothing.
-                assert!(!tubes.under(at.at + Vec3::Y * 0.5), "slide {index} mark {mark}: in the air");
+                // In the air over its middle, nothing.
+                assert!(!tubes.under(at.middle.with_y(floor + 0.7)), "slide {index} mark {mark}: in the air");
             }
             // On its platform, by its mouth, where its bubble is: not swept.
             let mouth = slide.marks[0];
@@ -1570,19 +2317,21 @@ mod tests {
                 assert!(!tubes.under(Vec3::new(on.x, slide.top, on.y)), "slide {index}: swept {back} m back on its platform");
             }
         }
-        // On every pad's top, its middle: not swept.
+        // On every pad's top, its middle: not swept. (What is under the
+        // ground is no pad: three pieces hidden in his `.blend` are in the
+        // export, nine metres down.)
         let mut pads = 0;
-        for (material, corners) in named().filter(|(material, _)| island::is_material(material, PLATFORM)) {
-            if Platform::of(corners).is_some() {
+        for (material, corners) in named().filter(|&(material, corners)| Piece::of(material, corners) == Some(Piece::Stand)) {
+            let all = || corners.iter().flatten();
+            let top = all().map(|corner| corner.y).fold(f32::NEG_INFINITY, f32::max);
+            if Platform::of(corners).is_some() || top < 0.0 {
                 continue;
             }
-            let all = || corners.iter().flatten();
             let middle = all().map(|corner| corner.xz()).sum::<Vec2>() / all().count() as f32;
-            let top = all().map(|corner| corner.y).fold(f32::NEG_INFINITY, f32::max);
             assert!(!tubes.under(Vec3::new(middle.x, top, middle.y)), "{material}: a pad at {middle} swept");
             pads += 1;
         }
-        assert_eq!(pads, 19, "the pads");
+        assert_eq!(pads, 20, "the pads");
         // In the pond's water, by nothing: not swept.
         assert!(!tubes.under(Vec3::new(0.0, 0.1, -15.0)));
         assert_eq!(slides.swept_at(Vec3::new(0.0, 0.1, -60.0)), None);
@@ -1730,11 +2479,7 @@ mod tests {
                 .filter(|part| !part.skinned)
                 .filter_map(|part| Some((part.material.as_deref()?, part.triangles.as_slice())))
         };
-        let chutes: Vec<[Vec3; 3]> = named()
-            .filter(|(material, _)| material.starts_with(CHUTE) && !island::is_material(material, PLATFORM))
-            .flat_map(|(_, corners)| corners.iter().copied())
-            .collect();
-        let floors = Floors::of(&chutes);
+        let floors = Floors::of(&pieces(named(), Piece::Trough));
         let sheets = slides.waters(named());
         assert_eq!(sheets.len(), slides.0.len());
         for (sheet, slide) in sheets.iter().zip(&slides.0) {
@@ -1749,7 +2494,7 @@ mod tests {
             let mut off_the_floor = 0;
             for (row, five) in at.chunks(5).enumerate() {
                 let mark = slide.marks[row * WATER_ROWS_EVERY];
-                assert!((five[2][1] - mark.middle.y).abs() < 0.25, "row {row}: {} by {}", five[2][1], mark.middle.y);
+                assert!((five[2][1] - mark.middle.y).abs() < 0.6, "row {row}: {} by {}", five[2][1], mark.middle.y);
                 for &corner in five {
                     let corner = Vec3::from(corner);
                     let under = corner.y - WATER_UP;

@@ -7,6 +7,34 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The town's export of the evening of 2026-12-17: the slides changed, the hidden pieces back under the ground
+
+Hajun's `roundtownmapv2.glb` of 20:33 that evening (`docs/town.md`, at its
+top, has what the slides are now and what the game does with them). For
+whoever reads a map next:
+
+- **The pads to jump up by are of the troughs' own materials now**
+  (`waterslideyellow`, `waterslide_red`...), no longer the platforms'. What
+  a part of the slides is, is told by its shape (`slide::Piece`): under
+  2 m across the ground, a pad to stand on; more than 15 square metres of
+  level floor, a whirlpool's bowl; else a trough. A new piece of a slide
+  that is small is a pad, whatever it was meant as.
+- **The whirlpool's bowl is one object of two materials**
+  (`waterslide_red` and `waterslidedarkred` by name, blue and green to
+  look at), its floor's parts grouped by where their middles are
+  (`slide::Bowl::read`).
+- **The three hidden pieces of the entry below are in this export again**
+  (`Circle.008`, `.014`, `.018`: Limit to Visible Objects was not ticked,
+  or they are shown again), but eight metres or so under the pond's
+  floor, where nothing sees or reaches them; left there, and a test of the
+  slides counts only what is over the ground. Out of the next export they
+  would save nothing worth the asking.
+- The plots, the roads and the ground are as they were: `land::HOMES`
+  agrees with the model still. **The town's grid for Blend In's crowd was
+  baked again** (`RT_BAKE_NAV=1 cargo test --lib blend_in_bake`,
+  `shared/src/town.nav`), the pond's pads and troughs having moved, and
+  the server deployed with it.
+
 ## Hajun's three hidden pieces out of the town's export (2026-12-17)
 
 Hajun: "also in the map, there is a blue piece that should have been

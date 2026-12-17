@@ -7,6 +7,115 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The slides as Hajun changed them: rises, pads in the slides' colours, and a whirlpool (the evening of 2026-12-17)
+
+Hajun, at about 20:33: "i updated roundtownmapv2 the waterslides. make the
+slides work well (including the whirlpool), to the same quality (better)
+as before, within 30minutes without losing quality. and build apk and
+push." **It took longer than his thirty minutes**: the first ride of all
+three in the game was at 21:25, the last look at 21:55. His new troughs go
+up as well as down, which nothing here had allowed for, and the camera
+could not see into the bowl.
+
+**His export** (`assets/roundtownmapv2.glb`, 20:33 that evening, and its
+`.blend`), read off the model:
+
+- The three platforms as they were (`waterslideplatform`, 8 m across, 11,
+  21 and 31 m up). **The pads are of the troughs' own materials now**, the
+  slides' colours, a metre across: the nineteen where they stood, and one
+  more, lower, between the pond and the first (0.65 m up).
+- **The yellow slide** (11 m) much as it was: 59 m, 5.6 s.
+- **The red slide** (21 m) goes down to 8.9 m, **up seven and a half
+  metres** to 16.5, and down to the pond; its end is closed by a rounded
+  cap. 137 m, 11.8 s.
+- **The blue and green slide** (31 m) has two rises of three metres or so
+  and a drop of sixty degrees, and **ends in the whirlpool**: a bowl
+  eleven metres across over the pond, its floor nearly level, 5 m up, with
+  a hole 0.8 m in radius in the middle, a short pipe under the hole, and a
+  wall round it three metres high. The trough comes in through the wall,
+  4.3 m from the middle.
+- **His three hidden pieces are in the export again**
+  (`docs/maps-and-collision.md`), this time eight metres under the pond's
+  floor, where nobody sees or reaches them. Left where they are.
+
+**What the game does with it** (`src/slide.rs`; nothing of where anything
+goes is kept by hand, as before):
+
+- **A pad is told by its size** (`slide::Piece`): a part of a slide's
+  material less than 2 m across is a pad to stand on, as a platform is;
+  one with more than 15 square metres of level floor is a bowl; the rest
+  are troughs. By material, a pad would have swept you down the nearest
+  slide.
+- **A trough is followed up its rises** (`MOST_RISE` 0.6 a step, 0.25
+  until now, which stopped the red slide's line at 41 m and the blue's at
+  51): to its true end, the cap at the red's end not climbed (`END_STEPS`,
+  `END_RISE`), the last steps where a wall is missing cut, and two floors
+  lying a third of a metre apart on the steep drop taken as one
+  (`SEEN_OVER` 0.45).
+- **Up a rise the water carries you** (`CARRIED_UP`: never slower than
+  4 m/s where the trough climbs, 6 with `FASTER`; mine): by sliding alone
+  a rider would crawl over the red slide's crest at 2 m/s. Down, as
+  before.
+- **The whirlpool is ridden as a water park's bowl is** (`Slide::whirl`,
+  `Bowl`; how, mine): out of the trough's end you go straight on across
+  the bowl to its wall, round the bowl **two and a half times**, up the
+  wall at first and then in across the floor, slowing all the way, to
+  4.5 m/s at the hole, down it feet first, and **fall out of the bowl
+  into the pond under it**, where you lie the moment every slide ends
+  with, and get up. Just under six seconds round the bowl; the whole
+  slide 16.2 s.
+- **The bowl has water of its own** (`slide::pool`): a sheet over its
+  floor, twelve streaks winding in to the hole, each going six tenths of
+  the way round on its way in, the swells of `fountain.wgsl` running down
+  them into the hole; and a column falling out of the hole to the pond. A
+  strip of the sheet to each streak, so that no seam crosses one. The
+  troughs' water runs up their rises and ends, unfaded, where the bowl's
+  begins.
+- **Round the bowl the camera looks down into it** (`crate::look_down`,
+  `slide::LOOKED_DOWN_ON`, 63 degrees; mine): riding behind you at the
+  tilt the game opens with, as it does down a trough, the bowl's wall was
+  between it and you all the way round, and the first look showed nothing
+  but the wall. It tips from half a second before you come in, and comes
+  back to the tilt it had as you sink into the hole, by which time you are
+  falling out under the bowl. A finger on the camera has it from then;
+  from your eyes it does not tip. And the way it looks is held for your
+  last turn round the hole (`HELD_BY_THE_HOLE`), which is quicker than a
+  camera should be swung.
+- **Standing in the bowl sweeps you round it** from where you stand, as a
+  trough does down it (`slide::SWEPT`): the bowl is nobody's place to
+  stand.
+- Everyone else sees you by the mark of the ride you are nearest, as
+  before, and the bowl's marks are the slide's: nothing sent is changed,
+  protocol 41 still. The server's check of how a body moves passes the
+  rises (a test: no faster up than it allows, 35 m/s at the most against
+  its 52).
+- **The town's grid is baked again** (`shared/src/town.nav`, Blend In's
+  crowd's, 28,561 bytes): the pond's pads and troughs moved. It is in
+  `shared/`, so the server is deployed with it (`docs/online.md`).
+
+**Checked.** The game's unit tests, 841 with five of the slides' new or
+rewritten for his model (the three rides and their rises, the whirlpool's
+ride, its water, the camera's hints, what sweeps you and what does not,
+the twenty pads among it), and one of the camera's tip. **In the desktop
+build, hidden, offline, by a throwaway driver, taken out again**, three
+runs: walked into each slide from its platform and ridden to the pond;
+dropped onto the red slide's rise and into the bowl and swept from there;
+each time down in the pond a third of a second after the end, lying, up
+0.6 s later and nothing left on you; the pictures looked at one by one,
+the bowl's water enlarged. **The way up, read off the model**: the
+nineteen pads and the three platforms stand to the centimetre where they
+stood when a body climbed them in the game (the entry below), the new pad
+makes the first step lower, and nothing of a trough or the bowl is within
+a body's reach over any pad or in the way of any of the 22 hops. Not
+climbed again in the game.
+
+**Not checked**: two copies against a server (what others see of you in
+the bowl), a phone, an iPhone.
+
+**Mine**: how the bowl is ridden and every number of it; the water
+carrying you up a rise; the camera's tip; the bowl's water; pads told by
+size; leaving his three hidden pieces under the ground.
+
 ## The slides half as fast again, stepped into and never climbed, a moment's lie at the bottom, and the lone piece out of the pond (2026-12-17)
 
 Hajun, in the small hours, APK 103 shipped, one after another: "make the

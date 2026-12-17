@@ -1079,6 +1079,10 @@ struct CameraAssist {
     /// before ([`ride_the_car`]): how far it has turned since is how far
     /// the camera rides round with it. Nothing out of the car.
     car: Option<f32>,
+    /// Round the bowl of a water slide's whirlpool, where it looks down
+    /// into the bowl ([`look_down`]): the tilt it had before, to come back
+    /// to, and the tilt it was last given there. Nothing otherwise.
+    tip: Option<(f32, f32)>,
 }
 
 impl CameraAssist {
@@ -1088,6 +1092,7 @@ impl CameraAssist {
     fn touched(&mut self) {
         self.untouched = 0.0;
         self.snap = None;
+        self.tip = None;
     }
 
     /// A double tap: the camera is to swing round behind `body` as it stands
@@ -1513,7 +1518,9 @@ fn turn_round(off: f32, strength: f32) -> f32 {
 ///
 /// In the car you drive (since 2026-11-29) it rides the car round instead,
 /// on a phone and on desktop alike ([`ride_the_car`]); and so down a water
-/// slide, behind you the way it goes (since 2026-12-16, `slide`).
+/// slide, behind you the way it goes (since 2026-12-16, `slide`), and
+/// looking down into the bowl of its whirlpool (since 2026-12-17,
+/// [`look_down`]).
 #[allow(clippy::too_many_arguments)]
 fn assist_camera(
     time: Res<Time>,
@@ -1537,6 +1544,9 @@ fn assist_camera(
     let riding = !dialog.0 && bus.is_some();
     assist.aboard = if riding { assist.aboard + dt } else { 0.0 };
 
+    // Round a water slide's whirlpool it looks down into the bowl, and comes
+    // back as you go down the hole (since 2026-12-17).
+    look_down(&mut assist, &mut orbit, sliding.is_some_and(|ride| ride.over), dt);
     // Behind the car you drive, it rides the car round; and down a water
     // slide, round behind you the way it goes (`slide`, since 2026-12-16).
     let ahead = driving.ahead().filter(|_| orbit.behind_car);
@@ -1569,6 +1579,49 @@ fn assist_camera(
     if turn != 0.0 {
         orbit.yaw += turn;
     }
+}
+
+/// How quickly the camera tips to look down into a whirlpool's bowl, and
+/// back again: this share of the way left, a second; and how long your
+/// fingers have to have been off it before it does, in seconds.
+const TIP_RATE: f32 = 5.0;
+const TIP_AFTER: f32 = 0.3;
+
+/// Tips the camera to look down on you while you are in the bowl of a water
+/// slide's whirlpool, `over` (`slide::Ride::over`), at least as steeply as
+/// `slide::LOOKED_DOWN_ON`, for `dt` seconds: riding round behind you as it
+/// does down a slide, at the tilt you gave it, the bowl's wall is between
+/// it and you all the way round (Hajun, 2026-12-17: "make the slides work
+/// well (including the whirlpool)"; that the camera does this is mine). As
+/// you sink into the hole it comes back to the tilt it had, by which time
+/// you are falling out of the bowl into the pond under it. A finger on it,
+/// or a double tap's swing, has it from then on, and it stays where they
+/// leave it; from your eyes, or looking down more steeply already, nothing.
+/// Only what changes is written.
+fn look_down(assist: &mut CameraAssist, orbit: &mut OrbitCamera, over: bool, dt: f32) {
+    // Turned by anything else since, it is not this to put back.
+    if assist.tip.is_some_and(|(_, given)| given != orbit.pitch) || orbit.overhead {
+        assist.tip = None;
+    }
+    if assist.tip.is_none() {
+        let free = assist.untouched >= TIP_AFTER && assist.snap.is_none();
+        if !over || !free || orbit.overhead || orbit.distance <= 0.0 || orbit.pitch >= slide::LOOKED_DOWN_ON {
+            return;
+        }
+        assist.tip = Some((orbit.pitch, orbit.pitch));
+    }
+    let Some((own, _)) = assist.tip else {
+        return;
+    };
+    let to = if over { own.max(slide::LOOKED_DOWN_ON) } else { own };
+    let mut pitch = orbit.pitch + (to - orbit.pitch) * (1.0 - (-TIP_RATE * dt).exp());
+    if (to - pitch).abs() < 1e-3 {
+        pitch = to;
+    }
+    if orbit.pitch != pitch {
+        orbit.pitch = pitch;
+    }
+    assist.tip = (over || pitch != own).then_some((own, pitch));
 }
 
 /// Swings `orbit` on round to `yaw` for `dt` seconds, as a double tap asks:
@@ -5457,6 +5510,64 @@ mod camera_tests {
         // A finger on the camera stops it.
         assist.touched();
         assert_eq!(assist.snap, None);
+    }
+
+    /// Round a water slide's whirlpool the camera tips to look down into
+    /// the bowl, and comes back to the tilt it had once you are out of it;
+    /// a finger on it has it, and from your eyes nothing tips.
+    #[test]
+    fn round_a_whirlpool_the_camera_looks_down_into_the_bowl_and_comes_back() {
+        let dt = 1.0 / 120.0;
+        let mut assist = CameraAssist {
+            untouched: 10.0,
+            ..default()
+        };
+        let mut you = OrbitCamera::default();
+        let (own, yaw, distance) = (you.pitch, you.yaw, you.distance);
+        assert!(own < slide::LOOKED_DOWN_ON);
+        // Nothing out of a bowl.
+        look_down(&mut assist, &mut you, false, dt);
+        assert_eq!((you.pitch, assist.tip), (own, None));
+        // In it: most of the way in half a second, and there within two.
+        for _ in 0..60 {
+            look_down(&mut assist, &mut you, true, dt);
+        }
+        assert!(you.pitch > own + (slide::LOOKED_DOWN_ON - own) * 0.9 && you.pitch < slide::LOOKED_DOWN_ON, "{}", you.pitch);
+        for _ in 0..180 {
+            look_down(&mut assist, &mut you, true, dt);
+        }
+        assert_eq!(you.pitch, slide::LOOKED_DOWN_ON);
+        // Out of it, back to the tilt it had, and nothing else of it moved.
+        for _ in 0..240 {
+            look_down(&mut assist, &mut you, false, dt);
+        }
+        assert_eq!((you.pitch, you.yaw, you.distance, assist.tip), (own, yaw, distance, None));
+        // A finger on it half way has it: it stays where the finger left it.
+        for _ in 0..30 {
+            look_down(&mut assist, &mut you, true, dt);
+        }
+        you.pitch = 0.2;
+        assist.touched();
+        for over in [true, true, false, false] {
+            look_down(&mut assist, &mut you, over, dt);
+        }
+        assert_eq!((you.pitch, assist.tip), (0.2, None));
+        // Turned by anything else, without a word, it is let go of too.
+        assist.untouched = 10.0;
+        for _ in 0..30 {
+            look_down(&mut assist, &mut you, true, dt);
+        }
+        you.pitch = 0.6;
+        look_down(&mut assist, &mut you, false, dt);
+        assert_eq!((you.pitch, assist.tip), (0.6, None));
+        // Looking down more steeply already, or from your eyes, nothing.
+        let mut steep = orbit(0.0, 1.3, 9.0);
+        let mut eyes = orbit(0.0, 0.1, 0.0);
+        for _ in 0..30 {
+            look_down(&mut assist, &mut steep, true, dt);
+            look_down(&mut assist, &mut eyes, true, dt);
+        }
+        assert_eq!((steep.pitch, eyes.pitch, assist.tip), (1.3, 0.1, None));
     }
 
     #[test]
