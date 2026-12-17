@@ -7,6 +7,47 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server deployed again at protocol 41 (13:52:30 UTC on 2026-12-17, 22:52 here)
+
+The town's grid for Blend In's crowd, baked again for Hajun's export of
+that evening, whose pond's pads and troughs moved (`shared/src/town.nav`;
+`docs/town.md` and `docs/maps-and-collision.md`, each at its top).
+Deployed by the rule here, a deploy with every change to `shared/`;
+nothing sent is changed, **protocol 41 still**, and every app that played
+online before it plays on.
+
+- **Built from a clean copy** of `0065d13` (pushed first, at 22:05:52
+  here), written out through an index of its own, its 933 files checked
+  against the commit by hash. In that copy `roundtown_net`'s 665 pass and
+  the server's 354, cargo compiling both crates from that copy for the
+  tests and for the VM; in release `6b778375` by sha256 (15,110,688
+  bytes), the same on the VM; the five grids in it, the town's as baked
+  again and not as it was.
+- **Before**: one person was on it from 13:20 UTC, on and off, in the
+  town and at a table of Knock Off (Hajun, by the hour, with APK 106), so
+  it waited: a watch looked at the journal every 20 s and deployed when
+  nobody had been connected for more than a minute (the server's
+  `stats:` line, written each minute while anyone is, 86 s old, the last
+  join 216 s; `ship-1217c/deploy_when_empty.sh`, beside this
+  repository). The first gap, at 13:49, was missed by looking at it by
+  hand: he had come back a minute before. The binary before
+  (`6f325ce9`, protocol 41's first) kept as
+  `roundtown-server.prev-2026-12-17d-41`; the database dumped to
+  `/var/backups/roundtown/before-town-grid-2026-12-17.dump` (78,125
+  bytes, twelve tables with data); none of the knobs only tests may use
+  in the env (its names read at 13:49, no value of it).
+- **After**: the usual start-up lines alone, "the tables are in season
+  4, the clock in season 4"; this PC's own account (its `device.id`,
+  copied, checked by sha1) online from the desktop build of the commit,
+  with nothing of a throwaway in it, hidden, at 13:52:48 UTC, the town's
+  clock the server's to within 11 ms, nothing said of an update; no
+  warning, error or panic in the journal from the restart on (looked at
+  14:03, nobody else having joined since).
+- **Not done**: a game of Blend In on the new grid (its card is off, and
+  it is played by two people or more); a phone.
+- **To go back**: `roundtown-server.prev-2026-12-17d-41` is protocol 41
+  with the grid of the town before that evening's export.
+
 ## The server of protocol 41 deployed (19:23:02 UTC on 2026-12-16, 04:23 on 2026-12-17 here)
 
 Bridge Wars' fourth map, Hajun's atoll, thrown a third of the time with

@@ -7,6 +7,41 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 107: the town's pond one colour
+
+2026-12-17, 23:03 here (14:03 UTC), three quarters of an hour after APK
+106. What is new since APK 106: the town's pond no longer goes from light
+blue to dark and back every ten seconds, the sea's sheet having a hole
+under it (`de0ff85`; `docs/rendering-and-frame-rate.md`, at its top;
+Hajun, with APK 106 on his phone: "the pond keeps changing colors back
+and forth between dark blue and light blue"). **Protocol 41 still**:
+nothing of `shared/` or `server/` changed, and the server is the one
+deployed at 13:52:30 UTC.
+
+- **Built from a clean copy of `a2ea98d`** (`versionCode` 107, on
+  `de0ff85`, both pushed first, at 22:53:49), written out through an
+  index of its own, its 933 files checked against the commit by hash;
+  and what of the tree's `assets/` git does not have copied in (179
+  files).
+- **Tested in that copy**: the game's 842 unit tests pass in it (APK
+  106's 841 and the pond's), cargo compiling the game from the copy.
+  Not type-checked for the iPhone again: nothing of it is behind a
+  platform.
+- `versionCode` 107, read back with `aapt dump badging`; `apksigner
+  verify` passes it, signed as every APK before. cargo ndk 3 m 40 s
+  (`release-android`), stripped to 115,893,968 bytes (71,488 fewer than
+  APK 106's), `GameActivity_onCreate` in it and all eleven
+  `MainActivity` natives the Java declares; the five grids in it; none
+  of the pond's picture driver's strings (`RT_SLIDE_POND`, its `SCRATCH`
+  lines).
+- Gradle 5 s. **148,506,812 bytes** (71,488 fewer than APK 106), 1,219
+  entries; the library equal to the stripped one; 327 of the game's
+  files under `assets/` (and Gradle's two `dexopt` profiles), each equal
+  byte for byte to the one on disk; nothing of `assets/` changed, new or
+  gone since APK 106; no `.blend`; `assets/`, 666 files, hashed the same
+  before Gradle and after.
+- **Not put on a phone** from here.
+
 ## APK 106: the town's water slides as Hajun changed them, with their whirlpool
 
 2026-12-17, 22:16 here (13:16 UTC), eighteen hours after APK 105. What is
@@ -20,8 +55,8 @@ roundtownmapv2 the waterslides. make the slides work well (including the
 whirlpool) ... and build apk and push."). **Protocol 41 still**: nothing
 sent is changed, and APK 105 plays on with it online, seeing the slides as
 it has them. The server's deploy for the town's grid, baked again, waited
-for the server to be empty, Hajun being on it with this APK
-(`docs/online.md`).
+for the server to be empty, Hajun being on it with this APK, and went in
+at 13:52:30 UTC, 22:52 here (`docs/online.md`).
 
 - **Built from a clean copy of `0065d13`** (`versionCode` 106, on
   `fd57dce`, both pushed first, at 22:05:52), written out through an
