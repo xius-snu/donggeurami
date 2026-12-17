@@ -1112,7 +1112,9 @@ pub(crate) fn hear(
             | Ask::Passengers
             | Ask::Ride(_)
             | Ask::Slides
-            | Ask::Slide(_) => {}
+            | Ask::Slide(_)
+            // A vote for the map of a game of Bridge Wars (`arena`).
+            | Ask::Vote(_) => {}
         }
     }
 }

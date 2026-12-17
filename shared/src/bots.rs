@@ -3746,6 +3746,19 @@ impl Squad {
         self.map
     }
 
+    /// The game's map, voted for while they wait to go in (since
+    /// 2026-12-18, `vote`): each team's plan thrown again by its leanings
+    /// ([`Tactics::of`]), as it was by the map thrown as they sat down.
+    pub fn set_map(&mut self, map: ArenaMap) {
+        if map == self.map {
+            return;
+        }
+        self.map = map;
+        for team in 0..ARENA_TEAMS {
+            self.settle(team);
+        }
+    }
+
     /// Where everything is on it.
     fn layout(&self) -> &'static Layout {
         self.map.layout()

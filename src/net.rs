@@ -884,6 +884,8 @@ fn hear(
             // slides (`slide`).
             | Tell::Passengers(_)
             | Tell::Sliding(_)
+            // The vote for the map of a game of Bridge Wars found (`vote`).
+            | Tell::Ballot(_)
             // What came of asking for your sign to say something
             // (`land::sign`).
             | Tell::Land(_)

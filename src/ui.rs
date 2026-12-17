@@ -912,6 +912,7 @@ pub(crate) struct Colours {
     pub storage: StorageColours,
     pub house: HouseColours,
     pub search: SearchColours,
+    pub vote: VoteColours,
     pub coins: CoinColours,
     pub profile: ProfileColours,
     pub rank: RankColours,
@@ -1040,6 +1041,44 @@ pub(crate) struct SearchColours {
     pub cancel_lit: Color,
     #[serde(deserialize_with = "colour")]
     pub cancel_words: Color,
+}
+
+/// The map vote before a game of Bridge Wars (`vote`, since 2026-12-18,
+/// Hajun's `votemapselectiondesign.png` to `3`): the screen behind it, the
+/// title and the seconds left; a card's edge, and your vote's and the
+/// winner's; a map's name and Random Map's words; how many votes and
+/// "Winner"; a vote's bar and the stroke round the one the tick is on;
+/// Random Map's fill and its "?"; and the black on a picture at its top
+/// and at its bottom.
+#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct VoteColours {
+    #[serde(deserialize_with = "colour")]
+    pub background: Color,
+    #[serde(deserialize_with = "colour")]
+    pub title: Color,
+    #[serde(deserialize_with = "colour")]
+    pub countdown: Color,
+    #[serde(deserialize_with = "colour")]
+    pub edge: Color,
+    #[serde(deserialize_with = "colour")]
+    pub chosen: Color,
+    #[serde(deserialize_with = "colour")]
+    pub name: Color,
+    #[serde(deserialize_with = "colour")]
+    pub votes: Color,
+    #[serde(deserialize_with = "colour")]
+    pub bar: Color,
+    #[serde(deserialize_with = "colour")]
+    pub tick: Color,
+    #[serde(deserialize_with = "colour")]
+    pub random: Color,
+    #[serde(deserialize_with = "colour")]
+    pub icon: Color,
+    #[serde(deserialize_with = "colour")]
+    pub shade_top: Color,
+    #[serde(deserialize_with = "colour")]
+    pub shade_bottom: Color,
 }
 
 /// The coins that fly into your balance (`coins`, since 2026-11-30): what
@@ -1991,6 +2030,7 @@ pub(crate) struct Words {
     pub storage: StorageWords,
     pub house: HouseWords,
     pub search: SearchWords,
+    pub vote: VoteWords,
     pub coins: CoinWords,
     pub profile: ProfileWords,
     pub rank: RankWords,
@@ -2093,6 +2133,28 @@ pub(crate) struct SearchWords {
     pub found: String,
     pub elapsed: String,
     pub cancel: String,
+}
+
+/// The map vote before a game of Bridge Wars (`vote`, since 2026-12-18,
+/// Hajun's `votemapselectiondesign.png` to `3`): the title while it is
+/// open, as the tick goes round and over the result; "Winner" under the
+/// winner's name; Random Map; how many votes, one and more (`{count}`);
+/// and what each map is called on its card.
+#[derive(Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct VoteWords {
+    pub title: String,
+    pub selecting: String,
+    pub result: String,
+    pub winner: String,
+    pub random: String,
+    pub one_vote: String,
+    pub votes: String,
+    pub town: String,
+    pub mars: String,
+    pub volcano: String,
+    pub atoll: String,
+    pub city: String,
 }
 
 /// The coins that fly into your balance (`coins`, since 2026-11-30): what

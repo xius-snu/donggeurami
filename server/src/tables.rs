@@ -3551,19 +3551,61 @@ mod tests {
         }
         assert!(!server.heard(a).iter().any(|tell| matches!(tell, Tell::Seated { .. })));
         // Nobody else: ten seconds from the second, and a moment more, and
-        // both are told their seats and stood in the waiting room in the
-        // one frame, the computer's six there already.
+        // both are told the vote for the map (since 2026-12-18, Hajun's),
+        // each their own.
         let seated = |server: &Server, client: Entity| server.heard(client).iter().any(|tell| matches!(tell, Tell::Seated { .. }));
-        let went = server.until(20.0, |server| seated(server, a));
-        assert!((10.0 + FOUND_SECS - 0.3..=10.0 + FOUND_SECS + 0.3).contains(&went), "{went}");
+        let ballot = |server: &Server, client: Entity| {
+            server.heard(client).iter().rev().find_map(|tell| match tell {
+                Tell::Ballot(ballot) => Some(ballot.clone()),
+                _ => None,
+            })
+        };
+        let polled = server.until(20.0, |server| ballot(server, a).is_some());
+        assert!((10.0 + FOUND_SECS - 0.3..=10.0 + FOUND_SECS + 0.3).contains(&polled), "{polled}");
+        let shown = ballot(&server, b).expect("both told it").shown;
+        assert!(!seated(&server, a) && !seated(&server, b));
+        // They vote, one for the middle card and one for Random Map, and
+        // each is told it with their own vote.
+        use roundtown_net::vote::Choice;
+        server.ask(a, Ask::Vote(Choice::Shown(1)));
+        server.ask(b, Ask::Vote(Choice::Random));
+        server.frame(0.1);
+        assert_eq!(ballot(&server, a).and_then(|ballot| ballot.mine), Some(Choice::Shown(1)));
+        assert_eq!(ballot(&server, b).and_then(|ballot| ballot.mine), Some(Choice::Random));
+        // The computer's six vote as they did, three each way, and it
+        // closes; and once the tick has stopped and the result stood, both
+        // are told their seats and stood in the waiting room of the map
+        // drawn in the one frame, the computer's six there already.
+        server.until(5.0, |server| ballot(server, a).is_some_and(|ballot| ballot.drawn.is_some()));
+        let closed = ballot(&server, a).unwrap();
+        assert_eq!((closed.votes_for(Choice::Shown(1)), closed.votes_for(Choice::Random)), (4, 4));
+        let drawn = closed.drawn.unwrap();
+        assert!(drawn.map == shown[1] || !shown.contains(&drawn.map), "{drawn:?} of {shown:?}");
+        assert!(!seated(&server, a));
+        let went = server.until(8.0, |server| seated(server, a));
+        assert!((drawn.settles() - 0.3..=drawn.settles() + 0.3).contains(&went), "{went}");
         assert!(seated(&server, b));
+        let map = server.heard(a).iter().find_map(|tell| match tell {
+            Tell::Seated { map, .. } => Some(*map),
+            _ => None,
+        });
+        assert_eq!(map, Some(drawn.map));
         for body in [body_a, body_b] {
             assert_eq!(server.body(body).room, Room::Arena(0));
             assert_eq!(server.body(body).searching, None);
-            assert!(server.world.get::<Venue>(body).is_some_and(|venue| venue.is_arena()));
+            assert_eq!(server.world.get::<Venue>(body), Some(&Venue::Arena(drawn.map)));
         }
-        let bots = server.world.query::<&Body>().iter(&server.world).filter(|body| body.client.is_none() && body.room == Room::Arena(0)).count();
-        assert_eq!(bots, roundtown_net::ARENA_SEATS - 2);
+        let bots: Vec<Entity> = server
+            .world
+            .query::<(Entity, &Body)>()
+            .iter(&server.world)
+            .filter(|(_, body)| body.client.is_none() && body.room == Room::Arena(0))
+            .map(|(bot, _)| bot)
+            .collect();
+        assert_eq!(bots.len(), roundtown_net::ARENA_SEATS - 2);
+        for bot in bots {
+            assert_eq!(server.world.get::<Venue>(bot), Some(&Venue::Arena(drawn.map)));
+        }
         // Each of the computer's called by its level first.
         let names: Vec<String> = server
             .world

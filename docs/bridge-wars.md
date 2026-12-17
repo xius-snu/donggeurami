@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+0000000000000000000000000000000000000. On 2026-12-18 the map of each game is voted for before it, as Overwatch 2 votes: three maps and Random Map, ten seconds, the computer's players voting as the people did, and a tick going round the votes to the one drawn
 000000000000000000000000000000000000. On 2026-12-18 every game is on one of four maps, Hajun's fifth, the city, with Mars, the volcano and the atoll, and the computer's players play it by leanings of its own
 00000000000000000000000000000000000. On 2026-12-17 every game is on one of three maps, Hajun's fourth, the atoll, with Mars and the volcano, and the computer's players play it by leanings of its own
 0000000000000000000000000000000000. On 2026-12-17 the end of a game no longer says "Someone walked into your blind trap!"
@@ -111,6 +112,93 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **On 2026-12-18 the map of each game is voted for before it, as
+  Overwatch 2 votes: three maps and Random Map, ten seconds, the
+  computer's players voting as the people did, and a tick going round
+  the votes to the one drawn** (Hajun: "before each game starts, so
+  right before everyone is in the waiting room of that map, there
+  should be a map vote selection, very similar to how overwatch 2 does
+  the map vote selection. design is in assets/votemapselectiondesign~3
+  ... gona be 10second timer to choose unless everyone chose ... also
+  choosing random map should choose a random map that is not one of
+  those 3 options.").
+  **His three designs** (`votemapselectiondesign.png`, `2` and `3`, his,
+  untracked) are drawn to his pixels (`src/vote.rs`): his picture is 820
+  by 377, 3.77 of its pixels to a hundredth of the screen's short side,
+  so a phone lying on its side shows it as he drew it, and a screen
+  narrower than 1.83 to 1 all of it smaller (`vote::fit`: a 16:9 monitor
+  0.97 of it, an iPad 0.72). On the black screen a game found goes in
+  under: "Vote for a map" and the seconds left; three cards, each a
+  map's picture with the black on it from nothing at its top to his 30%
+  at its bottom, under the words and not over the edge (`#0000008b` in
+  `ui.ron`: Bevy blends as light does, and 8b looks as a drawing
+  program's 30% does), its name, a small white bar for each vote it has
+  and how many ("1 Vote", "3 Votes", nothing with none, as his design
+  has it); and Random Map under them, its "?" in a ring. A press on a
+  card or on Random Map is your vote, its edge white, and final (mine:
+  his designs show no way to change it).
+  **The close** (his second design): "Selecting map", no seconds, and a
+  stroke (his 1-pixel `#4d4d4d`) ticks over the bars, the first card's
+  to Random Map's, round and round, slowing, for three seconds, to stop
+  on the vote drawn, every vote as likely as another (each vote a
+  ticket, as Overwatch 2 draws). It rests there 0.6 s; then **the winner
+  glides to the middle** over 0.7 s as everything else fades, "Vote
+  result" over it and "Winner" under its name (his third), for 1.5 s;
+  and the black screen lifts on the waiting room of that map (the
+  timings mine). Random Map drawn, the map it came to (one of those not
+  shown, thrown as the vote opens, as he asked) comes up in the middle
+  as the rest fade (mine: his designs have nothing for it). Nobody
+  voting, one of the three shown is thrown, with no tick (mine).
+  **The computer's players** (`vote::computer_votes`; "ai's will just
+  all vote only after every player voted, on the same/similar
+  distribution as what the real players chose"): the first 0.4 to 0.9 s
+  after the last person, then one after another 0.1 to 0.35 s apart, in
+  the people's shares rounded to whole votes, the largest remainders
+  first and a tie thrown (one person for Mars and one for the city, five
+  of the computer's go three and two). Should someone not have voted 2.5
+  s before the end, the computer's vote then, by the votes so far, or
+  each at random with none (mine, so as to be in before it closes). The
+  vote closes 0.6 s after the last vote once everyone has voted, or at
+  ten seconds.
+  **The pictures** are his `pvptownmap2.png` to `5.png`, the middle of
+  each cut to a card's shape (768 by 552, `assets/vote/`); the volcano's
+  rendered again from his own camera in his `.blend` (his render as it
+  was came out the same to the byte), with its lava as the game draws it
+  (`lava.wgsl`'s crust, cracks and glow), as he asked. The words ("Mars
+  Base", "Volcano Island" and "Cityscape" his; "Atoll" mine, his designs
+  having no card of it) and the colours are `ui.ron`'s (`words.vote`,
+  `colours.vote`).
+  **Online the server holds it** (`roundtown_net::vote::Poll`, the same
+  rules as offline): opened as "Game Found!" has stood its 1.5 s, the
+  people told it as it opens and as it changes, each with their own vote
+  (`Tell::Ballot`), a press asked of it (`Ask::Vote`); nobody joins
+  meanwhile, and whoever leaves holds nobody up. As it is over, the game
+  is set onto the map drawn (`Game::set_map`: its ways, the computer's
+  plans for each team, its generators) and everyone goes in. **Offline
+  the device holds it** (`vote::Local`, you and the computer's seven)
+  before the game opens, the black screen held down meanwhile
+  (`games::load`). Not for a map given (`RT_ARENA_MAP`) nor a game
+  watched (`RT_ARENA_WATCH`), mine; each side's behind a switch, the
+  server's `VOTES` and the device's `vote::BEFORE_THE_GAME`.
+  **`PROTOCOL_VERSION` 43**: an app from before cannot show the vote, so
+  APK 110 and older are told to update by the server deployed with it.
+  APK 111 and the deploy are in `docs/building.md` and `docs/online.md`.
+  **Checked**: the rules' ten tests (`roundtown_net::vote`); the
+  server's, a game found voting for its map and played on the map drawn,
+  and two people searching told the vote, voting by `Ask::Vote` and
+  seated on the map drawn, through the server's own systems
+  (`a_game_found_votes_for_its_map_...`,
+  `two_searching_for_bridge_wars_...`); the screen's four
+  (`vote::tests`); and every test of the game (853), the server (356)
+  and the shared rules (676). Looked at on the desktop, hidden: offline
+  three ways (the first card voted for; nobody voting, the computer's
+  seven spread over the cards and Random Map, closing at ten seconds;
+  Random Map voted for, the city coming up in the middle), and online
+  against a server of it on this PC (the vote opened 1.5 s after "Game
+  Found!", the volcano voted for and played on). Each of the three
+  designs measured against his pictures, and the words' sizes and
+  heights set from those measures. Not played by two people online.
+
 - **On 2026-12-18 every game is on one of four maps, Hajun's fifth,
   the city, with Mars, the volcano and the atoll, and the computer's
   players play it by leanings of its own** (Hajun: "add the new map,
@@ -129,8 +217,8 @@ holds for the arena now.
   the screen; `RT_ARENA_MAP=city` or `5`), **thrown a quarter of the
   time with Mars, the volcano and the atoll** (the even odds mine, as the
   atoll's were). **`PROTOCOL_VERSION` 42**: an app from before does not
-  know the map, so APK 109 and older are told to update by the server
-  deployed with it. APK 110 and the deploy are in `docs/building.md` and
+  know the map, so APK 108 and older are told to update by the server
+  deployed with it. APK 109 and the deploy are in `docs/building.md` and
   `docs/online.md`. **Nobody has played on it but the computer.**
   **Its roofs' rims** (`Layout::sunk`, the map's entry): a person jumps
   onto a rim, half a metre over the roof, to lay a bridge from it, and

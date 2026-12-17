@@ -187,6 +187,7 @@ use roundtown_net::bridge_wars::black::giant;
 use roundtown_net::rank::{self, Tier};
 use roundtown_net::queue::Restarts;
 use roundtown_net::search::{FOUND_SECS, Search};
+use roundtown_net::vote::{Poll, Step, Voter};
 use roundtown_net::swing::{Blow, Swings};
 use roundtown_net::social::{Minigame, XP_PLAYED, XP_WON};
 use roundtown_net::{
@@ -388,16 +389,29 @@ enum Waited {
     Looking(Option<u8>),
     /// Found: every seat left is the computer's, now.
     Fill,
-    /// "Game Found!" has been up its moment: the people go in.
+    /// "Game Found!" has been up its moment, and the vote for its map
+    /// over, if it holds one: the people go in.
     In,
+    /// The vote for its map has opened, or changed: everyone of the people
+    /// is told it ([`Tell::Ballot`]).
+    Polled,
 }
 
 /// One game of Bridge Wars.
 struct Game {
     id: u32,
     /// The map it is played on (since later on 2026-12-11), thrown for it
-    /// as it opens ([`thrown_map`]).
+    /// as it opens ([`thrown_map`]), and, if it holds a vote for it, what
+    /// the vote comes to as it closes (since 2026-12-18, [`Game::set_map`]).
     map: ArenaMap,
+    /// Whether its people vote for its map before they go in (since
+    /// 2026-12-18, Hajun's; [`VOTES`]): off in a game made for a test, and
+    /// for a map given (`RT_ARENA_MAP`).
+    polls: bool,
+    /// The vote, from "Game Found!" until its people go in.
+    poll: Option<Poll>,
+    /// A vote has been cast since its people were last told the vote.
+    ballots_due: bool,
     /// The entity its room is sent, with its [`ArenaRound`] and [`Seats`].
     shown: Entity,
     /// Everyone's body, in seat order.
@@ -794,6 +808,19 @@ fn thrown_map() -> ArenaMap {
     }
 }
 
+/// Whether every game's map is given (`RT_ARENA_MAP`), and so voted for in
+/// none.
+fn map_given() -> bool {
+    std::env::var("RT_ARENA_MAP").ok().and_then(|name| ArenaMap::named(&name)).is_some()
+}
+
+/// Whether a game's people vote for its map before they go in (since
+/// 2026-12-18; Hajun: "before each game starts, so right before everyone is
+/// in the waiting room of that map, there should be a map vote selection";
+/// `roundtown_net::vote`): with it off, the map thrown as the game opens is
+/// its map, as before.
+const VOTES: bool = true;
+
 /// Something a step of the fight has done ([`Game::step`], and what
 /// players ask, [`hear`]) that takes the world to carry out: an entity for
 /// the room to be sent, or no longer, or a word to someone's device. The
@@ -1047,7 +1074,39 @@ impl Game {
             out_at: [None; ARENA_TEAMS],
             paid_out: false,
             kills: [0; ARENA_SEATS],
+            polls: false,
+            poll: None,
+            ballots_due: false,
         }
+    }
+
+    /// The map the vote came to, the game's from now: where its computer's
+    /// players find their way, and its pads, are that map's (each made
+    /// again as the fight begins too).
+    fn set_map(&mut self, map: ArenaMap) {
+        if map == self.map {
+            return;
+        }
+        info!("Bridge Wars game {}: voted onto {map:?}, from {:?}", self.id, self.map);
+        self.map = map;
+        self.nav = Nav::arena(map);
+        self.squad.set_map(map);
+        let mut dice = fastrand::Rng::with_seed(fastrand::u64(..));
+        self.mint = Mint::new(map, 0.0, &mut || dice.f32());
+        // The buses, going round as the room waits, are the town's map's
+        // alone (none voted onto, while it is not thrown).
+        if !map.layout().buses {
+            self.buses = None;
+        }
+    }
+
+    /// Who votes in each seat: the people, and the computer.
+    fn voters(&self) -> [Voter; ARENA_SEATS] {
+        std::array::from_fn(|seat| match (self.vacant.get(seat), self.bot.get(seat)) {
+            (Some(false), Some(true)) => Voter::Computer,
+            (Some(false), Some(false)) => Voter::Person,
+            _ => Voter::Nobody,
+        })
     }
 
     fn room(&self) -> Room {
@@ -1528,7 +1587,28 @@ impl Game {
         if let Some(since) = self.found {
             let since = since + dt;
             self.found = Some(since);
-            return if since >= FOUND_SECS { Waited::In } else { Waited::Looking(None) };
+            if since < FOUND_SECS {
+                return Waited::Looking(None);
+            }
+            if !self.polls {
+                return Waited::In;
+            }
+            // The vote for its map (since 2026-12-18), opened as "Game
+            // Found!" has been up its moment.
+            let Some(poll) = self.poll.as_mut() else {
+                self.poll = Some(Poll::open(fastrand::u64(..), self.voters()));
+                info!("Bridge Wars game {}: its map voted for, of {:?}", self.id, self.poll.as_ref().map(Poll::shown));
+                return Waited::Polled;
+            };
+            return match poll.step(dt) {
+                Step::Same if self.ballots_due => Waited::Polled,
+                Step::Same => Waited::Looking(None),
+                Step::Changed => Waited::Polled,
+                Step::Over(map) => {
+                    self.set_map(map);
+                    Waited::In
+                }
+            };
         }
         let people = self.people();
         if people == 0 {
@@ -1716,6 +1796,9 @@ impl Game {
     /// fight (which is the only time a seat is emptied), has its fee given
     /// back ([`Game::refunds`]).
     fn vacate(&mut self, seat: usize) {
+        if let Some(poll) = self.poll.as_mut() {
+            poll.forget(seat);
+        }
         if !self.bot[seat] && !self.vacant[seat] && self.members[seat].id != 0 {
             self.refunds.push(self.members[seat].id);
         }
@@ -3327,6 +3410,7 @@ impl Arenas {
                 .id();
             let mut game = Game::new(id, shown, fastrand::u64(..), thrown_map());
             game.old_bots = old_bots;
+            game.polls = VOTES && !map_given();
             // Which team its people begin on is this game's own.
             game.order = thrown_order();
             info!(
@@ -3603,6 +3687,22 @@ fn bring_in(
             Some(Spot::of(at, Quat::from_rotation_y(stood.yaw))),
             now,
         );
+    }
+}
+
+/// Tells everyone of `game` searching from the town ([`Game::outside`]) the
+/// vote for its map as it stands, each with their own vote in it.
+fn tell_ballots(tells: &mut MessageWriter<ToClients<Tell>>, bodies: &Bodies, game: &Game) {
+    let Some(poll) = game.poll.as_ref() else {
+        return;
+    };
+    for seat in 0..game.seats.len().min(ARENA_SEATS) {
+        if game.outside[seat]
+            && let Ok((body_of, ..)) = bodies.get(game.seats[seat])
+            && let Some(client) = body_of.client
+        {
+            tell(tells, client, Tell::Ballot(poll.ballot(seat)));
+        }
     }
 }
 
@@ -4271,6 +4371,17 @@ pub(crate) fn hear(
                 game.bus_clock = Some(clock);
                 game.run_over(seat);
             }
+            // A vote for the map of the game found (since 2026-12-18),
+            // told to everyone of its people as the game next waits.
+            Ask::Vote(choice) => {
+                if let Some(game) = body_of.searching.filter(|(game, _)| *game == Minigame::BridgeWars).and_then(|(_, id)| arenas.games.get_mut(&id))
+                    && let Some(seat) = game.seat_of(body)
+                    && let Some(poll) = game.poll.as_mut()
+                    && poll.cast(seat, *choice)
+                {
+                    game.ballots_due = true;
+                }
+            }
             // Skipped from the town while searching, as from the waiting
             // room: every seat left is the computer's at once.
             Ask::Skip if body_of.searching.is_some_and(|(game, _)| game == Minigame::BridgeWars) => {
@@ -4455,13 +4566,31 @@ pub(crate) fn run(
                         };
                         tell_searchers(&mut tells, &sees, &bodies, game, found);
                     }
-                    // "Game Found!" up its moment: whoever gave it up
-                    // meanwhile has the computer in their seat, and the
-                    // people go into the waiting room together, the
-                    // countdown begun.
+                    // The map vote opened, a vote cast or the vote
+                    // closed (since 2026-12-18): the people told it as it
+                    // stands, each with their own vote.
+                    Waited::Polled => {
+                        game.ballots_due = false;
+                        tell_ballots(&mut tells, &bodies, game);
+                    }
+                    // "Game Found!" up its moment, and the map voted for:
+                    // whoever gave it up meanwhile has the computer in
+                    // their seat, and the people go into the waiting room
+                    // together, the countdown begun.
                     Waited::In => {
                         while game.free_seat().is_some() {
                             seat_bot(&mut commands, game, now, false);
+                        }
+                        // The computer's players on the map voted for (a
+                        // person's body goes there as it is brought in),
+                        // and no buses on a map that has none.
+                        for seat in 0..game.seats.len().min(ARENA_SEATS) {
+                            if game.bot[seat] && !game.vacant[seat] {
+                                commands.entity(game.seats[seat]).insert(game.venue());
+                            }
+                        }
+                        if game.buses.is_none() && game.sent_buses.take().is_some() {
+                            commands.entity(game.shown).remove::<Buses>();
                         }
                         bring_in(&mut commands, &mut tells, &mut bodies, &mut towns, &ranks, game, now);
                         game.pad();
@@ -6368,11 +6497,97 @@ mod tests {
         assert!(game.sent_since_anyone_went(13));
     }
 
+    #[test]
+    fn a_game_found_votes_for_its_map_the_computer_as_its_people_did_and_is_played_on_it() {
+        // Hajun, 2026-12-18: "before each game starts, so right before
+        // everyone is in the waiting room of that map, there should be a
+        // map vote selection ... ai's will just all vote only after every
+        // player voted, on the same/similar distribution as what the real
+        // players chose". Three people, the wait skipped: found at once.
+        use roundtown_net::vote;
+        let dt = 1.0 / 60.0;
+        let mut game = empty_room();
+        game.polls = true;
+        let a = search(&mut game, 1);
+        let b = search(&mut game, 2);
+        let c = search(&mut game, 3);
+        game.hurried = true;
+        assert_eq!(wait_a_frame(&mut game, dt).0, Waited::Fill);
+        // "Game Found!" its moment, and then the vote opens, everyone of
+        // the people told it.
+        let mut clock = 0.0;
+        loop {
+            clock += dt;
+            let (waited, _) = wait_a_frame(&mut game, dt);
+            if waited == Waited::Polled {
+                break;
+            }
+            assert_ne!(waited, Waited::In, "in without a vote");
+            assert!(clock < FOUND_SECS + 0.1, "no vote {clock} s after it was found");
+        }
+        assert!(clock >= FOUND_SECS - 2.0 * dt);
+        let shown = game.poll.as_ref().unwrap().shown();
+        // Nobody of the computer's votes while the people have not, nor
+        // does it go in.
+        for _ in 0..(2.0 / dt) as usize {
+            clock += dt;
+            assert!(matches!(wait_a_frame(&mut game, dt).0, Waited::Looking(None)));
+        }
+        assert!(game.poll.as_ref().unwrap().ballot(a).cast.is_empty());
+        // One votes for the first map, one for the third, as `Ask::Vote`
+        // takes it, told at once; the third leaves, and holds nobody up.
+        for (seat, choice) in [(a, vote::Choice::Shown(0)), (b, vote::Choice::Shown(2))] {
+            assert!(game.poll.as_mut().unwrap().cast(seat, choice));
+            game.ballots_due = true;
+            clock += dt;
+            assert_eq!(wait_a_frame(&mut game, dt).0, Waited::Polled);
+        }
+        assert!(!game.poll.as_mut().unwrap().cast(a, vote::Choice::Random), "voted twice");
+        game.leave(c);
+        let mut closed = None;
+        let went_in = loop {
+            clock += dt;
+            let (waited, _) = wait_a_frame(&mut game, dt);
+            if closed.is_none() && game.poll.as_ref().unwrap().drawn().is_some() {
+                assert_eq!(waited, Waited::Polled, "closed, and nobody told");
+                closed = Some(clock);
+            }
+            if waited == Waited::In {
+                break clock;
+            }
+            assert!(clock < 30.0, "never in");
+        };
+        // The computer's five as near half each way as five go (the odd
+        // one thrown), a bit after the last person, and it closed then,
+        // not as its time ran out.
+        let ballot = game.poll.as_ref().unwrap().ballot(a);
+        assert_eq!(ballot.mine, Some(vote::Choice::Shown(0)));
+        assert_eq!(ballot.cast.len(), ARENA_SEATS - 1);
+        let (first, third) = (ballot.votes_for(vote::Choice::Shown(0)), ballot.votes_for(vote::Choice::Shown(2)));
+        assert_eq!(first + third, ARENA_SEATS - 1);
+        assert!(first.abs_diff(third) == 1, "{first} and {third}");
+        let closed = closed.unwrap();
+        assert!(closed - FOUND_SECS < vote::VOTE_SECS - 1.0, "closed {closed} s in");
+        // In once the tick has stopped and the result stood; on the map
+        // drawn, its ways and the computer's plans that map's.
+        let drawn = ballot.drawn.unwrap();
+        assert!((went_in - closed - drawn.settles()).abs() < 3.0 * dt, "{} after it closed", went_in - closed);
+        assert!(drawn.map == shown[0] || drawn.map == shown[2]);
+        assert_eq!(game.map, drawn.map);
+        assert_eq!(game.squad.map(), drawn.map);
+        assert_eq!(game.nav.grid().map(), drawn.map);
+        assert!(!game.outside[a] && !game.outside[b]);
+        assert_eq!(game.people(), 2);
+    }
+
     /// A frame of a game's wait, as [`run`] counts it, without the
     /// entities: what it came to, and the seats the computer took, which
     /// it takes as it is found and again as everyone goes in.
     fn wait_a_frame(game: &mut Game, dt: f32) -> (Waited, Vec<usize>) {
         let waited = game.wait(dt);
+        if waited == Waited::Polled {
+            game.ballots_due = false;
+        }
         let mut came = Vec::new();
         if matches!(waited, Waited::Fill | Waited::In) {
             while let Some(seat) = game.free_seat() {

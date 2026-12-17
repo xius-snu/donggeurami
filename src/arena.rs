@@ -208,6 +208,7 @@ use crate::range::Sector;
 use crate::sentry;
 use crate::snare;
 use crate::ui::{UiChanged, fill, ui};
+use crate::vote;
 use crate::{
     Carrying, Dead, Intent, Landed, OrbitCamera, PLAYER_HEIGHT, PLAYER_RADIUS, Player, PlayerJump, Punching, Shove,
     Swung, Team, ThirdPersonCamera, View, WalkCycle, void_y,
@@ -2509,6 +2510,7 @@ fn play(
     (mut orbit, mut driving): (ResMut<OrbitCamera>, ResMut<Driving>),
     (mut begun, assets, mut requests): (ResMut<Begun>, Res<AssetServer>, MessageWriter<NetAsk>),
     (mut asked_in, mut left_away): (Local<bool>, ResMut<LeftAway>),
+    (chosen, voting): (Option<Res<vote::Chosen>>, Option<Res<vote::Local>>),
     mut commands: Commands,
 ) {
     let mut anchors = anchors;
@@ -2536,19 +2538,34 @@ fn play(
         }
     }
     let Some(mut game) = game else {
-        // On either map, thrown for the game as the server throws it
-        // online (since later on 2026-12-11).
-        let arena = thrown_map();
-        if *asked_in && let Some(map) = islands.get(Venue::Arena(arena)) {
-            *asked_in = false;
-            // The fee, off your balance as you go in (since 2026-11-18;
-            // Hajun: "make the cost of bridgewars to be 50 coins as
-            // well"), as a table offline takes its; without it, nowhere
-            // (the selector's card is blocked out; Play again is not).
-            if balance.0 < rules::FEE {
-                info!("Bridge Wars: {} coins, short of the fee", balance.0);
+        if !*asked_in {
+            return;
+        }
+        // The fee, off your balance as you go in (since 2026-11-18;
+        // Hajun: "make the cost of bridgewars to be 50 coins as well"), as
+        // a table offline takes its; without it, nowhere (the selector's
+        // card is blocked out; Play again is not).
+        if balance.0 < rules::FEE {
+            info!("Bridge Wars: {} coins, short of the fee", balance.0);
+            return;
+        }
+        // The map voted for first, under the black screen, the computer's
+        // seven voting as you did (since 2026-12-18, `vote`); or, with the
+        // vote off, a map given or the game watched, thrown for the game as
+        // the server throws it online (since later on 2026-12-11).
+        let arena = match chosen {
+            Some(chosen) => chosen.0,
+            None if vote::wanted(watch::on()) => {
+                if voting.is_none() {
+                    commands.insert_resource(vote::Local::open());
+                }
                 return;
             }
+            None => thrown_map(),
+        };
+        if let Some(map) = islands.get(Venue::Arena(arena)) {
+            *asked_in = false;
+            commands.remove_resource::<vote::Chosen>();
             balance.0 -= rules::FEE;
             // Which team is yours is thrown for each game, and where you
             // stand in the waiting room says nothing of it.

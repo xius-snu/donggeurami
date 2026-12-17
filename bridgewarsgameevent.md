@@ -44,6 +44,8 @@ Since 2026-12-17 there are three maps in the throw again, each for a third of th
 
 Since 2026-12-18 there are four maps in the throw, each for a quarter of the games: Mars, the volcano, the atoll and pvptownmap5 (the city; pvptownmap still out). The city is a grid of roofs 35 m apart, the void between them; each roof is sunk half a metre inside its rim, which a person jumps onto to lay a bridge from it. Silver and gold spawn on each team's own pad as above, on its round roof at a corner; sapphire on the 4 roofs on the axes, each between two teams; amethyst on the roof in from each team's, on the diagonals, and in a 5th on the middle roof, where the Black Market is. The two bare roofs beside each team's and the bare red roof between the middle and each sapphire roof have none. The city has no buses.
 
+Since 2026-12-18 the map is voted for before each game, as Overwatch 2 votes (Hajun's votemapselectiondesign.png to 3), online and offline: three of the four maps shown, thrown for each game, and Random Map, which is one of the maps not shown. 10 seconds to vote, one vote each, final; the computer's players vote only after the last person has (or 2.5 seconds before the end, if someone has not), in the same shares as the people voted. The vote closes as everyone has voted, or at 10 seconds: one of the votes is drawn, each as likely as another, the tick going round the votes for 3 seconds until it stops on it, and that vote's map is the game's. Nobody voting, one of the three shown is thrown.
+
 
 
 ###### Item Shop (Red) (all items are lost upon death):

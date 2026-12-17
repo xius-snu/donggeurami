@@ -711,6 +711,30 @@
             cancel_lit: "#ec6261",
             cancel_words: "#ffffff",
         ),
+        // The map vote before a game of Bridge Wars (since 2026-12-18,
+        // Hajun's votemapselectiondesign.png to 3): the screen behind it,
+        // the title and the seconds left under it; a card's edge, and the
+        // edge of your vote's and of the winner's; a map's name and "Random
+        // Map"; how many votes and "Winner"; a vote's bar and the stroke
+        // round the one the tick is on; Random Map's fill and its "?"; and
+        // the black on each picture, at its top and at its bottom, under
+        // the words and not over the edge. (Blended as light is, not as a
+        // drawing program blends: the bottom's 8b looks as his 30% does.)
+        vote: (
+            background: "#000000",
+            title: "#ffffff",
+            countdown: "#dddddd",
+            edge: "#363636",
+            chosen: "#ffffff",
+            name: "#ffffff",
+            votes: "#d9d9d9",
+            bar: "#ffffff",
+            tick: "#4d4d4d",
+            random: "#232323",
+            icon: "#ffffff",
+            shade_top: "#00000000",
+            shade_bottom: "#0000008b",
+        ),
         // The coins that fly into your balance top left, back in the town
         // after a game and as a house's first rating of the season pays:
         // what is added, written over where they burst out ("+400"), and the
@@ -1990,6 +2014,26 @@
             found: "Game Found! ({people}/{seats})",
             elapsed: "Time Elapsed: {time}",
             cancel: "Cancel",
+        ),
+        // The map vote before a game of Bridge Wars (since 2026-12-18):
+        // the title while it is open, as the tick goes round and over the
+        // result; under the winner's name; the choice under the cards; how
+        // many votes, one and more ({count}); and what each map is called
+        // on its card (the town's map is on none while it is not thrown;
+        // "Atoll" mine, his designs having the other three).
+        vote: (
+            title: "Vote for a map",
+            selecting: "Selecting map",
+            result: "Vote result",
+            winner: "Winner",
+            random: "Random Map",
+            one_vote: "1 Vote",
+            votes: "{count} Votes",
+            town: "Town",
+            mars: "Mars Base",
+            volcano: "Volcano Island",
+            atoll: "Atoll",
+            city: "Cityscape",
         ),
         // The coins that fly into your balance top left: what is written
         // over where they burst out, {coins} how many.

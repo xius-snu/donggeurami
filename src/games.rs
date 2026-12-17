@@ -188,7 +188,7 @@ struct LoadingScreen;
 /// long it has been down, whether the game has been gone into yet, and how
 /// long it has been lifting, once it is.
 #[derive(Resource)]
-struct Loading {
+pub(crate) struct Loading {
     pick: Minigame,
     age: f32,
     fired: bool,
@@ -197,6 +197,13 @@ struct Loading {
     /// once you stand on the game's own venue, House Builder's lobby too,
     /// not on whatever island has loaded.
     found: bool,
+}
+
+impl Loading {
+    /// Whether it has begun to lift.
+    pub(crate) fn lifting(&self) -> bool {
+        self.lifting.is_some()
+    }
 }
 
 pub(crate) fn plugin(app: &mut App) {
@@ -914,6 +921,7 @@ fn load(
         MessageWriter<builder::Ask>,
         MessageWriter<table::Ask>,
     ),
+    vote: Option<Res<crate::vote::Shown>>,
     mut commands: Commands,
 ) {
     let Some(mut loading) = loading else {
@@ -939,6 +947,13 @@ fn load(
     // Every word read, whatever it is, so that none is read a frame late.
     let refused = tells.read().filter(|tell| matches!(tell, Tell::Refused(_))).count() > 0;
     let turned_down = refused && loading.fired && loading.pick.at_a_table();
+    // Held down while the map of a game of Bridge Wars is voted for (since
+    // 2026-12-18, `vote`), however long that takes, and then lifted as
+    // ever: once you stand in its waiting room, or a while after the vote.
+    if loading.lifting.is_none() && vote.as_deref().is_some_and(|vote| vote.holds(time.elapsed_secs())) {
+        loading.age = loading.age.min(LOADING_IN + LOADING_HOLD);
+        return;
+    }
     let lifted = match loading.lifting {
         Some(lifted) => lifted + dt,
         None => {

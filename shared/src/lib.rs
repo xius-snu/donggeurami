@@ -434,7 +434,15 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// bridgewars map list"): a fifth map a game of Bridge Wars may be thrown
 /// onto ([`ArenaMap::City`]), which an app from before has no word for,
 /// nor the model of, as the atoll was for one before 41.
-pub const PROTOCOL_VERSION: u32 = 42;
+///
+/// 43 since 2026-12-18 (Hajun: "before each game starts, so right before
+/// everyone is in the waiting room of that map, there should be a map vote
+/// selection, very similar to how overwatch 2 does the map vote
+/// selection"): a game of Bridge Wars found waits for its map's vote
+/// before its people go in ([`vote`], [`Tell::Ballot`], [`Ask::Vote`]),
+/// which an app from before would sit under its black screen through,
+/// shown nothing.
+pub const PROTOCOL_VERSION: u32 = 43;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -2714,6 +2722,9 @@ pub mod rank;
 // How often a punch may be thrown, seven times a second, on a device and
 // as the server counts them (since 2026-12-14).
 pub mod swing;
+
+// The map voted for before a game of Bridge Wars (since 2026-12-18).
+pub mod vote;
 
 pub use social::Minigame;
 
@@ -11212,6 +11223,9 @@ pub enum Ask {
     /// else in my channel to see me lying in it, where my body is. Since
     /// 2026-12-16, as [`Ask::Slides`] is.
     Slide(Option<u8>),
+    /// My vote for the map of the game of Bridge Wars found for me, while
+    /// its vote is open ([`vote`], since 2026-12-18): taken once.
+    Vote(vote::Choice),
 }
 
 /// Someone in a channel of the town who rides one of its water slides, as
@@ -11504,6 +11518,12 @@ pub enum Tell {
     /// app that asked ([`Ask::Slides`]). Last, since 2026-12-16, with no
     /// new protocol.
     Sliding(Vec<Slider>),
+    /// The vote for the map of the game of Bridge Wars found for you, as it
+    /// opens and whenever it changes, your own vote in it ([`vote`], since
+    /// 2026-12-18): the maps shown, the votes, the time left, and what was
+    /// drawn as it closed. You go into the waiting room of that map as ever
+    /// ([`Tell::Seated`]), [`vote::SETTLE_SECS`] after the tick stops.
+    Ballot(vote::Ballot),
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]

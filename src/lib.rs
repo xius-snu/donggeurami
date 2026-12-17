@@ -42,6 +42,7 @@ mod chat;
 mod coins;
 mod games;
 mod search;
+mod vote;
 mod profile;
 mod rank;
 mod leaderboard;
@@ -1857,6 +1858,7 @@ pub fn main() {
     minimap::plugin(&mut app);
     games::plugin(&mut app);
     search::plugin(&mut app);
+    vote::plugin(&mut app);
     profile::plugin(&mut app);
     rank::plugin(&mut app);
     leaderboard::plugin(&mut app);
