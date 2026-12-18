@@ -21,9 +21,9 @@ picture's three cards, Blend In's off too.
 
 As of 2026-12-18: `PROTOCOL_VERSION` 43 (since the morning of
 2026-12-18: Bridge Wars' map vote, below; so **APK 110 and older are
-told to update**), **APK 112** (`versionCode`, built 08:32 on
-2026-12-18 here, `docs/building.md`: APK 111's, the atoll's card in
-the map vote called Beach, Hajun's word), and
+told to update**), **APK 113** (`versionCode`, built 09:12 on
+2026-12-18 here, `docs/building.md`: APK 112's, the map vote's tick
+plain to see and a slide's end sunk, Hajun's asks), and
 the server deployed at 21:49:55 UTC on 2026-12-17 (06:49 on 2026-12-18
 here, nobody on it) with everything in `server/` and `shared/`
 (`docs/online.md`; the binary before kept as `.prev-2026-12-18-42`,
@@ -73,13 +73,14 @@ of 2026-12-10, below (`.prev-2026-12-10-31`,
 `before-ko-bots-2026-12-10.dump`), and at 13:26:02 UTC on 2026-12-10
 (22:26 here) with their calming off (`.prev-2026-12-10b-31`,
 `before-ko-bold-again-2026-12-10.dump`). **All of it
-committed and pushed, up to APK 112**, those players and those of
+committed and pushed, up to APK 113**, those players and those of
 2026-12-16 among it, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
 **Hajun's map vote of the small hours of 2026-12-18** (protocol 43, APK
-111, deployed; the atoll's card "Beach" since APK 112, his word;
+111, deployed; the atoll's card "Beach" since APK 112, his word; the
+tick plain to see, the white edge going round with it, since APK 113;
 **nobody has voted on the VM yet**): before every game of
 Bridge Wars, as Overwatch 2 votes and as his three designs have it,
 three of the four maps and Random Map, ten seconds, the computer's
@@ -1507,6 +1508,9 @@ and the game is as that file has it. The rules both sides play by are
   computer's players after the last person, in the people's shares
   (`vote::computer_votes`); then a tick going round the votes, slowing,
   to the one drawn, every vote as likely (`vote::Drawn`, `roulette`),
+  the white edge going with it from card to card, and its stroke light
+  where a dark one would not be seen (since later that morning, Hajun
+  not having seen it: `vote::EDGE_FOLLOWS_TICK`, `dark_under_the_votes`),
   the winner gliding to the middle, and everyone into the waiting room
   of its map, the game set onto it (`Game::set_map`). The server holds
   it online (`Ask::Vote`, `Tell::Ballot`), the device offline

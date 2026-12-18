@@ -7,6 +7,54 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 113: the map vote's tick plain to see, and a slide's end sunk
+
+2026-12-18, 09:12 here (00:12 UTC), forty minutes after APK 112.
+What is new since APK 112:
+
+- **the map vote's tick is plain to see, and the white edge goes round
+  with it** (`2d58dc5`; Hajun: "also where is the random selecting
+  animation? if u look at the design, the small rectangle tick, one has
+  the blackish stroke ... LIKE OVERWATCH."; `docs/bridge-wars.md`, at
+  its top);
+- **a body come down in the pond off a water slide stays sunk until it
+  gets up** (`616c4e2`, `616c595`, the other session's, which wrote the
+  slides, pushed by it at 09:00; Hajun: "also for the slide ending, rn
+  the body floats up in the pond at finish, dont make it float up. just
+  stay sunk until animation end."; `docs/town.md`, at its top).
+
+No deploy: nothing of `shared/` or `server/` changed, protocol 43
+still, and APK 112 and older play on.
+
+- **Built from a clean copy of `b0ae421`** (`versionCode` 113, on
+  `2d58dc5`, pushed with it at 09:08:24 once the clean copy had been
+  type-checked for the iPhone, and on the other session's two), written
+  out through an index of its own, its 943 files checked against the
+  commit by hash; and what of the tree's `assets/` git does not have
+  copied in (187 files, none of them packed: Hajun's pictures of four
+  maps and of the map vote among them, kept out of the APK by name for
+  the build alone).
+- **Tested where the commits were made**: the game's 880 unit tests
+  pass in a worktree of this session's on `2d58dc5`'s sources, the other
+  session's two new among them and one more of the vote's (each map's
+  picture measured behind its votes); the other session ran its 879 on
+  its own. Type-checked for the iPhone in the clean copy
+  (`mobile/ios/check_on_windows.sh`, 32 s).
+- `versionCode` 113, read back with `aapt dump badging`; `apksigner
+  verify` passes it. cargo ndk 3 m 25 s (`release-android`), stripped to
+  116,212,656 bytes (as APK 112's), `GameActivity_onCreate` in it and
+  all eleven `MainActivity` natives the Java declares; the six grids in
+  it; `ui.ron`'s `tick_on_dark` in it; none of the throwaway's strings
+  (`zz_look`, `SCRATCH vote look`, `RT_VOTE_TAP`: it voted and took the
+  pictures of the tick, and was never in a commit).
+- Gradle 18 s. **149,453,760 bytes** (4 more than APK 112), 1,224 entries; the
+  library equal to the stripped one; 332 of the game's files under
+  `assets/`, each equal byte for byte to the one on disk, nothing new,
+  changed or gone among them; none of Hajun's own files; no `.blend`;
+  `assets/` hashed the same before Gradle and after. Gradle's daemon
+  stopped after it.
+- **Not put on a phone** from here.
+
 ## APK 112: the atoll's card in the map vote called Beach
 
 2026-12-18, 08:32 here (23:32 UTC on 2026-12-17), an hour and three
