@@ -91,7 +91,9 @@ its waiting room (`docs/bridge-wars.md`).
 changed; **not seen on a phone**): nothing a rider does posed, the body
 going as the slope and the water take it and its limbs limp, by Earth's
 physics; lying down, and carried by the stream from that moment; a
-second and a half afloat where you come down (`docs/town.md`); and
+second and a half's lie where you come down, sunk there since later
+that morning (his: "dont make it float up. just stay sunk until
+animation end"; afloat in APKs 110 to 112, mine) (`docs/town.md`); and
 **his bug in the pond**, its unseen walls gone
 (`docs/maps-and-collision.md`).
 **Hajun's ask of the small hours of 2026-12-18, a fifth map** (protocol
@@ -1287,8 +1289,10 @@ to try again.
   it, `crate::look_down`): walked into from a platform at a chute's
   mouth (since 2026-12-17, Hajun's; a bubble there until then,
   `slide::OFFERED`, off), then lying down it, the camera behind, shot
-  into the pond, a second and a half's lie there, afloat (`LIES_AFTER`;
-  0.6 s until 2026-12-18) and yours again;
+  into the pond, a second and a half's lie there, sunk on its floor
+  where you came down (`LIES_AFTER`; 0.6 s until 2026-12-18; afloat in
+  APKs 110 to 112, which Hajun had turned off, `slide::AFLOAT`) and
+  yours again;
   **each ride is worked out as it goes and no two are alike** (since
   the night of 2026-12-17, Hajun's, for riding again; `Ride::step`,
   `Thrown`; played back from one worked out as the town loaded until

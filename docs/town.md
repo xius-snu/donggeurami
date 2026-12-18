@@ -7,6 +7,52 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## Sunk at the end of a ride: no floating up in the pond (the morning of 2026-12-18)
+
+Hajun, having ridden APK 110's (to the session at work on the map vote,
+which passed it on): "also for the slide ending, rn the body floats up in
+the pond at finish, dont make it float up. just stay sunk until animation
+end."
+
+**What it was.** Come down in the pond, a body lay on its floor, a metre
+under, and then came up to lie in the water's top while it lay there:
+three quarters of a metre, most of it in the first half second, its limbs
+floating up with it. Both were mine, added with his longer lie (the entry
+below, APK 110; in 111 and 112 too): he had asked for the lie, not for
+the float.
+
+**What it is.** A body stays where it came down, on the pond's floor,
+until it gets up (`slide::AFLOAT`, off: `floats` gives nothing, and
+`Lying::afloat` stays nothing). Its limbs no longer float up either: in
+the pond a limb is held up by nine tenths of its weight (`limp::SINKS`;
+`FLOATS`, one and a quarter, while its body floated), a little heavier
+than the water it is in, as an arm or a leg is, so that it is left
+behind, up, by a body going down through the water, and then sinks,
+slowly, to lie on the floor by it. The lie is as long as it was
+(`LIES_AFTER`, 1.5 s), you get up from the floor, as before, and every
+other device draws you so too, by the same code: nothing sent has
+changed. "Remove" being "turn off", the float is kept behind its switch,
+with its test.
+
+**Mine**: that the limbs sink rather than float, and by how much (`SINKS`
+0.9); that the lie stays as long.
+
+**Checked.** The game's unit tests, 879 (three of them this: a body in
+the pond has its model where lying on any floor has it, all the while it
+lies and a second more; sunk on the pond's floor no limb rises, and each
+comes to lie on it; the float kept behind its switch is whole). The
+desktop build (dev, 08:48), hidden and offline, the throwaway driver in
+it and out again, a picture every 0.12 s from the trough's end until
+after getting up, looked down into the pond at: the yellow slide four
+times, once each of the four ways to lie; the red once, head first on
+the back; the blue once, head first on the front, down the whirlpool's
+hole. Every ride came down on the pond's floor (y -0.50) 0.33 to 0.39 s
+after the trough's end, lay sunk and still in every picture from then,
+its limbs by it, and got up where it lay 1.82 to 1.88 s after the end.
+The iPhone's type-check passes. **Not checked**: from a second copy
+looking on (one function lays every body, yours and theirs); on a phone.
+No deploy: nothing of `shared/` or `server/` changed.
+
 ## A ride left to the water: limp limbs, a body the water turns and rocks, a start the stream carries, and a longer float at the end (2026-12-18)
 
 Hajun, with APK 108 on his phone, from about 00:45, one after another:
