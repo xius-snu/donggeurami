@@ -31,9 +31,9 @@ still, and APK 112 and older play on.
   type-checked for the iPhone, and on the other session's two), written
   out through an index of its own, its 943 files checked against the
   commit by hash; and what of the tree's `assets/` git does not have
-  copied in (187 files, none of them packed: Hajun's pictures of four
-  maps and of the map vote among them, kept out of the APK by name for
-  the build alone).
+  copied in (187 files, none of them packed but the music's and the
+  sound effects' nine: Hajun's pictures of four maps and of the map
+  vote among them, kept out of the APK by name for the build alone).
 - **Tested where the commits were made**: the game's 880 unit tests
   pass in a worktree of this session's on `2d58dc5`'s sources, the other
   session's two new among them and one more of the vote's (each map's
@@ -69,8 +69,9 @@ protocol 43 still, and APK 111 plays on, showing "Atoll".
   type-checked for the iPhone), written out through an index of its
   own, its 943 files checked against the commit by hash; and what of
   the tree's `assets/` git does not have copied in (187 files, none of
-  them packed: Hajun's pictures of four maps and of the map vote among
-  them, kept out of the APK by name for the build alone).
+  them packed but the music's and the sound effects' nine: Hajun's
+  pictures of four maps and of the map vote among them, kept out of
+  the APK by name for the build alone).
 - **Tested where the commit was made**, a worktree of its own: the
   game's 877 unit tests pass, among them those that read `ui.ron` as the
   app does and give every map voted on its name
@@ -118,9 +119,10 @@ map update"), and the vote put on top of it.
   clean copy had been type-checked for the iPhone), written out through
   an index of its own, its 943 files checked against the commit by
   hash; and what of the tree's `assets/` git does not have copied in
-  (187 files, none of them packed: APK 110's, Hajun's pictures of four
-  maps and of the map vote among them, kept out of the APK by name for
-  the build alone).
+  (187 files, none of them packed but the music's and the sound
+  effects' nine: APK 110's, Hajun's pictures of four maps and of the
+  map vote among them, kept out of the APK by name for the build
+  alone).
 - **Tested where the commit was made**, a worktree of its own, on APK
   110's commit with the vote on it: the game's 877 unit tests pass (872
   in APK 110: the five more are the vote screen's), `roundtown_net`'s
@@ -173,9 +175,9 @@ with the limbs it has, APK 108's.
   that copy and while its library was building), written out through an
   index of its own, its 937 files checked against the commit by hash;
   and what of the tree's `assets/` git does not have copied in (187
-  files, none of them packed: APK 109's, Hajun's pictures of four maps
-  and of the map vote among them, kept out of the APK by name for the
-  build alone).
+  files, none of them packed but the music's and the sound effects'
+  nine: APK 109's, Hajun's pictures of four maps and of the map vote
+  among them, kept out of the APK by name for the build alone).
 - **Tested in that copy**: the game's 872 unit tests pass (849 in APK
   109: the 23 more are the slides', the limbs' and the map reader's).
   `shared/` and `server/` are as the deployed server's commit has them
@@ -219,9 +221,10 @@ apk and push if its done before ur map update").
   `ac072e4`, both pushed first, at 03:46:05), written out through an
   index of its own, its 936 files checked against the commit by hash;
   and what of the tree's `assets/` git does not have copied in (187
-  files, none of them packed: APK 108's 180 but `pvptownmap5.blend`, now
-  in git, and Hajun's own pictures of four maps and of the map vote, of
-  that night, and a `.blend1`).
+  files, none of them packed but the music's and the sound effects'
+  nine: APK 108's 180 but `pvptownmap5.blend`, now in git, and Hajun's
+  own pictures of four maps and of the map vote, of that night, and a
+  `.blend1`).
 - **Tested where the commit was made**, a worktree of its own: the
   game's 849 unit tests pass, `roundtown_net`'s 666 and the server's
   355 (the city's whole-games test among them, none of its players
