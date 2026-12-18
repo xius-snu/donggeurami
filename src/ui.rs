@@ -1047,9 +1047,10 @@ pub(crate) struct SearchColours {
 /// Hajun's `votemapselectiondesign.png` to `3`): the screen behind it, the
 /// title and the seconds left; a card's edge, and your vote's and the
 /// winner's; a map's name and Random Map's words; how many votes and
-/// "Winner"; a vote's bar and the stroke round the one the tick is on;
-/// Random Map's fill and its "?"; and the black on a picture at its top
-/// and at its bottom.
+/// "Winner"; a vote's bar and the stroke round the one the tick is on,
+/// and the stroke where a dark one would not be seen (Random Map's fill,
+/// a picture dark under its votes); Random Map's fill and its "?"; and the
+/// black on a picture at its top and at its bottom.
 #[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct VoteColours {
@@ -1071,6 +1072,8 @@ pub(crate) struct VoteColours {
     pub bar: Color,
     #[serde(deserialize_with = "colour")]
     pub tick: Color,
+    #[serde(deserialize_with = "colour")]
+    pub tick_on_dark: Color,
     #[serde(deserialize_with = "colour")]
     pub random: Color,
     #[serde(deserialize_with = "colour")]

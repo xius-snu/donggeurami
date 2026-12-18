@@ -6,7 +6,8 @@
 //! in small white bars, and Random Map under them. A press on a card or on
 //! Random Map is your vote, its edge white. As the vote closes it says
 //! "Selecting map" and a stroke ticks over the bars one by one, slowing, to
-//! stop on the one drawn; the winner glides to the middle as the rest
+//! stop on the one drawn, the white edge going with it from card to card
+//! ([`EDGE_FOLLOWS_TICK`]); the winner glides to the middle as the rest
 //! fade, "Vote result" over it and "Winner" under its name; and a moment
 //! later the black screen lifts on the waiting room of that map.
 //!
@@ -69,10 +70,22 @@ const WINNER: (f32, f32) = (0.8115, 11.9);
 const RESULT_NAME: f32 = 0.619;
 const RESULT_TITLE_DROP: f32 = 4.0;
 /// A vote's bar, the room between two, and the stroke round the one the
-/// tick is on.
+/// tick is on: twice his picture's since later on 2026-12-18, his one
+/// pixel of grey being too faint to be seen on a phone (Hajun: "where is
+/// the random selecting animation? ... the small rectangle tick, one has
+/// the blackish stroke"; mine, and the stroke blacker, `colours.vote`).
 const BAR: Vec2 = Vec2::new(6.0, 11.0);
 const BAR_GAP: f32 = 4.0;
-const TICK: f32 = 1.0;
+const TICK: f32 = 2.0;
+/// Whether, as the vote closes, the white edge goes round with the tick,
+/// on the card (or Random Map) whose bar it is on, and so stops on the
+/// winner's (since later on 2026-12-18, Hajun: "that should be how to
+/// indicate the tick cycling during selection, starting fast going through
+/// every rectangle in order then slowing down and stopping on one map.
+/// LIKE OVERWATCH"; mine, his second picture having the white edge on the
+/// card the tick is on): with it off, your vote's edge stays white until
+/// the winner's is.
+const EDGE_FOLLOWS_TICK: bool = true;
 /// Random Map: where it stands, its edge and corners; the middle of its
 /// round "?" from its left, how wide it is, its line and its mark's size;
 /// where "Random Map" begins and its size; and how far in from its right
@@ -289,11 +302,27 @@ fn shows(group: Group, winner: Option<usize>, along: f32) -> f32 {
     }
 }
 
-/// The edge of choice `at`'s card, or Random Map's: white for your vote,
-/// and for the winner as it glides to the middle; dark otherwise.
-fn edge_of(at: usize, mine: Option<usize>, winner: Option<usize>, along: f32, colours: &VoteColours) -> Color {
-    let base = if mine == Some(at) { colours.chosen } else { colours.edge };
+/// The edge of choice `at`'s card, or Random Map's: white for the one lit
+/// ([`lit_edge`]), and for the winner as it glides to the middle; dark
+/// otherwise.
+fn edge_of(at: usize, lit: Option<usize>, winner: Option<usize>, along: f32, colours: &VoteColours) -> Color {
+    let base = if lit == Some(at) { colours.chosen } else { colours.edge };
     if winner == Some(at) { base.mix(&colours.chosen, along) } else { base }
+}
+
+/// Whether `map`'s picture is dark where its card's votes stand, so that
+/// the tick's stroke is drawn there light, as on Random Map's fill: the
+/// volcano's, its black rock behind them (a test measures each picture).
+fn dark_under_the_votes(map: ArenaMap) -> bool {
+    matches!(map, ArenaMap::Volcano)
+}
+
+/// Which choice's edge is white, by its place in `Choice::ALL`: while the
+/// vote is open, your vote's; once it is closed, that of the bar the tick
+/// is on (`ticked`), and so at last the winner's; nobody having voted, the
+/// winner's ([`EDGE_FOLLOWS_TICK`]; with it off, your vote's).
+fn lit_edge(open: bool, mine: Option<usize>, ticked: Option<usize>, winner: Option<usize>) -> Option<usize> {
+    if open || !EDGE_FOLLOWS_TICK { mine } else { ticked.or(winner) }
 }
 
 /// What of a part fades: its picture, its fill, its edge (`Some` the
@@ -615,13 +644,27 @@ fn draw(
         Phase::Result => 1.0,
     };
     let ticked = shown.drawn_at.and_then(|at| vote::ticked(&shown.times, shown.bars.len(), now - at));
+    let lit = lit_edge(
+        matches!(phase, Phase::Open { .. }),
+        mine,
+        ticked.and_then(|bar| shown.bars.get(bar)).map(|choice| choice.index()),
+        winner,
+    );
     let votes_show = shows(Group::Votes, winner, along);
     for (bar, mut fill, mut outline) in &mut bars {
         let colour = at_share(colours.bar, votes_show);
         if fill.0 != colour {
             fill.0 = colour;
         }
-        let stroke = if Some(bar.0) == ticked { at_share(colours.tick, votes_show) } else { Color::NONE };
+        // A dark stroke is not seen on Random Map's dark fill, nor on a
+        // picture dark where its votes stand: there it is light.
+        let on_dark = match shown.bars.get(bar.0) {
+            Some(Choice::Shown(at)) => shown.ballot.shown.get(usize::from(*at)).copied().is_some_and(dark_under_the_votes),
+            Some(Choice::Random) => true,
+            None => false,
+        };
+        let tick = if on_dark { colours.tick_on_dark } else { colours.tick };
+        let stroke = if Some(bar.0) == ticked { at_share(tick, votes_show) } else { Color::NONE };
         if outline.color != stroke {
             outline.color = stroke;
         }
@@ -688,7 +731,7 @@ fn draw(
             }
             Kind::Edge(of) => {
                 if let Some(mut edge) = edge {
-                    let full = of.map_or(fades.full, |at| edge_of(at, mine, winner, along, &colours));
+                    let full = of.map_or(fades.full, |at| edge_of(at, lit, winner, along, &colours));
                     let colour = at_share(full, share);
                     if edge.top != colour || edge.left != colour {
                         *edge = BorderColor::all(colour);
@@ -1085,6 +1128,46 @@ mod tests {
     }
 
     #[test]
+    fn the_tick_is_light_on_the_pictures_dark_behind_the_votes_and_dark_on_the_rest() {
+        use bevy::asset::RenderAssetUsages;
+        use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
+        // Linear light, as the screen blends: the black on a picture as
+        // strong as it is where the votes stand.
+        let linear = |byte: u8| {
+            let c = f32::from(byte) / 255.0;
+            if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+        };
+        let colours = ui().colours.vote;
+        let shade = 1.0 - BARS * colours.shade_bottom.alpha();
+        let (from, to) = ((BARS * CARD.y - BAR.y / 2.0 - TICK) / CARD.y, (BARS * CARD.y + BAR.y / 2.0 + TICK) / CARD.y);
+        let wide = (8.0 * BAR.x + 7.0 * BAR_GAP + 2.0 * TICK) / CARD.x;
+        for map in ArenaMap::thrown_among() {
+            let path = format!("{}/assets/{}", env!("CARGO_MANIFEST_DIR"), picture(*map));
+            let bytes = std::fs::read(&path).expect("the picture");
+            let image = Image::from_buffer(&bytes, ImageType::Extension("jpg"), CompressedImageFormats::NONE, true, ImageSampler::Default, RenderAssetUsages::default())
+                .expect("the picture reads");
+            let (w, h) = (image.width() as usize, image.height() as usize);
+            let data = image.data.as_ref().expect("a picture's bytes");
+            let (mut sum, mut many) = (0.0, 0.0);
+            for row in (from * h as f32) as usize..(to * h as f32) as usize {
+                for column in ((0.5 - wide / 2.0) * w as f32) as usize..((0.5 + wide / 2.0) * w as f32) as usize {
+                    let dot = &data[(row * w + column) * 4..][..3];
+                    sum += 0.2126 * linear(dot[0]) + 0.7152 * linear(dot[1]) + 0.0722 * linear(dot[2]);
+                    many += 1.0;
+                }
+            }
+            let light = sum / many * shade;
+            // Clear of the line between, either way (2026-12-18: the
+            // volcano 0.04, the city 0.16, Mars 0.26, the atoll 0.29).
+            if dark_under_the_votes(*map) {
+                assert!(light < 0.08, "{map:?}: {light}");
+            } else {
+                assert!(light > 0.12, "{map:?}: {light}");
+            }
+        }
+    }
+
+    #[test]
     fn the_winner_stays_whole_and_the_rest_go_as_it_glides() {
         for along in [0.0, 0.3, 1.0] {
             assert_eq!(shows(Group::Card(2), Some(2), along), 1.0);
@@ -1116,6 +1199,16 @@ mod tests {
         assert_eq!(edge_of(0, Some(0), None, 0.0, &colours), colours.chosen);
         assert_eq!(edge_of(1, Some(0), Some(1), 0.0, &colours), colours.edge);
         assert_eq!(edge_of(1, Some(0), Some(1), 1.0, &colours), colours.chosen);
+        // The edge lit: your vote's while it is open; then the one the
+        // tick is on, whoever you voted for, coming to the winner's; and
+        // the winner's, nobody having voted.
+        assert_eq!(lit_edge(true, Some(0), None, None), Some(0));
+        assert_eq!(lit_edge(true, None, None, None), None);
+        if EDGE_FOLLOWS_TICK {
+            assert_eq!(lit_edge(false, Some(0), Some(2), Some(1)), Some(2));
+            assert_eq!(lit_edge(false, Some(0), Some(1), Some(1)), Some(1));
+            assert_eq!(lit_edge(false, None, None, Some(3)), Some(3));
+        }
     }
 
     #[test]

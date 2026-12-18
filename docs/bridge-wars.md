@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+000000000000000000000000000000000000000. Later on 2026-12-18 the map vote's tick is plain to see, and the white edge goes round with it
 00000000000000000000000000000000000000. Later on 2026-12-18 the atoll's card in the map vote says "Beach"
 0000000000000000000000000000000000000. On 2026-12-18 the map of each game is voted for before it, as Overwatch 2 votes: three maps and Random Map, ten seconds, the computer's players voting as the people did, and a tick going round the votes to the one drawn
 000000000000000000000000000000000000. On 2026-12-18 every game is on one of four maps, Hajun's fifth, the city, with Mars, the volcano and the atoll, and the computer's players play it by leanings of its own
@@ -112,6 +113,51 @@ deployed with it, the binary before kept on the VM as
 was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
+
+- **Later on 2026-12-18 the map vote's tick is plain to see, and the
+  white edge goes round with it** (Hajun: "also where is the random
+  selecting animation? if u look at the design, the small rectangle
+  tick, one has the blackish stroke. that should be how to indicate the
+  tick cycling during selection, starting fast going through every
+  rectangle in order then slowing down and stopping on one map. LIKE
+  OVERWATCH."). The tick was there as he says it should be, over every
+  vote in order, fast and then slowing, to stop on the one drawn
+  (`vote::roulette`); but its stroke was his picture's, one of his
+  pixels of `#4d4d4d`, two or three dots of grey on a phone round a bar
+  under three millimetres tall, invisible on Random Map's dark fill and
+  on the volcano's rock; and the white edge stayed on your own vote. In
+  a game of one person, the computer's seven voting as that person did
+  (his rule), all eight bars stand on one card, and nothing else moved.
+  Now, nothing sent changed (no deploy, protocol 43 still), all of it
+  mine:
+  - **the white edge goes with the tick**, on the card or Random Map
+    whose bar it is on, and stops with it on the winner's
+    (`vote::EDGE_FOLLOWS_TICK`; your vote's edge is white while the vote
+    is open, as before), as his second picture has it on the card the
+    tick is on;
+  - **the stroke is twice as thick** (`TICK`, two of his pixels) and
+    blackish (`colours.vote.tick`, `#141414`), his word for it;
+  - **where a dark stroke would not be seen it is light**
+    (`colours.vote.tick_on_dark`, `#8c8c8c`): on Random Map's fill, and
+    on a picture dark where its votes stand, the volcano's alone
+    (`dark_under_the_votes`; a test measures each picture there, in
+    light as the screen blends it: the volcano 0.04 of white's, the city
+    0.16, Mars 0.26, the atoll 0.29).
+  The tick's times are as they were, the server's too: three seconds,
+  round every bar once at the least and some 18 steps, from one every
+  0.06 s to one every 0.4 s, then 0.6 s resting on the one drawn.
+  **Checked**: every test of the game (880, among them the
+  one that measures the pictures), on the commit with the other
+  session's sunk end of a slide under it. And hidden on the desktop,
+  offline, a picture every 0.12 s: with nobody voting, the computer's
+  seven at random over Mars, the volcano, Beach and Random Map, the tick
+  went Mars, the volcano, Beach, Random Map and round again, slowing,
+  bar by bar in order, the white edge with it, its stroke light on the
+  volcano and on Random Map and dark on the other two, and stopped on
+  Mars, which glided to the middle; voting alone for Beach, the seven
+  after, all eight bars on Beach, the tick along them twice, the second
+  time slower, and stopping on one. Not online: nothing the server says
+  changed. Not on a phone from here.
 
 - **Later on 2026-12-18 the atoll's card in the map vote says
   "Beach"** (Hajun: "instead of Atoll call it Beach"; "Atoll" was mine,
