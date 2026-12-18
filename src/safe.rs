@@ -34,9 +34,25 @@
 //! as long as a third of the screen's short side, half way down the left
 //! edge or the right one, and iOS's safe area begins the same way in from
 //! both of those edges whichever the island is on (62 points on a 16 Pro,
-//! whose island ends 51 in), so on an iPhone both sides are moved in. The
-//! window says what it is ([`read_the_window`]): winit's "inner" position
-//! and size of a window are, on iOS, its safe area's.
+//! whose island ends 51 in), so on an iPhone both sides are moved in.
+//!
+//! **And UIKit is asked itself, and not believed below what an island
+//! needs** (since 2026-12-18; Hajun: "i noticed that on my friend's iphone
+//! 16 pro max, the skull icon is hidden behind the notch, so i cant see it.
+//! also on my friends iphone 17 pro max, the chat is also hidden behind the
+//! top bar/notch. fix this. make it so across all devices, there is no
+//! hidden, essential piece like that"). Both lie where only a safe area of
+//! nothing leaves them, half way down the left edge: what was read for
+//! the island from 2026-11-15 to then, winit's "inner" position of the
+//! window against its "outer", taken into the screen's own coordinates,
+//! was never seen to say anything on an iPhone, and said nothing on
+//! those two. Now the view the game is drawn in, winit's, is asked for its
+//! safe area, and its window for its own, in their own points, with
+//! nothing between ([`read_uikit`]); and an iPhone with Face ID, a notch
+//! or an island at one end, lying on its side, is held to at least the
+//! deepest safe area Apple gives any of them on both sides, whatever is
+//! said ([`IPHONE_SIDES`], [`from_uikit`]): iOS 26 is known to say a safe
+//! area wrong as an app opens, until the phone is turned or put away.
 //!
 //! **Two things follow from a safe area as deep as that.** The right end
 //! of the bar across the top is moved in no further than there is room for
@@ -65,11 +81,27 @@ const CLEAR: f32 = 1.5;
 /// The most of the screen's width a hole is believed to take up on one
 /// side, as a share of it: whatever says more is taken to say this.
 const MOST: f32 = 0.2;
-/// How often an iPhone's window is asked what its safe area is, in seconds:
+/// How often an iPhone's view is asked what its safe area is, in seconds:
 /// as often as Android's activity says ([`INSETS`]). It is the same held
 /// either way up, so there is nothing to catch quickly; it is asked again
-/// at all because the window may not know it yet when it is first asked.
+/// at all because the view may not know it yet when it is first asked,
+/// or know it wrong (iOS 26, until the phone is turned or put away).
 const ASKED_EVERY: f32 = 0.3;
+/// The least an iPhone with Face ID, a notch or an island at one end of
+/// its screen, lying on its side, has its safe area begin in from either
+/// side, in points, whatever its UIKit says ([`from_uikit`]): the deepest
+/// Apple gives any of them that way (the Air's 68; 62 on a 16 Pro or Pro
+/// Max and the 17s, which an island ends some 51 in on; 59 on a 14 Pro to
+/// a 16; 44 to 50 on those with a notch, 30 or so deep), so that nothing
+/// kept clear is under one on any of them, should UIKit say less or
+/// nothing. Mine, since 2026-12-18: on those that say less, what is moved
+/// stands that much further in than their own safe area wants, 18 points
+/// at the most.
+const IPHONE_SIDES: f32 = 68.0;
+/// How many times as long as it is wide the screen of an iPhone with Face
+/// ID is at the least: every one since the X is 2.16; those with a home
+/// button, and no notch or island, 1.78.
+const LONG: f32 = 2.0;
 
 /// How far in from the left and the right of the screen the safe area
 /// begins, in the window's logical pixels: nothing where there is no hole.
@@ -140,7 +172,7 @@ pub(crate) fn plugin(app: &mut App) {
     #[cfg(target_os = "android")]
     app.add_systems(PreUpdate, read);
     #[cfg(target_os = "ios")]
-    app.add_systems(PreUpdate, read_the_window);
+    app.add_systems(PreUpdate, read_uikit);
 }
 
 /// The safe area a desktop is told to make up, for looking at what a hole
@@ -214,30 +246,54 @@ fn read(mut area: ResMut<SafeArea>, windows: Query<&Window, With<PrimaryWindow>>
     area.set_if_neq(now);
 }
 
-/// The safe area, on an iPhone: what its window says of itself, asked
-/// [`ASKED_EVERY`] so often. winit 0.30 gives a window an "outer" position
-/// and size, which on iOS are the whole window's, and an "inner" one, which
-/// there are its safe area's (`UIWindow.safeAreaInsets` taken off its
-/// bounds): how far right of the one the other begins is the left inset,
-/// and what is left over of the width is the right one. Bevy has the window
-/// the whole screen (winit's `Resized` is the whole of it), so the insets
-/// are brought to its logical pixels as shares of its width ([`within`]).
+/// What an iPhone's or an iPad's UIKit says of the view the game is drawn
+/// in ([`read_uikit`]), in points: how wide and how tall it is; how far in
+/// from its left and from its right its safe area begins, by the view's
+/// own say and by its window's; and whether the device is an iPhone, by
+/// UIKit's word for it (its idiom), not an iPad or a Mac.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+struct Told {
+    width: f32,
+    height: f32,
+    view: (f32, f32),
+    window: (f32, f32),
+    phone: bool,
+}
+
+impl Told {
+    /// Whether this is an iPhone with Face ID, and so a notch or an island
+    /// at one end of its screen, lying on its side: an iPhone whose view,
+    /// the whole screen, is wider than tall by [`LONG`] at the least.
+    fn island_at_an_end(&self) -> bool {
+        self.phone && self.height > 0.0 && self.width >= self.height * LONG
+    }
+}
+
+/// The safe area, on an iPhone or an iPad: what UIKit says of the view the
+/// game is drawn in, winit's, and of its window ([`Told`]), asked
+/// [`ASKED_EVERY`] so often, the deeper of the two taken on each side, and
+/// an iPhone with Face ID held to [`IPHONE_SIDES`] at the least on both
+/// ([`from_uikit`]). Since 2026-12-18 (the module's words have why); from
+/// 2026-11-15 the window was asked through winit (its "inner" position
+/// against its "outer", which on iOS are its safe area's and its own,
+/// taken into the screen's own coordinates), which no iPhone was ever
+/// seen to answer, and two said nothing to.
 ///
-/// The window is the main thread's, where winit keeps it and UIKit wants it
+/// The view is the main thread's, where winit keeps it and UIKit wants it
 /// asked: hence the marker, though every schedule runs there as it is
-/// (`one_thread_per_world`). The log is told what was read to begin with
-/// and each time it changes (the iPhone's `log.txt`, "safe area"): the first
-/// thing to read if something is still under the island.
+/// (`one_thread_per_world`). The log is told what UIKit said, and what the
+/// game goes by, to begin with and each time either changes (the iPhone's
+/// `log.txt`, "the safe area begins"): the first thing to read if
+/// something is still under an island.
 ///
-/// Nothing here is the iPhone's alone to compile: winit has these four on
-/// every platform, and only where this is added is (`plugin`). **Not yet
-/// run on an iPhone**: what winit does there is read off its source.
+/// Only what UIKit is asked is the iPhone's alone to compile ([`ios`]).
+/// **Not yet run on an iPhone or an iPad.**
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
-fn read_the_window(
+fn read_uikit(
     _on_the_main_thread: NonSendMarker,
     time: Res<Time<Real>>,
     mut wait: Local<f32>,
-    mut said: Local<bool>,
+    mut said: Local<Option<(Told, SafeArea)>>,
     mut area: ResMut<SafeArea>,
     windows: Query<(Entity, &Window), With<PrimaryWindow>>,
 ) {
@@ -249,39 +305,106 @@ fn read_the_window(
     let Ok((entity, window)) = windows.single() else {
         return;
     };
-    let told = bevy::winit::WINIT_WINDOWS.with(|all| {
-        let all = all.try_borrow().ok()?;
-        let its = all.get_window(entity)?;
-        let (inner, outer) = (its.inner_position().ok()?, its.outer_position().ok()?);
-        Some(((inner.x - outer.x) as f32, its.inner_size().width as f32, its.outer_size().width as f32))
-    });
-    let Some((left, safe, whole)) = told else {
+    #[cfg(target_os = "ios")]
+    let told = ios::ask(entity);
+    #[cfg(not(target_os = "ios"))]
+    let told: Option<Told> = {
+        let _ = entity;
+        None
+    };
+    let Some(told) = told else {
         return;
     };
-    let now = within(left, safe, whole, window.width());
-    if !*said || *area != now {
-        *said = true;
+    let now = from_uikit(told, window.width());
+    if *said != Some((told, now)) {
+        *said = Some((told, now));
         info!(
-            "the safe area begins {} px in from the left and {} from the right (the window says {left} in, {safe} across, of its {whole})",
-            now.left, now.right
+            "the safe area begins {} px in from the left and {} from the right (UIKit says the view is {} by {} points, its safe area {} and {} in from its left and its right, its window's {} and {}; {})",
+            now.left,
+            now.right,
+            told.width,
+            told.height,
+            told.view.0,
+            told.view.1,
+            told.window.0,
+            told.window.1,
+            if told.island_at_an_end() {
+                format!("an iPhone with an island or a notch at one end, held to {IPHONE_SIDES} at the least")
+            } else if told.phone {
+                "an iPhone with neither".to_string()
+            } else {
+                "no iPhone".to_string()
+            },
         );
     }
     area.set_if_neq(now);
 }
 
-/// The safe area of a window `width` logical pixels across, from what winit
-/// says of it in pixels of its own: its safe area begins `left` in from its
-/// left edge and is `safe` across, of the `whole` the window is.
-fn within(left: f32, safe: f32, whole: f32, width: f32) -> SafeArea {
-    if whole.is_nan() || whole <= 0.0 {
+/// The safe area a window `width` logical pixels across goes by, from what
+/// UIKit `told` of the view it is drawn in: on each side the deeper of the
+/// view's say and its window's, and on an iPhone with Face ID lying on its
+/// side ([`Told::island_at_an_end`]) never less than [`IPHONE_SIDES`] on
+/// either, its island being at one end or the other, which UIKit does not
+/// say. Brought to logical pixels as shares of the view's width, which is
+/// the window's: Bevy has the window the whole screen (winit's `Resized`
+/// is the whole view). A view that says nonsense, or is not there yet, has
+/// none; and nothing said is less than nothing.
+fn from_uikit(told: Told, width: f32) -> SafeArea {
+    // Written so that a NaN fails it too.
+    if !(told.width > 0.0 && told.height > 0.0 && width > 0.0) {
         return SafeArea::default();
     }
-    let logical = width / whole;
-    let left = left.clamp(0.0, whole);
-    let right = (whole - safe - left).clamp(0.0, whole);
+    let least = if told.island_at_an_end() { IPHONE_SIDES } else { 0.0 };
+    let side = |view: f32, window: f32| {
+        let said = [view, window].into_iter().filter(|said| said.is_finite()).fold(0.0_f32, f32::max);
+        said.max(least).min(told.width) * width / told.width
+    };
     SafeArea {
-        left: left * logical,
-        right: right * logical,
+        left: side(told.view.0, told.window.0),
+        right: side(told.view.1, told.window.1),
+    }
+}
+
+/// What an iPhone's or an iPad's UIKit is asked. **Never run here**: it is
+/// only type-checked on Windows (`mobile/ios/check_on_windows.sh`).
+#[cfg(target_os = "ios")]
+mod ios {
+    use bevy::prelude::*;
+    use objc2::ClassType;
+    use objc2_foundation::MainThreadMarker;
+    use objc2_ui_kit::{UIDevice, UIEdgeInsets, UIUserInterfaceIdiom, UIView};
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    use super::Told;
+
+    /// What UIKit says of the view winit draws the window `entity` in, and
+    /// of the window that view is in: found in `bevy_winit`'s own map of
+    /// winit's windows, by the view in its raw handle, as the game's scene
+    /// finds it (`scene`). None until winit has made it, or off the main
+    /// thread; a view in no window yet has a window's say of nothing.
+    pub(super) fn ask(entity: Entity) -> Option<Told> {
+        let main = MainThreadMarker::new()?;
+        let view = bevy::winit::WINIT_WINDOWS.with(|all| {
+            let all = all.try_borrow().ok()?;
+            let window = all.get_window(entity)?;
+            let RawWindowHandle::UiKit(handle) = window.window_handle().ok()?.as_raw() else {
+                return None;
+            };
+            // SAFETY: winit's view, kept by its window, which the map
+            // borrowed here keeps; asked on the main thread, as UIKit
+            // wants, and kept by what is returned.
+            let view: &UIView = unsafe { handle.ui_view.cast::<UIView>().as_ref() };
+            Some(view.retain())
+        })?;
+        let sides = |insets: UIEdgeInsets| (insets.left as f32, insets.right as f32);
+        let size = view.bounds().size;
+        Some(Told {
+            width: size.width as f32,
+            height: size.height as f32,
+            view: sides(view.safeAreaInsets()),
+            window: view.window().map_or((0.0, 0.0), |window| sides(window.safeAreaInsets())),
+            phone: UIDevice::currentDevice(main).userInterfaceIdiom() == UIUserInterfaceIdiom::Phone,
+        })
     }
 }
 
@@ -364,45 +487,118 @@ mod tests {
         assert!(crate::STICK_LEFT_VW > 5.0 && crate::JUMP_RIGHT_VW > 5.0);
     }
 
+    /// What UIKit says of an iPhone or an iPad `width` by `height` points,
+    /// with the same safe area, `inset` in, by the view's say and its
+    /// window's.
+    fn told(width: f32, height: f32, inset: f32, phone: bool) -> Told {
+        Told {
+            width,
+            height,
+            view: (inset, inset),
+            window: (inset, inset),
+            phone,
+        }
+    }
+
     #[test]
-    fn an_iphone_s_window_says_where_its_safe_area_is() {
-        // A 16 Pro lying on its side: 874 by 402 points, three pixels to a
-        // point, and a safe area 62 points in from both sides whichever the
-        // island is on. winit says the window is 2,622 pixels across, its
-        // safe area 2,250 of them, beginning 186 in.
-        assert_eq!(within(186.0, 2250.0, 2622.0, 874.0), SafeArea { left: 62.0, right: 62.0 });
-        // One with a notch, 47 points in: 844 points across.
-        let notch = within(141.0, 2250.0, 2532.0, 844.0);
-        assert!((notch.left - 47.0).abs() < 1e-3 && (notch.right - 47.0).abs() < 1e-3, "{notch:?}");
-        // An iPad, whose window is all safe from side to side.
-        assert_eq!(within(0.0, 2732.0, 2732.0, 1366.0), SafeArea::default());
-        // A hole on one side only is on that side only.
-        assert_eq!(within(100.0, 1900.0, 2000.0, 1000.0), SafeArea { left: 50.0, right: 0.0 });
-        assert_eq!(within(0.0, 1900.0, 2000.0, 1000.0), SafeArea { left: 0.0, right: 50.0 });
-        // The window's own pixels need not be the screen's: shares of its
-        // width are what is kept.
-        assert_eq!(within(93.0, 1125.0, 1311.0, 874.0), SafeArea { left: 62.0, right: 62.0 });
-        // A window that is not there yet, or says nonsense, has none; and
-        // an inset is never less than nothing.
-        assert_eq!(within(0.0, 0.0, 0.0, 874.0), SafeArea::default());
-        assert_eq!(within(10.0, 100.0, f32::NAN, 874.0), SafeArea::default());
-        assert_eq!(within(-30.0, 2700.0, 2622.0, 874.0), SafeArea::default());
+    fn uikit_s_safe_area_is_taken_and_an_iphone_with_an_island_never_below_what_one_needs() {
+        let both = |area: SafeArea, inset: f32| (area.left - inset).abs() < 1e-3 && (area.right - inset).abs() < 1e-3;
+        // A 16 Pro Max or a 17 Pro Max lying on its side, 956 by 440
+        // points: its safe area, 62 in from both sides, is held to the
+        // least any such iPhone has, and so is what Hajun's friends' two
+        // did, saying nothing.
+        for inset in [62.0, 0.0, 20.0] {
+            let area = from_uikit(told(956.0, 440.0, inset, true), 956.0);
+            assert!(both(area, IPHONE_SIDES), "{inset}: {area:?}");
+        }
+        // The view not in its window yet, or the window not saying: the
+        // deeper of the two is taken, side by side.
+        let mut half = told(874.0, 402.0, 0.0, true);
+        half.window = (80.0, 0.0);
+        half.view = (0.0, 75.0);
+        assert_eq!(from_uikit(half, 874.0), SafeArea { left: 80.0, right: 75.0 });
+        // The Air, 912 by 420, says 68; one saying more is believed.
+        assert!(both(from_uikit(told(912.0, 420.0, 68.0, true), 912.0), 68.0));
+        assert!(both(from_uikit(told(956.0, 440.0, 90.0, true), 956.0), 90.0));
+        // The least is every iPhone with an island's: the deepest Apple
+        // gives, and well past where an island ends (some 51 in).
+        assert!(IPHONE_SIDES >= 68.0 && IPHONE_SIDES < 80.0);
+        // An iPhone with a home button, 667 by 375, has no island and no
+        // safe area at its ends: none.
+        assert_eq!(from_uikit(told(667.0, 375.0, 0.0, true), 667.0), SafeArea::default());
+        // Nor an iPad, of any size or shape its window is, a long one too.
+        for (width, height) in [(1366.0, 1024.0), (1180.0, 820.0), (900.0, 400.0)] {
+            assert_eq!(from_uikit(told(width, height, 0.0, false), width), SafeArea::default());
+        }
+        // Nor an iPhone standing up, as one may be for a moment as the app
+        // opens (the game lies on its side): nothing at its sides.
+        assert_eq!(from_uikit(told(440.0, 956.0, 0.0, true), 440.0), SafeArea::default());
+        // Points are brought to the window's logical pixels as shares of
+        // its width.
+        assert!(both(from_uikit(told(956.0, 440.0, 62.0, true), 1912.0), IPHONE_SIDES * 2.0));
+        // A view that is not there yet, or says nonsense, has none; and a
+        // side said less than nothing is nothing, but for the least.
+        assert_eq!(from_uikit(told(0.0, 0.0, 62.0, true), 956.0), SafeArea::default());
+        assert_eq!(from_uikit(told(f32::NAN, 440.0, 62.0, true), 956.0), SafeArea::default());
+        assert_eq!(from_uikit(told(1366.0, 1024.0, -30.0, false), 1366.0), SafeArea::default());
+        assert_eq!(from_uikit(told(1366.0, 1024.0, f32::NAN, false), 1366.0), SafeArea::default());
+        assert!(both(from_uikit(told(956.0, 440.0, -30.0, true), 956.0), IPHONE_SIDES));
     }
 
     #[test]
     fn on_an_iphone_the_bar_and_the_chat_stand_clear_of_the_island_on_both_sides() {
-        // The 16 Pro again: its island ends 51 points in from the side it
-        // is on, and iOS's safe area 62 in from both.
-        let (width, vmin, island) = (874.0, 402.0, 51.0);
-        let area = within(186.0, 2250.0, 2622.0, width);
-        let edge = vmin * hud::EDGE / 100.0;
-        for inset in [area.left, area.right] {
-            let stands = edge + further_in(inset, width, vmin);
-            // Inside the safe area, and so well clear of the island.
-            assert!(stands > 62.0 && stands > island + 10.0, "{stands}");
-            // And not a fifth of the way across the screen for it.
-            assert!(stands < width * 0.1, "{stands}");
+        // A 16 Pro, 874 by 402 points, and a 16 or 17 Pro Max, 956 by 440:
+        // an island ends some 51 points in from the side it is on, and
+        // iOS's safe area 62 in from both; whatever UIKit says, or none.
+        for (width, vmin) in [(874.0, 402.0), (956.0, 440.0)] {
+            let island = 51.0;
+            let edge = vmin * hud::EDGE / 100.0;
+            for said in [62.0, 0.0] {
+                let area = from_uikit(told(width, vmin, said, true), width);
+                for inset in [area.left, area.right] {
+                    let stands = edge + further_in(inset, width, vmin);
+                    // Inside the safe area, and so well clear of the
+                    // island.
+                    assert!(stands > 62.0 && stands > island + 15.0, "{width}, {said}: {stands}");
+                    // And not a tenth of the way across the screen for it.
+                    assert!(stands < width * 0.1, "{width}, {said}: {stands}");
+                }
+            }
         }
+    }
+
+    #[test]
+    fn android_draws_the_game_under_a_cutout_on_a_short_edge_alone() {
+        // What is read of a camera's hole is how far it reaches in from the
+        // left and the right (`MainActivity.tellSafeInsets`), held on its
+        // side: the short edges, where a phone's is. A cutout on a long
+        // edge, the top held so (a Galaxy Tab S8 Ultra's notch), Android
+        // leaves outside the window, which `MainActivity.applyImmersive`
+        // asks for (SHORT_EDGES). But an app that targets Android 15 (SDK
+        // 35) and up is drawn under every cutout on Android 15 whatever it
+        // asks (Android's own documents: SHORT_EDGES is taken as ALWAYS),
+        // and nothing at the top of the screen would be kept clear of one.
+        // Since 2026-12-18 (Hajun: "make it so across all devices, there is
+        // no hidden, essential piece like that"): this says so before it
+        // can happen.
+        let root = env!("CARGO_MANIFEST_DIR");
+        let gradle = std::fs::read_to_string(format!("{root}/mobile/android/app/build.gradle")).expect("build.gradle");
+        let target: u32 = gradle
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("targetSdk "))
+            .and_then(|sdk| sdk.trim().parse().ok())
+            .expect("targetSdk in build.gradle");
+        assert!(
+            target < 35,
+            "targetSdk {target}: Android 15 draws the game under a cutout on any edge, a tablet's at the top too. Hand the \
+             top and bottom insets over from MainActivity.tellSafeInsets and keep what is along the top clear of them \
+             (src/safe.rs) before raising it"
+        );
+        let activity = std::fs::read_to_string(format!("{root}/mobile/android/app/src/main/java/town/donggeurami/MainActivity.java"))
+            .expect("MainActivity.java");
+        assert!(activity.contains("LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES"));
+        assert!(!activity.contains("LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS"));
+        assert!(activity.contains("getSafeInsetLeft()") && activity.contains("getSafeInsetRight()"));
     }
 
     #[test]

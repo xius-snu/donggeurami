@@ -78,6 +78,12 @@ committed and pushed, up to APK 113**, those players and those of
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
+**Hajun's bug of the afternoon of 2026-12-18**, the skulls and the chat
+under the island on his friends' iPhone 16 and 17 Pro Max (no APK, no
+deploy; **not run on an iPhone**): the safe area asked of UIKit itself,
+and an iPhone with Face ID held to 68 points a side whatever it says
+(`safe::IPHONE_SIDES`); House Builder's results kept clear too
+(`docs/town-hud.md`).
 **Hajun's map vote of the small hours of 2026-12-18** (protocol 43, APK
 111, deployed; the atoll's card "Beach" since APK 112, his word; the
 tick plain to see, the white edge going round with it, since APK 113;
@@ -1070,10 +1076,15 @@ to try again.
   (`build::top_under`), and ride what they stand on (`stand::Rides`).
 - The top bar and the chat keep clear of the camera's hole and an
   iPhone's island (`src/safe.rs`: Android's cutout, by `MainActivity`,
-  seen working on Hajun's phone; an iPhone's safe area, read off its
-  window since 2026-11-15, on both sides, not yet seen on one). The
-  right end of the bar is moved no further than the fan of things to say
-  leaves room, and the chat's small button steps in from an island.
+  seen working on Hajun's phone; an iPhone's safe area on both sides,
+  asked of UIKit since 2026-12-18 (winit's window from 2026-11-15, which
+  said nothing on two Pro Maxes), **and an iPhone with Face ID never
+  under 68 points a side, whatever UIKit says** (`safe::IPHONE_SIDES`;
+  not yet seen on one). The right end of the bar is moved no further
+  than the fan of things to say leaves room, the chat's small button
+  steps in from an island, and House Builder's results keep clear too.
+  **Anything new by a side of the screen, half way down, is
+  `safe::KeepsClear`** (an island lies there).
 - The gamepad opens the selector (`src/games.rs`), **as Hajun drew it
   since 2026-11-30** (`minigameselectordesign.png`; `docs/ranks.md`): "Play
   (Season N)", three black cards, Bridge Wars, Knock Off and Home Builder,

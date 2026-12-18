@@ -7,6 +7,138 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## 2026-12-18: nothing kept clear is under an iPhone's island, whatever its UIKit says
+
+Hajun: "i noticed that on my friend's iphone 16 pro max, the skull icon
+is hidden behind the notch, so i cant see it. also on my friends iphone
+17 pro max, the chat is also hidden behind the top bar/notch. fix this.
+make it so across all devices, there is no hidden, essential piece like
+that." `src/safe.rs`; `Cargo.toml` (two more parts of `objc2-ui-kit`,
+`UIDevice` and `UIGeometry`, which winit has on already: `Cargo.lock`
+unchanged); `src/builder.rs`. The app's own: nothing for the server,
+protocol 43 still. No APK.
+
+- **What was wrong.** The skulls (Bridge Wars' fifth row top left, since
+  2026-12-15) and the chat are both among what keeps clear of a camera's
+  hole (`safe::KeepsClear`), and both stand at the height of an iPhone's
+  island with the phone on its side. On a 16 or 17 Pro Max, 956 by 440
+  points, the island is some 126 points long, 157 to 283 down and 11 to
+  51 in (the numbers I have for these phones, not measured on one); the
+  skulls stand 174 to 192 down, the chat's lines from 200 in Bridge Wars
+  and 169 in the town, and with nothing moving them they begin 22 to 46
+  points in. So on those two phones nothing was moved: the safe area
+  read was nothing. It was read off winit's window
+  (`safe::read_the_window`, 2026-11-15: its "inner" position against its
+  "outer"), which no iPhone had ever been seen to answer (that entry,
+  below: "Not checked: anything on an iPhone"). Why it read nothing
+  cannot be told from here without a phone's `log.txt`. iOS 26 is known
+  to give an app a wrong safe area as it opens, until the phone is
+  turned or the app put away (Apple's developer forums), and since
+  2026-12-15 winit's window is put into a scene after it is made
+  (`src/scene.rs`, `IOS.md`, "The scene"): either could have done it.
+- **Now UIKit is asked itself** (`safe::read_uikit`, `safe::ios::ask`,
+  iOS alone, three times a second as before): the view the game is
+  drawn in, winit's, for its `safeAreaInsets`, and its window for its
+  own, the deeper of the two on each side, brought to the game's pixels
+  by the view's width. winit's reading is taken out. The log says what
+  UIKit said and what the game goes by, to begin with and each time
+  either changes: "the safe area begins 68 px in from the left and 68
+  from the right (UIKit says the view is 956 by 440 points, its safe
+  area 62 and 62 in from its left and its right, its window's 62 and 62;
+  an iPhone with an island or a notch at one end, held to 68 at the
+  least)".
+- **And an iPhone with an island or a notch is held to the room one
+  needs, whatever UIKit says** (`safe::IPHONE_SIDES`, 68 points on each
+  side; `safe::from_uikit`): an iPhone by UIKit's word (its idiom) whose
+  view is at least twice as long as it is high, which every one with
+  Face ID lying on its side is (2.16 to 1; one with a home button, and
+  no notch, 1.78). 68 is the deepest safe area Apple gives any of them
+  that way, the iPhone Air's; a 16 Pro, a 16 Pro Max and the 17s are
+  given 62, and their islands end some 51 in. So should UIKit say
+  nothing, late or wrong, the bar, the skulls and the chat still stand
+  about 75 points in, 23 clear of the island, on whichever side it is.
+  An iPad, an iPhone with a home button, and a view held upright are
+  taken as UIKit says.
+- **House Builder's results keep clear too** (`crate::safe::KeepsClear`
+  on them, `builder::spawn_results`): down the right of the screen once
+  a game is over, past half way down where an island lies on the right,
+  and whose place paid what on their right; they were the only thing
+  by a side of the screen at that height that did not. They slide in by
+  a transform of their own, which the margin does not touch.
+- **The rest, looked at for this**: what stands by a side of the screen
+  is kept clear (the bar and its left column, the skulls in it; the
+  chat; the edit buttons by the left edge; the buttons down the right
+  edge and the minimap, which are above an island; the chat's small
+  button, which steps in). The stick and the buttons round the jump
+  button stand by a share of the screen's width and are not moved:
+  those level with an island are 56 to 62 points in on these phones,
+  the stick 61 to 67, clear of an island by 5 at the least. Every window
+  is in the middle of the screen and at most 175 shares of its short
+  side wide (the map vote's, the widest; on these phones the screen is
+  217 shares long, and an island ends 11.6 in).
+- **Android is as it was**: its camera's hole read by `MainActivity` off
+  the display's cutout, and seen working on Hajun's phone (2026-11-15).
+  Only the left and the right are read, which is all a phone on its
+  side has; a cutout in a long edge (a tablet's, the Galaxy Tab S8
+  Ultra's, at the top held so) Android keeps out of the window, as
+  `MainActivity` asks (`LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES`). But
+  an app made for Android 15's SDK (35) and up is drawn under every
+  cutout on Android 15 whatever it asks: a test now fails if
+  `targetSdk` is raised to that, saying what then wants doing
+  (`safe::tests::android_draws_the_game_under_a_cutout_on_a_short_edge_alone`;
+  it is 34).
+- **Not done: an iPad's window controls** (iPadOS 26: the three dots at
+  the top left of a window, over what the app draws there). An app built
+  with Xcode 26 or later is given no safe area for them, and Apple's way
+  of keeping clear of them (`UIView.LayoutRegion`, iOS 26) is Swift's
+  alone, nothing Rust can call. Whether they lie over your name's plate
+  top left on an iPad has not been seen. A phone has none.
+- **Calls that were mine**: holding every iPhone with Face ID to 68
+  points a side, whatever it says (things stand up to 6 points further
+  in than a 16 Pro needs, and about 20 more than one with a notch does);
+  taking the deeper of the view's and the window's safe area; taking
+  winit's reading out rather than keeping it beside them; telling an
+  iPhone with Face ID by UIKit's idiom and the view's shape, not by its
+  model's name; House Builder's results; the test for Android's SDK.
+- **Checked.** Unit tests: the game's 881 pass (`cargo test --lib`, 10
+  ignored as before), six of them `safe`'s, two new and one rewritten
+  for this: what UIKit says is taken, and an iPhone with an island is
+  never under 68 (a 16 or 17 Pro Max saying 62, nothing, or 62 on one
+  side; the view and its window saying different things; the Air's 68;
+  more than 68 believed; iPads and an iPhone with a home button as they
+  say; a view held upright; noughts, nonsense and less than nothing);
+  the bar and the chat clear of an island on both sides at 874 by 402
+  and 956 by 440, said 62 or nothing; and the Android test above. **The desktop
+  build, scripted** (a throwaway module, taken out again), hidden, in a
+  window of a 16 or 17 Pro Max's screen in points (956 by 440) and of a
+  16 or 17 Pro's (874 by 402): it walked the town (the bar, the fan of
+  things to say, edit mode), a game of Bridge Wars (the map vote, the
+  waiting room, the fight with all five buttons for things to use shown)
+  and a table of Knock Off, three lines put in the chat before each
+  look, and listed everything drawn under an island on either side or
+  in a corner of the screen (62 points round), with a picture of each
+  and the islands drawn on afterwards. With the safe area the floor
+  gives (68 and 68), on both sizes: nothing but the map vote's black
+  backdrop and a name over someone's head. With none (0 and 0), as those
+  two phones had: the skulls, the amethyst's count and every line of the
+  chat under the left island in Bridge Wars, as Hajun's friends saw, the
+  chat under it in Knock Off, the edit button under it in the town, and
+  the chat's small button under the right one. The windows (the
+  selector, the friends' panel, the bag, the settings, your profile)
+  were not opened in that run: measured by their widths, above.
+  **Type-checked for the iPhone on this PC**
+  (`mobile/ios/check_on_windows.sh`): no errors, and no warning in
+  anything of this.
+- **Not checked: anything on an iPhone or an iPad**, nor what UIKit
+  answers there; nor House Builder's results moved (online only, and
+  nobody plays it). If anything is still under an island, the phone's
+  `log.txt` says what UIKit said ("the safe area begins"): with 68 there
+  and something still covered, it is how far things are moved
+  (`safe::CLEAR`, `hud::bar_room`, `hud::CHAT_STEPS_IN`).
+- **How it gets to the phones**: the iPhone's build is Codemagic's, from
+  what is pushed, which Hajun starts. Android has nothing new of this
+  but House Builder's results, in the next APK.
+
 ## Later on 2026-12-12: shadows on as the game comes
 
 Hajun: "make it so default, shadow is "on" rather than off for new app,
@@ -929,7 +1061,9 @@ No APK and no iOS tag came of it (the last point says why).
   counts, and over the first letters of every line of chat, and over
   nothing else on that side.
 - **Now its window is asked** (`safe::read_the_window`, added on iOS
-  alone; three times a second, as Android's activity says). winit 0.30
+  alone; three times a second, as Android's activity says; taken out on
+  2026-12-18, having said nothing on two iPhones, for UIKit asked itself
+  and a floor: the entry at the top). winit 0.30
   gives a window an "outer" position and size and an "inner" one, and on
   iOS the outer are the whole window's and the inner its safe area's
   (`UIWindow.safeAreaInsets` taken off its bounds: read in winit's source,

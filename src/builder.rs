@@ -1642,6 +1642,11 @@ fn spawn_results(
             SlideIn(0.0),
             TakesPress,
             HidesNames,
+            // Moved in from the right where a camera's hole or an iPhone's
+            // island is there, as the bar across the top is (since
+            // 2026-12-18: they reach down past half way, where an island
+            // lies, and whose place paid what is on their right).
+            crate::safe::KeepsClear,
             Node {
                 position_type: PositionType::Absolute,
                 top: Val::VMin(hud::EDGE),

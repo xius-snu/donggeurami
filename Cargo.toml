@@ -93,10 +93,14 @@ block2 = "0.5.1"
 # The scene the game is shown in (`scene`, since 2026-12-15), which an app
 # built with Xcode 27 has to have to open on iOS 27: its delegate, and the
 # window winit makes put into it, found by winit's view in its raw handle;
-# and an exception nobody caught written into `log.txt` (`log_file`).
+# and an exception nobody caught written into `log.txt` (`log_file`). And
+# the safe area, read off winit's view and its window, and what kind of
+# device it is (`safe`, since 2026-12-18): winit has both parts on already.
 objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSEnumerator", "NSError", "NSException", "NSGeometry", "NSObjCRuntime", "NSSet", "NSString"] }
 objc2-ui-kit = { version = "0.2.2", features = [
     "UIApplication",
+    "UIDevice",
+    "UIGeometry",
     "UIResponder",
     "UIScene",
     "UISceneDefinitions",
