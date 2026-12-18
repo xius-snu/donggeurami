@@ -30,7 +30,9 @@
 //!   [`MOST_GRIP`]), on down the trough while its body is slower than the
 //!   stream, as it is at a ride's start, and back up it once the rider has
 //!   outrun the water; and is buffeted by it, the more the faster it runs
-//!   past ([`ROUGH`]). In the pond it floats, and is slowed;
+//!   past ([`ROUGH`]). In the pond it is slowed and all but weightless,
+//!   and sinks to the floor by its body, which stays sunk there (it
+//!   floated up while its body did: `super::AFLOAT`, off);
 //! - **the air**, by the square of its speed ([`AIR`]);
 //! - **the floor** of the trough, the bowl's and the pond's, which it lies
 //!   on and does not go through, pushed out of it the way it faces; a
@@ -53,7 +55,7 @@
 
 use bevy::prelude::*;
 
-use super::{ACROSS, Bowl, Mark, POND, PULL, stream};
+use super::{ACROSS, AFLOAT, Bowl, Mark, POND, PULL, stream};
 use crate::WalkBoneKind;
 
 /// How many times a second the limbs are moved on at least, and how many
@@ -160,13 +162,27 @@ const BOWL_STREAM: f32 = 5.0;
 /// heavier, is moved by the water and the air this much as an arm is.
 const AIR: f32 = 0.006;
 const LEG_WEIGHS: f32 = 0.5;
-/// In the pond: held up by this share of its weight, so that it floats up
-/// slowly, and slowed by this much of its speed a second; and at the
-/// water's top by as much of both as it is under, which is all of them
-/// this far down, in metres: so that it comes to lie in the surface.
+/// In the pond: slowed by [`POND_DRAG`] of its speed a second, and held up
+/// by a share of its weight; at the water's top by as much of both as it
+/// is under, which is all of them [`UNDER_BY`] down, in metres. **Its body
+/// kept sunk there** (`super::AFLOAT`, off since later on 2026-12-18,
+/// Hajun's: "dont make it float up. just stay sunk until animation end"),
+/// **the share is [`SINKS`]** (mine): a little less than all of it, an arm
+/// or a leg being a little heavier than the water it is in, so that it is
+/// left behind, up, by a body going down through the pond, and then sinks,
+/// slowly, to lie on the floor by it. With its body afloat it is
+/// [`FLOATS`], a little more, so that it floated up slowly and came to lie
+/// in the surface.
 const FLOATS: f32 = 1.25;
+const SINKS: f32 = 0.9;
 const POND_DRAG: f32 = 5.0;
 const UNDER_BY: f32 = 0.1;
+
+/// The share of a limb's weight the pond holds it up by, its body `afloat`
+/// there or kept sunk.
+const fn held_up(afloat: bool) -> f32 {
+    if afloat { FLOATS } else { SINKS }
+}
 
 /// How far a hip turns, in radians from how the thigh hangs: forward, back,
 /// out to its side and in across the other leg; and how far a knee and an
@@ -1000,7 +1016,7 @@ fn carried(was: Option<(Quat, f32)>, rest: Vec3, way: Vec3) -> Quat {
 /// What the water a point of a limb is in, and the air, do to it going at
 /// `going`, in m/s²: in a slide's film, dragged toward the water's speed
 /// ([`GRIP`], [`MOST_GRIP`]) and buffeted by `gust` ([`ROUGH`]); in the
-/// pond, held up ([`FLOATS`]); and slowed by the air out of the pond
+/// pond, held up ([`held_up`]); and slowed by the air out of the pond
 /// ([`AIR`]). All of it by `light`, which is how much of it a limb as
 /// heavy as this one feels ([`LEG_WEIGHS`]).
 fn wash(water: Water, going: Vec3, gust: Vec3, light: f32) -> Vec3 {
@@ -1011,7 +1027,7 @@ fn wash(water: Water, going: Vec3, gust: Vec3, light: f32) -> Vec3 {
             let rough = (past.length() / ROUGH_AT).min(1.0);
             ((past * GRIP).clamp_length_max(MOST_GRIP) + gust * (ROUGH * rough)) * (wet * light) + air
         }
-        Water::Deep { under } => Vec3::Y * (WEIGHS * FLOATS * under),
+        Water::Deep { under } => Vec3::Y * (WEIGHS * held_up(AFLOAT) * under),
         Water::None => air,
     }
 }
@@ -1110,6 +1126,49 @@ mod tests {
                 for bone in 0..2 {
                     assert!(limp.turns[index][bone].is_normalized());
                 }
+            }
+        }
+    }
+
+    /// Its body lying sunk on the pond's floor (Hajun, 2026-12-18: "dont
+    /// make it float up. just stay sunk until animation end"), no limb
+    /// floats up off it: from as they hang with the body standing, none
+    /// goes higher than it began, but for what room the floor and the body
+    /// take, and each comes down to lie on the pond's floor, under water.
+    #[test]
+    fn sunk_in_the_pond_no_limb_floats_up_and_each_comes_to_lie_on_its_floor() {
+        let bones = Skeleton::of_the_character();
+        let floor = -0.5;
+        let ground = Ground::Off { floor };
+        for front in [false, true] {
+            let mut trunk = lying(Vec3::new(3.0, floor + 0.2, -7.0), 0.4);
+            if front {
+                // Over onto its front, about its own length.
+                let about = trunk.out(Vec3::Y * 0.82);
+                let over = Quat::from_axis_angle(trunk.turn * Vec3::Y, std::f32::consts::PI);
+                trunk = Trunk { at: about + over * (trunk.at - about), turn: over * trunk.turn };
+            }
+            let mut limp = Limp::new(11);
+            limp.step(&bones, trunk, &ground, 0.0, 1.0 / 60.0);
+            let began = limp.points();
+            let mut rose: f32 = 0.0;
+            for _ in 0..4 * 60 {
+                limp.step(&bones, trunk, &ground, 0.0, 1.0 / 60.0);
+                for (index, limb) in limp.points().iter().enumerate() {
+                    for joint in 0..2 {
+                        assert!(limb[joint].y < POND - UNDER_BY, "{front} {index} {joint}: {}", limb[joint]);
+                        // Kept off the floor, a limb that began in it.
+                        let from = began[index][joint].y.max(floor + THICK[usize::from(bones.limbs[index].leg)][joint]);
+                        rose = rose.max(limb[joint].y - from);
+                    }
+                }
+            }
+            assert!(rose < 0.06, "{front}: a limb rose {rose} m");
+            for (index, limb) in bones.limbs.iter().enumerate() {
+                let thick = THICK[usize::from(limb.leg)];
+                let [_, end] = limp.points()[index];
+                assert!(end.y < floor + thick[1] + 0.08, "{front} {index}: {end}");
+                assert!(limp.going[index].iter().all(|going| going.length() < 0.3), "{front} {index}: {:?}", limp.going[index]);
             }
         }
     }
@@ -1257,7 +1316,8 @@ mod tests {
     /// it, no harder than a wet floor holds what slides on it: down the
     /// trough lying still in the stream, and back up it going faster than
     /// the water; less the less of it is in the water, and not at all over
-    /// it. In the pond it is held up by a little more than its weight.
+    /// it. In the pond it is held up by a little less than its weight, its
+    /// body kept sunk there, and by a little more with it afloat.
     #[test]
     fn the_water_drags_a_limb_the_way_it_runs_past() {
         // The trough goes toward -Z, its floor's lowest at 0.
@@ -1284,11 +1344,14 @@ mod tests {
         let over = ground.water(on_the_floor + Vec3::Y * FILM, ground.floor(on_the_floor));
         assert_eq!(over, Water::None);
         assert_eq!(wash(over, Vec3::ZERO, Vec3::X, 1.0), Vec3::ZERO);
-        // In the pond: up, by more than it weighs, and less at the top.
+        // In the pond: up, by a little less than it weighs, its body kept
+        // sunk there (by more than it weighs, afloat), and less at the top.
         let pond = Ground::Off { floor: -0.5 };
         let deep = wash(pond.water(Vec3::new(0.0, POND - 0.4, 0.0), -0.5), Vec3::ZERO, Vec3::X, 1.0);
         let top = wash(pond.water(Vec3::new(0.0, POND - UNDER_BY * 0.5, 0.0), -0.5), Vec3::ZERO, Vec3::X, 1.0);
-        assert!(deep.y > WEIGHS && deep.x == 0.0 && (top.y / deep.y - 0.5).abs() < 0.01, "{deep} {top}");
+        assert!((deep.y - WEIGHS * held_up(AFLOAT)).abs() < 1e-4 && deep.x == 0.0 && (top.y / deep.y - 0.5).abs() < 0.01, "{deep} {top}");
+        assert!(!AFLOAT && deep.y < WEIGHS && deep.y > 0.75 * WEIGHS, "{deep}");
+        assert!(held_up(true) > 1.0 && held_up(false) < 1.0);
         assert_eq!(pond.water(Vec3::new(0.0, POND + 0.01, 0.0), -0.5), Water::None);
         // And lying still in the stream, feet first, the arms are drawn out
         // down the trough, toward the feet.

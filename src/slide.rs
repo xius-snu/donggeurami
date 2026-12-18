@@ -120,8 +120,10 @@
 //! into the pond at the speed you came down at, no faster than keeps you in
 //! the pond ([`MOST_SHOT`]), to fall and land as a knocked body does; and
 //! once down, you lie there a while (since 2026-12-17, Hajun's; a second
-//! and a half since 2026-12-18, his: [`LIES_AFTER`]), come up to float in
-//! the pond's top ([`AFLOAT_UNDER`], mine), and are yours again. Like a
+//! and a half since 2026-12-18, his: [`LIES_AFTER`]), sunk where you came
+//! down (his, later that day, of the float APKs 110 to 112 gave it, mine:
+//! "dont make it float up. just stay sunk until animation end";
+//! [`AFLOAT`], off), and are yours again. Like a
 //! ragdoll, cheaply (mine): no physics engine, and a few dozen numbers a
 //! rider. The body is one thing, with a place along and across its trough,
 //! a turn and a roll and how fast each goes, laid along the chute and up
@@ -519,13 +521,20 @@ const SURGE_SECS: f32 = 1.5;
 /// this (mine: you lie down the way you face, near enough, and the trough
 /// straightens you).
 const LIES_ASKEW: f32 = 0.6;
-/// **In the pond a body floats** (since 2026-12-18, mine, with the longer
-/// lie there, [`LIES_AFTER`]: it lay on the pond's floor, a metre under,
-/// the half second it lay): come down in water deeper than [`WADED`]
-/// metres, it comes up to lie in the water's top, its middle
+/// **In the pond a body stays sunk** (since later on 2026-12-18, Hajun's,
+/// having ridden the float below: "also for the slide ending, rn the body
+/// floats up in the pond at finish, dont make it float up. just stay sunk
+/// until animation end."): it lies where it came down, on the pond's
+/// floor, a metre under, all the while it lies there ([`LIES_AFTER`]), its
+/// limbs sinking to lie by it (`limp`'s `SINKS`), and gets up from there.
+///
+/// **The float is kept behind [`AFLOAT`], off** (APKs 110 to 112, mine,
+/// with the longer lie there): come down in water deeper than [`WADED`]
+/// metres, a body came up to lie in the water's top, its middle
 /// [`AFLOAT_UNDER`] under it, by [`COMES_UP`] of the way a second, and its
-/// feet go down again as it gets up; no further up than [`MOST_AFLOAT`],
+/// feet went down again as it got up; no further up than [`MOST_AFLOAT`],
 /// whatever it came down in. Left to the water only ([`KEYED`]).
+const AFLOAT: bool = false;
 const WADED: f32 = 0.3;
 const AFLOAT_UNDER: f32 = 0.05;
 const COMES_UP: f32 = 4.0;
@@ -659,7 +668,8 @@ const LONGEST_SHOT: f32 = 3.0;
 /// 2026-12-18 a second and a half (his, with APK 108, whose 0.6 s it was:
 /// "also make the ending slightly longer so the player stays in rig mode(?)
 /// lying down mode(?) after the landing a bit longer"; the number mine):
-/// long enough to be seen lying there limp, your limbs coming to float.
+/// long enough to be seen lying there limp, your limbs sinking to lie by
+/// you (coming to float, while the body did: [`AFLOAT`]).
 const LIES_AFTER: f32 = 1.5;
 /// Someone else further than this from the nearest point of the slide
 /// they ride, in metres, is off it, shot out of its end or lying where
@@ -2790,7 +2800,8 @@ struct Rider {
 /// kept for them. And whether its roll is its ride's own, frame by frame
 /// (`free`: [`Lying::rolled`]); how much higher it lies for lying askew
 /// in a trough, its ends on the walls (`askew`, [`ASKEW`]); and how far up
-/// off the pond's floor it has floated (`afloat`, [`AFLOAT_UNDER`]).
+/// off the pond's floor it has floated (`afloat`, [`AFLOAT_UNDER`]: not at
+/// all since later on 2026-12-18, [`AFLOAT`], off).
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub(crate) struct Lying {
     pitch: f32,
@@ -2910,8 +2921,9 @@ impl Lying {
 
     /// `passed` seconds on, as it lies: further into lying, or out of it;
     /// rolling over, the one way, to where it is to lie; its ends up the
-    /// walls of a trough it lies askew in; up to float in the pond; and,
-    /// keyed, its limbs' swing and the start's letting go.
+    /// walls of a trough it lies askew in; up to float in the pond, were
+    /// it to ([`AFLOAT`], off); and, keyed, its limbs' swing and the
+    /// start's letting go.
     fn pass(&mut self, passed: f32) {
         let dt = passed.min(1.0 / 30.0);
         self.share = if self.down { (self.share + passed / self.ease.max(0.05)).min(1.0) } else { (self.share - passed / EASE_SECS).max(0.0) };
@@ -2935,8 +2947,9 @@ impl Lying {
         // Askew in a trough, left to the water, its ends ride up the walls.
         let askew = if !self.keyed && matches!(self.ground, Ground::Trough(_)) { ASKEW * self.spin.sin().powi(2) } else { 0.0 };
         self.askew += (askew - self.askew) * (1.0 - (-10.0 * passed).exp());
-        // And down in the pond, it comes up to float.
-        let afloat = if self.keyed { 0.0 } else { floats(&self.ground) };
+        // And down in the pond, it stays sunk (it came up to float:
+        // AFLOAT, off).
+        let afloat = if self.keyed { 0.0 } else { floats(&self.ground, AFLOAT) };
         self.afloat += (afloat - self.afloat) * (1.0 - (-COMES_UP * passed).exp());
     }
 
@@ -2962,12 +2975,13 @@ impl Lying {
 }
 
 /// How far up off what it lies on a body floats, lying on `ground`, in
-/// metres, once it has come up ([`AFLOAT_UNDER`]): in the pond, so far
-/// that its middle is just under the water's top; on anything else, in a
-/// trough or in the air, not at all.
-fn floats(ground: &Ground) -> f32 {
+/// metres, once it has come up ([`AFLOAT_UNDER`]), where bodies come up
+/// `afloat` at all ([`AFLOAT`]: they stay sunk): in the pond, so far that
+/// its middle is just under the water's top; on anything else, in a trough
+/// or in the air, not at all.
+fn floats(ground: &Ground, afloat: bool) -> f32 {
     match *ground {
-        Ground::Off { floor } if floor.is_finite() && floor < POND - WADED => {
+        Ground::Off { floor } if afloat && floor.is_finite() && floor < POND - WADED => {
             (POND - AFLOAT_UNDER - LIFT - floor).clamp(0.0, MOST_AFLOAT)
         }
         _ => 0.0,
@@ -4479,26 +4493,51 @@ mod tests {
         }
     }
 
-    /// Come down in the pond, a body comes up to lie in the water's top
-    /// (since 2026-12-18, mine, with Hajun's longer lie there: "make the
-    /// ending slightly longer so the player stays in rig mode(?) lying down
-    /// mode(?) after the landing a bit longer"): its middle just under the
-    /// top, from the pond's floor; and nowhere else does it float, on a
-    /// pad, on the ground, in a trough or in the air.
+    /// Come down in the pond, a body stays sunk until it gets up (since
+    /// later on 2026-12-18, Hajun's, of the float it had: "also for the
+    /// slide ending, rn the body floats up in the pond at finish, dont make
+    /// it float up. just stay sunk until animation end."): all the while it
+    /// lies there its model is where lying on any floor has it, on the
+    /// pond's, a body's lying height off it and well under the water's top.
     #[test]
-    fn come_down_in_the_pond_a_body_floats_up_to_the_water_s_top() {
+    fn come_down_in_the_pond_a_body_stays_sunk_until_it_gets_up() {
+        assert!(!AFLOAT, "Hajun's: \"dont make it float up\"");
         assert!(LIES_AFTER >= 1.2, "long enough to be seen lying there: Hajun's, twice");
+        let pond = Ground::Off { floor: crate::WATER_Y };
+        assert_eq!(floats(&pond, AFLOAT), 0.0);
+        assert!(crate::WATER_Y + LIFT < POND - 0.5, "a body lying on the pond's floor is under its water");
+        let rest = Transform::default();
+        let mut lying = Lying::begun(Style::loose(), false, EASE_SECS);
+        lying.share = 1.0;
+        let flat = laid(&lying, &rest).translation;
+        lying.ground = pond;
+        let mut secs = 0.0;
+        while secs < LIES_AFTER + 1.0 {
+            lying.pass(1.0 / 60.0);
+            secs += 1.0 / 60.0;
+            assert_eq!(lying.afloat, 0.0, "{secs}");
+            assert!((laid(&lying, &rest).translation - flat).length() < 1e-5, "{secs}");
+        }
+    }
+
+    /// The float kept behind [`AFLOAT`] is whole (APKs 110 to 112, mine,
+    /// with Hajun's longer lie there): afloat, a body come down in the pond
+    /// comes up to lie in the water's top, its middle just under it, from
+    /// the pond's floor; and nowhere else does it float, on a pad, on the
+    /// ground, in a trough or in the air.
+    #[test]
+    fn the_float_kept_behind_its_switch_brings_a_body_up_to_the_water_s_top() {
         let floor = crate::WATER_Y;
-        let up = floats(&Ground::Off { floor });
+        let up = floats(&Ground::Off { floor }, true);
         assert!((floor + LIFT + up - (POND - AFLOAT_UNDER)).abs() < 1e-5, "{up}");
         assert!(up > 0.5 && up <= MOST_AFLOAT);
         // Most of the way up well within the time it lies there.
         assert!(1.0 - (-COMES_UP * (LIES_AFTER - 0.5)).exp() > 0.95);
-        assert_eq!(floats(&Ground::Off { floor: POND - 0.1 }), 0.0, "waded in the shallows");
-        assert_eq!(floats(&Ground::Off { floor: 11.0 }), 0.0, "on a platform");
-        assert_eq!(floats(&Ground::AIR), 0.0, "in the air");
-        assert_eq!(floats(&Ground::Trough(Mark::level_for_tests())), 0.0);
-        assert_eq!(floats(&Ground::Off { floor: -30.0 }), MOST_AFLOAT);
+        assert_eq!(floats(&Ground::Off { floor: POND - 0.1 }, true), 0.0, "waded in the shallows");
+        assert_eq!(floats(&Ground::Off { floor: 11.0 }, true), 0.0, "on a platform");
+        assert_eq!(floats(&Ground::AIR, true), 0.0, "in the air");
+        assert_eq!(floats(&Ground::Trough(Mark::level_for_tests()), true), 0.0);
+        assert_eq!(floats(&Ground::Off { floor: -30.0 }, true), MOST_AFLOAT);
         // The model's own place is up by it, lying; and not at all once up.
         let rest = Transform::default();
         let mut lying = Lying::begun(Style::loose(), false, EASE_SECS);
