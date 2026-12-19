@@ -21,9 +21,10 @@ picture's three cards, Blend In's off too.
 
 As of 2026-12-19: `PROTOCOL_VERSION` 44 (since the afternoon of
 2026-12-19: the city's roofs flat, below; so **APK 113 and older are
-told to update**), **APK 114** (`versionCode`, built 15:49 on
-2026-12-19 here, `docs/building.md`: APK 113's, the city's roofs flat
-as Hajun exported them), and
+told to update**), **APK 115** (`versionCode`, built 17:11 on
+2026-12-19 here, `docs/building.md`: APK 114's, the city's roofs flat
+as Hajun exported them, and the ledges under its middle's corners
+nothing to people, no deploy), and
 the server deployed at 06:54:22 UTC on 2026-12-19 (15:54 here, nobody
 on it) with everything in `server/` and `shared/`
 (`docs/online.md`; the binary before kept as `.prev-2026-12-19-43`,
@@ -75,13 +76,13 @@ of 2026-12-10, below (`.prev-2026-12-10-31`,
 `before-ko-bots-2026-12-10.dump`), and at 13:26:02 UTC on 2026-12-10
 (22:26 here) with their calming off (`.prev-2026-12-10b-31`,
 `before-ko-bold-again-2026-12-10.dump`). **All of it
-committed and pushed, up to APK 114**, those players and those of
+committed and pushed, up to APK 115**, those players and those of
 2026-12-16 among it, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's city of the afternoon of 2026-12-19** (protocol 44, APK 114,
-deployed; **nobody has played the flat roofs**): his `pvptownmap5.glb`
+**Hajun's city of the afternoon of 2026-12-19** (protocol 44, APKs 114
+and 115, deployed; **nobody has played the flat roofs**): his `pvptownmap5.glb`
 with no rims, every roof flat to its edge at the land's height and all
 on it half a metre higher, `Layout::CITY.sunk` nothing; one sapphire
 pad he left half a metre low raised in the `.glb`, and by him in his

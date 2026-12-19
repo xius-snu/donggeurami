@@ -7,6 +7,52 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 115: the city's ledges nothing to people too
+
+2026-12-19, 17:11 here (08:11 UTC), an hour and twenty-two minutes after
+APK 114. What is new since APK 114: **the ledges past the city's middle
+roof's cut corners are nothing to people, as they were to the
+computer's players** (`eccbc75`; Hajun, told that whoever came off one
+of those corners landed on one with no way back up: "ye just fix it in
+code"; `docs/maps-and-collision.md`, at its top): a body over one falls
+on past it into the void. Nothing sent changed and nothing of the
+server: protocol 44 still, no deploy. An APK 114 in the same game
+still stands its own person on a ledge, and the others see them stand
+there in the air.
+
+- **Built from a clean copy of `0ab5efa`** (`versionCode` 115, on
+  `eccbc75` and on `04e494e`, Hajun's city `.blend` as he saved it at
+  16:05 with the low pad raised; all three pushed at 16:59:46 once the
+  clean copy had been type-checked for the iPhone), written out through
+  an index of its own, its 943 files checked against the commit by
+  hash; and what of the tree's `assets/` git does not have copied in
+  (187 files, none of them packed but the music's and the sound
+  effects' nine: Hajun's pictures of four maps and of the map vote
+  among them, kept out of the APK by name for the build alone). His
+  `.blend` is in the commit and in no APK.
+- **Tested where the commits were made**, the worktree, on `eccbc75`'s
+  sources: the game's 883 unit tests pass, the new one among them;
+  `roundtown_net`'s and the server's were not run again, nothing of
+  either having changed (676 and 356 on APK 114's). The five grids of
+  Bridge Wars' maps baked again, the same to the byte. Type-checked for
+  the iPhone in the clean copy (`mobile/ios/check_on_windows.sh`, 2 m
+  5 s), its warnings APK 114's.
+- `versionCode` 115, read back with `aapt dump badging`; `apksigner
+  verify` passes it. cargo ndk 11 m 47 s (`release-android`; 6 m 7 s
+  for APK 114, why not known), stripped to
+  116,164,816 bytes, `GameActivity_onCreate` in it and all eleven
+  `MainActivity` natives the Java declares; the six grids in it as in
+  APK 114; none of the throwaway's strings (`zz_fall`, `SCRATCH fall`,
+  `RT_FALL`: it put your body over a ledge in the desktop build, and
+  was never in a commit).
+- Gradle 26 s. **149,399,824 bytes** (41,728 fewer than APK 114, all of
+  it the library's), 1,224 entries; the library equal to the stripped
+  one; 332 of the game's files under `assets/`, each equal byte for
+  byte to the one on disk, none changed since APK 114 and nothing new
+  or gone; none of Hajun's own files; no `.blend`; `assets/` hashed the
+  same before Gradle and after. Gradle's daemon stopped after it.
+- **Not put on a phone** from here.
+
 ## APK 114: the city's roofs flat
 
 2026-12-19, 15:49 here (06:49 UTC), a day and six and a half hours
