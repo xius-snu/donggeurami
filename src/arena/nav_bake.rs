@@ -47,9 +47,9 @@
 //! (`Region::Bar`, numbered as the atoll's sandbars), the roof with an
 //! amethyst pad in from each team's (`Region::Landing`), the bare red roof
 //! between the middle and each roof with a sapphire pad
-//! (`Region::Stone`) and the middle (`Region::Middle`); each roof sunk
-//! half a metre inside its rim, and walked with it as one
-//! ([`step_of`]).
+//! (`Region::Stone`) and the middle (`Region::Middle`); each roof flat to
+//! its edge since Hajun's export of 2026-12-19, and until then sunk half a
+//! metre inside its rim and walked with it as one ([`step_of`]).
 //!
 //! **After Hajun exports any of the maps again**, `cargo test --lib` fails here
 //! until its grid is baked again: `RT_BAKE_NAV=1 cargo test --lib nav_bake`
@@ -59,7 +59,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use roundtown_net::nav::{CELL, Grid, Nav, Region};
+use roundtown_net::nav::{CELL, FLOOR_BASE, Grid, Nav, Region};
 use roundtown_net::{ArenaMap, Layout, MIDDLE_PAD, PAD_TOP};
 
 use super::*;
@@ -92,22 +92,21 @@ const ISLET_REACH: f32 = 3.5;
 const ISLET_LAND_WITHIN: f32 = 12.0;
 
 /// How high a step up or down the grid of `arena`'s map is walked by as it
-/// is baked, in metres: a body's ([`LAND_STEP_UP`]), but on the city (since
-/// 2026-12-18), whose roofs are each sunk half a metre inside a rim a
-/// metre wide, from which a bridge is laid and onto which a person jumps:
-/// [`CITY_STEP`], so that a roof and its rim are one land to the
-/// computer's players, whose own bodies step up 0.51 m (`bots::STEP`),
-/// and the bridge from the rim is theirs to get to. Mine.
+/// is baked, in metres: a body's ([`LAND_STEP_UP`]), but on a map whose
+/// land is sunk inside rims ([`Layout::sunk`]), from which a bridge is laid
+/// and onto which a person jumps: [`CITY_STEP`], so that a roof and its rim
+/// are one land to the computer's players, whose own bodies step up 0.51 m
+/// (`bots::STEP`), and the bridge from the rim is theirs to get to. Mine.
+/// The city's roofs were so from 2026-12-18 until Hajun's export of
+/// 2026-12-19, flat since ("no more edge rises on top of buildings"), and
+/// no map's land is sunk now: every grid is baked by a body's step.
 fn step_of(arena: ArenaMap) -> f32 {
-    match arena {
-        ArenaMap::City => CITY_STEP,
-        _ => LAND_STEP_UP,
-    }
+    if arena.layout().sunk > 0.0 { CITY_STEP } else { LAND_STEP_UP }
 }
-/// The city's step ([`step_of`]): the rims are 0.5 m over their roofs, and
-/// this is under the computer's players' own step. (Each anchor's foot
-/// there is two steps of a quarter of a metre, as a body steps anywhere:
-/// Mars's foot, sunk with the roofs round it.)
+/// The step of a map whose land is sunk inside rims ([`step_of`]): the
+/// city's rims were 0.5 m over their roofs, and this is under the
+/// computer's players' own step. (Each anchor's foot there is two steps
+/// of a quarter of a metre, as a body steps anywhere: Mars's foot.)
 const CITY_STEP: f32 = 0.505;
 
 /// The islets of `arena`'s map, as the middles of their tops and how far
@@ -403,6 +402,19 @@ fn bake(arena: ArenaMap) -> Grid {
             let Some(floor) = map.floor(at, 1.0) else {
                 continue;
             };
+            // (Nor a floor lower than the grid keeps one ([`FLOOR_BASE`]),
+            // which it would keep at that height, where there is nothing:
+            // since 2026-12-19, when Hajun's export of the city had the top
+            // of its middle building two metres under its roof where the
+            // roof's corners are cut, a lip of it out past each, and the
+            // computer's players stepped out onto it from a corner to lay
+            // a bridge, three quarters of a metre under the planks, and
+            // went over, eleven of them in eight games. A body knocked
+            // there goes on down past it on the server, as off any edge;
+            // no other map has had such a floor.)
+            if floor < FLOOR_BASE {
+                continue;
+            }
             let mut named: Option<(f32, Region)> = None;
             for dr in -within..=within {
                 for dc in -within..=within {
@@ -423,6 +435,23 @@ fn bake(arena: ArenaMap) -> Grid {
         }
     }
     grid
+}
+
+/// No grid keeps a floor at the lowest height it keeps one, [`FLOOR_BASE`],
+/// nor under it: a floor lower than that is none (since 2026-12-19, the
+/// city's middle building's lips; [`bake`]).
+#[test]
+fn no_grid_keeps_a_floor_as_low_as_it_keeps_one() {
+    for arena in ArenaMap::ALL {
+        let grid = Grid::arena(arena);
+        let (width, height) = grid.size();
+        for row in 0..height {
+            for column in 0..width {
+                let at = grid.centre_of(column, row);
+                assert!(grid.height(at).is_none_or(|floor| floor > FLOOR_BASE + 0.005), "{arena:?}: a floor at {:?} at {at}", grid.height(at));
+            }
+        }
+    }
 }
 
 #[test]
@@ -1410,17 +1439,17 @@ fn the_atoll_is_twenty_five_lands_round_a_void_with_its_islets_a_jump_off() {
 #[test]
 fn the_city_is_twenty_five_roofs_a_body_walks_with_the_void_between_them() {
     // Hajun's fifth map (since 2026-12-18): a grid of roofs five by five,
-    // 35 m apart, 20 m across with their corners cut, each with a rim a
-    // metre or two wide half a metre over the roof inside it; the four
+    // 35 m apart, 20 m across with their corners cut, each flat to its
+    // edge (since his export of 2026-12-19; with a rim a metre or two wide
+    // half a metre over the roof inside it until then); the four
     // teams' roofs round, 20 m across, where Mars's islands are; a roof
     // with a sapphire pad on each axis, between two teams; the two bare
     // roofs beside each team's (`Region::Bar`, numbered as the atoll's
     // sandbars); a roof with an amethyst pad in from each team's
     // (`Region::Landing`); a bare red roof between the middle and each roof
     // with a sapphire pad (`Region::Stone`); and the middle, with the
-    // fifth pad and the black stall. A roof and its rim are one land: the
-    // computer's players step up onto the rim, as a person jumps onto it,
-    // and a bridge is laid from it ([`step_of`]).
+    // fifth pad and the black stall. A roof is one land to its edge, from
+    // which a bridge is laid ([`step_of`]).
     let layout = &Layout::CITY;
     let grid = bake(ArenaMap::City);
     assert_eq!(grid.map(), ArenaMap::City);
@@ -1468,14 +1497,16 @@ fn the_city_is_twenty_five_roofs_a_body_walks_with_the_void_between_them() {
         assert_eq!(grid.region(nav.heart(a)), Some(a));
         assert!(grid.land(a).distance(a.centre(layout)) < 1e-3, "{a:?} kept at {}", grid.land(a));
     }
-    // A roof and its rim are one land: walked from the one to the other,
-    // the rim half a metre up. (The middle's rim a metre wide, a sapphire
-    // roof's a metre and a half: each walked but for its outer 0.3 m,
-    // [`FOOTING`], here at the middles of the squares of the grid.)
+    // A roof is flat to its edge, at the land's top (since Hajun's export
+    // of 2026-12-19; its rim half a metre over it until then): walked from
+    // inside where the rim was to where it was, the middle's a metre wide,
+    // a sapphire roof's a metre and a half (each walked but for its outer
+    // 0.3 m, [`FOOTING`], here at the middles of the squares of the grid).
+    assert_eq!(layout.floor(), Layout::LAND_TOP);
     for (deck, rim) in [(Vec2::new(0.25, 8.25), Vec2::new(0.25, 9.25)), (Vec2::new(-76.75, 0.25), Vec2::new(-79.25, 0.25))] {
-        assert!(grid.clear(deck) && grid.clear(rim), "the roof at {deck} and its rim at {rim}");
-        assert_eq!((grid.height(deck), grid.height(rim)), (Some(layout.floor()), Some(Layout::LAND_TOP)));
-        assert!(nav.connected(deck, rim), "the rim at {rim} is not walked to from {deck}");
+        assert!(grid.clear(deck) && grid.clear(rim), "the roof at {deck} and its edge at {rim}");
+        assert_eq!((grid.height(deck), grid.height(rim)), (Some(Layout::LAND_TOP), Some(Layout::LAND_TOP)));
+        assert!(nav.connected(deck, rim), "the edge at {rim} is not walked to from {deck}");
     }
     // Everywhere the game sends a body, it can walk: where everyone
     // arrives, every pad, beside every shop and every anchor.
@@ -1489,10 +1520,20 @@ fn the_city_is_twenty_five_roofs_a_body_walks_with_the_void_between_them() {
     for (pads, name) in [(&layout.pads[..], "a team's"), (&layout.sapphire_pads[..], "a sapphire"), (&layout.amethyst_pads[..], "an amethyst")] {
         for &pad in pads {
             assert!(grid.clear(pad), "{name} pad at {pad} is not walked");
-            assert_eq!(grid.height(pad), Some(layout.pad_top()));
+            assert_eq!(grid.height(pad), Some(layout.pad_top()), "{name} pad at {pad}: the map's floor there {:?}", map(ArenaMap::City).floor(pad, 3.0));
         }
     }
     assert_eq!(grid.region(layout.amethyst_pads[MIDDLE_PAD]), Some(Region::Middle));
+    // Past each of the middle roof's cut corners (|x| + |z| over 17 m) is a
+    // lip of the building under it, two metres under the roof since
+    // Hajun's export of 2026-12-19, which is no floor to the computer's
+    // players ([`FLOOR_BASE`]): the corner is the roof's edge.
+    for corner in [Vec2::new(-1.0, -1.0), Vec2::new(1.0, -1.0), Vec2::new(1.0, 1.0), Vec2::new(-1.0, 1.0)] {
+        // (The square at (8.75, 8.75) and its kin: the lip, out to 18 m.)
+        let past = corner * 8.75;
+        assert_eq!(grid.height(past), None, "past the corner at {past}");
+        assert_eq!(grid.height(corner * 8.25), Some(Layout::LAND_TOP), "inside the corner at {}", corner * 8.25);
+    }
     for island in 0..4 {
         assert_eq!(grid.region(layout.amethyst_pads[island]), Some(Region::Landing(island as u8)));
         assert_eq!(grid.region(layout.sapphire_pads[island]), Some(Region::Sapphire(island as u8)));

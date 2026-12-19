@@ -213,7 +213,7 @@ impl PadTop {
     pub(crate) fn on(self, venue: Venue) -> f32 {
         match venue {
             // (Each map's own: the city's pads half a metre lower than the
-            // rest, since 2026-12-18, `Layout::pad_top`.)
+            // rest from 2026-12-18 to 2026-12-19, `Layout::pad_top`.)
             Venue::Arena(map) => map.layout().pad_top(),
             _ => self.0,
         }
@@ -503,7 +503,9 @@ mod tests {
         assert_eq!(PadTop::default().on(Venue::LastStand), PAD_TOP);
         assert_eq!((PadTop(0.9).on(Venue::LastStand), PadTop(0.9).on(Venue::Arena(roundtown_net::ArenaMap::Town))), (0.9, PAD_TOP));
         assert_eq!(PadTop(0.9).on(Venue::Arena(roundtown_net::ArenaMap::Mars)), PAD_TOP);
-        assert_eq!(PadTop(0.9).on(Venue::Arena(roundtown_net::ArenaMap::City)), PAD_TOP - 0.5);
+        // (The city's as Mars's since its roofs are flat, 2026-12-19; half
+        // a metre lower, sunk inside their rims, from 2026-12-18 until then.)
+        assert_eq!(PadTop(0.9).on(Venue::Arena(roundtown_net::ArenaMap::City)), PAD_TOP);
     }
 
     #[test]

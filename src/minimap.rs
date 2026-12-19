@@ -139,8 +139,9 @@ fn mark(map: ArenaMap) -> f32 {
 /// 2026-12-17) are as wide at the foot as at the top, and drawn so they
 /// show as they are (looked at in a picture drawn as this draws them).
 /// The city's (since 2026-12-18) from a metre under the land's top: its
-/// roofs and their rims, not the sills of the windows down the sides of
-/// its buildings, 30 m tall, each set in under its roof.
+/// roofs (and their rims, until Hajun's export of 2026-12-19), not the
+/// sills of the windows down the sides of its buildings, 30 m tall, each
+/// set in under its roof.
 fn land_from(map: ArenaMap) -> f32 {
     match map {
         ArenaMap::Town | ArenaMap::Mars | ArenaMap::Atoll => f32::NEG_INFINITY,

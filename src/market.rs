@@ -2716,8 +2716,8 @@ mod tests {
         // drawn at 0.27, two centimetres over it.
         let parts = island::glb::read_venue(Venue::Arena(arena));
         let outlines = corners_up(&parts, ACTIVATION_MATERIAL);
-        // (The city's on its roofs, half a metre under the rest's land,
-        // since 2026-12-18.)
+        // (The city's on its roofs, half a metre under the rest's land
+        // from 2026-12-18 to 2026-12-19, at it since.)
         let floor = arena.layout().floor();
         assert!(outlines.iter().all(|corner| (corner.y - (floor + OUTLINE_OVER)).abs() < 1e-5));
         let mut zones = shop_zones(&outlines, &corners_of(&parts, RED_ROOF_MATERIAL));

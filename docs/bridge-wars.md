@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+0000000000000000000000000000000000000000. On 2026-12-19 the city's roofs are flat to their edges, as Hajun exported them, and the computer's players no longer step off its middle's corners
 000000000000000000000000000000000000000. Later on 2026-12-18 the map vote's tick is plain to see, and the white edge goes round with it
 00000000000000000000000000000000000000. Later on 2026-12-18 the atoll's card in the map vote says "Beach"
 0000000000000000000000000000000000000. On 2026-12-18 the map of each game is voted for before it, as Overwatch 2 votes: three maps and Random Map, ten seconds, the computer's players voting as the people did, and a tick going round the votes to the one drawn
@@ -113,6 +114,67 @@ deployed with it, the binary before kept on the VM as
 was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
+
+- **On 2026-12-19 the city's roofs are flat to their edges, as Hajun
+  exported them, and the computer's players no longer step off its
+  middle's corners** (Hajun: "i changed pvptownmap5 a bit (no more edge
+  rises on top of buildings). update and adjust anything necessary for
+  it to work"). **The map** is in `docs/bridge-wars-map.md`, at its top:
+  his export of 14:36 that day, every roof flat at the land's top and
+  everything on them half a metre higher; one sapphire pad he left where
+  it was, raised in the `.glb` exported again from a copy of his `.blend`
+  (his `.blend` as he saved it); and a lip of the middle's building, two
+  metres under its roof, past each of the roof's cut corners. With the
+  rims gone, so is what was made for them, all of it mine: the floor
+  everyone stands on, the pads, the shops' outlines and the anchors at
+  every other map's heights (`Layout::CITY.sunk` nothing), a body
+  coming down catching ground by 0.3 m there as everywhere (the rims'
+  catch, `Body::step`), and the grid of the computer's players baked by
+  a body's step; each kept for a map that wants it. The question of
+  2026-12-18, whether the rims were meant to want a jump, is answered by
+  their going. **`PROTOCOL_VERSION` 44** (mine): an app from before
+  would play on the roofs as they were, so APK 113 and older are told
+  to update by the server deployed with it. APK 114 and the deploy are
+  in `docs/building.md` and `docs/online.md`.
+  **The lips** were, at first, eleven of the computer's players walked
+  off an edge in the eight games of the city's test (five in one), every
+  one at a corner of the middle roof: the bake had kept each lip as a
+  floor three quarters of a metre under the roof, where it is two metres
+  under it, the lowest height a grid keeps a floor at, and one stepping
+  out from a corner to lay a bridge came down onto it, under the planks
+  it laid, and went over. **A floor lower than a grid keeps one is none
+  now** (`nav::FLOOR_BASE`, `nav_bake::bake`; mine), and no other map's
+  grid had one: theirs are the same to the byte.
+  **How the computer's players play it is as it was** (`Tactics::CITY`:
+  nothing of it went by the rims). **Measured** by eighty whole games of
+  the computer alone on it (`many_games_of_bots`, `RT_MAP=city`, seeds
+  100 to 139 and 200 to 239, as on 2026-12-18): **nobody walked off an
+  edge** (one in the eighty with the rims), one got nowhere once, nobody
+  was held fast; over at 818 s on average (805), none drawn, won by
+  island 18, 16, 23 and 23 (21, 17, 22 and 20); 227 teams of 320 opened
+  to the middle and 64 to a smaller island, as before (each team's
+  leanings are thrown from the seed), the first across to the middle at
+  37 and 38 s on average (34); amethyst off the pads 84.2 a game (82.4),
+  18.5 off the middle's (18.3); something bought at the black stall in every
+  game, the first at 157 and 164 s at the middling (147 and 163), 22.8
+  things a game by 5.9 of the eight (23.7 by 5.9); 31.5 raids a game,
+  8.7 landed (31 and 8.5); 1.1 rushes a game, 69 of 87 landing (67 of
+  87); 1.4 anchors broken by punches before they all break (1.4); 33.9
+  killed and 28.6 fallen a game before then (35.0 and 28.8). The eight
+  games of its test pass as they stand
+  (`the_computer_s_players_play_whole_games_on_the_city_sensibly`: the
+  middle joined in all eight, 151 amethyst off its pad and 554 off the
+  other four, where the rims' eight gave 155 and 553; wins 1, 3, 4 and
+  0, where they gave 2, 2, 1 and 3), no bar of it moved. The game's,
+  the server's and `roundtown_net`'s tests all pass (882, 356 and 676).
+  **Looked at on the desktop**, hidden, in the desktop build of these
+  sources with a throwaway that took pictures and was never in a commit
+  (`RT_ARENA_WATCH=1`, `RT_ARENA_MAP=city`: a game the computer played
+  alone, seen from 똥's seat on the red tower at 12 to 160 s): the
+  tower's round roof flat to its edge, and its pad, its two stands and
+  their outlines, the posts by them, the anchor on its foot, a sentry and
+  the bridges out of it all standing on it (enlarged: nothing over it or
+  in it). Not played online.
 
 - **Later on 2026-12-18 the map vote's tick is plain to see, and the
   white edge goes round with it** (Hajun: "also where is the random

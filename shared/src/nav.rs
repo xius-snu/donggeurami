@@ -64,8 +64,10 @@
 //! landings), a bare red roof between the middle and each roof with a
 //! sapphire pad ([`Region::Stone`], as Mars's landings with a rock on
 //! each) and the roof in the middle ([`Region::Middle`]). A roof's floor
-//! and the rim round it, half a metre higher, are one land: the
-//! computer's players step up onto the rim, where everyone else jumps.
+//! is flat to its edge (since Hajun's export of 2026-12-19; until then it
+//! and the rim round it, half a metre higher, were one land, the
+//! computer's players stepping up onto the rim where everyone else
+//! jumped).
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -443,8 +445,14 @@ const LANDS_TEN: usize = 10;
 
 /// No floor: a square over the void.
 const NO_FLOOR: u8 = 255;
-/// A floor's height is kept in whole centimetres over this.
-const FLOOR_BASE: f32 = -0.5;
+/// A floor's height is kept in whole centimetres over this: no floor
+/// lower is kept at all (`nav_bake`, since 2026-12-19; until then one was
+/// kept at this height, which none was but the city's for a day: the top
+/// of its middle building, two metres under its roof where its corners
+/// are cut, kept as a floor three quarters of a metre under the roof, onto
+/// which the computer's players stepped out to lay a bridge, and went
+/// over).
+pub const FLOOR_BASE: f32 = -0.5;
 /// A body fits on the square and can walk to it.
 const CLEAR: u8 = 1;
 /// The square has a floor: it holds a body knocked onto it.

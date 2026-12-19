@@ -3157,7 +3157,7 @@ fn gather(
     let now = time.elapsed_secs();
     let venue = game.venue();
     // (The map's own pads' top: the city's half a metre lower than the
-    // rest, since 2026-12-18.)
+    // rest from 2026-12-18 to 2026-12-19.)
     let pad_top = game.layout().pad_top();
     for piece in game.mint.run(elapsed, &forge, &mut || fastrand::f32()) {
         let loot = roundtown_net::Loot::of(&piece);
@@ -6811,9 +6811,9 @@ mod tests {
         for seat in 0..ARENA_SEATS {
             let at = island::arrival(Venue::Arena(arena), seat).translation;
             let ground = map.floor(at.xz(), 3.0).unwrap_or_else(|| panic!("seat {seat}: nothing under {at}"));
-            // (The city's roofs half a metre under the rest's tops, since
-            // 2026-12-18, `Layout::sunk`; and its arrivals as far under
-            // them as anyone's.)
+            // (The city's roofs half a metre under the rest's tops from
+            // 2026-12-18 to 2026-12-19, `Layout::sunk`, and its arrivals
+            // as far under them as anyone's; at them since.)
             assert!((ground - arena.layout().floor()).abs() < 0.03, "seat {seat}: ground at {ground}");
             assert!((ground - at.y - 0.25).abs() < 0.03, "seat {seat}: arriving at {at}, the ground at {ground}");
             let body = [(PLAYER_RADIUS, ground + crate::LAND_STEP_UP, ground + PLAYER_HEIGHT)];
@@ -6858,8 +6858,8 @@ mod tests {
                 let corners: Vec<Vec3> = part.triangles.iter().flatten().copied().collect();
                 let (low, high) = corners.iter().fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(low, high), c| (low.min(*c), high.max(*c)));
                 // (Over the island's floor: on the city's roofs, sunk half a
-                // metre since 2026-12-18, the anchor's foot and its pillar
-                // sunk with them.)
+                // metre from 2026-12-18 to 2026-12-19, the anchor's foot and
+                // its pillar sunk with them.)
                 let floor = arena.layout().floor();
                 assert!(high.y - floor > 3.25 && low.y - floor > 0.05, "{}: {low} to {high}", part.node);
                 ((low + high) * 0.5).xz()
@@ -7309,8 +7309,8 @@ mod tests {
             let ground = map.floor(at, 3.0).unwrap_or_else(|| panic!("zombie {zombie}: nothing under {at}"));
             assert_eq!(place.y, ground);
             // (From a quarter of a metre under the floor to a little over
-            // it: on the city's roofs, sunk half a metre since 2026-12-18,
-            // as much under theirs.)
+            // it: on the city's roofs, sunk half a metre from 2026-12-18 to
+            // 2026-12-19, as much under theirs.)
             let floor = arena.layout().floor();
             assert!((floor - 0.25..=floor + 0.05).contains(&ground), "zombie {zombie}: ground at {ground}");
             let body = [(PLAYER_RADIUS, ground + crate::LAND_STEP_UP, ground + PLAYER_HEIGHT)];

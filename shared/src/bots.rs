@@ -1106,11 +1106,13 @@ impl Body {
             // Down onto ground it was over: not up through an island from
             // under it. (Onto ground as far over its feet as its map's
             // land is sunk inside a rim, if that is further than the 0.3
-            // it is everywhere else: on the city, whose roofs lie half a
-            // metre under their rims, a body come down off a hop or a
-            // knock on a roof as it crossed onto the rim was further
-            // under the rim's top than that, and fell on through it, three
-            // to eleven times a game, until 2026-12-18.)
+            // it is everywhere else: on the city, whose roofs lay half a
+            // metre under their rims from 2026-12-18 until Hajun's export
+            // of 2026-12-19, a body come down off a hop or a knock on a
+            // roof as it crossed onto the rim was further under the rim's
+            // top than that, and fell on through it, three to eleven times
+            // a game, until the first of those days. No map's land is
+            // sunk since the second, and this is the 0.3 everywhere.)
             let catch = 0.3f32.max(nav.grid().layout().sunk + 0.01);
             if self.at.y <= floor && before >= floor - catch {
                 self.at.y = floor;
@@ -10816,28 +10818,33 @@ mod tests {
         assert!(under.at.y < 0.25 - 0.4, "{}", under.at);
     }
 
-    /// On the city, whose roofs lie half a metre under their rims, a body
-    /// come down off a hop or a knock on a roof as it crosses onto the rim
-    /// lands on the rim: until 2026-12-18 it was further under the rim's
-    /// top than the 0.3 a body catches on every other map, and fell on
-    /// through it, three to eleven times a game of the computer's.
+    /// On the city, whose roofs lay half a metre under their rims from
+    /// 2026-12-18 until Hajun's export of 2026-12-19, a body come down off
+    /// a hop or a knock on a roof as it crossed onto the rim was further
+    /// under the rim's top than the 0.3 a body catches on every other map,
+    /// and fell on through it, three to eleven times a game of the
+    /// computer's, until the catch reached as far as the rims did
+    /// ([`Body::step`]). Its roofs are flat to their edges since, at the
+    /// land's top as every map's is, and a body comes down by the edge of
+    /// one as on any land.
     #[test]
-    fn a_body_coming_down_on_a_city_roof_as_it_crosses_onto_the_rim_lands_on_the_rim() {
+    fn a_body_coming_down_on_a_city_roof_by_its_edge_lands_on_it_as_on_any_land() {
         let nav = Nav::arena(ArenaMap::City);
-        // The middle roof, a hair short of its rim, and the rim.
+        assert_eq!(nav.grid().layout().sunk, 0.0, "no map's land is sunk since 2026-12-19");
+        // The middle roof, inside where its rim was, and where it was.
         let (deck, rim) = (Vec2::new(0.25, 8.95), Vec2::new(0.25, 9.25));
-        let (deck_top, rim_top) = (nav.ground(deck).expect("the middle roof"), nav.ground(rim).expect("its rim"));
-        assert!((rim_top - deck_top - 0.5).abs() < 0.02, "the rim at {rim_top}, the roof at {deck_top}");
-        // Over the roof, its feet 0.45 under the rim's top, coming down,
-        // and onto the rim at a run.
-        let mut body = Body::standing(Vec3::new(deck.x, rim_top - 0.45, deck.y), 0.0);
+        let (deck_top, rim_top) = (nav.ground(deck).expect("the middle roof"), nav.ground(rim).expect("its edge"));
+        assert!((deck_top - 0.25).abs() < 0.02 && (rim_top - 0.25).abs() < 0.02, "the edge at {rim_top}, the roof at {deck_top}");
+        // A quarter of a metre over the roof, coming down, at a run toward
+        // its edge.
+        let mut body = Body::standing(Vec3::new(deck.x, deck_top + 0.25, deck.y), 0.0);
         body.lift = -1.0;
         body.step(&nav, Vec2::Y * RUN_SPEED, 1.0 / 60.0);
-        assert!(nav.ground(body.at.xz()) == Some(rim_top) && body.at.y < rim_top - 0.3, "over the rim, under its top: {}", body.at);
         for _ in 0..30 {
             body.step(&nav, Vec2::ZERO, 1.0 / 60.0);
         }
-        assert!(body.at.y == rim_top && body.free(&nav), "on the rim: {}", body.at);
+        assert!(Some(body.at.y) == nav.ground(body.at.xz()) && body.free(&nav), "on the roof: {}", body.at);
+        assert!((body.at.y - 0.25).abs() < 0.02, "on the roof: {}", body.at);
     }
 
     /// Someone with no leaning to anything.

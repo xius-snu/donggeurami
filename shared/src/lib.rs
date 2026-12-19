@@ -442,7 +442,14 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// before its people go in ([`vote`], [`Tell::Ballot`], [`Ask::Vote`]),
 /// which an app from before would sit under its black screen through,
 /// shown nothing.
-pub const PROTOCOL_VERSION: u32 = 43;
+///
+/// 44 since 2026-12-19 (Hajun: "i changed pvptownmap5 a bit (no more edge
+/// rises on top of buildings). update and adjust anything necessary for
+/// it to work"): the city's roofs flat, at the land's top, where they
+/// were sunk half a metre inside rims ([`Layout::sunk`]), which an app
+/// from before would play on as they were, half a metre under where the
+/// server, its computer's players and everyone else stand on them.
+pub const PROTOCOL_VERSION: u32 = 44;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -1258,10 +1265,11 @@ pub enum ArenaMap {
     /// Mars's landings are); a bare red roof between the middle and each
     /// roof with a sapphire pad ([`Layout::stones`], as Mars's landings
     /// with a rock on each are); and in the middle a roof with the fifth
-    /// pad and the black stall. **Every roof is sunk half a metre inside
-    /// a rim a metre or two wide**, which is where the other maps' land
-    /// is, and a plank's top ([`Layout::sunk`]): a jump from the roof onto
-    /// it, as onto anything half a metre up. No lava, no roads and no buses.
+    /// pad and the black stall. **Every roof is flat to its edge, where the
+    /// other maps' land is, and a plank's top** (since Hajun's export of
+    /// 2026-12-19: "no more edge rises on top of buildings"; sunk half a
+    /// metre inside a rim a metre or two wide until then, onto which a
+    /// person jumped, [`Layout::sunk`]). No lava, no roads and no buses.
     /// Made at 0, as Mars is, and stood as much higher as it loads.
     City,
 }
@@ -1353,8 +1361,9 @@ impl ArenaMap {
     /// height, 0.25, and every rule goes by the town's heights (a plank's
     /// top, a pad's, the waiting room's floor), as Bridge Race's and Last
     /// Stand's maps are lifted to them. So too the volcano's, the atoll's
-    /// and the city's, whose roofs' rims are at Mars's land's height and
-    /// the roofs themselves half a metre under it ([`Layout::sunk`]).
+    /// and the city's, whose roofs are at Mars's land's height (since
+    /// 2026-12-19; their rims, and the roofs half a metre under them, until
+    /// then: [`Layout::sunk`]).
     pub fn lift(self) -> f32 {
         match self {
             ArenaMap::Town => 0.0,
@@ -1602,11 +1611,13 @@ pub struct Layout {
     pub reach: f32,
     /// How far under the top of every other map's land, and of a plank,
     /// the floor everyone stands on at the teams' islands and the pads
-    /// is, in metres ([`Layout::floor`]): the city's, since 2026-12-18,
-    /// whose roofs are sunk half a metre inside rims at that height, so
-    /// that its pads, its shops' outlines and its anchors' feet stand
-    /// that much lower ([`Layout::pad_top`]), and whoever comes onto a
-    /// roof steps down onto it. Nothing on the other maps.
+    /// is, in metres ([`Layout::floor`]), so that its pads, its shops'
+    /// outlines and its anchors' feet stand that much lower
+    /// ([`Layout::pad_top`]), and whoever comes onto its land steps down
+    /// onto it. Nothing on any map since Hajun's export of the city of
+    /// 2026-12-19 ("no more edge rises on top of buildings"), whose roofs
+    /// were sunk half a metre inside rims at that height from 2026-12-18
+    /// until then: kept for a map that wants it again.
     pub sunk: f32,
 }
 
@@ -1940,13 +1951,15 @@ impl Layout {
     };
 
     /// `pvptownmap5.glb`'s (since 2026-12-18), as Hajun's export of 01:51
-    /// that day has them, stood 0.25 m up. **Everything of the teams'
-    /// towers is Mars's to the millimetre**, its islands', anchors', pads',
-    /// shops' and the black stall's places, the stall on the roof in the
-    /// middle as Mars's is under its dome; but every roof's floor is half
-    /// a metre under Mars's land, inside a rim at its height, a metre wide
-    /// round the middle, a metre and a half round the other square roofs
-    /// and two round the towers ([`Layout::sunk`]). The roofs with a sapphire pad are on the axes,
+    /// that day has them, stood 0.25 m up, and his of 14:36 on 2026-12-19
+    /// as well. **Everything of the teams' towers is Mars's to the
+    /// millimetre**, its islands', anchors', pads', shops' and the black
+    /// stall's places, the stall on the roof in the middle as Mars's is
+    /// under its dome; and every roof's floor is at Mars's land's height,
+    /// flat to its edge (since that export; until then half a metre under
+    /// it, inside a rim at its height, a metre wide round the middle, a
+    /// metre and a half round the other square roofs and two round the
+    /// towers: [`Layout::sunk`]). The roofs with a sapphire pad are on the axes,
     /// 70 m out, numbered as Mars's smaller islands are; the roofs with
     /// an amethyst pad on the diagonals, 49.5 m out, by the team each is
     /// toward, as Mars's landings ([`Layout::landings`]); the bare red
@@ -1987,8 +2000,10 @@ impl Layout {
             Vec2::new(69.995, 0.0),
             Vec2::new(0.0, 69.995),
         ],
-        // (A roof's floor reaches 9 m from its middle to the rim, square
-        // to its sides.)
+        // (A roof's floor reached 9 m from its middle to the rim, square
+        // to its sides, until Hajun's export of 2026-12-19, and to its
+        // edge 10 m out since: its zombies come up within 9 m of the pad
+        // still.)
         sapphire_radius: 9.0,
         amethyst_pads: [
             Vec2::new(-35.0, -35.0),
@@ -2030,23 +2045,24 @@ impl Layout {
         middle_ring: None,
         buses: false,
         reach: 82.0,
-        sunk: 0.5,
+        sunk: 0.0,
     };
 
-    /// The top of the land of every map but the city, and of a plank: what
-    /// [`Layout::sunk`] is measured down from.
+    /// The top of the land of every map (the city's too since 2026-12-19),
+    /// and of a plank: what [`Layout::sunk`] is measured down from.
     pub const LAND_TOP: f32 = 0.25;
 
     /// How high the floor everyone stands on at the teams' islands and
-    /// the pads is, in metres: the land's top ([`Layout::LAND_TOP`]), but
-    /// on the city, whose roofs are sunk under it ([`Layout::sunk`]).
+    /// the pads is, in metres: the land's top ([`Layout::LAND_TOP`]), less
+    /// what its map's is sunk under it ([`Layout::sunk`]: nothing on any
+    /// map since 2026-12-19, half a metre on the city's roofs until then).
     pub fn floor(&self) -> f32 {
         Self::LAND_TOP - self.sunk
     }
 
-    /// How high a pad's top is on it, in metres: [`PAD_TOP`], but on the
-    /// city, whose pads stand on roofs sunk under the land's top
-    /// ([`Layout::sunk`]).
+    /// How high a pad's top is on it, in metres: [`PAD_TOP`], less what
+    /// its map's floor is sunk under the land's top ([`Layout::sunk`]:
+    /// nothing since 2026-12-19, half a metre on the city until then).
     pub fn pad_top(&self) -> f32 {
         PAD_TOP - self.sunk
     }
@@ -3687,8 +3703,8 @@ pub mod bridge_wars {
         /// One more thing from the generator numbered `index`, on its pad.
         fn make(&mut self, index: usize, item: Item, pad: Vec2, elapsed: f32, dice: &mut dyn FnMut() -> f32) -> Piece {
             let turn = pad_turn(self.map.layout(), index);
-            // (On the city's pads too, half a metre lower, since
-            // 2026-12-18: [`Layout::pad_top`].)
+            // (On the city's pads too, half a metre lower from 2026-12-18
+            // to 2026-12-19, its roofs sunk: [`Layout::pad_top`].)
             self.pile.make(index as u8, item, pad, turn, PAD_HALF, self.map.layout().pad_top(), elapsed, dice)
         }
 
@@ -6698,8 +6714,9 @@ pub fn arrival(venue: Venue, seat: usize) -> (Vec3, Quat) {
         // A turn of `yaw` about the upright points -Z at (-sin yaw, -cos yaw).
         let yaw = (-toward.x).atan2(-toward.y);
         // (A quarter of a metre under the island's floor, as ever: 0 m up,
-        // but on the city's roofs, sunk half a metre under the land's top
-        // since 2026-12-18, [`Layout::sunk`].)
+        // and so on the city's roofs too since 2026-12-19, sunk half a
+        // metre under the land's top from 2026-12-18 until then,
+        // [`Layout::sunk`].)
         let under = map.layout().floor() - Layout::LAND_TOP;
         return (Vec3::new(at.x, under, at.y), Quat::from_rotation_y(yaw));
     }

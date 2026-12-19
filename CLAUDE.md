@@ -1496,12 +1496,12 @@ and the game is as that file has it. The rules both sides play by are
   amethyst pad in from each (`Region::Landing`), a bare red roof between
   the middle and each roof with a sapphire pad (`Region::Stone`), the
   middle with the fifth pad and the black stall; no jumps, no buses.
-  **Every roof is sunk half a metre inside a rim** (`Layout::sunk`: the
-  floor, the pads, the shops' outlines and the anchors that much lower,
-  `Layout::floor`, `pad_top`): a person jumps onto a rim to bridge from
-  it, the computer's players step onto it (0.51 m, mine), and a body
-  coming down onto a rim lands on it (`Body::step`'s catch, the rims'
-  height there and 0.3 on every other map). The computer's players go
+  **Every roof is flat to its edge, at every other map's land's
+  height** (since his export of 2026-12-19: "no more edge rises on top
+  of buildings"; sunk half a metre inside rims until then,
+  `Layout::sunk`, nothing on every map now, the mechanism kept; one
+  sapphire pad he left half a metre low raised in the `.glb`, his
+  `.blend` as he saved it). The computer's players go
   out to a smaller island first more than on Mars and mostly from home,
   two teams in five go on in to the middle from it, the rest straight in
   over their roof with an amethyst pad, which the others bridge to

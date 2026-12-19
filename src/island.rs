@@ -276,10 +276,11 @@ pub(crate) fn arrival(venue: Venue, seat: usize) -> Transform {
 }
 
 /// How far under the land's top of every other map the floor of
-/// `venue`'s islands is ([`roundtown_net::Layout::sunk`]): half a metre on
-/// Bridge Wars' city, whose roofs are sunk inside their rims (since
-/// 2026-12-18); nothing anywhere else. Whoever arrives is put as far
-/// under it as on every other map.
+/// `venue`'s islands is ([`roundtown_net::Layout::sunk`]): nothing, on
+/// every map since Hajun's export of Bridge Wars' city of 2026-12-19,
+/// whose roofs were sunk half a metre inside their rims from 2026-12-18
+/// until then. Whoever arrives is put as far under it as on every other
+/// map.
 pub(crate) fn floor_sunk(venue: Venue) -> f32 {
     match venue {
         Venue::Arena(map) => map.layout().sunk,

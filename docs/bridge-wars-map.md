@@ -13,6 +13,89 @@
 object was taken out of `pvptownmap.blend`, and every bridge is built by
 walking, "Games" above. What follows describes the bridges as they were.)
 
+**The city's roofs are flat to their edges** (Hajun, 2026-12-19: "i
+changed pvptownmap5 a bit (no more edge rises on top of buildings).
+update and adjust anything necessary for it to work"). His export of
+14:36:46 that day (`pvptownmap5.glb`, 3,699,160 bytes, sha256
+08770d3e...; the `.blend` saved 8 s before it, 670,453 bytes, sha256
+468a86c6..., in git as he saved it; his picture of the map,
+`pvptownmap5.png`, 5 s before the `.blend`), read part by part against
+his of 2026-12-18 in the game's coordinates:
+
+- **The same 69 objects and 23 materials**, 108,156 triangles (108,012).
+- **Every roof flat at 0.25 to its edge, its rim gone**: 312 m2 facing
+  up at that height on each tower, 382 or 392 on each square roof, and
+  nothing at -0.25. Where every other map's land is, and a plank's top.
+- **Everything on the roofs half a metre higher with them**: the pads
+  (their tops at 0.5), the red and blue stands and the black stall, the
+  shops' outlines (0.27), the anchors' feet and the anchors on them
+  (`spawn`), and the two posts by each tower's stands: at Mars's
+  heights, to the millimetre.
+- **The middle's building 1.5 m deeper**, to -31.25 (its window panes
+  with it); nothing else moved. `Plane.020`, the bare roof off the grid
+  at (35, -63.1), is where it was (asked of him on 2026-12-18).
+- **A lip past each of the middle roof's four cut corners**: the top of
+  the building under that roof (`Plane`), which went down with it to
+  -1.75, is square where the roof's corners are cut, and shows past each
+  cut, out to 18 m in |x| + |z| where the cut is at 17: a strip 0.7 m
+  wide at the most, two metres under the roof. Until this export it was
+  half a metre under the rim, at the old roof's height, and was walked
+  as part of the roof. Now a person who steps or is knocked off one of
+  those corners lands on it and cannot jump back up (a jump is 1.64 m).
+  Taken as he exported it, and asked of him; the computer's players
+  take it for no floor (below).
+- **But one pad was left where it was**: `sapphiregen.001`, the sapphire
+  pad on the roof between green's tower and yellow's, at (0, 70) in the
+  game and at x 0, y 70 in Blender, stood at z 0.5 in his `.blend` where
+  the other twelve pads stand at 1.0: its top a quarter of a metre under
+  its roof's, buried, the sapphire made over it floating. The bake's test
+  found it (every pad's top where `Layout::pad_top` says,
+  `the_city_is_twenty_five_roofs_a_body_walks_with_the_void_between_them`).
+  **The `.glb` in git is exported again from a copy of his `.blend`, with
+  that pad at z 1.0** (mine), by Blender 5.2.2's own glTF exporter with
+  Apply Modifiers, as he exports: exported so without the change it is
+  his file to the byte, and with it the one node's height differs (0.5
+  to 1), every other byte his (compared by a script of mine, outside the
+  repository). **His `.blend` is as he saved it: before he exports it
+  again, `sapphiregen.001` wants raising to z 1.0**, or the bake's test
+  stops the next bake there.
+
+What changed with it, all of it mine:
+
+- **`Layout::CITY.sunk` is nothing** (half a metre since 2026-12-18): the
+  floor everyone stands on, the pads' tops, the shops' outlines and the
+  anchors' feet are every other map's (`Layout::floor`, `pad_top`). The
+  mechanism is kept for a map that wants it ("remove" meaning turn
+  off): `Layout::sunk`, nothing on every map now; the catch of a body
+  coming down (`Body::step`, 0.3 m on every map again, to the bit); and
+  the bake's step (`nav_bake::step_of`, a body's own on every map now,
+  `CITY_STEP` for a map whose land is sunk).
+- **No grid keeps a floor lower than it can keep one**
+  (`nav::FLOOR_BASE`, -0.5: a floor's height is kept in centimetres over
+  it). The bake had kept any such floor at that height, and none was ever
+  so low until the lips, 36 squares of the city's grid kept three
+  quarters of a metre under the roof where they are two metres under it.
+  The computer's players stepped out onto one from a corner to lay a
+  bridge, under its planks, and went over: eleven of them in the eight
+  games of the city's test, every one at the middle's corners. Now a
+  lower floor is none (`nav_bake::bake`; a test that no grid keeps one,
+  and the city's that the lips are none and the roof is floor to its
+  corners), and the eight games have none walk off. The other four
+  maps' grids are the same to the byte: none of them had such a floor.
+- **`city.nav` baked again** (`RT_BAKE_NAV=1 cargo test --lib
+  nav_bake`); the other four maps' grids baked again the same to the
+  byte. Each tower walked over 270.25 m2, each roof with a sapphire pad
+  or an amethyst pad 358, each bare red roof 351, the bare roofs 351
+  (one 358), the middle 343.75, every gap still 8 m of void at the least
+  and no roof joined to another until something is built.
+- **The vote's card** (`assets/vote/city.jpg`) cut again out of his new
+  picture as the four were (its middle, 768 by 552, JPEG 86): the roofs
+  flat in it.
+- **`PROTOCOL_VERSION` 44**: an app from before plays on the roofs as
+  they were, sunk inside their rims, half a metre under where the server,
+  its computer's players and everyone else stand on them; so APK 113 and
+  older are told to update by the server deployed with it.
+
 **Hajun's fifth map, the city, is thrown with Mars, the volcano and the
 atoll** (Hajun, 2026-12-18: "add the new map, pvptownmap5 to the
 bridgewars map list. make the map specific bot strategies. then build apk

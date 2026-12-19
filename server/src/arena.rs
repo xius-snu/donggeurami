@@ -1267,8 +1267,9 @@ impl Game {
                 Spot::of(body.at, Quat::from_rotation_y(body.yaw))
             }
             None => {
-                // (On the island's floor: its top, but on the city's
-                // roofs, half a metre under it since 2026-12-18.)
+                // (On the island's floor: its top, and the city's roofs'
+                // too since 2026-12-19, half a metre under it from
+                // 2026-12-18 until then.)
                 let (at, turn) = arrival(self.venue(), seat);
                 Spot::of(at.with_y(self.layout().floor()), turn)
             }
@@ -10391,7 +10392,8 @@ mod tests {
             assert!(game.sword.is_some_and(|at| at < 120.0), "seed {seed}: a sword at {:?}", game.sword);
             assert!(game.upgrade.is_some_and(|at| at < 200.0), "seed {seed}: an upgrade at {:?}", game.upgrade);
             // Nobody walks off an edge, and nothing holds anybody fast:
-            // the roofs' rims, half a metre over them, the stands.
+            // the stands (and the roofs' rims, half a metre over them,
+            // until Hajun's export of 2026-12-19).
             assert_eq!(game.walked_off, 0, "seed {seed}");
             assert_eq!(game.pinned, 0, "seed {seed}: one of them was held fast");
             assert!(game.stalls <= 1, "seed {seed}: they got nowhere {} times", game.stalls);
