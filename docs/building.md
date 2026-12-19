@@ -7,6 +7,48 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## APK 116: the city's Plane.020 on the grid
+
+2026-12-19, 17:34 here (08:34 UTC), twenty-three minutes after APK 115.
+What is new since APK 115: **the city's bare roof `Plane.020` on the
+grid, as Hajun exported it** (`919d065`; Hajun, told it stood 6.9 m off
+it: "ok i chaged it to -70. update, build apk and repush";
+`docs/bridge-wars-map.md` and `docs/bridge-wars.md`, at their tops),
+the city's grid baked again, and the city's card in the map vote cut
+again from his new picture ("i also updated the preview img").
+**Protocol 45**: the server deployed with it (08:37:12 UTC,
+`docs/online.md`) tells APK 115 and older to update, which would draw
+that roof 6.9 m from where the server's computer's players walk it.
+
+- **Built from a clean copy of `dbfc7e7`** (`versionCode` 116, on
+  `919d065`, both pushed at 17:31:15 once the clean copy had been
+  type-checked for the iPhone), written out through an index of its
+  own, its 943 files checked against the commit by hash; and what of
+  the tree's `assets/` git does not have copied in (189 files, none of
+  them packed but the music's and the sound effects' nine: Hajun's
+  pictures of four maps and of the map vote among them, kept out of
+  the APK by name for the build alone). His city `.blend` is in the
+  commit as he saved it, and in no APK.
+- **Tested where the commits were made**, the worktree, on `919d065`'s
+  sources: the game's 883 unit tests, the server's 356 and
+  `roundtown_net`'s 676 pass, the eight whole games on the city among
+  them, and eighty more of them (`docs/bridge-wars.md`). Type-checked
+  for the iPhone in the clean copy (`mobile/ios/check_on_windows.sh`,
+  32 s), its warnings APK 115's.
+- `versionCode` 116, read back with `aapt dump badging`; `apksigner
+  verify` passes it. cargo ndk 3 m 23 s (`release-android`), stripped to
+  116,164,816 bytes, `GameActivity_onCreate` in it and all eleven
+  `MainActivity` natives the Java declares; the six grids in it, the
+  city's the new one (17,469 bytes); none of the throwaways' strings.
+- Gradle 19 s. **149,400,036 bytes** (212 more than APK 115), 1,224
+  entries; the library equal to the stripped one; 332 of the game's
+  files under `assets/`, each equal byte for byte to the one on disk,
+  two of them changed since APK 115 (`pvptownmap5.glb`,
+  `vote/city.jpg`) and nothing new or gone; none of Hajun's own files;
+  no `.blend`; `assets/` hashed the same before Gradle and after.
+  Gradle's daemon stopped after it.
+- **Not put on a phone** from here.
+
 ## APK 115: the city's ledges nothing to people too
 
 2026-12-19, 17:11 here (08:11 UTC), an hour and twenty-two minutes after

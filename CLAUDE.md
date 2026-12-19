@@ -19,16 +19,19 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-19: `PROTOCOL_VERSION` 44 (since the afternoon of
-2026-12-19: the city's roofs flat, below; so **APK 113 and older are
-told to update**), **APK 115** (`versionCode`, built 17:11 on
-2026-12-19 here, `docs/building.md`: APK 114's, the city's roofs flat
-as Hajun exported them, and the ledges under its middle's corners
-nothing to people, no deploy), and
-the server deployed at 06:54:22 UTC on 2026-12-19 (15:54 here, nobody
+As of 2026-12-19: `PROTOCOL_VERSION` 45 (since later that afternoon:
+the city's `Plane.020` on the grid, below; so **APK 115 and older are
+told to update**), **APK 116** (`versionCode`, built 17:34 on
+2026-12-19 here, `docs/building.md`: the city's roofs flat as Hajun
+exported them, the ledges under its middle's corners nothing to
+people, and `Plane.020` on the grid, its card in the map vote cut from
+his new picture), and
+the server deployed at 08:37:12 UTC on 2026-12-19 (17:37 here, nobody
 on it) with everything in `server/` and `shared/`
-(`docs/online.md`; the binary before kept as `.prev-2026-12-19-43`,
-the database dumped to `before-44-2026-12-19.dump`); before it at
+(`docs/online.md`; the binary before kept as `.prev-2026-12-19b-44`,
+the database dumped to `before-45-2026-12-19.dump`); before it at
+06:54:22 UTC on 2026-12-19 (15:54 here, the city's roofs flat;
+`.prev-2026-12-19-43`, `before-44-2026-12-19.dump`), at
 21:49:55 UTC on 2026-12-17 (06:49 on 2026-12-18 here, the map vote;
 `.prev-2026-12-18-42`, `before-43-2026-12-18.dump`), at
 18:54:05 UTC on 2026-12-17 (03:54 on 2026-12-18 here, the city;
@@ -76,13 +79,13 @@ of 2026-12-10, below (`.prev-2026-12-10-31`,
 `before-ko-bots-2026-12-10.dump`), and at 13:26:02 UTC on 2026-12-10
 (22:26 here) with their calming off (`.prev-2026-12-10b-31`,
 `before-ko-bold-again-2026-12-10.dump`). **All of it
-committed and pushed, up to APK 115**, those players and those of
+committed and pushed, up to APK 116**, those players and those of
 2026-12-16 among it, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
-**Hajun's city of the afternoon of 2026-12-19** (protocol 44, APKs 114
-and 115, deployed; **nobody has played the flat roofs**): his `pvptownmap5.glb`
+**Hajun's city of the afternoon of 2026-12-19** (protocols 44 and 45,
+APKs 114 to 116, deployed; **nobody has played the flat roofs**): his `pvptownmap5.glb`
 with no rims, every roof flat to its edge at the land's height and all
 on it half a metre higher, `Layout::CITY.sunk` nothing; one sapphire
 pad he left half a metre low raised in the `.glb`, and by him in his
@@ -90,7 +93,9 @@ pad he left half a metre low raised in the `.glb`, and by him in his
 byte; and a lip under each of the middle
 roof's cut corners, two metres down, nothing to anyone since APK 115, a
 body over one falling on past it (his "ye just fix it in code";
-`docs/maps-and-collision.md`, `docs/bridge-wars-map.md`).
+`docs/maps-and-collision.md`, `docs/bridge-wars-map.md`); and
+`Plane.020`, a bare roof he had 6.9 m off the grid, on it as he
+exported it at 17:18, the city's card cut again from his new picture.
 **Hajun's bug of the afternoon of 2026-12-18**, the skulls and the chat
 under the island on his friends' iPhone 16 and 17 Pro Max (no APK, no
 deploy; **not run on an iPhone**): the safe area asked of UIKit itself,

@@ -7,6 +7,48 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 45 deployed (08:37:12 UTC on 2026-12-19, 17:37 here)
+
+The city's `Plane.020` on the grid, as Hajun exported it (`919d065`;
+`docs/bridge-wars-map.md` and `docs/bridge-wars.md`, at their tops):
+the server's own copy of where the city's bare roofs are
+(`Layout::CITY`, `CITY_BARS`) and the grid its computer's players walk
+(`city.nav`, baked again). An app from before would draw that roof 6.9
+m from where they walk it, so **protocol 45**, and APK 115 and older
+are told to update (APK 116 the first of 45, `docs/building.md`).
+
+- **Built from a clean copy** of `dbfc7e7` (pushed at 17:31:15 here),
+  written out through an index of its own, its 943 files checked
+  against the commit by hash; in release `12cb46a3` by sha256
+  (15,179,360 bytes), the same on the VM. Tested where the commit was
+  made, the worktree: `roundtown_net`'s 676 and the server's 356 pass,
+  the eight whole games on the city among them, and eighty more on the
+  city (`docs/bridge-wars.md`).
+- **Before**: the journal said who had been on it since the deploy
+  before: this PC's own account for that deploy's check (below), and
+  someone from 07:32 to 07:35 UTC, who played one game of Bridge
+  Wars with the computer, voted onto the volcano, and left it before its
+  end; nobody after 07:35:03 but two packets the server could not read
+  (07:43 and 08:10, neither a connection), so it went at once
+  (`ship-1219c/deploy_when_empty.sh`, beside this repository). The
+  binary before (`f3099648`, protocol 44's) kept as
+  `roundtown-server.prev-2026-12-19b-44`; the database dumped to
+  `/var/backups/roundtown/before-45-2026-12-19.dump` (78,554 bytes,
+  twelve tables with data); none of the knobs only tests may use in the
+  env (its names read before it, no value of it).
+- **After**: the usual start-up lines alone, "the tables are in season
+  4, the clock in season 4"; this PC's own account (its `device.id`,
+  copied, checked by sha1) online from the desktop build of `dbfc7e7`,
+  with no throwaway in it, hidden, at 08:40:41 UTC, the town's clock
+  the server's to within 15 ms, nothing said of an update, and gone
+  again at 08:41:36; no warning, error or panic in the journal from the
+  restart on (looked at 08:42, nobody else having joined since).
+- **Not done**: a game on the city with people in it since the roofs
+  went flat (the one game played since that deploy was voted onto the
+  volcano); a phone.
+- **To go back**: `roundtown-server.prev-2026-12-19b-44` is protocol 44,
+  `Plane.020` where it was, and would tell APK 116 to update.
+
 ## The server of protocol 44 deployed (06:54:22 UTC on 2026-12-19, 15:54 here)
 
 The city's roofs flat, as Hajun exported them (`b0af338`;
