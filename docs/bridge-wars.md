@@ -123,7 +123,8 @@ holds for the arena now.
   his export of 14:36 that day, every roof flat at the land's top and
   everything on them half a metre higher; one sapphire pad he left where
   it was, raised in the `.glb` exported again from a copy of his `.blend`
-  (his `.blend` as he saved it); and a lip of the middle's building, two
+  (his `.blend` as he saved it, and raised there by him at 16:05); and a
+  lip of the middle's building, two
   metres under its roof, past each of the roof's cut corners. With the
   rims gone, so is what was made for them, all of it mine: the floor
   everyone stands on, the pads, the shops' outlines and the anchors at
@@ -144,7 +145,12 @@ holds for the arena now.
   out from a corner to lay a bridge came down onto it, under the planks
   it laid, and went over. **A floor lower than a grid keeps one is none
   now** (`nav::FLOOR_BASE`, `nav_bake::bake`; mine), and no other map's
-  grid had one: theirs are the same to the byte.
+  grid had one: theirs are the same to the byte. **And since later that
+  day the lips are nothing to people either** (Hajun, told that whoever
+  landed on one had no way back up but a Leap Potion, a Ground Slam or
+  the Lifeline: "ye just fix it in code"; APK 115, no deploy): a body
+  over one falls on past it, as the computer's players' bodies did
+  (`Island::over_the_void`; `docs/maps-and-collision.md`, at its top).
   **How the computer's players play it is as it was** (`Tactics::CITY`:
   nothing of it went by the rims). **Measured** by eighty whole games of
   the computer alone on it (`many_games_of_bots`, `RT_MAP=city`, seeds

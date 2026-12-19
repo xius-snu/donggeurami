@@ -40,10 +40,14 @@ his of 2026-12-18 in the game's coordinates:
   cut, out to 18 m in |x| + |z| where the cut is at 17: a strip 0.7 m
   wide at the most, two metres under the roof. Until this export it was
   half a metre under the rim, at the old roof's height, and was walked
-  as part of the roof. Now a person who steps or is knocked off one of
-  those corners lands on it and cannot jump back up (a jump is 1.64 m).
-  Taken as he exported it, and asked of him; the computer's players
-  take it for no floor (below).
+  as part of the roof. With this export a person who stepped or was
+  knocked off one of those corners landed on it and could not jump back
+  up (a jump is 1.64 m). Taken as he exported it, and asked of him; the
+  computer's players take it for no floor (below). **Since later that
+  day it is nothing to anyone** (Hajun, told of it: "ye just fix it in
+  code"; APK 115): drawn as it is, and a body over it falls on past it
+  into the void (`Island::over_the_void`; `docs/maps-and-collision.md`,
+  at its top).
 - **But one pad was left where it was**: `sapphiregen.001`, the sapphire
   pad on the roof between green's tower and yellow's, at (0, 70) in the
   game and at x 0, y 70 in Blender, stood at z 0.5 in his `.blend` where
@@ -58,7 +62,10 @@ his of 2026-12-18 in the game's coordinates:
   to 1), every other byte his (compared by a script of mine, outside the
   repository). **His `.blend` is as he saved it: before he exports it
   again, `sapphiregen.001` wants raising to z 1.0**, or the bake's test
-  stops the next bake there.
+  stops the next bake there. **He raised it there at 16:05 that day**,
+  nothing else of his `.blend` changed (every object's place and corners
+  compared), committed with APK 115's work; and exported as he exports,
+  by a script of mine on a copy, it is the `.glb` in git to the byte.
 
 What changed with it, all of it mine:
 

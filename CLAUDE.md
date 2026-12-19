@@ -84,11 +84,12 @@ iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
 deployed; **nobody has played the flat roofs**): his `pvptownmap5.glb`
 with no rims, every roof flat to its edge at the land's height and all
 on it half a metre higher, `Layout::CITY.sunk` nothing; one sapphire
-pad he left half a metre low raised in the `.glb`, **his `.blend` as
-he saved it, the pad to be raised there before his next export** (the
-bake's test stops it otherwise); and a lip under each of the middle
-roof's cut corners, two metres down, kept off by the computer's players
-and asked of him (`docs/bridge-wars-map.md`, `docs/bridge-wars.md`).
+pad he left half a metre low raised in the `.glb`, and by him in his
+`.blend` at 16:05, which exported as he exports is that `.glb` to the
+byte; and a lip under each of the middle
+roof's cut corners, two metres down, nothing to anyone since APK 115, a
+body over one falling on past it (his "ye just fix it in code";
+`docs/maps-and-collision.md`, `docs/bridge-wars-map.md`).
 **Hajun's bug of the afternoon of 2026-12-18**, the skulls and the chat
 under the island on his friends' iPhone 16 and 17 Pro Max (no APK, no
 deploy; **not run on an iPhone**): the safe area asked of UIKit itself,
@@ -855,7 +856,11 @@ to try again.
   it, a floor and a wall where it is and never the inside of anything
   (`Island::with_sheets`, `slide::trough`); a new thin open thing in a
   map wants the same, or closing in Blender
-  (`docs/maps-and-collision.md`).
+  (`docs/maps-and-collision.md`). **Over the void, a column with nothing
+  in it from `nav::FLOOR_BASE` up to a metre, and a floor lower down, is
+  nothing** (since 2026-12-19, Hajun's: the ledges past the city's middle
+  roof's cut corners; `Island::over_the_void`, a test that it makes
+  nothing of anything else on any map).
 - Water is a part whose material is called `water`; a material named with
   `.001` after it is the same material. **Lava is one called `lava`**
   (since 2026-12-15, Bridge Wars' volcano; `island::LAVA_MATERIAL`):
@@ -1513,8 +1518,8 @@ and the game is as that file has it. The rules both sides play by are
   height** (since his export of 2026-12-19: "no more edge rises on top
   of buildings"; sunk half a metre inside rims until then,
   `Layout::sunk`, nothing on every map now, the mechanism kept; one
-  sapphire pad he left half a metre low raised in the `.glb`, his
-  `.blend` as he saved it). The computer's players go
+  sapphire pad he left half a metre low raised in the `.glb`, and by him
+  in his `.blend` since). The computer's players go
   out to a smaller island first more than on Mars and mostly from home,
   two teams in five go on in to the middle from it, the rest straight in
   over their roof with an amethyst pad, which the others bridge to

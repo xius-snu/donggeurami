@@ -7,7 +7,77 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
-## Unseen walls in the town's pond: what lies sunk under the sea is no part of a map's shape, and a slide's trough is a sheet of it (2026-12-18)
+## Over the void, a column with nothing in it from the computer's lowest floor up to a metre is nothing: the city's ledges (2026-12-19)
+
+Hajun asked how the lips worked, after APK 114 had the city's roofs flat,
+and was told: whoever comes off one of the four cut corners of the middle
+roof lands on a ledge two metres down and cannot get back up but by a Leap
+Potion, a Ground Slam or the Lifeline, while the computer's players, whose
+grid has no floor there, go on down past it as off any edge. Offered his
+`.blend`, the code, or leaving it: "ye just fix it in code".
+
+**The ledges.** Past each of the middle roof's four cut corners (|x| + |z|
+= 17 in the game) the building under it (`Plane`) is cut less (to 18.02),
+and the top of that corner of each storey is a ledge, 3.2 m along the cut
+and 0.7 m out: at -1.75 for the top storey, two metres under the roof, and
+again five metres lower on each storey under it, each under the one above.
+
+**What it is now** (`src/island.rs`, `src/arena/nav_bake.rs`; nothing of
+`shared/` or `server/` changed, no deploy):
+
+- **On a map over the void** (Bridge Wars' five, Bridge Race's), **a
+  column with nothing in it from `nav::FLOOR_BASE` up to a metre, and a
+  floor lower down, is nothing up to that metre** (`Island::over_the_void`,
+  `Island::hollow`, `island::LAND_UNDER`): no floor, no wall, nothing
+  anyone is inside of. `FLOOR_BASE` is -0.5, three quarters of a metre
+  under the land's top and the lowest floor the computer's grid keeps
+  (since the morning of that day, `docs/bridge-wars.md`); the metre is the
+  height that grid is read from. What is higher, the waiting room 200 m
+  over the middle, is as it was. So a body over one of the ledges falls on
+  past it into the void, as off any other edge and as the computer's
+  players' bodies did already, and is dead as any fall is. The ledges are
+  drawn as they were: a body goes down through them, and through the
+  corner of the building under them.
+- **Mine**: a rule for every map over the void rather than the city's four
+  places, kept by nobody's hand; the metre, the grid's own; and the floor
+  wanted lower down. Measured that day on each map over the void, every
+  quarter of a metre (the lattice a body is tested on): it makes nothing
+  of 152 squares, the four ledges, 38 each, and of nothing else on any
+  map. Without the floor wanted it would have made nothing of 17,988
+  squares round the volcano's lava (its rock under the lava, all of it
+  steep) and of 132 of the town's map's too.
+- **What it costs.** On every map over the void but the city no square of
+  the 2 m grid the island's triangles are filed under has a floor lower
+  than -0.5, and nothing more is looked at. On the city nearly every one
+  does, 3,019 of the 3,145 that hold anything, its buildings' storeys
+  going on down into the void, with 123 triangles a square on average: so
+  each square keeps a list of its own of those that may reach between
+  -0.5 and a metre, 11 on average, and of the lower floors
+  (`island::Lows`), and a column is looked at through those alone. A
+  first way of it, looking through the whole square again, was never
+  committed.
+- **The computer's grids are read from each map as the game now reads it**
+  (`nav_bake::map`), and come out the same.
+
+**Checked.**
+
+- **Tests**: `over_the_void_nothing_lower_than_the_computer_s_grid_holds_a_body`:
+  on every map over the void nothing is made nothing but the city's four
+  ledges (none elsewhere: a map exported with another such column stops
+  it, to be looked at); at each ledge the map read as one solid has its
+  floor at -1.75 and as the game reads it none, and nothing walls a body
+  falling there down to -29 m; the roof half a metre in is at 0.25; and
+  the waiting room over the ledge is as it was.
+- **In the game**: the desktop build, hidden, with a throwaway that was
+  never in a commit, put your own body on the city's middle roof by its
+  north-east corner, at (8.25, 8.25), and two seconds later over the
+  ledge, at (8.75, 8.75), with no game running. Built from APK 114's
+  sources, it stood on the roof, and then came down onto the ledge at
+  -1.75 three tenths of a second later and stood there for the five
+  seconds left. Built with this, it stood on the roof, and then fell on
+  past the ledge, -2.55 m at the same moment and -30 a second later,
+  still going as the run ended.
+
 
 Hajun, with APK 108 on his phone: "also in the middle of the pond, there
 is a invisible, immovable collision thing."

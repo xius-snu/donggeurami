@@ -94,6 +94,11 @@ const GRAZE: f32 = 1e-3;
 /// flank of a leaning trunk faces up too, but it is something to walk into,
 /// not onto. The bridge, the steepest ground there is, climbs at 15°.
 const STEEPEST_FLOOR: f32 = 0.643;
+/// Over the void, how high up a column of a map is looked at for its land
+/// ([`Island::over_the_void`]), in metres: a metre, the height the
+/// computer's grid is read from (`nav_bake`), over the land's top and its
+/// pads, and far under a waiting room.
+pub(crate) const LAND_UNDER: f32 = 1.0;
 /// What a map's water is called in Blender. A part with this material is
 /// drawn with the sea's material, whatever it looked like in Blender, and is
 /// left out of what players stand on and bump into.
@@ -127,6 +132,7 @@ pub(crate) fn is_material(name: &str, wanted: &str) -> bool {
 /// the server sends, so that where it says someone is, is where they are drawn.
 pub(crate) use roundtown_net::Venue;
 use roundtown_net::ArenaMap;
+use roundtown_net::nav::FLOOR_BASE;
 
 /// The islands there from the moment the app opens. A game's plots come and
 /// go with it. Not Blend In's, which is the town's own model, loaded once
@@ -355,9 +361,10 @@ impl Islands {
             .map(|(_, island)| island)
     }
 
-    fn set(&mut self, model: &'static str, corners: Vec<[Vec3; 3]>, sheets: Vec<[Vec3; 3]>) {
+    fn set(&mut self, venue: Venue, corners: Vec<[Vec3; 3]>, sheets: Vec<[Vec3; 3]>) {
+        let model = model(venue);
         self.shapes.retain(|(read, _)| *read != model);
-        let mut island = Island::with_sheets(&[&corners], &[&sheets]);
+        let mut island = Island::of_venue(venue, &[&corners], &[&sheets]);
         self.sheets.retain(|(read, _)| *read != model);
         if !sheets.is_empty() {
             self.sheets.push((model, sheets));
@@ -390,7 +397,7 @@ impl Islands {
             .collect();
         let sheets: Vec<&[[Vec3; 3]]> =
             self.sheets.iter().filter(|(read, _)| *read == model(venue)).map(|(_, sheets)| sheets.as_slice()).collect();
-        self.built.push((venue, Island::with_sheets(&parts, &sheets)));
+        self.built.push((venue, Island::of_venue(venue, &parts, &sheets)));
     }
 
     /// Every island something is built on.
@@ -410,7 +417,7 @@ impl Islands {
             .collect();
         let sheets: Vec<&[[Vec3; 3]]> =
             self.sheets.iter().filter(|(read, _)| *read == model).map(|(_, sheets)| sheets.as_slice()).collect();
-        let mut island = Island::with_sheets(&parts, &sheets);
+        let mut island = Island::of_venue(venue, &parts, &sheets);
         // Whatever was laid over it stays laid over it.
         if let Some(at) = self.shapes.iter().position(|(read, _)| *read == model) {
             island.overlay = self.shapes.swap_remove(at).1.overlay;
@@ -666,7 +673,7 @@ fn read_island(
         .flatten()
         .fold((f32::INFINITY, f32::NEG_INFINITY), |(low, high), corner| (low.min(corner.y), high.max(corner.y)));
     debug!("{model}: read, {} triangles from {low:.2} m to {high:.2} m up", corners.len());
-    islands.set(model, corners, sheets);
+    islands.set(venue, corners, sheets);
 }
 
 /// How far under the sea's height the whole of a mesh lies to be no part of
@@ -744,6 +751,28 @@ pub(crate) struct Island {
     /// Reading 50,000 triangles into a shape takes milliseconds; a few
     /// planks take none.
     overlay: Option<Box<Island>>,
+    /// On a map over the void ([`Island::over_the_void`]), what
+    /// [`Island::hollow`] looks at in each square of the grid. Nothing on
+    /// any other map, where every column is what its surfaces make it.
+    lows: Lows,
+}
+
+/// What [`Island::hollow`] looks at, on a map over the void
+/// ([`Island::over_the_void`]): of each square of the grid that has a floor
+/// lower than [`FLOOR_BASE`], the triangles that may cross a column of it
+/// between that and [`LAND_UNDER`], and those floors. A few of its own on
+/// the city's roofs, where a square holds over a hundred, its buildings'
+/// storeys going on down into the void and every square of a roof having
+/// such floors under it: so a body on them is looked at no slower than it
+/// was.
+#[derive(Default)]
+struct Lows {
+    /// For each square, where its triangles are in `of`: those that may
+    /// cross a column between [`FLOOR_BASE`] and [`LAND_UNDER`] from the
+    /// first to the second, and its floors lower than [`FLOOR_BASE`] from
+    /// the second to the third; none for a square with no such floor.
+    squares: Vec<[u32; 3]>,
+    of: Vec<u32>,
 }
 
 impl Island {
@@ -836,7 +865,80 @@ impl Island {
             rows,
             faces: Faces::of(parts.iter().copied().flatten()),
             overlay: None,
+            lows: Lows::default(),
         }
+    }
+
+    /// The island of `parts` and `sheets` ([`Island::with_sheets`]) as
+    /// `venue` has it: over the void ([`bottomless`]), as a map over the
+    /// void has it ([`Island::over_the_void`]).
+    pub(crate) fn of_venue(venue: Venue, parts: &[&[[Vec3; 3]]], sheets: &[&[[Vec3; 3]]]) -> Self {
+        let island = Self::with_sheets(parts, sheets);
+        if bottomless(venue) { island.over_the_void() } else { island }
+    }
+
+    /// The island as a map over the void has it ([`bottomless`]): **a
+    /// column of it with nothing in it from [`FLOOR_BASE`], three quarters
+    /// of a metre under the land's top, up to a metre ([`LAND_UNDER`]), and
+    /// a floor lower down, is nothing up to that metre**: no floor, no
+    /// wall, nothing anyone is inside of, as it is nothing to the
+    /// computer's players, whose grid keeps no floor that low and is read
+    /// from a metre up (`nav_bake`; [`Island::hollow`]). What is higher,
+    /// the waiting room 200 m over the middle of a map, is as it was.
+    ///
+    /// Hajun, 2026-12-19, of the four ledges of the city's middle building
+    /// past its roof's cut corners, two metres under the roof, which caught
+    /// whoever came off a corner with no way back up but a Leap Potion, a
+    /// Ground Slam or the Lifeline, and which the computer's players went
+    /// past as off any edge: "ye just fix it in code". They are drawn as
+    /// they were, and a body goes down through them. Of every map over the
+    /// void that day, those four ledges were all that this made nothing
+    /// (a test of this file's says so of each, and stops a map exported
+    /// with another such column until it has been looked at); without the
+    /// floor wanted lower down it would have made nothing of the rock
+    /// round the volcano's lava too, and of some of the town's map's.
+    pub(crate) fn over_the_void(mut self) -> Self {
+        // A triangle crosses a column within the heights of its corners,
+        // but for the hair's breadth past its edges that a line down a seam
+        // is let meet it by ([`EDGE`]), where a steep one's crossing may be
+        // a little past them: taken as reaching a tenth of a metre further,
+        // which only looks at a few more.
+        const SLACK: f32 = 0.1;
+        let mut lows = Lows::default();
+        for square in &self.buckets {
+            let low_floor = |&&index: &&u32| {
+                let tri = &self.tris[index as usize];
+                tri.floor && tri.lowest() < FLOOR_BASE
+            };
+            let first = lows.of.len() as u32;
+            if square.iter().any(|index| low_floor(&index)) {
+                lows.of.extend(square.iter().filter(|&&index| {
+                    let tri = &self.tris[index as usize];
+                    tri.lowest() < LAND_UNDER + SLACK && tri.highest() >= FLOOR_BASE - SLACK
+                }));
+                let second = lows.of.len() as u32;
+                lows.of.extend(square.iter().filter(low_floor));
+                lows.squares.push([first, second, lows.of.len() as u32]);
+            } else {
+                lows.squares.push([first; 3]);
+            }
+        }
+        self.lows = lows;
+        self
+    }
+
+    /// Whether the column through `at` is nothing up to [`LAND_UNDER`], on
+    /// a map over the void ([`Island::over_the_void`]): every surface in it
+    /// under that is lower than [`FLOOR_BASE`], and one of them is a floor.
+    fn hollow(&self, at: Vec2) -> bool {
+        let Some(&[first, second, third]) = self.square(at).and_then(|square| self.lows.squares.get(square)) else {
+            return false;
+        };
+        let crossing = |index: &u32| self.tris[*index as usize].crossing(at);
+        let of = &self.lows.of;
+        second < third
+            && !of[first as usize..second as usize].iter().filter_map(crossing).any(|y| (FLOOR_BASE..LAND_UNDER).contains(&y))
+            && of[second as usize..third as usize].iter().filter_map(crossing).any(|y| y < FLOOR_BASE)
     }
 
     /// The highest ground at `at` that is no higher than `reach`, or `None`
@@ -993,25 +1095,32 @@ impl Island {
     }
 
     /// Every surface a vertical line through `at` crosses, and the height it
-    /// crosses it at.
+    /// crosses it at: but, over the void, none under [`LAND_UNDER`] where
+    /// the column is nothing up to there ([`Island::hollow`]).
     fn crossings(&self, at: Vec2) -> impl Iterator<Item = (f32, &Tri)> + '_ {
+        let hollow = self.hollow(at);
         self.overhead(at).iter().filter_map(move |&index| {
             let tri = &self.tris[index as usize];
-            tri.crossing(at).map(|y| (y, tri))
+            tri.crossing(at).filter(|&y| !hollow || y >= LAND_UNDER).map(|y| (y, tri))
         })
     }
 
     /// The triangles that might be over `at`.
     fn overhead(&self, at: Vec2) -> &[u32] {
+        match self.square(at) {
+            Some(square) => &self.buckets[square],
+            None => &[],
+        }
+    }
+
+    /// Which square of the grid `at` is in, if any.
+    fn square(&self, at: Vec2) -> Option<usize> {
         let square = ((at - self.corner) / BUCKET).floor();
         let outside = square.x < 0.0
             || square.y < 0.0
             || square.x >= self.columns as f32
             || square.y >= self.rows as f32;
-        if outside {
-            return &[];
-        }
-        &self.buckets[square.y as usize * self.columns + square.x as usize]
+        (!outside).then(|| square.y as usize * self.columns + square.x as usize)
     }
 
     /// How far a ball of `radius` gets from `from` toward `to` before it
@@ -1378,6 +1487,16 @@ impl Tri {
             .then(|| self.a.y + u * self.ab.y + v * self.ac.y)
     }
 
+    /// The height of its lowest corner.
+    fn lowest(&self) -> f32 {
+        self.a.y + self.ab.y.min(self.ac.y).min(0.0)
+    }
+
+    /// The height of its highest corner.
+    fn highest(&self) -> f32 {
+        self.a.y + self.ab.y.max(self.ac.y).max(0.0)
+    }
+
     /// The corners of the box its shadow on the ground fits in.
     fn shadow(&self) -> (Vec2, Vec2) {
         let (a, b, c) = (self.a.xz(), (self.a + self.ab).xz(), (self.a + self.ac).xz());
@@ -1452,7 +1571,82 @@ mod venue_tests {
                 .flat_map(|part| part.triangles.iter().copied())
                 .collect()
         };
-        (Island::with_sheets(&[&of(false, false)], &[&of(false, true)]), Island::new(&of(true, false)))
+        (Island::of_venue(venue, &[&of(false, false)], &[&of(false, true)]), Island::new(&of(true, false)))
+    }
+
+    /// Hajun, 2026-12-19, of the ledges of the city's middle building past its roof's cut
+    /// corners, two metres under the roof, which caught whoever came off a corner with no way
+    /// back up: "ye just fix it in code" ([`Island::over_the_void`]). Over the void, a column with
+    /// nothing in it from the computer's grid's lowest floor up to a metre, and a floor lower
+    /// down, is nothing to anyone: on every map over the void, the four ledges and nothing else
+    /// (a map exported with another is to be looked at before this is let be); a body over one
+    /// falls on past it, as off any edge, with nothing in its way; and the roof by them and the
+    /// waiting room over them are as they were.
+    #[test]
+    fn over_the_void_nothing_lower_than_the_computer_s_grid_holds_a_body() {
+        let corners = [Vec2::new(1.0, 1.0), Vec2::new(1.0, -1.0), Vec2::new(-1.0, 1.0), Vec2::new(-1.0, -1.0)];
+        for venue in [
+            Venue::Arena(ArenaMap::Town),
+            Venue::Arena(ArenaMap::Mars),
+            Venue::Arena(ArenaMap::Volcano),
+            Venue::Arena(ArenaMap::Atoll),
+            Venue::Arena(ArenaMap::City),
+            Venue::BridgeRace,
+        ] {
+            let (land, _) = map(venue);
+            let first = (land.corner / LATTICE).floor().as_ivec2();
+            let last = ((land.corner + Vec2::new(land.columns as f32, land.rows as f32) * BUCKET) / LATTICE).ceil().as_ivec2();
+            let nothing: Vec<Vec2> = (first.y..=last.y)
+                .flat_map(|row| (first.x..=last.x).map(move |column| IVec2::new(column, row).as_vec2() * LATTICE + LATTICE * 0.5))
+                .filter(|&at| land.hollow(at))
+                .collect();
+            if venue != Venue::Arena(ArenaMap::City) {
+                assert!(
+                    nothing.is_empty(),
+                    "{venue:?}: nothing up to a metre at {} squares of the lattice, the first at {:?}: look at them before letting this be",
+                    nothing.len(),
+                    nothing.first()
+                );
+                continue;
+            }
+            // The four ledges, each past a cut corner of the middle roof, where |x| + |z| = 17.
+            for &at in &nothing {
+                let (x, z) = (at.x.abs(), at.y.abs());
+                let ledge = x > 7.0 && x < 10.5 && z > 7.0 && z < 10.5 && x + z > 17.0 && x + z < 18.1;
+                assert!(ledge, "the city: nothing up to a metre at {at}, which is no ledge of its middle's");
+            }
+            for corner in corners {
+                let of_it = nothing.iter().filter(|at| at.signum() == corner).count();
+                assert!(of_it >= 30, "the city: {of_it} squares of the ledge past the corner {corner}");
+            }
+        }
+        // The city's ledges, read as one solid with the rest, and as a map over the void.
+        let solid = {
+            let parts = glb::read_venue(Venue::Arena(ArenaMap::City));
+            let wet_or_molten = |name: &str| is_material(name, WATER_MATERIAL) || is_material(name, LAVA_MATERIAL);
+            let corners: Vec<[Vec3; 3]> = parts
+                .iter()
+                .filter(|part| !part.skinned && !part.material.as_deref().is_some_and(wet_or_molten))
+                .flat_map(|part| part.triangles.iter().copied())
+                .collect();
+            Island::new(&corners)
+        };
+        let (city, _) = map(Venue::Arena(ArenaMap::City));
+        for corner in corners {
+            let ledge = corner * 8.75;
+            let on_it = solid.floor(ledge, LAND_UNDER).expect("a ledge past the corner");
+            assert!((on_it + 1.75).abs() < 0.01, "the ledge at {ledge} is {on_it} m up");
+            assert_eq!(city.floor(ledge, LAND_UNDER), None, "the ledge at {ledge} holds a body");
+            assert!(!city.blocked(ledge, -29.0, LAND_UNDER - 0.01), "something walls a body falling past the ledge at {ledge}");
+            let roof = corner * 8.25;
+            let top = city.floor(roof, LAND_UNDER);
+            assert!(top.is_some_and(|top| (top - LAND_TOP_OF_THE_ISLANDS).abs() < 0.01), "the roof by the ledge at {roof}: {top:?}");
+            let overhead = city.floor(ledge, 300.0);
+            assert!(
+                overhead.is_some_and(|room| room > 100.0) && overhead == solid.floor(ledge, 300.0),
+                "the waiting room over the ledge at {ledge}: {overhead:?}"
+            );
+        }
     }
 
     /// Hajun's bug of 2026-12-18: "in the middle of the pond, there is a invisible, immovable
@@ -1585,7 +1779,7 @@ mod venue_tests {
         assert!(!LOADED.contains(&Venue::BlendIn));
         assert_eq!(scenery(Venue::BlendIn), Venue::Town);
         let mut islands = Islands::default();
-        islands.set(model(Venue::Town), vec![[Vec3::ZERO, Vec3::Z, Vec3::X]], Vec::new());
+        islands.set(Venue::Town, vec![[Vec3::ZERO, Vec3::Z, Vec3::X]], Vec::new());
         assert!(islands.get(Venue::BlendIn).is_some(), "Blend In has the town's shape");
         // Each of the four is drawn on a map loaded as the app opens: the
         // other three each on its own.
@@ -1786,7 +1980,7 @@ impl Islands {
     /// `venue`'s model as loaded, a triangle of it, for tests that ask only
     /// whether it has.
     pub(crate) fn set_for_tests(&mut self, venue: Venue) {
-        self.set(model(venue), vec![[Vec3::ZERO, Vec3::Z, Vec3::X]], Vec::new());
+        self.set(venue, vec![[Vec3::ZERO, Vec3::Z, Vec3::X]], Vec::new());
     }
 }
 

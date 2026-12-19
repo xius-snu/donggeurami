@@ -150,7 +150,11 @@ fn islets(arena: ArenaMap) -> Vec<(Vec2, f32)> {
 
 /// The shape of the map `arena` as the game has it, stood as high as the
 /// game stands it: every mesh of it but the water and the lava, which a
-/// body goes through, and the skinned, which are bodies.
+/// body goes through, and the skinned, which are bodies; and a map over the
+/// void, as every one of Bridge Wars' is ([`Island::over_the_void`]), whose
+/// columns with nothing in them from [`FLOOR_BASE`] up to a metre and a
+/// floor lower down are nothing (since later on 2026-12-19: the ledges past
+/// the city's middle roof's cut corners).
 fn map(arena: ArenaMap) -> Island {
     let parts = glb::read_venue(Venue::Arena(arena));
     let corners: Vec<[Vec3; 3]> = parts
@@ -159,7 +163,7 @@ fn map(arena: ArenaMap) -> Island {
         .filter(|part| !part.material.as_deref().is_some_and(|material| is_material(material, WATER_MATERIAL) || is_material(material, LAVA_MATERIAL)))
         .flat_map(|part| part.triangles.iter().copied())
         .collect();
-    Island::new(&corners)
+    Island::new(&corners).over_the_void()
 }
 
 /// The grid of the map `arena` as it is now, as far out from its middle as
@@ -411,7 +415,10 @@ fn bake(arena: ArenaMap) -> Grid {
             // a bridge, three quarters of a metre under the planks, and
             // went over, eleven of them in eight games. A body knocked
             // there goes on down past it on the server, as off any edge;
-            // no other map has had such a floor.)
+            // no other map has had such a floor. And since later that day
+            // it is nothing to people either, the map read here as the
+            // game reads it, [`Island::over_the_void`], which leaves no
+            // such floor to come to this: kept for a shape read otherwise.)
             if floor < FLOOR_BASE {
                 continue;
             }
