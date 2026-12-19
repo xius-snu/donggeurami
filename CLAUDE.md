@@ -19,15 +19,17 @@ Race's and Last Stand's cards turned off (`games::OFF`, since APK 44):
 spend nothing on those two unasked. Since 2026-11-30 the selector is his
 picture's three cards, Blend In's off too.
 
-As of 2026-12-18: `PROTOCOL_VERSION` 43 (since the morning of
-2026-12-18: Bridge Wars' map vote, below; so **APK 110 and older are
-told to update**), **APK 113** (`versionCode`, built 09:12 on
-2026-12-18 here, `docs/building.md`: APK 112's, the map vote's tick
-plain to see and a slide's end sunk, Hajun's asks), and
-the server deployed at 21:49:55 UTC on 2026-12-17 (06:49 on 2026-12-18
-here, nobody on it) with everything in `server/` and `shared/`
-(`docs/online.md`; the binary before kept as `.prev-2026-12-18-42`,
-the database dumped to `before-43-2026-12-18.dump`); before it at
+As of 2026-12-19: `PROTOCOL_VERSION` 44 (since the afternoon of
+2026-12-19: the city's roofs flat, below; so **APK 113 and older are
+told to update**), **APK 114** (`versionCode`, built 15:49 on
+2026-12-19 here, `docs/building.md`: APK 113's, the city's roofs flat
+as Hajun exported them), and
+the server deployed at 06:54:22 UTC on 2026-12-19 (15:54 here, nobody
+on it) with everything in `server/` and `shared/`
+(`docs/online.md`; the binary before kept as `.prev-2026-12-19-43`,
+the database dumped to `before-44-2026-12-19.dump`); before it at
+21:49:55 UTC on 2026-12-17 (06:49 on 2026-12-18 here, the map vote;
+`.prev-2026-12-18-42`, `before-43-2026-12-18.dump`), at
 18:54:05 UTC on 2026-12-17 (03:54 on 2026-12-18 here, the city;
 `.prev-2026-12-18-41`, `before-42-2026-12-18.dump`), at 13:52:30 UTC
 on 2026-12-17 (22:52 here, the town's grid baked again; `.prev-2026-12-17d-41`,
@@ -73,11 +75,20 @@ of 2026-12-10, below (`.prev-2026-12-10-31`,
 `before-ko-bots-2026-12-10.dump`), and at 13:26:02 UTC on 2026-12-10
 (22:26 here) with their calming off (`.prev-2026-12-10b-31`,
 `before-ko-bold-again-2026-12-10.dump`). **All of it
-committed and pushed, up to APK 113**, those players and those of
+committed and pushed, up to APK 114**, those players and those of
 2026-12-16 among it, but
 the music's and the sound effects' files (`assets/sounds/`,
 kept out of git, `.gitignore`; **in the repository locked, for the
 iPhone's build**, since 2026-12-02, `mobile/ios/sounds/`):
+**Hajun's city of the afternoon of 2026-12-19** (protocol 44, APK 114,
+deployed; **nobody has played the flat roofs**): his `pvptownmap5.glb`
+with no rims, every roof flat to its edge at the land's height and all
+on it half a metre higher, `Layout::CITY.sunk` nothing; one sapphire
+pad he left half a metre low raised in the `.glb`, **his `.blend` as
+he saved it, the pad to be raised there before his next export** (the
+bake's test stops it otherwise); and a lip under each of the middle
+roof's cut corners, two metres down, kept off by the computer's players
+and asked of him (`docs/bridge-wars-map.md`, `docs/bridge-wars.md`).
 **Hajun's bug of the afternoon of 2026-12-18**, the skulls and the chat
 under the island on his friends' iPhone 16 and 17 Pro Max (no APK, no
 deploy; **not run on an iPhone**): the safe area asked of UIKit itself,
@@ -87,7 +98,8 @@ and an iPhone with Face ID held to 68 points a side whatever it says
 **Hajun's map vote of the small hours of 2026-12-18** (protocol 43, APK
 111, deployed; the atoll's card "Beach" since APK 112, his word; the
 tick plain to see, the white edge going round with it, since APK 113;
-**nobody has voted on the VM yet**): before every game of
+twenty games fought after it on the VM on 2026-12-18, one or two
+people in each): before every game of
 Bridge Wars, as Overwatch 2 votes and as his three designs have it,
 three of the four maps and Random Map, ten seconds, the computer's
 players voting after the people in their shares, a tick going round
@@ -104,7 +116,8 @@ animation end"; afloat in APKs 110 to 112, mine) (`docs/town.md`); and
 **his bug in the pond**, its unseen walls gone
 (`docs/maps-and-collision.md`).
 **Hajun's ask of the small hours of 2026-12-18, a fifth map** (protocol
-42, APK 109, deployed; **nobody has played on it but the computer**):
+42, APK 109, deployed; played by people in five games on the VM on
+2026-12-18, with the rims; flat since APK 114, above):
 Bridge Wars on his `pvptownmap5.glb`, the city, a quarter of the games
 each with Mars, the volcano and the atoll, its computer's players
 playing it by leanings of its own (`docs/bridge-wars-map.md`,
@@ -127,8 +140,8 @@ he changed them, the two taller over rises, the pads in the slides'
 colours, the highest ending in a whirlpool, ridden round its bowl and
 down the hole (`docs/town.md`, `docs/maps-and-collision.md`).
 **Hajun's ask of the small hours of 2026-12-17, a fourth map** (protocol
-41, APK 105, deployed; **nobody has played on it but the computer**):
-Bridge Wars on his `pvptownmap4.glb`, the atoll, a third of the games
+41, APK 105, deployed; played by people in six games on the VM on
+2026-12-18): Bridge Wars on his `pvptownmap4.glb`, the atoll, a third of the games
 each with Mars and the volcano, its computer's players playing it by
 leanings of its own ("make it the available map" taken as one of those
 thrown, mine; `docs/bridge-wars-map.md`, `docs/bridge-wars.md`).

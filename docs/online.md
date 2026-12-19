@@ -7,6 +7,48 @@
 > "above" or "below", or names another section in quotes, that section may be
 > in another file here: the table in `CLAUDE.md` says which.
 
+## The server of protocol 44 deployed (06:54:22 UTC on 2026-12-19, 15:54 here)
+
+The city's roofs flat, as Hajun exported them (`b0af338`;
+`docs/bridge-wars-map.md` and `docs/bridge-wars.md`, at their tops):
+the server's own copy of the map's shape (`Layout::CITY`, its floor at
+every map's land's height now) and the grid its computer's players
+walk (`city.nav`, baked again), with a rule of the bake's that keeps
+them off a lip under the middle's corners. An app from before would play
+the roofs half a metre under where the server and everyone else stand
+on them, so **protocol 44**, and APK 113 and older are told to update
+(APK 114 the first of 44, `docs/building.md`).
+
+- **Built from a clean copy** of `180b112` (pushed at 15:42:59 here),
+  written out through an index of its own, its 943 files checked
+  against the commit by hash; in release `f3099648` by sha256
+  (15,179,568 bytes), the same on the VM. Tested where the commit was
+  made, a worktree of its own: `roundtown_net`'s 676 and the server's
+  356 pass, the eight whole games on the city among them, and eighty
+  more on the city (`docs/bridge-wars.md`).
+- **Before**: the journal said who had been on it since the deploy
+  before: on 2026-12-18, from 23:23 UTC on the 17th to 16:37 UTC, one
+  or two people at a time opened 22 games of Bridge Wars, 20 of them
+  fought, **every one after its map vote** (6 on the atoll, 5 on Mars,
+  5 on the city, 4 on the volcano), and sat at one table of Knock Off;
+  nobody after 16:37:36 UTC, so it went at once (`ship-1219/
+  deploy_when_empty.sh`, beside this repository). The binary before
+  (`363f170d`, protocol 43's) kept as
+  `roundtown-server.prev-2026-12-19-43`; the database dumped to
+  `/var/backups/roundtown/before-44-2026-12-19.dump` (78,533 bytes,
+  twelve tables with data); none of the knobs only tests may use in the
+  env (its names read at 06:43, no value of it).
+- **After**: the usual start-up lines alone, "the tables are in season
+  4, the clock in season 4"; this PC's own account (its `device.id`,
+  copied, checked by sha1) online from the desktop build of `180b112`,
+  with no throwaway in it, hidden, at 06:59:38 UTC, the town's clock the
+  server's to within 15 ms, nothing said of an update, and gone again at
+  07:00:33; no warning, error or panic in the journal from the restart
+  on (looked at 07:02, nobody else having joined since).
+- **Not done**: a game on the flat city with people in it; a phone.
+- **To go back**: `roundtown-server.prev-2026-12-19-43` is protocol 43,
+  the city with its rims, and would tell APK 114 to update.
+
 ## The server of protocol 43 deployed (21:49:55 UTC on 2026-12-17, 06:49 on 2026-12-18 here)
 
 Bridge Wars' map vote (`4fe87f8`; `docs/bridge-wars.md`, at its top):

@@ -175,6 +175,14 @@ holds for the arena now.
   their outlines, the posts by them, the anchor on its foot, a sentry and
   the bridges out of it all standing on it (enlarged: nothing over it or
   in it). Not played online.
+  **People played it with its rims**, on the VM on 2026-12-18 (protocol
+  43's journal, read before this deploy, `docs/online.md`): five games,
+  each voted onto it, one or two people in each, of the twenty that
+  day that were fought, every one of them after its vote (the vote's
+  "nobody has voted on the VM yet" was out of date by then). Their
+  team's anchor was broken 3 m 36 s, 4 m 28 s, 3 m 43 s and 9 m 28 s
+  into four of them, the fifth left 2 m 21 s in, and in four of the five
+  their team went out first. Nobody has played the flat roofs yet.
 
 - **Later on 2026-12-18 the map vote's tick is plain to see, and the
   white edge goes round with it** (Hajun: "also where is the random
