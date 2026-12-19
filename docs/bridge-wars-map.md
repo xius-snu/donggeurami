@@ -67,7 +67,7 @@ his of 2026-12-18 in the game's coordinates:
 - **The middle's building 1.5 m deeper**, to -31.25 (its window panes
   with it); nothing else moved. `Plane.020`, the bare roof off the grid
   at (35, -63.1), is where it was (asked of him on 2026-12-18; on the
-  grid since his export of 17:18 that day, above).
+  grid since his export of 17:18 on 2026-12-19, above).
 - **A lip past each of the middle roof's four cut corners**: the top of
   the building under that roof (`Plane`), which went down with it to
   -1.75, is square where the roof's corners are cut, and shows past each
