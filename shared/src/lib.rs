@@ -449,7 +449,14 @@ pub const PROTOCOL_ID: u64 = u64::from_be_bytes(*b"DGRMTOWN");
 /// were sunk half a metre inside rims ([`Layout::sunk`]), which an app
 /// from before would play on as they were, half a metre under where the
 /// server, its computer's players and everyone else stand on them.
-pub const PROTOCOL_VERSION: u32 = 44;
+///
+/// 45 since later that day (Hajun, told that one of the city's bare roofs,
+/// `Plane.020`, stood 6.9 m off its grid: "ok i chaged it to -70. update,
+/// build apk and repush"): that roof on the grid with the rest
+/// ([`CITY_BARS`]), which an app from before would draw and stand people
+/// on where it was, 6.9 m from where the server's computer's players walk
+/// it.
+pub const PROTOCOL_VERSION: u32 = 45;
 
 /// The UDP port the game server listens on. 443, where QUIC goes, because a
 /// network that lets any UDP through lets that through: school and office
@@ -1455,14 +1462,15 @@ const ATOLL_BARS: [Vec2; 8] = [
 /// team as the atoll's sandbars are ([`Layout::bars`]: the one toward the
 /// smaller island of the team's own number first): each 20 m across,
 /// 11.6 m of void from the tower, 15 from the roof with the sapphire pad
-/// and 15 from the team's roof with an amethyst pad. The third, between
-/// team 1's tower and the smaller island of its number, is 6.9 m nearer
-/// the middle of the map than the rest as Hajun exported it, 8.1 m of
-/// void from team 1's roof with an amethyst pad.
+/// and 15 from the team's roof with an amethyst pad. (The third, between
+/// team 1's tower and the smaller island of its number, was 6.9 m nearer
+/// the middle of the map than the rest as Hajun exported it on 2026-12-18
+/// and that afternoon, 8.1 m of void from team 1's roof with an amethyst
+/// pad, until his export of 17:18 on 2026-12-19 put it on the grid.)
 const CITY_BARS: [Vec2; 8] = [
     Vec2::new(-70.0, -35.0),
     Vec2::new(-35.0, -70.0),
-    Vec2::new(35.0, -63.137),
+    Vec2::new(35.0, -70.0),
     Vec2::new(70.0, -35.0),
     Vec2::new(70.0, 35.0),
     Vec2::new(35.0, 70.0),

@@ -13,6 +13,39 @@
 object was taken out of `pvptownmap.blend`, and every bridge is built by
 walking, "Games" above. What follows describes the bridges as they were.)
 
+**The city's `Plane.020` on the grid** (Hajun, later on 2026-12-19, told
+that blue's bare roof toward the roof with a sapphire pad at (0, -70),
+`Plane.020`, stood 6.9 m off the grid the rest stand on: "ok i chaged it
+to -70. update, build apk and repush", and "i also updated the preview
+img"). His export of 17:18:12 that day (`pvptownmap5.glb`, 3,699,144
+bytes, sha256 9b899cab...; the `.blend` saved 15 s before it, 671,193
+bytes, in git as he saved it; his picture of the map, `pvptownmap5.png`,
+at 17:19:41), read node by node against the `.glb` in git: the same 69
+nodes, meshes and materials, and one node moved, `Plane.020`, from y
+-63.137 to -70 in Blender, (35, -63.1) to (35, -70) in the game. His
+`.blend` is the one in git but for that object's place (every object's
+place and corners compared), and exported as he exports, by a script of
+mine on a copy, it is his `.glb` to the byte. So each of the eight bare
+roofs beside the towers is now 11.6 m of void from its tower, 15 from
+its roof with a sapphire pad and 15 from its team's roof with an
+amethyst pad, where blue's was 8.1 m from blue's.
+
+- **`Layout::CITY`'s bare roofs with it** (`CITY_BARS`, `shared/`:
+  (35, -70)).
+- **`city.nav` baked again** (`RT_BAKE_NAV=1 cargo test --lib
+  nav_bake`), 17,437 bytes to 17,469; the other four maps' grids the same
+  to the byte.
+- **The vote's card** (`assets/vote/city.jpg`) cut again out of his new
+  picture as the four were (its middle, 768 by 552, JPEG 86, Mars's cut
+  again the same to the byte as the one in git first): of the card, only
+  the building at its left edge changed, further off.
+- **`PROTOCOL_VERSION` 45** (mine): an app from before draws that roof,
+  and stands its own person on it, where it was, 6.9 m from where the
+  server's computer's players walk it; so APK 115 and older are told to
+  update by the server deployed with it.
+- **How the computer's players play it, and eighty whole games of them
+  on it**: `docs/bridge-wars.md`, at its top.
+
 **The city's roofs are flat to their edges** (Hajun, 2026-12-19: "i
 changed pvptownmap5 a bit (no more edge rises on top of buildings).
 update and adjust anything necessary for it to work"). His export of
@@ -33,7 +66,8 @@ his of 2026-12-18 in the game's coordinates:
   heights, to the millimetre.
 - **The middle's building 1.5 m deeper**, to -31.25 (its window panes
   with it); nothing else moved. `Plane.020`, the bare roof off the grid
-  at (35, -63.1), is where it was (asked of him on 2026-12-18).
+  at (35, -63.1), is where it was (asked of him on 2026-12-18; on the
+  grid since his export of 17:18 that day, above).
 - **A lip past each of the middle roof's four cut corners**: the top of
   the building under that roof (`Plane`), which went down with it to
   -1.75, is square where the roof's corners are cut, and shows past each
@@ -136,9 +170,10 @@ it loads, as Mars, the volcano and the atoll are (`island::lift`):
   toward the sapphire roof of its own number, its second toward the
   next), 11.6 m of void from the tower and 15 from the sapphire roof and
   from the roof with an amethyst pad beside them. **One of them, blue's
-  toward the sapphire roof at (0, -70), is 6.9 m off the grid**, at (35,
-  -63.1), and 8.1 m of void from blue's roof with an amethyst pad (taken
-  as he exported it; asked of him).
+  toward the sapphire roof at (0, -70), was 6.9 m off the grid** until
+  his export of 17:18 on 2026-12-19, at (35, -63.1), and 8.1 m of void
+  from blue's roof with an amethyst pad (taken as he exported it; asked
+  of him, and put on the grid by him: above).
 - **A roof with an amethyst pad in from each team's**, on the diagonals
   49.5 m out, 21.9 m of void from the tower (`nav::Region::Landing`, as
   Mars's landings with their pads: `Layout::landings`).

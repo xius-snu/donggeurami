@@ -12,6 +12,7 @@
 The entries of the log below, in its order (the newest dated work first,
 then the game as it was first made). Search for an entry by its first words.
 
+00000000000000000000000000000000000000000. Later on 2026-12-19 the city's eight bare roofs are alike, its Plane.020 on the grid as Hajun exported it
 0000000000000000000000000000000000000000. On 2026-12-19 the city's roofs are flat to their edges, as Hajun exported them, and the computer's players no longer step off its middle's corners
 000000000000000000000000000000000000000. Later on 2026-12-18 the map vote's tick is plain to see, and the white edge goes round with it
 00000000000000000000000000000000000000. Later on 2026-12-18 the atoll's card in the map vote says "Beach"
@@ -115,6 +116,30 @@ was the town itself; everything below about the map, its islands, the
 void, the punch's knockback and its range held for the town then, and
 holds for the arena now.
 
+- **Later on 2026-12-19 the city's eight bare roofs are alike, its
+  `Plane.020` on the grid as Hajun exported it** (Hajun, told that
+  blue's bare roof toward the roof with a sapphire pad at (0, -70) stood
+  6.9 m off the grid: "ok i chaged it to -70. update, build apk and
+  repush", and "i also updated the preview img"). **The map** is in
+  `docs/bridge-wars-map.md`, at its top: his export of 17:18, that roof
+  moved to (35, -70) in the game and nothing else changed, 15 m of void
+  from blue's roof with an amethyst pad as every other team's is from
+  theirs, where it was 8.1. `Layout::CITY`'s bare roofs with it
+  (`CITY_BARS`), the city's grid baked again, the vote's card cut again
+  from his new picture, and **`PROTOCOL_VERSION` 45** (mine): an app
+  from before would draw that roof where it was, so APK 115 and older
+  are told to update by the server deployed with it. **How the
+  computer's players play it is as it was** (`Tactics::CITY`: nothing of
+  it went by that roof's place). **Measured** by eighty whole games of
+  the computer alone on it, as that morning's (`many_games_of_bots`,
+  `RT_MAP=city`, `RT_GAMES=40`, `RT_FROM=100` and `200`,
+  `RT_STALLS=1`): none walked off an edge; the games over at 819 s on
+  average both times (819 and 817 that morning); one got nowhere 0.00
+  and 0.03 times a game (0.03 and 0.00); killed early 36.5 and 34.5 a
+  game (33.8 and 34.0), and fell early 32.7 and 30.5 (28.6 both times),
+  blue's bridge to its roof with an amethyst pad 15 m long now where it
+  was 8.1. And the tests pass: the server's 356, the eight games on the
+  city among them, the game's 883 and `roundtown_net`'s 676.
 - **On 2026-12-19 the city's roofs are flat to their edges, as Hajun
   exported them, and the computer's players no longer step off its
   middle's corners** (Hajun: "i changed pvptownmap5 a bit (no more edge
